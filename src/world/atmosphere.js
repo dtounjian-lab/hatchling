@@ -6,7 +6,7 @@ import { smoothstep, lerp, clamp } from '../core/util.js';
 import { MOON_DIR, SUN_DIR, SUNSET_DIR } from './sky.js';
 
 const C = (h) => new THREE.Color(h);
-const ZONE = [
+export const ZONE = [
   // shore, reef, kelp, open, deep
   { day: C('#3cc8c2'), night: C('#05202a'), dens: 0.03, grade: { sat: 1.12, con: 1.04, gain: [0.96, 1.04, 1.04], lift: [0, 0.01, 0.02] } },
   { day: C('#22a8bf'), night: C('#052433'), dens: 0.017, grade: { sat: 1.12, con: 1.07, gain: [1.05, 1.02, 0.96], lift: [0.0, 0.01, 0.018] } },

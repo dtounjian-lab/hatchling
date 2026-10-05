@@ -26,6 +26,7 @@ export class Tracks {
           gl_FragColor = vec4(col, a);
         }`,
     });
+    mat.userData.decal = true; // ground decal: renders with the world, under the water
     this.mesh = new THREE.InstancedMesh(g, mat, max);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;

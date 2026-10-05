@@ -1,0 +1,152 @@
+// Debug benchmark: puts the game into fixed scenes and measures frame cost.
+// Used only in ?nolock test runs. Times are wall-clock per frame with a GPU sync
+// (readPixels), so they include CPU update + render submission + GPU work.
+import * as THREE from 'three';
+import { groundHeight } from '../world/terrain.js';
+import { GpuTimer } from './gputimer.js';
+
+export const SPOTS = {
+  beach: { ch: 1, day: 0, pos: [2, null, 6], yaw: Math.PI, pitch: 0.05, mode: 'land', growth: 0 },
+  breach: { ch: 3, day: 1, pos: [10, -0.35, -120], yaw: Math.PI * 0.9, pitch: 0.18, mode: 'swim', growth: 0.5 },
+  reefBelow: { ch: 3, day: 1, pos: [4, -5, -140], yaw: Math.PI, pitch: 0.55, mode: 'swim', growth: 0.3 },
+  sunset: { ch: 6, day: 0.4, pos: [0, -0.4, -260], yaw: Math.PI, pitch: 0.15, mode: 'swim', growth: 1 },
+  deep: { ch: 3, day: 1, pos: [-30, -125, -1180], yaw: Math.PI, pitch: -0.15, mode: 'swim', growth: 0.9 },
+  // extra views used while tuning
+  surfBeach: { ch: 2, day: 0.35, pos: [3, -0.3, -18], yaw: 0, pitch: 0.12, mode: 'swim', growth: 0.15 },
+  openSea: { ch: 3, day: 1, pos: [0, -0.3, -560], yaw: Math.PI * 0.75, pitch: 0.1, mode: 'swim', growth: 0.8 },
+  boats: { ch: 6, day: 0.75, pos: [6, -0.3, -330], yaw: Math.PI * 0.5, pitch: 0.12, mode: 'swim', growth: 1 },
+  surfBack: { ch: 2, day: 0.3, pos: [0, -0.4, -40], yaw: 0, pitch: 0.1, mode: 'swim', growth: 0.15 },
+};
+
+export async function setupSpot(game, name) {
+  const S = SPOTS[name];
+  const G = game, P = G.player;
+  if (G.chapterIndex !== S.ch) {
+    G.goto(S.ch);
+    // let the chapter's async enter() finish (fades run on wall time, sleeps on game time)
+    for (let i = 0; i < 120 && !(G.chapter && G.chapter.ready); i++) { G.step(0.1); await new Promise((r) => setTimeout(r, 40)); }
+  }
+  G.setDay(S.day);
+  if (G.atmos) G.atmos.sunset = S.ch === 6;
+  P.growth = S.growth;
+  const y = S.pos[1] === null ? groundHeight(S.pos[0], S.pos[2]) + 0.05 : S.pos[1];
+  P.placeAt(new THREE.Vector3(S.pos[0], y, S.pos[2]), S.yaw, S.mode);
+  P.aimPitch = S.pitch;
+  P.control = false;
+  P.invuln = 999;
+  G.rig.override = null;
+  G.rig.snap(P);
+  for (let i = 0; i < 6; i++) { G.step(0.1); P.aimPitch = S.pitch; G.setDay(S.day); }
+}
+
+let timer = null;
+export async function measure(game, frames = 30) {
+  const G = game, R = G.renderer, gl = R.getContext();
+  if (!timer) timer = new GpuTimer(gl);
+  const px = new Uint8Array(4);
+  // draw calls and triangles for one frame
+  R.info.autoReset = false; R.info.reset();
+  G.post.render(1 / 60);
+  const calls = R.info.render.calls, tris = R.info.render.triangles;
+  R.info.autoReset = true;
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  // GPU time per frame (timer queries), measured on separate frames with a sync between
+  const gpu = [];
+  for (let i = 0; i < Math.min(frames, 12); i++) {
+    G.update(1 / 60); G.input.endFrame();
+    timer.begin(); G.post.render(1 / 60); timer.end();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    for (let k = 0; k < 20 && timer.pending.length; k++) { await new Promise((r) => setTimeout(r, 2)); const v = timer.poll(); if (v !== null) gpu.push(v); }
+  }
+  gpu.sort((a, b) => a - b);
+  // wall time per frame: CPU update + submit + GPU, synced at the end
+  const t0 = performance.now();
+  for (let i = 0; i < frames; i++) { G.update(1 / 60); G.input.endFrame(); G.post.render(1 / 60); }
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const ms = (performance.now() - t0) / frames;
+  return { ms: +ms.toFixed(2), gpu: gpu.length ? +gpu[gpu.length >> 1].toFixed(2) : null, calls, mtris: +(tris / 1e6).toFixed(2), px: [R.domElement.width, R.domElement.height] };
+}
+
+export async function benchAll(game, names = Object.keys(SPOTS), frames = 30) {
+  const out = {};
+  for (const n of names) {
+    await setupSpot(game, n);
+    out[n] = await measure(game, frames);
+  }
+  return out;
+}
+
+// Capture the canvas right after a render (same task, so the drawing buffer is still
+// valid) and save it through the dev server's /__shot endpoint into .shots/<name>.jpg.
+export async function capture(game, name, width = 800) {
+  game.post.render(1 / 60);
+  const src = game.renderer.domElement;
+  const c = document.createElement('canvas');
+  c.width = width; c.height = Math.round(width * src.height / src.width);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
+  const res = await fetch('/__shot?name=' + encodeURIComponent(name), { method: 'POST', body: blob });
+  return res.text();
+}
+
+// Set up a spot and capture it from the gameplay camera with no UI.
+export async function shot(game, name, tag = 'shot', width = 800) {
+  await setupSpot(game, name);
+  for (let i = 0; i < 3; i++) game.step(1 / 60);
+  return capture(game, `${tag}-${name}`, width);
+}
+
+// Deterministic run: call right after loading /?ch=<spot ch>&nolock. Waits for the
+// game and chapter, then measures and captures one spot from a fresh state.
+export async function ready(game) {
+  for (let i = 0; i < 120 && !(game && game.player && game.post && game.chapter); i++) await new Promise((r) => setTimeout(r, 250));
+  for (let i = 0; i < 120 && !game.chapter.ready; i++) { game.step(0.1); await new Promise((r) => setTimeout(r, 30)); }
+  return !!game.chapter.ready;
+}
+export async function spot(game, name, tag, frames = 120) {
+  await setupSpot(game, name);
+  // warm up: shader compiles, sky cube, ocean history
+  const px = new Uint8Array(4), gl = game.renderer.getContext();
+  // (long enough for the GPU clocks to ramp up, so runs are comparable)
+  for (let i = 0; i < 150; i++) { game.update(1 / 60); game.input.endFrame(); game.post.render(1 / 60); if (i % 30 === 29) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); await new Promise((r) => setTimeout(r, 1)); } }
+  const m = await measure(game, frames);
+  const file = tag ? await capture(game, `${tag}-${name}`) : null;
+  return { ...m, file, errs: (window.__errs || []).length };
+}
+
+// Scripted fast playthrough of all eight chapters (load /?ch=0&nolock first).
+// Call play(game) repeatedly; each call works for ~35 s and resumes where it left off.
+const real = (ms) => new Promise((r) => setTimeout(r, ms));
+const STAGES = [
+  async (G, P, I, run, tap) => {
+    // hatching: wait for the pip prompt, cut free, rest, then dig out
+    for (let i = 0; i < 60 && G.chapter.stage !== 'pip'; i++) await run(0.25);
+    for (let i = 0; i < 10 && G.chapter.stage === 'pip'; i++) await tap();
+    for (let i = 0; i < 60 && G.chapter.stage !== 'dig'; i++) await run(0.25);
+    for (let i = 0; i < 8 && G.chapter.stage === 'dig'; i++) await tap();
+    for (let i = 0; i < 20 && G.chapterIndex === 0; i++) { await run(0.5); await real(200); }
+  },
+  async (G, P, I, run) => { await run(8); P.pos.set(0, 0.3, 0.4); await run(0.5); },
+  async (G, P, I, run) => { P.pos.set(0, -3, -86); await run(9); },
+  async (G, P, I, run) => {
+    for (const [z, g] of [[-150, 0.1], [-500, 0.4], [-850, 0.7], [-1150, 0.9]]) { P.placeAt(P.pos.clone().set(0, z < -1000 ? -120 : -8, z), Math.PI, 'swim'); P.growth = g; await run(3); }
+    P.growth = 1; await run(0.5); await real(2000); await run(0.5);
+  },
+  async (G, P, I, run) => { G.goto(5); await run(19); await real(2600); await run(0.3); await real(4300); await run(0.5); await real(1500); await run(1.5); },
+  async (G, P, I, run) => { P.pos.set(0, -5, -21); await run(0.5); await real(1800); await run(0.5); await real(1600); await run(0.5); await real(1500); await run(1); },
+  async (G, P, I, run) => { P.pos.set(0.5, 2.3, 56.6); await run(0.6); for (let i = 0; i < 16; i++) { I.keys.add('Space'); await run(1); if (G.chapter.stage === 'done') break; } I.keys.delete('Space'); },
+  async (G, P, I, run) => { for (let i = 0; i < 14 && G.state !== 'results'; i++) { await run(3); await real(1500); } },
+];
+export async function play(game, budgetMs = 35000) {
+  const G = game, P = G.player, I = G.input;
+  const st = (window.__play = window.__play || { stage: 0, log: [] });
+  const run = async (sec) => { for (let t = 0; t < sec; t += 0.25) { G.step(0.25); await real(3); } };
+  const tap = async () => { I.pressed.add('Space'); G.step(1 / 60); await real(5); await run(0.2); };
+  const t0 = performance.now();
+  while (st.stage < STAGES.length && performance.now() - t0 < budgetMs) {
+    await STAGES[st.stage](G, P, I, run, tap);
+    st.log.push(`stage ${st.stage} -> ch${G.chapterIndex} ${G.state}`);
+    st.stage++;
+  }
+  return { stage: st.stage, of: STAGES.length, log: st.log, state: G.state, errs: (window.__errs || []).slice(0, 8) };
+}

@@ -16,6 +16,7 @@ export class BlobShadows {
       vertexShader: 'attribute float aAlpha; varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = aAlpha; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 vUv; varying float vA; void main(){ float d = length((vUv - 0.5) * 2.0); float a = pow(1.0 - smoothstep(0.0, 1.0, d), 1.6) * vA; gl_FragColor = vec4(0.0, 0.01, 0.02, a); }',
     });
+    mat.userData.decal = true; // ground decal: renders with the world, under the water
     this.mesh = new THREE.InstancedMesh(g, mat, max);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;

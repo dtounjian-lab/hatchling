@@ -211,6 +211,13 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .pause-opts label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pause-opts input[type=range] { width: 170px; accent-color: #8fe3cf; }
 .pause-opts input[type=checkbox] { accent-color: #8fe3cf; }
+.opt-q { display: inline-flex; align-items: center; gap: 10px; }
+#optQualityNow { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-faint); }
+.pause-opts select {
+  width: 170px; padding: 6px 10px; border-radius: 10px; font: inherit; font-size: 13px; color: var(--ink);
+  background: rgba(255,255,255,0.06); border: 1px solid var(--glass-edge); outline: none; cursor: pointer;
+}
+.pause-opts select option { background: #0b1d26; color: #e8f4f2; }
 
 #capture { z-index: 39; background: rgba(2,8,12,0.3); cursor: pointer; }
 .capture-box { font-family: var(--display); font-size: 30px; color: var(--moon); padding: 18px 30px; border-radius: 16px; background: rgba(4,14,20,0.5); border: 1px solid var(--glass-edge); }

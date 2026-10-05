@@ -115,6 +115,7 @@ export function createBeach(scene) {
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ float d = length(vUv - 0.5) * 2.0; float a = smoothstep(1.0, 0.3, d) * uA; gl_FragColor = vec4(vec3(0.06,0.05,0.04), a * 0.8); }',
   });
+  pitMat.userData.decal = true;
   const pit = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pitMat);
   pit.rotation.x = -Math.PI / 2;
   pit.renderOrder = 3;
@@ -211,6 +212,7 @@ export function createBeach(scene) {
       fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.2) * 0.22 * uA; gl_FragColor = vec4(vec3(1.0, 0.72, 0.4) * a, a); }',
     }));
     pool.rotation.x = -Math.PI / 2;
+    pool.material.userData.decal = true;
     pool.position.set(x, groundHeight(x, z - 16) + 0.08, z - 16);
     group.add(bulb, halo, pool);
     return { pos: new THREE.Vector3(x, y, z - 6), on: true, bulb, halo, pool };

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { U } from './core/shared.js';
 import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
+import { Quality } from './core/quality.js';
+import { classifyLayers } from './core/scenepass.js';
 import { clamp, lerp, smoothstep, rand } from './core/util.js';
 import { UI, wait } from './ui/ui.js';
 import { AudioEngine } from './audio/audio.js';
@@ -10,6 +12,8 @@ import { SPECIES, speciesById, FOODS, dietGuide } from './species.js';
 import { createTerrain, groundHeight, WORLD, ZONES, zoneIndexAt } from './world/terrain.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
+import { SkyCube } from './world/skycube.js';
+import { Ocean } from './world/ocean.js';
 import { Atmosphere } from './world/atmosphere.js';
 import { createMarineSnow, ParticlePool } from './world/particles.js';
 import { createGodRays } from './world/godrays.js';
@@ -77,6 +81,7 @@ class Game {
     R.setPixelRatio(this.pixelRatio);
     R.setSize(window.innerWidth, window.innerHeight);
     R.outputColorSpace = THREE.SRGBColorSpace;
+    this.quality = new Quality(R);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 1800);
     this.input = new Input(canvas);
@@ -127,6 +132,11 @@ class Game {
         this.player.setSpecies(this.species);
         this.rig = new CameraRig(this.camera);
         this.post = createPost(R, S, this.camera);
+        this.ocean = new Ocean();
+        this.skyCube = new SkyCube(R, S, this.sky.mesh);
+        this.post.scenePass.prepare = (r, dt) => this.renderPrepare(r, dt);
+        this.applyTier(this.quality.tier);
+        this.quality.onChange((t) => this.applyTier(t));
         this.onResize();
       },
     ];
@@ -135,6 +145,7 @@ class Game {
       this.ui.setLoading((i + 1) / (steps.length + 1));
       await nextFrame();
     }
+    classifyLayers(S, this.water.mesh, this.sky.mesh);
     this.setDay(0);
     this.setupTitle();
     this.updateTitle(0.016);
@@ -230,6 +241,10 @@ class Game {
     document.getElementById('optInvert').onchange = (e) => (this.input.invertY = e.target.checked);
     document.getElementById('optVol').oninput = (e) => this.audio.setVolume(parseFloat(e.target.value));
     document.getElementById('optSens').oninput = (e) => (this.input.sensitivity = parseFloat(e.target.value));
+    const qs = document.getElementById('optQuality');
+    qs.value = this.quality.mode;
+    qs.onchange = (e) => { this.quality.setMode(e.target.value); this.applyTier(this.quality.tier); };
+    this.applyTier(this.quality.tier);
     window.addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT') return;
       if (this.state === 'title') {
@@ -485,10 +500,45 @@ class Game {
     const visible = window.innerWidth > 1 && window.innerHeight > 1 && !document.hidden;
     if (visible && (this.renderer.domElement.width < 2)) this.onResize();
     if (visible) this.adaptResolution(dt);
-    if (this.paused) { if (visible) this.post.render(0); return; }
+    const t0 = performance.now();
+    if (this.paused) { if (visible) this.renderFrame(0, dt, t0); return; }
     this.update(dt);
-    if (visible) this.post.render(dt);
+    if (visible) this.renderFrame(dt, dt, t0);
     this.input.endFrame();
+  }
+
+  // Render with GPU timing; the quality tier system watches the cost.
+  renderFrame(rdt, dt, t0) {
+    this.quality.begin();
+    this.post.render(rdt);
+    this.quality.end();
+    this.quality.frame(dt, performance.now() - t0);
+  }
+
+  // Runs inside the scene pass, right before the world renders: GPU simulations
+  // and everything the water shader reads.
+  renderPrepare(r, dt) {
+    this.ocean.update(r, this.time, dt);
+    this.skyCube.update(this.camera.position);
+    this.water.update(this.camera.position, {
+      ocean: this.ocean, opaque: this.post.scenePass.opaque, camera: this.camera, skyCube: this.skyCube,
+      day: this.day, warm: U.uWarm.value, sunE: lerp(0.9, 2.8, this.day),
+    });
+  }
+
+  applyTier(t) {
+    this.tier = t;
+    this.ocean.configure(t.cascades, t.fftN);
+    this.water.setTier(t, this.ocean.C);
+    this.post.setTier(t);
+    const maxPR = Math.min(window.devicePixelRatio || 1, t.maxPR);
+    if (this.pixelRatio > maxPR) {
+      this.pixelRatio = maxPR;
+      this.renderer.setPixelRatio(maxPR);
+      if (this.post) this.onResize();
+    }
+    const now = document.getElementById('optQualityNow');
+    if (now) now.textContent = this.quality.mode === 'auto' ? t.label : '';
   }
 
   // Debug helper: advance the simulation manually (used for automated checks while the page is hidden).
@@ -504,7 +554,7 @@ class Game {
     if (this.frameAcc > 2) {
       this.fps = this.frameCount / this.frameAcc;
       this.frameAcc = 0; this.frameCount = 0;
-      const maxPR = Math.min(window.devicePixelRatio || 1, 1.5);
+      const maxPR = Math.min(window.devicePixelRatio || 1, this.tier ? this.tier.maxPR : 1.5);
       let pr = this.pixelRatio;
       if (this.fps < 50 && pr > 0.75) pr = Math.max(0.75, pr - 0.125);
       else if (this.fps > 58.5 && pr < maxPR) pr = Math.min(maxPR, pr + 0.125);
@@ -549,8 +599,9 @@ class Game {
     const time = this.time;
     const camPos = cam.position;
     const surfY = surfaceHeight(camPos.x, camPos.z, time);
-    this.water.update(camPos);
     this.sky.update(camPos);
+    this.layerT = (this.layerT ?? 0) + 1;
+    if (this.layerT % 30 === 0) classifyLayers(this.scene, this.water.mesh, this.sky.mesh);
     const floraRange = camPos.y < 0.5 ? 140 : 70;
     this.reef.update(camPos, floraRange);
     this.kelp.update(camPos, floraRange);
@@ -726,6 +777,7 @@ class Game {
 
 const game = new Game();
 window.game = game;
+if (params.has('nolock')) import('./core/bench.js').then((b) => { window.bench = b; });
 game.init().catch((e) => {
   console.error(e);
   const t = document.querySelector('.load-text');

@@ -1,10 +1,12 @@
-// Postprocessing: subtle depth of field, bloom, filmic tone mapping,
-// per-zone color grade with an underwater wobble, grain and vignette.
+// Postprocessing: the multi-pass scene render (world, water, overlays), subtle depth
+// of field, bloom, filmic tone mapping, per-zone color grade with an underwater
+// wobble, grain and vignette.
 import * as THREE from 'three';
 import {
-  EffectComposer, RenderPass, EffectPass, BloomEffect, DepthOfFieldEffect,
+  EffectComposer, EffectPass, BloomEffect, DepthOfFieldEffect,
   VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect,
 } from 'postprocessing';
+import { ScenePass } from './scenepass.js';
 
 const GRADE_FRAG = /* glsl */ `
 uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT;
@@ -37,18 +39,21 @@ class GradeEffect extends Effect {
 
 export function createPost(renderer, scene, camera) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
-  composer.addPass(new RenderPass(scene, camera));
+  const scenePass = new ScenePass(scene, camera);
+  composer.addPass(scenePass);
   const dof = new DepthOfFieldEffect(camera, { focusDistance: 4, focusRange: 6, bokehScale: 1.2, resolutionScale: 0.5 });
   dof.target = new THREE.Vector3();
   const bloom = new BloomEffect({ intensity: 1.05, luminanceThreshold: 0.72, luminanceSmoothing: 0.28, mipmapBlur: true, radius: 0.72 });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const grade = new GradeEffect();
   const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.58 });
-  composer.addPass(new EffectPass(camera, dof));
+  const dofPass = new EffectPass(camera, dof);
+  composer.addPass(dofPass);
   composer.addPass(new EffectPass(camera, bloom, tone, grade, vignette));
   const G = grade.uniforms;
   return {
-    composer, dof, bloom, grade,
+    composer, scenePass, dof, dofPass, bloom, grade,
+    setTier(t) { dofPass.enabled = t.dof; },
     update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72) {
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);

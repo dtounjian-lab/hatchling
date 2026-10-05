@@ -12,7 +12,26 @@ export const U = {
   uCamUnder: { value: 0 },
   uWarm: { value: 0 }, // sunrise / sunset glow, 0..1
   uSkySun: { value: new THREE.Vector3(0.25, 1.0, 0.55).normalize() },
+  // multi-pass rendering: which side of the sea surface transparent overlays draw on
+  // (-1 below, +1 above, 0 both), plus what they need to rebuild world positions
+  uWaterSide: { value: 0 },
+  uInvViewProj: { value: new THREE.Matrix4() },
+  uInvRes: { value: new THREE.Vector2(1, 1) },
 };
+
+// Fragment clip for transparent overlays, so the half under the sea renders before
+// the water (and is refracted by it) and the half above renders after it.
+export const CLIP_HEAD = /* glsl */ `uniform float uWaterSide; uniform mat4 uInvViewProj; uniform vec2 uInvRes;`;
+export const CLIP_BODY = /* glsl */ `
+  if (uWaterSide != 0.0) {
+    vec4 wcP = uInvViewProj * vec4(gl_FragCoord.xy * uInvRes * 2.0 - 1.0, gl_FragCoord.z * 2.0 - 1.0, 1.0);
+    if (uWaterSide * (wcP.y / wcP.w) < 0.0) discard;
+  }`;
+const MAIN_RE = /void\s+main\s*\(\s*(void)?\s*\)\s*\{/;
+export function injectClip(shader) {
+  for (const k of ['uWaterSide', 'uInvViewProj', 'uInvRes']) shader.uniforms[k] = U[k];
+  shader.fragmentShader = shader.fragmentShader.replace(MAIN_RE, (m) => `${CLIP_HEAD}\n${m}\n${CLIP_BODY}\n`);
+}
 
 export const GLSL_NOISE = /* glsl */ `
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -80,8 +99,10 @@ export function patchMaterial(mat, opts = {}) {
   const cs = opts.caustics ?? 1.0;
   const rim = opts.rim ?? 0.0;
   mat.userData.uniforms = opts.uniforms || {};
+  const clipped = () => mat.transparent && !mat.userData.decal;
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor']) sh.uniforms[k] = U[k];
+    if (clipped()) injectClip(sh);
     Object.assign(sh.uniforms, mat.userData.uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON_HEAD}\n${GLSL_NOISE}\n${opts.vertexHead || ''}`)
@@ -117,7 +138,8 @@ export function patchMaterial(mat, opts = {}) {
         ${opts.fragEmissive || ''}`
       );
   };
-  mat.customProgramCacheKey = () => key;
+  mat.customProgramCacheKey = () => key + (clipped() ? '_wc' : '');
+  mat.userData.clipReady = true;
   return mat;
 }
 

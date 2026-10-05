@@ -1,11 +1,17 @@
-// The water surface: Gerstner swells, depth-based color (clear turquoise over
-// shallow sand, deep blue offshore), shoreline and crest foam, sky reflections
-// from above, and a shimmering Snell's window from below. The surf waves are
-// shared with gameplay (they push you), so JS and GLSL use the same formulas.
+// The water surface. Geometry: Gerstner swells, the surf and the swash sheet, shared
+// with gameplay through surfaceHeight() so JS and GLSL always agree. Shading adds the
+// GPU FFT ocean (ocean.js) as normal-only detail, so it never moves the surface.
+// From above: refraction of the real scene beneath with Beer-Lambert absorption over
+// the true water thickness, Fresnel at water's IOR, sky-cube reflections (plus
+// screen-space reflections on High), backlit crest scattering, a GGX sun glint and
+// foam from breaking crests, the swash and the folding Jacobian. From below: Snell's
+// window with dispersion at its rim, and total internal reflection outside it.
 import * as THREE from 'three';
 import { U, GLSL_NOISE, GLSL_SWASH } from '../core/shared.js';
-import { smoothstep } from '../core/util.js';
+import { smoothstep, lerp } from '../core/util.js';
 import { groundHeight } from './terrain.js';
+import { ZONE } from './atmosphere.js';
+import { MOON_DIR } from './sky.js';
 
 export const WAVE = { c: 5.2, L: 30, amp: 0.95 };
 
@@ -98,6 +104,274 @@ function heightTexture(x0, x1, z0, z1, w, h) {
   return tex;
 }
 
+const VERT = /* glsl */ `
+  uniform float uTime; uniform vec2 uCenter;
+  varying vec3 vW; varying vec3 vN; varying float vEnv; varying float vPh; varying float vCrest; varying float vSurf;
+  #include <fog_pars_vertex>
+  uniform sampler2D uHCoarse; uniform sampler2D uHFine;
+  varying float vSheet;
+  ${GLSL_WAVES}
+  ${GLSL_SWASH}
+  float groundV(vec2 p){
+    vec2 uf = (p - vec2(-72.0, -64.0)) / vec2(144.0, 176.0);
+    if (uf.x > 0.0 && uf.x < 1.0 && uf.y > 0.0 && uf.y < 1.0) return texture2D(uHFine, uf).r;
+    vec2 uc = (p - vec2(-330.0, -1460.0)) / vec2(660.0, 1630.0);
+    return texture2D(uHCoarse, clamp(uc, 0.0, 1.0)).r;
+  }
+  void main(){
+    vec3 base = position + vec3(uCenter.x, 0.0, uCenter.y);
+    vec2 xz = base.xz;
+    float env = surfEnv(xz.y);
+    vec3 disp = vec3(0.0); vec3 nrm = vec3(0.0, 1.0, 0.0);
+    gerstner(xz, uTime, 1.0 - env * 0.5, disp, nrm);
+    float e = 0.25;
+    float hs = surfH(xz, uTime);
+    float hx = surfH(xz + vec2(e, 0.0), uTime);
+    float hz = surfH(xz + vec2(0.0, e), uTime);
+    nrm += vec3(hs - hx, 0.0, hs - hz) / e;
+    vec3 wp = base + disp;
+    wp.y += hs;
+    // the swash sheet rides up over the sand behind its front
+    vSheet = 0.0;
+    if (wp.z > -8.0 && wp.z < 12.0) {
+      vec3 sw = swashFront(wp.x, uTime);
+      if (wp.z < sw.x) {
+        float th = (sw.z > 0.5 ? 0.13 : 0.07) * smoothstep(sw.x + 0.2, sw.x - 2.5, wp.z);
+        float lvl = groundV(wp.xz) + th;
+        if (lvl > wp.y) { vSheet = 1.0; wp.y = lvl; nrm = mix(nrm, vec3(0.0, 1.0, 0.0), 0.6); }
+      }
+    }
+    vN = normalize(nrm);
+    vW = wp;
+    vEnv = env;
+    vPh = surfPh(xz.y, uTime);
+    vCrest = disp.y;
+    vSurf = hs + surfEnv(xz.y) * ${f(WAVE.amp)} * 0.35;
+    vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const FRAG = /* glsl */ `
+  uniform float uTime; uniform float uDay; uniform float uWarm;
+  uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uUnderColor; uniform float uSunE;
+  uniform sampler2D uHCoarse; uniform sampler2D uHFine;
+  uniform sampler2D uOcean0; uniform sampler2D uOcean1; uniform sampler2D uOcean2;
+  uniform vec3 uOceanInvL; uniform float uChop; uniform float uWhitecaps;
+  uniform sampler2D uOpaque; uniform sampler2D uOpaqueDepth;
+  uniform mat4 uProj; uniform mat4 uInvProj; uniform mat4 uInvViewProj; uniform vec2 uInvRes;
+  uniform samplerCube uSky; uniform float uSkyLod;
+  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol;
+  uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1;
+  varying vec3 vW; varying vec3 vN; varying float vEnv; varying float vPh; varying float vCrest; varying float vSheet; varying float vSurf;
+  #include <fog_pars_fragment>
+  ${GLSL_SWASH}
+  ${GLSL_NOISE}
+  const float PI = 3.14159265;
+  float groundAt(vec2 p){
+    vec2 uf = (p - vec2(-72.0, -64.0)) / vec2(144.0, 176.0);
+    if (uf.x > 0.0 && uf.x < 1.0 && uf.y > 0.0 && uf.y < 1.0) return texture(uHFine, uf).r;
+    vec2 uc = (p - vec2(-330.0, -1460.0)) / vec2(660.0, 1630.0);
+    return texture(uHCoarse, clamp(uc, 0.0, 1.0)).r;
+  }
+  vec3 viewAt(vec2 uv, float d){ vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+  vec3 worldAt(vec2 uv, float d){ vec4 p = uInvViewProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+  vec2 uvOf(vec3 w){ vec4 c = uProj * viewMatrix * vec4(w, 1.0); return c.xy / c.w * 0.5 + 0.5; }
+  // exact unpolarized Fresnel reflectance for a dielectric (eta = n_transmitted / n_incident)
+  float fresnel(float c, float eta){
+    float g2 = eta * eta - 1.0 + c * c;
+    if (g2 < 0.0) return 1.0;
+    float g = sqrt(g2);
+    float A = (g - c) / (g + c);
+    float B = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);
+    return 0.5 * A * A * (1.0 + B * B);
+  }
+  vec3 sky(vec3 d, float lod){ return textureLod(uSky, d, lod).rgb; }
+  float zoneW(float z, float a, float b){ return smoothstep(-20.0, 20.0, z - b) * (1.0 - smoothstep(-20.0, 20.0, z - a)); }
+  vec3 bodyColor(float z){
+    return uZoneCol[0] * zoneW(z, 1e9, -80.0) + uZoneCol[1] * zoneW(z, -80.0, -420.0) + uZoneCol[2] * zoneW(z, -420.0, -720.0)
+      + uZoneCol[3] * zoneW(z, -720.0, -1050.0) + uZoneCol[4] * zoneW(z, -1050.0, -1e9);
+  }
+  #ifdef SSR
+  // screen-space reflection against the opaque scene, falls back to the sky cube
+  vec4 trace(vec3 wp, vec3 dir, float dist){
+    vec3 p = (viewMatrix * vec4(wp, 1.0)).xyz;
+    vec3 d = normalize((viewMatrix * vec4(dir, 0.0)).xyz);
+    if (d.z > 0.55) return vec4(0.0);
+    float stp = 0.2 + dist * 0.015;
+    p += d * stp * hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0);
+    for (int i = 0; i < 26; i++) {
+      p += d * stp; stp *= 1.13;
+      vec4 c = uProj * vec4(p, 1.0);
+      vec2 uv = c.xy / c.w * 0.5 + 0.5;
+      if (c.w <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+      float sz = viewAt(uv, texture(uOpaqueDepth, uv).r).z;
+      float diff = sz - p.z;
+      if (diff > 0.0 && diff < stp * 2.5 + 0.25) {
+        vec3 a = p - d * stp, b = p;
+        for (int k = 0; k < 4; k++) {
+          vec3 m = (a + b) * 0.5;
+          vec4 cm = uProj * vec4(m, 1.0);
+          vec2 um = cm.xy / cm.w * 0.5 + 0.5;
+          if (viewAt(um, texture(uOpaqueDepth, um).r).z - m.z > 0.0) b = m; else a = m;
+        }
+        vec4 cb = uProj * vec4(b, 1.0);
+        uv = cb.xy / cb.w * 0.5 + 0.5;
+        vec2 e = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(1.0), vec2(0.93), uv);
+        float fade = e.x * e.y * (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z);
+        return vec4(texture(uOpaque, uv).rgb, fade);
+      }
+    }
+    return vec4(0.0);
+  }
+  #endif
+  // GGX highlight of a distant light (sun or moon) plus a soft halo around it
+  vec3 glint(vec3 N, vec3 V, float NdV, float a2, vec3 Lg, vec3 col){
+    vec3 H = normalize(Lg + V);
+    float NdL = max(dot(N, Lg), 0.0), NdH = max(dot(N, H), 0.0);
+    float as2 = max(a2, 0.0016);
+    float dd = NdH * NdH * (as2 - 1.0) + 1.0;
+    float D = as2 / (PI * dd * dd);
+    float k = sqrt(as2) * 0.5;
+    float Gs = NdL / (NdL * (1.0 - k) + k) * NdV / (NdV * (1.0 - k) + k);
+    float Fh = fresnel(max(dot(H, V), 0.0), 1.333);
+    float hd = NdH * NdH * (0.06 - 1.0) + 1.0;
+    float halo = 0.06 / (PI * hd * hd);
+    return col * smoothstep(-0.02, 0.06, Lg.y) * (D * Fh * Gs / (4.0 * NdV) + halo * 0.012 * NdL);
+  }
+  void main(){
+    vec2 q = vW.xz;
+    vec3 toCam = cameraPosition - vW;
+    float dist = length(toCam);
+    vec3 V = toCam / dist;
+    vec3 L = normalize(uSunDir);
+    // ---- surface normal: swell and surf slopes plus the FFT detail cascades
+    vec3 Nm = normalize(vN);
+    vec2 sl = -Nm.xz / max(Nm.y, 0.2);
+    vec4 c0 = texture(uOcean0, q * uOceanInvL.x);
+    vec2 sd = c0.xy; float vr = max(c0.z - dot(c0.xy, c0.xy), 0.0); float jf = c0.w;
+    #if CASCADES > 1
+    vec4 c1 = texture(uOcean1, q * uOceanInvL.y);
+    sd += c1.xy; vr += max(c1.z - dot(c1.xy, c1.xy), 0.0); jf += c1.w;
+    #endif
+    #if CASCADES > 2
+    vec4 c2 = texture(uOcean2, q * uOceanInvL.z);
+    sd += c2.xy; vr += max(c2.z - dot(c2.xy, c2.xy), 0.0); jf += c2.w * 0.6;
+    #endif
+    float chop = uChop * (1.0 - vSheet * 0.8);
+    vec2 st = sl + sd * chop;
+    vr *= chop * chop;
+    vec3 N = normalize(vec3(-st.x, 1.0, -st.y));
+    // GGX roughness: slope variance the mips averaged away, plus unresolved capillaries
+    float a2 = 0.0015 + vr;
+    float lod = clamp(0.5 * log2(a2 * 6000.0), 0.0, uSkyLod);
+    float depthHere = vW.y - groundAt(q);
+
+    // ---- foam: breaking surf, swash, the shoreline, and whitecaps where the sea folds
+    float foam = 0.0, glowFoam = 0.0;
+    if (vEnv > 0.002 || q.y > -14.0) {
+      float front = smoothstep(0.16, 0.0, vPh) + smoothstep(0.93, 1.0, vPh) * 0.4;
+      float fn = fbm2(q * vec2(1.2, 2.6) + vec2(0.0, -uTime * 1.2));
+      float crest = vEnv * front * smoothstep(0.45, 0.7, fn + vEnv * 0.3);
+      float lf = fbm2(q * vec2(0.9, 1.9) + vec2(uTime * 0.1, -uTime * 0.6));
+      float lace = smoothstep(0.5, 0.56, lf) - smoothstep(0.6, 0.68, lf) + smoothstep(0.7, 0.75, lf) * 0.6;
+      float dep = max(depthHere, 0.0);
+      float swash = smoothstep(0.7, 0.05, dep) * (0.55 + 0.45 * sin(uTime * 0.9 + q.x * 0.05));
+      float shoreLine = smoothstep(0.18, 0.0, dep) * 0.9;
+      vec3 sf = swashFront(q.x, uTime);
+      float dF = sf.x - q.y;
+      float swFront = smoothstep(0.55, 0.04, dF) * smoothstep(-0.12, 0.04, dF);
+      float trail = smoothstep(2.5, 0.3, dF) * step(0.0, dF) * sf.z * 0.3;
+      float bub = smoothstep(0.55, 0.75, vnoise(q * vec2(3.0, 5.0) + vec2(0.0, uTime * 2.0)));
+      float sheetFoam = (swFront * (0.7 + 0.3 * lace) + trail * bub) * smoothstep(-6.0, -1.0, q.y) * (1.0 - smoothstep(10.0, 12.0, q.y));
+      float notSheet = 1.0 - vSheet;
+      foam = crest * 1.1 + (swash * lace * 0.55 + shoreLine * (0.25 + lace * 0.6)) * notSheet + vEnv * 0.08 * lace + sheetFoam;
+      glowFoam = crest + sheetFoam * 0.6;
+    }
+    // Jacobian whitecaps: smooth in texture space, broken into lacy bubbles here
+    float lacy = vnoise(q * 5.3 + vec2(uTime * 0.05, 0.0)) * 0.6 + vnoise(q * 15.7) * 0.4;
+    // fresh foam is solid white, older foam thins into lace before it fades
+    float caps = (smoothstep(0.18, 0.62, jf * (0.55 + 0.9 * lacy)) + smoothstep(0.58, 0.78, lacy) * smoothstep(0.03, 0.22, jf) * 0.5) * uWhitecaps;
+    caps += smoothstep(0.16, 0.22, vCrest) * smoothstep(0.55, 0.7, vnoise(q * 0.8 + uTime * 0.3)) * 0.35 * uWhitecaps;
+    foam = clamp(foam + caps, 0.0, 1.0);
+    vec3 skyIrr = sky(vec3(0.0, 1.0, 0.0), uSkyLod) * 0.85 + sky(normalize(vec3(V.x, 0.25, V.z)), uSkyLod - 1.0) * 0.15;
+
+    vec3 col;
+    if (gl_FrontFacing) {
+      float NdV = clamp(dot(N, V), 1e-3, 1.0);
+      float F = fresnel(NdV, 1.333);
+      vec3 R = reflect(-V, N);
+      R.y = abs(R.y);
+      vec3 refl = sky(R, lod);
+      #ifdef SSR
+        vec4 hit = trace(vW, R, dist);
+        refl = mix(refl, hit.rgb, hit.a);
+      #endif
+      // ---- refraction: where the bent ray meets what lies beneath
+      vec2 suv = gl_FragCoord.xy * uInvRes;
+      vec3 Tr = refract(-V, N, 0.75);
+      float along = min(max(depthHere, 0.0) / max(-Tr.y, 0.2), 24.0);
+      vec2 ruv = clamp(uvOf(vW + Tr * along), vec2(0.002), vec2(0.998));
+      float rd = texture(uOpaqueDepth, ruv).r;
+      float wz = viewAt(suv, gl_FragCoord.z).z;
+      // anything in front of the water (above the surface) must not leak into the refraction
+      if (viewAt(ruv, rd).z > wz - 0.02) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
+      vec3 seen = texture(uOpaque, ruv).rgb;
+      vec3 sw = worldAt(ruv, rd);
+      float path = rd > 0.99999 ? 1e4 : distance(sw, vW);
+      float down = max(vW.y - sw.y, 0.0);
+      vec3 Tv = exp(-uSigma * path);
+      vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
+      vec3 body = bodyColor(vW.z);
+      vec3 under = seen * Tv * Tl + body * (1.0 - Tv);
+      // light scattering through backlit crests
+      vec2 hv = normalize(-V.xz + 1e-4), hl = normalize(L.xz + 1e-4);
+      float back = pow(max(dot(hv, hl), 0.0), 3.0) * (1.0 - L.y * 0.55) * step(0.0, L.y);
+      float lift = clamp(vCrest * 4.0 + vSurf * 0.9 + 0.15, 0.0, 1.6);
+      under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.11;
+      // thin water at the shore reflects less of the sky
+      float thin = smoothstep(0.0, 0.08, path);
+      col = mix(under, refl, F * mix(0.45, 1.0, thin));
+      // ---- the sun and the moon: sharp GGX glints with soft halos
+      col += (glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) + glint(N, V, NdV, a2, uGlintDir1, uGlintCol1)) * thin;
+      float sunUp = smoothstep(-0.02, 0.06, L.y);
+      // ---- foam, lit like any rough white surface
+      vec3 foamCol = 0.9 * (uSunColor * uSunE * max(dot(Nm, L), 0.0) * sunUp / PI + skyIrr);
+      foamCol += vec3(0.3, 0.95, 0.9) * 0.6 * (1.0 - uDay) * min(glowFoam, 1.0);
+      col = mix(col, foamCol, foam);
+    } else {
+      // ---- from below: Snell's window, total internal reflection outside it
+      vec3 Dv = -V;
+      vec3 Nd = -N;
+      float ci = clamp(dot(V, Nd), 1e-3, 1.0);
+      float lw = max(lod - 1.0, 0.0);
+      vec3 tR = refract(Dv, Nd, 1.3310), tG = refract(Dv, Nd, 1.3335), tB = refract(Dv, Nd, 1.3372);
+      vec3 T = vec3(dot(tR, tR) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3310) : 0.0,
+                    dot(tG, tG) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3335) : 0.0,
+                    dot(tB, tB) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3372) : 0.0);
+      vec3 win = vec3(sky(tR, lw).r, sky(tG, lw).g, sky(tB, lw).b);
+      // the sun and moon through the window
+      if (dot(tG, tG) > 0.0) {
+        vec3 tn = normalize(tG);
+        float s0 = max(dot(tn, uGlintDir0), 0.0), s1 = max(dot(tn, uGlintDir1), 0.0);
+        win += uGlintCol0 * (pow(s0, 900.0) * 14.0 + pow(s0, 40.0) * 0.35) + uGlintCol1 * (pow(s1, 900.0) * 6.0 + pow(s1, 40.0) * 0.2);
+      }
+      vec3 rd = reflect(Dv, Nd);
+      vec3 mirror = uUnderColor * (0.5 + 0.5 * smoothstep(-0.7, 0.1, rd.y));
+      #ifdef SSR
+        vec4 hit = trace(vW, rd, dist);
+        mirror = mix(mirror, hit.rgb, hit.a * 0.9);
+      #endif
+      col = win * T + mirror * (1.0 - T);
+      vec3 foamBelow = skyIrr * 0.5 + uUnderColor * 0.3;
+      col = mix(col, foamBelow, foam * 0.75);
+    }
+    gl_FragColor = vec4(col, 1.0);
+    #include <fog_fragment>
+  }
+`;
+
 export function createWater(scene) {
   const N = 260;
   const g = new THREE.PlaneGeometry(2, 2, N, N);
@@ -115,172 +389,69 @@ export function createWater(scene) {
   const coarse = heightTexture(-330, 330, -1460, 170, 192, 480);
   const fine = heightTexture(-72, 72, -64, 112, 288, 352);
 
-  const uniforms = THREE.UniformsUtils.merge([
-    THREE.UniformsLib.fog,
-    {
-      uCenter: { value: new THREE.Vector2() },
-      uNightDeep: { value: new THREE.Color(0.004, 0.018, 0.032) },
-      uDayDeep: { value: new THREE.Color(0.008, 0.1, 0.2) },
-    },
-  ]);
-  uniforms.uHCoarse = { value: coarse };
-  uniforms.uHFine = { value: fine };
-  for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm']) uniforms[k] = U[k];
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uCenter: { value: new THREE.Vector2() } }]);
+  Object.assign(uniforms, {
+    uHCoarse: { value: coarse }, uHFine: { value: fine },
+    uOcean0: { value: null }, uOcean1: { value: null }, uOcean2: { value: null },
+    uOceanInvL: { value: new THREE.Vector3(1, 1, 1) }, uChop: { value: 1 }, uWhitecaps: { value: 0 },
+    uOpaque: { value: null }, uOpaqueDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uInvProj: { value: new THREE.Matrix4() },
+    uSky: { value: null }, uSkyLod: { value: 7 }, uSunE: { value: 1 },
+    uZoneCol: { value: ZONE.map(() => new THREE.Color()) },
+    uSigma: { value: new THREE.Vector3(0.32, 0.075, 0.07) },
+    uSssCol: { value: new THREE.Color(0.1, 0.62, 0.5) },
+    uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
+    uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
+  });
+  for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes']) uniforms[k] = U[k];
 
   const mat = new THREE.ShaderMaterial({
-    uniforms,
-    fog: true,
-    transparent: true,
-    side: THREE.DoubleSide,
-    depthWrite: true,
-    vertexShader: /* glsl */ `
-      uniform float uTime; uniform vec2 uCenter;
-      varying vec3 vW; varying vec3 vN; varying float vEnv; varying float vPh; varying float vCrest;
-      #include <fog_pars_vertex>
-      uniform sampler2D uHCoarse; uniform sampler2D uHFine;
-      varying float vSheet;
-      ${GLSL_WAVES}
-      ${GLSL_SWASH}
-      float groundV(vec2 p){
-        vec2 uf = (p - vec2(-72.0, -64.0)) / vec2(144.0, 176.0);
-        if (uf.x > 0.0 && uf.x < 1.0 && uf.y > 0.0 && uf.y < 1.0) return texture2D(uHFine, uf).r;
-        vec2 uc = (p - vec2(-330.0, -1460.0)) / vec2(660.0, 1630.0);
-        return texture2D(uHCoarse, clamp(uc, 0.0, 1.0)).r;
-      }
-      void main(){
-        vec3 base = position + vec3(uCenter.x, 0.0, uCenter.y);
-        vec2 xz = base.xz;
-        float env = surfEnv(xz.y);
-        vec3 disp = vec3(0.0); vec3 nrm = vec3(0.0, 1.0, 0.0);
-        gerstner(xz, uTime, 1.0 - env * 0.5, disp, nrm);
-        float e = 0.25;
-        float hs = surfH(xz, uTime);
-        float hx = surfH(xz + vec2(e, 0.0), uTime);
-        float hz = surfH(xz + vec2(0.0, e), uTime);
-        nrm += vec3(hs - hx, 0.0, hs - hz) / e;
-        vec3 wp = base + disp;
-        wp.y += hs;
-        // the swash sheet rides up over the sand behind its front
-        vSheet = 0.0;
-        if (wp.z > -8.0 && wp.z < 12.0) {
-          vec3 sw = swashFront(wp.x, uTime);
-          if (wp.z < sw.x) {
-            float th = (sw.z > 0.5 ? 0.13 : 0.07) * smoothstep(sw.x + 0.2, sw.x - 2.5, wp.z);
-            float lvl = groundV(wp.xz) + th;
-            if (lvl > wp.y) { vSheet = 1.0; wp.y = lvl; nrm = mix(nrm, vec3(0.0, 1.0, 0.0), 0.6); }
-          }
-        }
-        vN = normalize(nrm);
-        vW = wp;
-        vEnv = env;
-        vPh = surfPh(xz.y, uTime);
-        vCrest = disp.y;
-        vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime; uniform float uDay; uniform float uWarm; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uUnderColor;
-      uniform vec3 uNightDeep; uniform vec3 uDayDeep;
-      uniform sampler2D uHCoarse; uniform sampler2D uHFine;
-      varying vec3 vW; varying vec3 vN; varying float vEnv; varying float vPh; varying float vCrest; varying float vSheet;
-      #include <fog_pars_fragment>
-      ${GLSL_SWASH}
-      ${GLSL_NOISE}
-      float groundAt(vec2 p){
-        vec2 uf = (p - vec2(-72.0, -64.0)) / vec2(144.0, 176.0);
-        if (uf.x > 0.0 && uf.x < 1.0 && uf.y > 0.0 && uf.y < 1.0) return texture2D(uHFine, uf).r;
-        vec2 uc = (p - vec2(-330.0, -1460.0)) / vec2(660.0, 1630.0);
-        return texture2D(uHCoarse, clamp(uc, 0.0, 1.0)).r;
-      }
-      vec3 skyColor(vec3 R){
-        float h = max(R.y, 0.0);
-        vec3 nightC = mix(vec3(0.05, 0.09, 0.17), vec3(0.006, 0.012, 0.04), pow(h, 0.45));
-        vec3 dayC = mix(vec3(0.48, 0.72, 0.9), vec3(0.1, 0.32, 0.74), pow(h, 0.45));
-        vec3 c = mix(nightC, dayC, uDay);
-        float toward = max(dot(normalize(vec3(R.x, 0.0, R.z) + 1e-4), normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + 1e-4)), 0.0);
-        c += vec3(1.0, 0.5, 0.2) * uWarm * exp(-h * 4.0) * (0.4 + toward * toward);
-        return c;
-      }
-      void main(){
-        vec2 q = vW.xz;
-        // fine ripples on top of the swell
-        vec2 rip = vec2(fbm2(q * 0.35 + uTime * 0.25), fbm2(q * 0.35 - uTime * 0.21 + 5.3)) - 0.5;
-        vec2 rip2 = vec2(vnoise(q * 1.9 + uTime * 0.9), vnoise(q * 1.9 - uTime * 0.8 + 3.0)) - 0.5;
-        vec3 N = normalize(vN + vec3(rip.x + rip2.x * 0.4, 0.0, rip.y + rip2.y * 0.4) * 0.35);
-        vec3 V = normalize(cameraPosition - vW);
-        float depth = max(0.0, vW.y - groundAt(q));
-        vec3 col; float alpha = 1.0;
-        if (gl_FrontFacing) {
-          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-          vec3 R = reflect(-V, N);
-          vec3 refl = skyColor(R);
-          // light absorbed with depth: clear turquoise over sand, deep blue offshore
-          float absorb = 1.0 - exp(-depth * 0.2);
-          vec3 shallow = mix(vec3(0.03, 0.09, 0.11), vec3(0.12, 0.72, 0.68), uDay);
-          vec3 deep = mix(mix(uNightDeep, uDayDeep, uDay), vec3(0.22, 0.15, 0.1), uWarm * 0.45);
-          vec3 body = mix(shallow, deep, absorb);
-          // light scattering up through wave crests
-          body += mix(vec3(0.0, 0.05, 0.06), vec3(0.05, 0.3, 0.28), uDay) * smoothstep(0.0, 0.2, vCrest) * (1.0 - absorb * 0.5);
-          col = mix(body, refl, fres * 0.85);
-          float sd = max(dot(R, normalize(uSunDir)), 0.0);
-          col += uSunColor * (pow(sd, 400.0) * 7.0 + pow(sd, 60.0) * 0.45);
-          // foam: breaking crests, the swash on the sand, and whitecaps on steep swell
-          float front = smoothstep(0.16, 0.0, vPh) + smoothstep(0.93, 1.0, vPh) * 0.4;
-          float fn = fbm2(q * vec2(1.2, 2.6) + vec2(0.0, -uTime * 1.2));
-          float crest = vEnv * front * smoothstep(0.45, 0.7, fn + vEnv * 0.3);
-          float lf = fbm2(q * vec2(0.9, 1.9) + vec2(uTime * 0.1, -uTime * 0.6));
-          float lace = smoothstep(0.5, 0.56, lf) - smoothstep(0.6, 0.68, lf) + smoothstep(0.7, 0.75, lf) * 0.6;
-          float swash = smoothstep(0.7, 0.05, depth) * (0.55 + 0.45 * sin(uTime * 0.9 + q.x * 0.05));
-          float shoreLine = smoothstep(0.18, 0.0, depth) * 0.9;
-          float caps = smoothstep(0.17, 0.22, vCrest) * smoothstep(0.55, 0.7, vnoise(q * 0.8 + uTime * 0.3)) * 0.5;
-          // the leading edge of each swash: a bright lacy line of foam and bubbles
-          vec3 sf = swashFront(q.x, uTime);
-          float dF = sf.x - q.y;
-          float swFront = smoothstep(0.55, 0.04, dF) * smoothstep(-0.12, 0.04, dF);
-          float trail = smoothstep(2.5, 0.3, dF) * step(0.0, dF) * sf.z * 0.3;
-          float bub = smoothstep(0.55, 0.75, vnoise(q * vec2(3.0, 5.0) + vec2(0.0, uTime * 2.0)));
-          float sheetFoam = (swFront * (0.7 + 0.3 * lace) + trail * bub) * smoothstep(-6.0, -1.0, q.y) * (1.0 - smoothstep(10.0, 12.0, q.y));
-          float notSheet = 1.0 - vSheet;
-          float foam = clamp(crest * 1.1 + (swash * lace * 0.55 + shoreLine * (0.25 + lace * 0.6)) * notSheet + vEnv * 0.08 * lace + caps + sheetFoam, 0.0, 1.0);
-          vec3 foamCol = mix(vec3(0.55, 1.0, 0.95) * 1.9, vec3(1.0), uDay);
-          col = mix(col, foamCol, foam);
-          // see the sand through shallow water, opaque offshore
-          alpha = mix(0.32, 0.97, smoothstep(0.0, 6.0, depth));
-          alpha = max(alpha, fres * 0.95);
-          alpha = max(alpha, foam);
-          alpha *= smoothstep(0.0, 0.06, depth + 0.03);
-        } else {
-          N = -N;
-          vec3 D = -V; // camera ray going up
-          float cw = D.y + (N.x * D.x + N.z * D.z) * 0.6;
-          float window = smoothstep(0.58, 0.8, cw);
-          float shimmer = pow(vnoise(q * 3.0 + uTime * 1.5 + rip * 6.0), 6.0) * 2.0;
-          vec3 skyTint = mix(mix(vec3(0.12, 0.2, 0.3), vec3(0.75, 0.95, 1.0), uDay), vec3(1.0, 0.6, 0.42), uWarm * 0.75);
-          // the window shows the sky gradient, brightest straight up
-          skyTint *= 0.75 + 0.35 * smoothstep(0.7, 1.0, cw);
-          vec3 tir = uUnderColor * (0.72 + 0.35 * rip.x + 0.2 * smoothstep(0.0, 0.2, vCrest));
-          col = mix(tir, skyTint * (0.8 + shimmer * 0.45 * uDay), window);
-          float sd = max(dot(D, normalize(uSunDir + vec3(rip.x, 0.0, rip.y) * 0.4)), 0.0);
-          col += uSunColor * (pow(sd, 60.0) * 3.5 + pow(sd, 8.0) * 0.4) * (0.3 + 0.7 * uDay);
-          col += uSunColor * shimmer * 0.12 * (1.0 - window);
-          alpha = 1.0;
-        }
-        gl_FragColor = vec4(col, alpha);
-        #include <fog_fragment>
-      }
-    `,
+    uniforms, fog: true, side: THREE.DoubleSide, depthWrite: true,
+    defines: { CASCADES: 3 },
+    vertexShader: VERT, fragmentShader: FRAG,
   });
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 5;
   scene.add(mesh);
 
+  const tmp = new THREE.Color();
+  const SUNSET_GLINT = new THREE.Color(1.0, 0.6, 0.3);
   return {
-    mesh,
-    update(camPos) {
+    mesh, uniforms,
+    // tier: cascades and screen-space reflections
+    setTier(t, cascades) {
+      const d = mat.defines;
+      const ssr = !!t.ssr;
+      if (d.CASCADES === cascades && !!d.SSR === ssr) return;
+      d.CASCADES = cascades;
+      if (ssr) d.SSR = 1; else delete d.SSR;
+      mat.needsUpdate = true;
+    },
+    update(camPos, ctx) {
       uniforms.uCenter.value.set(Math.round(camPos.x), Math.round(camPos.z));
+      const { ocean, opaque, camera, skyCube, day, warm, sunE } = ctx;
+      if (ocean) {
+        const tx = ocean.textures;
+        uniforms.uOcean0.value = tx[0]; uniforms.uOcean1.value = tx[1] || tx[0]; uniforms.uOcean2.value = tx[2] || tx[0];
+        uniforms.uOceanInvL.value.set(1 / ocean.L.x, 1 / ocean.L.y, 1 / ocean.L.z);
+      }
+      if (opaque) { uniforms.uOpaque.value = opaque.texture; uniforms.uOpaqueDepth.value = opaque.depthTexture; }
+      if (camera) { uniforms.uProj.value.copy(camera.projectionMatrix); uniforms.uInvProj.value.copy(camera.projectionMatrixInverse); }
+      if (skyCube) { uniforms.uSky.value = skyCube.texture; uniforms.uSkyLod.value = skyCube.maxLod; }
+      uniforms.uSunE.value = sunE;
+      // the sun where the sky draws it, and the moon, each fading with the sky's own rules
+      uniforms.uGlintDir0.value.copy(U.uSkySun.value);
+      uniforms.uGlintCol0.value.setRGB(1, 0.95, 0.82).lerp(SUNSET_GLINT, warm).multiplyScalar(2.8 * Math.min(1, Math.max(day, warm) * 1.4));
+      uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * smoothstep(0.32, 0.04, day));
+      // color of optically deep water seen from above, per zone
+      ZONE.forEach((Z, i) => {
+        tmp.copy(Z.night).lerp(Z.day, day).multiplyScalar(lerp(0.2, 0.16, day));
+        tmp.lerp(new THREE.Color(0.06, 0.05, 0.08), warm * 0.25);
+        uniforms.uZoneCol.value[i].copy(tmp);
+      });
+      // calmer by the beach, more wind and whitecaps offshore
+      const z = camPos.z;
+      uniforms.uChop.value = lerp(0.55, 1.0, smoothstep(-6, -90, z)) * lerp(1, 1.12, smoothstep(-720, -1000, z));
+      uniforms.uWhitecaps.value = smoothstep(-30, -200, z) * lerp(0.55, 1.0, smoothstep(-400, -800, z));
     },
   };
 }

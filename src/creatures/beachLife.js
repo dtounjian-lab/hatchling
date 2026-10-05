@@ -10,8 +10,10 @@ import { rand, pick, clamp, damp, dampAngle, TAU, lerp } from '../core/util.js';
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
 
 // ------------------------------------------------------------------ decals
+// ground decals render with the world (before the water), not with the overlays
+const decalTag = (m) => { m.userData.decal = true; return m; };
 function decalMaterial(color, additive = false) {
-  return new THREE.ShaderMaterial({
+  return decalTag(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     uniforms: { uA: { value: 0 }, uColor: { value: new THREE.Color(color) }, uRing: { value: 0 } },
@@ -20,7 +22,7 @@ function decalMaterial(color, additive = false) {
       void main(){ float d = length(vUv - 0.5) * 2.0; float a = smoothstep(1.0, 0.2, d);
         a = mix(a, smoothstep(1.0, 0.85, d) * smoothstep(0.6, 0.8, d) + a * 0.5, uRing);
         gl_FragColor = vec4(uColor * (${additive ? 'a * uA' : '1.0'}), a * uA); }`,
-  });
+  }));
 }
 function decal(scene, size, color, additive) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), decalMaterial(color, additive));
@@ -175,7 +177,7 @@ function makeHuman() {
 }
 
 function humanShadowMat() {
-  return new THREE.ShaderMaterial({
+  return decalTag(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { uStride: { value: 0 }, uA: { value: 0.55 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -190,7 +192,7 @@ function humanShadowMat() {
         a *= smoothstep(0.0, 0.03, v);
         gl_FragColor = vec4(0.0, 0.0, 0.02, a);
       }`,
-  });
+  }));
 }
 
 export class BeachLife {
