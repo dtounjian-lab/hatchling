@@ -19,6 +19,7 @@ export const SPOTS = {
   openUnder: { ch: 3, day: 1, pos: [0, -20, -860], yaw: Math.PI, pitch: 0.12, mode: 'swim', growth: 0.8 },
   kelpUnder: { ch: 3, day: 1, pos: [10, -9, -560], yaw: Math.PI, pitch: 0.05, mode: 'swim', growth: 0.6 },
   sargBelow: { ch: 3, day: 1, pos: [0, -3.5, -505], yaw: 0, pitch: 0.7, mode: 'swim', growth: 0.6 },
+  studio: { ch: 1, day: 0.82, pos: [-16, null, 24], yaw: Math.PI * 1.1, pitch: 0, mode: 'land', growth: 0 },
   beachSwash: { ch: 1, day: 0.8, pos: [3, null, 3.5], yaw: Math.PI, pitch: -0.25, mode: 'land', growth: 0.35 },
   beachDay: { ch: 1, day: 1, pos: [4, null, 22], yaw: Math.PI * 1.15, pitch: 0.2, mode: 'land', growth: 0 },
   shallows: { ch: 3, day: 1, pos: [6, -3.2, -70], yaw: Math.PI * 0.85, pitch: -0.35, mode: 'swim', growth: 0.3 },
@@ -170,4 +171,33 @@ export async function play(game, budgetMs = 35000) {
     st.stage++;
   }
   return { stage: st.stage, of: STAGES.length, log: st.log, state: G.state, errs: (window.__errs || []).slice(0, 8) };
+}
+
+// Close-up portraits of a species at a growth stage, lit by daylight on dry sand.
+// Views are offsets in the turtle's own frame (scaled by her size), looking at her head.
+const VIEWS = {
+  front: [0.55, 0.32, 1.25, 0.0, 0.05, 0.42],
+  side: [1.35, 0.42, 0.25, 0.0, 0.04, 0.1],
+  top: [0.5, 1.45, -0.5, 0.0, 0.0, 0.1],
+};
+export async function portrait(game, spId, growth, tag, views = ['front', 'side', 'top']) {
+  const { SPECIES } = await import('../species.js');
+  const sp = SPECIES.find((x) => x.id === spId);
+  const G = game, P = G.player;
+  P.setSpecies(sp);
+  G.species = sp;
+  await setupSpot(G, 'studio');
+  P.growth = growth;
+  for (let i = 0; i < 4; i++) G.step(0.1);
+  const grp = P.model.group, cam = G.camera, out = [];
+  grp.updateMatrixWorld(true);
+  for (const v of views) {
+    const [ox, oy, oz, lx, ly, lz] = VIEWS[v];
+    cam.position.copy(grp.localToWorld(new THREE.Vector3(ox, oy, oz)));
+    cam.lookAt(grp.localToWorld(new THREE.Vector3(lx, ly, lz)));
+    cam.updateMatrixWorld();
+    G.post.dof.target.copy(grp.localToWorld(new THREE.Vector3(0, 0.05, 0.3)));
+    out.push(await capture(G, `${tag}-${spId}-${growth}-${v}`, 640));
+  }
+  return out;
 }

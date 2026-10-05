@@ -1,4 +1,5 @@
 // Species definitions: look, stats, diet.
+import * as THREE from 'three';
 import { smoothstep } from './core/util.js';
 
 export const FOODS = {
@@ -39,6 +40,7 @@ export const SPECIES = [
     colors: {
       shellA: '#7c3d1c', shellB: '#c47a3a', plastron: '#f2d6a0', skinA: '#6e3f20', skinB: '#e8bc7a',
     },
+    hatch: { shellA: '#3a2a1f', shellB: '#5b4433', plastron: '#cdb89c', skinA: '#3b2b20', skinB: '#a8957c' },
     pattern: 1, skinPattern: 0, shellType: 'dome', headType: 'normal',
     stats: { speed: 1.0, agility: 0.95, size: 1.08, dive: 1.1, health: 1.25, accel: 1.0 },
     pips: { Speed: 3, Agility: 2, Size: 4, Diving: 3 },
@@ -58,6 +60,7 @@ export const SPECIES = [
     colors: {
       shellA: '#4f5b2a', shellB: '#caa453', plastron: '#efe3b6', skinA: '#3b4526', skinB: '#e0d59a',
     },
+    hatch: { shellA: '#1c1f1e', shellB: '#30363a', plastron: '#f0f1ec', skinA: '#1e2221', skinB: '#eceee8' },
     pattern: 0, skinPattern: 0, shellType: 'dome', headType: 'normal',
     stats: { speed: 1.0, agility: 1.0, size: 1.0, dive: 1.0, health: 1.0, accel: 1.0 },
     pips: { Speed: 3, Agility: 3, Size: 3, Diving: 3 },
@@ -79,6 +82,7 @@ export const SPECIES = [
     colors: {
       shellA: '#18202c', shellB: '#c9d4de', plastron: '#d9d6d0', skinA: '#1c2433', skinB: '#d3dbe4',
     },
+    hatch: { shellA: '#13161b', shellB: '#e8ebef', plastron: '#e6e7e9', skinA: '#14171c', skinB: '#e8ebef' },
     pattern: 2, skinPattern: 1, shellType: 'ridged', headType: 'normal',
     stats: { speed: 1.22, agility: 0.72, size: 1.45, dive: 1.6, health: 1.2, accel: 0.9 },
     pips: { Speed: 5, Agility: 1, Size: 5, Diving: 5 },
@@ -100,6 +104,7 @@ export const SPECIES = [
     colors: {
       shellA: '#3b1d0c', shellB: '#df922e', plastron: '#f0d89e', skinA: '#4a2d16', skinB: '#ecc37c',
     },
+    hatch: { shellA: '#352214', shellB: '#5e3f25', plastron: '#d9c5a4', skinA: '#352316', skinB: '#ab9070' },
     pattern: 3, skinPattern: 0, shellType: 'serrated', headType: 'hooked',
     stats: { speed: 1.0, agility: 1.38, size: 0.9, dive: 0.95, health: 0.95, accel: 1.1 },
     pips: { Speed: 3, Agility: 5, Size: 2, Diving: 2 },
@@ -119,6 +124,7 @@ export const SPECIES = [
     colors: {
       shellA: '#646a5c', shellB: '#a3a88f', plastron: '#f1eee0', skinA: '#676d5f', skinB: '#cdd1bd',
     },
+    hatch: { shellA: '#272a2a', shellB: '#3f4446', plastron: '#dcddd8', skinA: '#292c2c', skinB: '#aeb1ad' },
     pattern: 4, skinPattern: 0, shellType: 'round', headType: 'normal',
     stats: { speed: 1.05, agility: 1.25, size: 0.78, dive: 0.9, health: 0.9, accel: 1.35 },
     pips: { Speed: 3, Agility: 4, Size: 1, Diving: 2 },
@@ -129,6 +135,18 @@ export const SPECIES = [
     },
   },
 ];
+
+// Colors at a growth stage: hatchling palette blending into the adult one.
+const _ca = new THREE.Color(), _cb = new THREE.Color();
+export function speciesColors(sp, m, out = {}) {
+  const k = smoothstep(0.08, 0.6, m);
+  for (const key of ['shellA', 'shellB', 'plastron', 'skinA', 'skinB']) {
+    _ca.set(sp.hatch ? sp.hatch[key] : sp.colors[key]);
+    _cb.set(sp.colors[key]);
+    (out[key] = out[key] || new THREE.Color()).copy(_ca).lerp(_cb, k);
+  }
+  return out;
+}
 
 export function speciesById(id) {
   return SPECIES.find((s) => s.id === id) || SPECIES[0];

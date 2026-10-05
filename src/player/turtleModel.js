@@ -2,6 +2,7 @@
 // Shared by the player, the mate, the title turtle and the instanced crowd.
 import * as THREE from 'three';
 import { std, phys } from '../core/shared.js';
+import { speciesColors } from '../species.js';
 import { lerp, TAU } from '../core/util.js';
 
 // ---------------------------------------------------------------- geometry
@@ -21,7 +22,7 @@ function shellGeo(variant = 'dome') {
         const k = 1 + 0.11 * b * (1 - z * z * 0.7);
         x *= k; y *= k;
       }
-      if (y < 0) y *= 0.42;
+      if (y < 0) y = -0.4 * Math.pow(-y, 1.25);
       if (z < 0) { x *= 1 - 0.42 * Math.pow(-z, 1.4); y *= 1 - 0.3 * z * z; z *= 1.14; }
       y *= 1 + 0.08 * Math.cos(z * 1.4);
       p.setXYZ(i, x, y, z);
@@ -29,24 +30,28 @@ function shellGeo(variant = 'dome') {
     g.computeVertexNormals();
     return g;
   }
-  const g = new THREE.SphereGeometry(1, 64, 32);
+  const g = new THREE.SphereGeometry(1, 72, 40);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const rim = Math.exp(-Math.pow(y / 0.14, 2));
-    if (y < 0) y *= 0.42;
+    const rim = Math.exp(-Math.pow(y / 0.12, 2));
+    // a low, slightly flattened carapace over a flat plastron
+    if (y > 0) y *= 0.9 + 0.1 * (1 - Math.abs(x));
+    else y = -0.38 * Math.pow(-y, 1.35);
     const taper = variant === 'round' ? 0.08 : variant === 'serrated' ? 0.3 : 0.24;
     if (z < 0) x *= 1 - taper * Math.pow(-z, 1.6);
-    if (variant === 'serrated') {
-      // hawksbill: saw-toothed rear margin
-      const ang = Math.atan2(z, x);
-      const saw = (ang * 13) / (Math.PI * 2) - Math.floor((ang * 13) / (Math.PI * 2));
-      const back = Math.min(1, Math.max(0, (-z + 0.1) / 0.6));
-      const d = 0.07 * saw * rim * back;
-      const l = Math.hypot(x, z) || 1;
-      x += (x / l) * d; z += (z / l) * d;
-      y *= 1.08;
-    }
+    // the marginal scutes flare out into a thin lip
+    const l0 = Math.hypot(x, z) || 1;
+    x += (x / l0) * 0.035 * rim; z += (z / l0) * 0.035 * rim;
+    // scalloped rear margin (deep and saw-toothed on the hawksbill)
+    const ang = Math.atan2(z, x);
+    const n = variant === 'serrated' ? 13 : 22;
+    const saw = (ang * n) / (Math.PI * 2) - Math.floor((ang * n) / (Math.PI * 2));
+    const back = Math.min(1, Math.max(0, (-z + 0.1) / 0.6));
+    const d = (variant === 'serrated' ? 0.07 * saw : 0.022 * Math.sin(saw * Math.PI)) * rim * back;
+    const l = Math.hypot(x, z) || 1;
+    x += (x / l) * d; z += (z / l) * d;
+    if (variant === 'serrated') y *= 1.08;
     if (variant === 'round') x *= 1.03;
     y *= 1 + 0.08 * Math.cos(z * 1.4);
     p.setXYZ(i, x, y, z);
@@ -55,51 +60,98 @@ function shellGeo(variant = 'dome') {
   return g;
 }
 
+// part ids for the skin shader: 0 head and neck, 1 front flipper, 2 rear flipper, 3 tail
+function tagPart(g, part) {
+  const n = g.attributes.position.count;
+  g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
+  if (!g.attributes.aFlip) g.setAttribute('aFlip', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  return g;
+}
+
+// Head with a short neck that tucks into the shell. Unit space: +z forward,
+// eyes at about (+-0.63, 0.4, 0.41), the beak tip at z ~ 1, the neck back to z ~ -1.9.
+const EYE_DIR = new THREE.Vector3(0.63, 0.4, 0.41).normalize();
 function headGeo(variant = 'normal') {
-  const g = new THREE.SphereGeometry(1, 32, 24);
+  const g = new THREE.SphereGeometry(1, 56, 40);
   const p = g.attributes.position;
+  const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (z > 0) { const k = 1 - 0.28 * z * z; x *= k; y *= 1 - 0.18 * z * z; }
-    if (y < 0) y *= 0.8;
+    v.set(Math.abs(x), y, z).normalize();
+    // eye sockets: a soft hollow ringed by a raised lid
+    const de = Math.acos(Math.min(1, v.dot(EYE_DIR)));
+    const socket = -0.06 * Math.exp(-Math.pow(de / 0.17, 2)) + 0.045 * Math.exp(-Math.pow((de - 0.29) / 0.07, 2));
+    x *= 1 + socket; y *= 1 + socket; z *= 1 + socket;
+    // a flatter crown and a rounded jaw
+    if (y > 0) y *= 0.88; else y *= 0.82;
+    // the snout narrows to a blunt beak; the lower jaw tucks back under it
+    if (z > 0) {
+      const t = Math.pow(z, 1.3);
+      x *= 1 - 0.36 * t;
+      y *= y > 0 ? 1 - 0.2 * t : 1 - 0.34 * t;
+      if (y < 0) z *= 1 - 0.08 * Math.min(1, -y * 3);
+    }
+    // a faint groove along the mouth line, curving down toward the cheeks (a gentle smile)
+    if (z > -0.1) {
+      const my = -0.13 - 0.2 * Math.max(0, 0.85 - z);
+      const gr = Math.exp(-Math.pow((y - my) / 0.035, 2)) * Math.min(1, (z + 0.1) * 3);
+      x *= 1 - 0.025 * gr; y -= 0.012 * gr;
+    }
+    // the neck: behind the head it narrows into a soft, folded tube
+    if (z < -0.35) {
+      const u = Math.min(1, (-z - 0.35) / 0.65);
+      const k = 1 - 0.42 * u * u * (3 - 2 * u);
+      const fold = 1 + 0.025 * Math.sin(z * 26) * u;
+      x *= k * fold; y *= k * fold;
+      z = -0.35 + (z + 0.35) * 2.5;
+    }
     if (variant === 'hooked') {
       // hawksbill: narrow, pointed beak whose upper jaw hooks down
-      const t = Math.max(0, z - 0.3);
-      x *= 1 - t * 0.55;
-      z *= 1 + Math.max(0, z) * 0.22;
-      if (y > -0.35) y -= t * t * 1.25;
+      const t = Math.max(0, z - 0.35);
+      x *= 1 - t * 0.45;
+      z *= 1 + Math.max(0, z) * 0.14;
+      if (y > -0.35) y -= t * t * 0.85;
     }
     p.setXYZ(i, x, y, z);
   }
   g.computeVertexNormals();
-  return g;
+  return tagPart(g, 0);
 }
 
-function flipperGeo(width, thick, sweep, side) {
-  const g = new THREE.SphereGeometry(1, 26, 12);
+// Flippers: front ones are long, slender blades swept back like a wing; rear ones
+// are short rounded paddles. aFlip = (0 root .. 1 tip, -1 trailing .. 1 leading edge).
+function flipperGeo(width, thick, sweep, side, front) {
+  const g = new THREE.SphereGeometry(1, 36, 14);
   const p = g.attributes.position;
+  const fl = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const t = (x + 1) / 2;
-    const w = width * (0.32 + 0.68 * Math.sin(Math.PI * Math.pow(t, 0.72))) * (1 - 0.55 * Math.pow(t, 2.5)) + 0.02;
+    const prof = front
+      ? (0.34 + 0.66 * Math.sin(Math.PI * Math.pow(t, 0.62))) * (1 - 0.72 * Math.pow(t, 2.4))
+      : (0.5 + 0.5 * Math.sin(Math.PI * Math.pow(t, 0.8))) * (1 - 0.32 * Math.pow(t, 3));
+    const w = width * prof + 0.015;
     const X = t * side;
-    const Z = z * w - sweep * t * t;
-    const Y = y * thick * (1 - 0.55 * t) - 0.04 * t * t;
+    // a gentle backward sickle curve, and a cambered, thinning blade
+    const Z = z * w - sweep * Math.pow(t, front ? 1.7 : 2) + (front ? 0.05 * Math.sin(Math.PI * t) : 0);
+    const Y = y * thick * (1 - 0.62 * t) * (1 + (front ? 0.5 : 0.2) * Math.exp(-t * 9)) - 0.04 * t * t + 0.025 * Math.sin(Math.PI * t) * (1 - z * z);
     p.setXYZ(i, X, Y, Z);
+    fl[i * 2] = t; fl[i * 2 + 1] = z;
   }
   if (side < 0) {
     const idx = g.index.array;
     for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 2]; idx[i + 2] = t; }
   }
   g.computeVertexNormals();
-  return g;
+  g.setAttribute('aFlip', new THREE.BufferAttribute(fl, 2));
+  return tagPart(g, front ? 1 : 2);
 }
 
 function tailGeo() {
-  const g = new THREE.ConeGeometry(1, 1, 8, 1);
+  const g = new THREE.ConeGeometry(1, 1, 12, 3);
   g.rotateX(-Math.PI / 2);
   g.translate(0, 0, -0.5);
-  return g;
+  return tagPart(g, 3);
 }
 
 let GEO = null;
@@ -108,11 +160,11 @@ export function turtleGeos() {
   GEO = {
     shells: { dome: shellGeo('dome'), ridged: shellGeo('ridged'), serrated: shellGeo('serrated'), round: shellGeo('round') },
     heads: { normal: headGeo('normal'), hooked: headGeo('hooked') },
-    eye: new THREE.SphereGeometry(1, 16, 12),
-    ffR: flipperGeo(0.3, 0.07, 0.34, 1),
-    ffL: flipperGeo(0.3, 0.07, 0.34, -1),
-    rfR: flipperGeo(0.5, 0.1, 0.12, 1),
-    rfL: flipperGeo(0.5, 0.1, 0.12, -1),
+    eye: new THREE.SphereGeometry(1, 28, 20),
+    ffR: flipperGeo(0.25, 0.065, 0.42, 1, true),
+    ffL: flipperGeo(0.25, 0.065, 0.42, -1, true),
+    rfR: flipperGeo(0.5, 0.09, 0.1, 1, false),
+    rfL: flipperGeo(0.5, 0.09, 0.1, -1, false),
     tail: tailGeo(),
   };
   GEO.shell = GEO.shells.dome;
@@ -127,7 +179,9 @@ const vec2 SEEDS[13] = vec2[13](
   vec2(0.49, 0.44), vec2(-0.49, 0.44), vec2(0.57, 0.11), vec2(-0.57, 0.11),
   vec2(0.55, -0.22), vec2(-0.55, -0.22), vec2(0.42, -0.52), vec2(-0.42, -0.52));
 // hgt: relief for the bump (scute seams are grooves, growth rings ripple each plate)
-vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat, out float hgt){
+// mat: maturity (hatchlings get a raised keel and a pale trim around the margin)
+vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat, float mat, out float hgt){
+  float young = 1.0 - smoothstep(0.08, 0.55, mat);
   if (p.y < -0.03) {
     vec2 q = p.xz;
     float seam = min(abs(q.x) * 1.4, abs(fract(q.y * 2.3) - 0.5) * 0.7);
@@ -144,6 +198,8 @@ vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat, out float hgt){
     float sp = step(0.8, vnoise(q * 30.0)) * (0.5 + 0.5 * vnoise(q * 70.0));
     vec3 col = mix(A, B, sp * 0.55);
     col = mix(col, A * 2.2 + 0.035, ridge * 0.55);
+    // leatherback hatchlings: bright stripes along every ridge
+    col = mix(col, B, ridge * young * 0.85);
     hgt = ridge * 0.8 + sp * 0.1;
     return col;
   }
@@ -181,7 +237,12 @@ vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat, out float hgt){
     col = mix(A, B, 0.22 * n + 0.12 * streak);
   }
   col *= 0.9 + 0.1 * rings;
+  // each plate a slightly different shade
+  col *= 0.92 + 0.16 * fract(sin(dot(s1, vec2(12.9898, 78.233))) * 43758.5453);
+  // hatchlings: a pale rim around the margin
+  col = mix(col, C * 0.92, smoothstep(0.07, 0.0, p.y) * young * 0.7);
   hgt = smoothstep(0.0, 0.06, seam) * (0.88 + 0.12 * rings) + n * 0.05;
+  hgt += (1.0 - smoothstep(0.0, 0.08, abs(q.x))) * (1.0 - smoothstep(0.55, 0.8, abs(q.y))) * young * 0.7;
   if (pat > 2.5 && pat < 3.5) hgt += smoothstep(-0.22, 0.14, (q - s1).y) * 0.35;
   float seamLine = 1.0 - smoothstep(0.0, 0.03, seam);
   vec3 seamCol = (pat > 2.5 && pat < 3.5) ? B * 1.25 : (pat < 0.5 ? B * 1.15 : A * 0.5);
@@ -190,12 +251,12 @@ vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat, out float hgt){
 }
 `;
 
-function shellMaterial(instanced) {
+function shellMaterial(instanced, wet) {
   const u = instanced
-    ? { uGlow: { value: 0 } }
+    ? { uGlow: { value: 0 }, uWet: wet }
     : {
       uColA: { value: new THREE.Color() }, uColB: { value: new THREE.Color() }, uColC: { value: new THREE.Color() },
-      uPat: { value: new THREE.Vector2() }, uGlow: { value: 0 },
+      uPat: { value: new THREE.Vector2() }, uGlow: { value: 0 }, uWet: wet,
     };
   const vHead = instanced
     ? 'attribute vec3 aColA; attribute vec3 aColB; attribute vec3 aColC; attribute vec2 aPat;'
@@ -205,7 +266,7 @@ function shellMaterial(instanced) {
     : 'vColA = uColA; vColB = uColB; vColC = uColC; vPat = uPat;';
   // a wet shell: keratin plates under a glossy clear coat of seawater
   return phys(
-    { roughness: 0.6, metalness: 0.0, clearcoat: 0.45, clearcoatRoughness: 0.16 },
+    { roughness: 0.6, metalness: 0.0, clearcoat: 0.4, clearcoatRoughness: 0.16 },
     {
       key: 'shell' + (instanced ? 'I' : 'S'),
       uniforms: u,
@@ -213,11 +274,16 @@ function shellMaterial(instanced) {
       caustics: 1.0,
       vertexHead: vHead + 'varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat;',
       vertexTransform: vAssign,
-      fragHead: 'uniform float uGlow; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat;' + SHELL_FN,
+      fragHead: 'uniform float uGlow; uniform float uWet; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat;' + SHELL_FN,
+      // wet keratin is glossy, dry is matte
+      fragRoughness: 'roughnessFactor = mix(0.72, 0.42, uWet);',
       fragDiffuse: `
         float shellH = 0.0;
-        vec3 sc = shellPattern(vObj, vColA, vColB, vColC, vPat.x, shellH);
-        sc *= mix(0.8, 1.0, vPat.y);
+        vec3 sc = shellPattern(vObj, vColA, vColB, vColC, vPat.x, vPat.y, shellH);
+        sc *= mix(0.88, 1.0, vPat.y);
+        // dry on the sand: a dusting of grains, heaviest low on the shell
+        float dust = (1.0 - uWet) * smoothstep(0.25, -0.2, vObj.y) * smoothstep(0.45, 0.8, vnoise(vObj.xz * 38.0 + vObj.y * 21.0) * 0.7 + vnoise(vObj.xz * 9.0) * 0.5);
+        sc = mix(sc, vec3(0.78, 0.71, 0.56), dust * 0.4);
         diffuseColor.rgb = sc;
       `,
       fragNormal: `
@@ -240,8 +306,23 @@ function shellMaterial(instanced) {
   );
 }
 
-function skinMaterial(instanced) {
-  const u = instanced ? {} : { uSkinA: { value: new THREE.Color() }, uSkinB: { value: new THREE.Color() }, uSkinPat: { value: new THREE.Vector2() } };
+// Voronoi with a per-cell random value: (f1, f2, cell hash)
+const GLSL_SCALES = /* glsl */ `
+vec3 scales(vec3 p){
+  vec3 i = floor(p), f = fract(p);
+  float f1 = 8.0, f2 = 8.0, h = 0.0;
+  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec3 g = vec3(float(x), float(y), float(z));
+    vec3 r = g + hash33(i + g) * 0.85 - f;
+    float d = dot(r, r);
+    if (d < f1) { f2 = f1; f1 = d; h = hash13(i + g + 7.1); } else if (d < f2) { f2 = d; }
+  }
+  return vec3(sqrt(f1), sqrt(f2), h);
+}
+`;
+
+function skinMaterial(instanced, wet) {
+  const u = instanced ? { uWet: wet } : { uSkinA: { value: new THREE.Color() }, uSkinB: { value: new THREE.Color() }, uSkinPat: { value: new THREE.Vector2() }, uWet: wet };
   const vHead = instanced ? 'attribute vec3 aSkinA; attribute vec3 aSkinB; attribute vec2 aSkinPat;' : 'uniform vec3 uSkinA; uniform vec3 uSkinB; uniform vec2 uSkinPat;';
   const vAssign = instanced ? 'vSkinA = aSkinA; vSkinB = aSkinB; vSkinPat = aSkinPat;' : 'vSkinA = uSkinA; vSkinB = uSkinB; vSkinPat = uSkinPat;';
   return std(
@@ -249,7 +330,7 @@ function skinMaterial(instanced) {
     {
       key: 'skin' + (instanced ? 'I' : 'S'),
       uniforms: u,
-      rim: 0.3,
+      rim: 0.22,
       caustics: 0.8,
       // light scattering under the skin: thin flipper edges glow when backlit
       translucency: 0.35,
@@ -260,41 +341,112 @@ function skinMaterial(instanced) {
           totalEmissiveRadiance += diffuseColor.rgb * uSunColor * vec3(1.0, 0.72, 0.58) * wrap * 0.18 * smoothstep(-0.05, 0.1, Ls.y);
         }
       `,
-      vertexHead: vHead + 'varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat;',
-      vertexTransform: vAssign,
-      fragHead: 'varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat;',
+      vertexHead: vHead + 'attribute float aPart; attribute vec2 aFlip; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; varying float vPart; varying vec2 vFlip;',
+      vertexTransform: vAssign + 'vPart = aPart; vFlip = aFlip;',
+      fragHead: 'uniform float uWet; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; varying float vPart; varying vec2 vFlip; float skinSeam = 0.0;' + GLSL_SCALES,
+      fragRoughness: 'roughnessFactor = mix(0.78, 0.4, uWet) + skinSeam * 0.1;',
       fragDiffuse: `
-        vec2 vr = voronoi3(vObj * 5.5);
-        float edge = vr.y - vr.x;
-        vec3 c;
-        if (vSkinPat.x < 0.5) {
-          c = mix(mix(vSkinA, vSkinB, 0.7), vSkinA, smoothstep(0.02, 0.13, edge));
-        } else {
-          float spot = (1.0 - smoothstep(0.12, 0.2, vr.x)) * step(0.6, hash13(floor(vObj * 5.5) + 3.0));
-          c = mix(vSkinA, vSkinB, spot * 0.85);
+        {
+          vec3 A = vSkinA, B = vSkinB;
+          float mat = vSkinPat.y;
+          float young = 1.0 - smoothstep(0.08, 0.55, mat);
+          vec3 c = A;
+          float under = smoothstep(0.02, -0.4, vObj.y);
+          if (vPart < 0.5) {
+            // head and neck
+            bool neck = vObj.z < -0.5;
+            // big plates on the crown and cheeks, small scales on the throat and neck
+            float sc = neck ? 9.0 : mix(3.4, 6.5, smoothstep(0.1, -0.5, vObj.y));
+            vec3 v = scales(vObj * sc);
+            float seam = 1.0 - smoothstep(0.015, 0.05, v.y - v.x);
+            vec3 plate = A * (0.86 + 0.28 * v.z) * (0.92 + 0.08 * smoothstep(0.0, 0.4, v.x));
+            c = mix(plate, mix(A, B, 0.75), seam * mix(0.35, 0.9, mat));
+            skinSeam = seam;
+            if (neck) c *= 0.93 + 0.07 * sin(vObj.z * 26.0);
+            c = mix(c, B * 0.96, under);
+            // the beak: horn, a little lighter, with a darker cutting edge
+            float beak = smoothstep(0.6, 0.74, vObj.z);
+            c = mix(c, mix(A, vec3(0.42, 0.36, 0.27), 0.45) * 1.1, beak * 0.85);
+            // the mouth line curves back and down: a gentle, permanent smile
+            float my = -0.13 - 0.2 * max(0.0, 0.85 - vObj.z);
+            float mouth = (1.0 - smoothstep(0.012, 0.03, abs(vObj.y - my))) * smoothstep(-0.12, 0.1, vObj.z);
+            c = mix(c, A * 0.2, mouth * 0.85);
+            // nostrils
+            float nos = 1.0 - smoothstep(0.025, 0.045, length(vec3(abs(vObj.x) - 0.11, vObj.y - 0.1, vObj.z - 0.86)));
+            c = mix(c, A * 0.15, nos);
+          } else if (vPart < 2.5) {
+            // flippers: larger plates along the leading edge, fine scales behind
+            float lead = smoothstep(-0.1, 0.8, vFlip.y);
+            vec3 v = scales(vObj * mix(16.0, 8.0, lead));
+            float seam = 1.0 - smoothstep(0.015, 0.06, v.y - v.x);
+            c = mix(A * (0.86 + 0.28 * v.z), mix(A, B, 0.7), seam * mix(0.3, 0.85, mat));
+            skinSeam = seam;
+            c = mix(c, B * 0.96, under);
+            // a pale trailing edge, bright on hatchlings
+            float edge = smoothstep(-0.55, -0.92, vFlip.y) + smoothstep(0.86, 0.99, vFlip.x) * 0.6;
+            c = mix(c, mix(B, vec3(0.92), 0.4), clamp(edge, 0.0, 1.0) * (0.15 + 0.75 * young));
+          } else {
+            vec3 v = scales(vObj * 9.0);
+            c = mix(A * (0.85 + 0.3 * v.z), mix(A, B, 0.6), (1.0 - smoothstep(0.03, 0.1, v.y - v.x)) * 0.5);
+            c = mix(c, B * 0.9, under);
+          }
+          if (vSkinPat.x > 0.5) {
+            // leatherback: smooth dark skin speckled with pale spots
+            vec3 v = scales(vObj * 7.0);
+            c = mix(A, B * 0.85, (1.0 - smoothstep(0.1, 0.2, v.x)) * step(0.62, v.z));
+            c = mix(c, B * 0.9, under * 0.7);
+            if (vPart > 0.5 && vPart < 2.5) c = mix(c, B, smoothstep(-0.6, -0.92, vFlip.y) * (0.2 + 0.7 * young));
+          }
+          // dry on the sand: a dusting of grains
+          float dust = (1.0 - uWet) * smoothstep(0.62, 0.9, vnoise(vObj.xz * 41.0 + vObj.y * 17.0) * 0.6 + vnoise(vObj.xz * 8.0) * 0.5) * (0.3 + 0.7 * under);
+          c = mix(c, vec3(0.78, 0.71, 0.56), dust * 0.4);
+          diffuseColor.rgb = c;
         }
-        c = mix(c, vSkinB * 0.95, smoothstep(0.0, -0.7, vObj.y) * 0.35);
-        c *= mix(0.78, 1.0, vSkinPat.y);
-        diffuseColor.rgb = c;
       `,
     }
   );
 }
 
+// Eyes: a dark pupil in a brown, finely streaked iris, under a wet tear film.
+function eyeMaterial(instanced) {
+  return phys(
+    { color: 0x050403, roughness: 0.3, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.04 },
+    {
+      key: 'eye' + (instanced ? 'I' : 'S'),
+      caustics: 0.25,
+      fragDiffuse: `
+        {
+          vec3 en = normalize(vObj);
+          float d = dot(vec3(abs(en.x), en.y, en.z), normalize(vec3(0.8, 0.14, 0.58)));
+          float iris = smoothstep(0.55, 0.6, d);
+          float pupil = smoothstep(0.84, 0.87, d);
+          float ang = atan(en.y, en.z);
+          vec3 irisC = vec3(0.42, 0.27, 0.11) * (0.75 + 0.25 * sin(ang * 31.0)) * (0.7 + 0.5 * smoothstep(0.84, 0.62, d));
+          vec3 c = mix(vec3(0.035, 0.03, 0.025), irisC, iris);
+          diffuseColor.rgb = mix(c, vec3(0.004), pupil);
+        }
+      `,
+    }
+  );
+}
+
+export const TURTLE_WET = { value: 1 }; // shared by the crowd (the player has its own)
+
 export function makeTurtleMaterials(instanced) {
+  const wet = instanced ? TURTLE_WET : { value: 1 };
   return {
-    shell: shellMaterial(instanced),
-    skin: skinMaterial(instanced),
-    // a wet eye: dark iris under a mirror-smooth tear film that catches the sky
-    eye: new THREE.MeshPhysicalMaterial({ color: 0x040507, roughness: 0.2, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.02 }),
+    shell: shellMaterial(instanced, wet),
+    skin: skinMaterial(instanced, wet),
+    eye: eyeMaterial(instanced),
     hi: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    wet,
   };
 }
 
 // ---------------------------------------------------------------- rig
 // Local transforms for each part at maturity m (0 hatchling .. 1 adult).
 export function computeRig(m, shape) {
-  const hs = lerp(1.5, 1.0, m) * shape.head;
+  const hs = lerp(1.32, 1.0, m) * shape.head;
   const es = lerp(1.8, 1.0, m);
   const fl = lerp(1.1, 1.0, m) * shape.flipper;
   const sw = shape.shellW, sl = shape.shellL;
@@ -302,9 +454,11 @@ export function computeRig(m, shape) {
   const eyeR = 0.03 * es * Math.sqrt(shape.head);
   const r = {
     shell: { p: [0, 0.04, 0], s: [0.4 * sw, lerp(0.25, 0.19, m) * (shape.shellH ?? 1), 0.5 * sl] },
-    head: { p: [0, 0.03 + 0.03 * (hs - 1), 0.5 * sl + headR * 0.85], s: [headR * 0.95 * (shape.headW ?? 1), headR * 0.86, headR * (1.22 + shape.snout)] },
-    eye: { p: [headR * 0.6, headR * 0.34, headR * 0.5], r: eyeR },
-    hi: { p: [headR * 0.6 + eyeR * 0.3, headR * 0.34 + eyeR * 0.45, headR * 0.5 + eyeR * 0.6], r: eyeR * 0.36 },
+    // the head sits a little out from the shell on a short neck (pivot at the neck's base)
+    head: { p: [0, 0.03 + 0.03 * (hs - 1), 0.5 * sl + headR * 1.05], s: [headR * 0.95 * (shape.headW ?? 1), headR * 0.88, headR * (1.1 + shape.snout)] },
+    neck: { p: [0, 0.02 + 0.02 * (hs - 1), 0.5 * sl - headR * 0.15] },
+    eye: { p: [headR * 0.5 * (shape.headW ?? 1), headR * 0.3, headR * 0.46], r: eyeR },
+    hi: { p: [headR * 0.5 * (shape.headW ?? 1) + eyeR * 0.42, headR * 0.3 + eyeR * 0.5, headR * 0.46 + eyeR * 0.68], r: eyeR * 0.17 },
     ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl },
     rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m) },
     tail: { p: [0, -0.01, -0.44 * sl], s: [0.035, 0.028, 0.11 * lerp(0.7, 1.0, m)] },
@@ -366,14 +520,17 @@ export class TurtleModel {
     this.group.add(this.body);
 
     this.shell = new THREE.Mesh(G.shell, this.mats.shell);
+    // the head turns from the base of the neck; headGroup holds the head and its eyes
     this.headPivot = new THREE.Group();
+    this.headGroup = new THREE.Group();
+    this.headPivot.add(this.headGroup);
     this.head = new THREE.Mesh(G.head, this.mats.skin);
-    this.headPivot.add(this.head);
+    this.headGroup.add(this.head);
     this.eyeR = new THREE.Mesh(G.eye, this.mats.eye);
     this.eyeL = new THREE.Mesh(G.eye, this.mats.eye);
     this.hiR = new THREE.Mesh(G.eye, this.mats.hi);
     this.hiL = new THREE.Mesh(G.eye, this.mats.hi);
-    this.headPivot.add(this.eyeR, this.eyeL, this.hiR, this.hiL);
+    this.headGroup.add(this.eyeR, this.eyeL, this.hiR, this.hiL);
     this.ffR = new THREE.Mesh(G.ffR, this.mats.skin);
     this.ffL = new THREE.Mesh(G.ffL, this.mats.skin);
     this.rfR = new THREE.Mesh(G.rfR, this.mats.skin);
@@ -396,12 +553,8 @@ export class TurtleModel {
     const G = turtleGeos();
     this.shell.geometry = G.shells[sp.shellType || 'dome'];
     this.head.geometry = G.heads[sp.headType || 'normal'];
-    const c = sp.colors;
-    const su = this.mats.shell.userData.uniforms;
-    su.uColA.value.set(c.shellA); su.uColB.value.set(c.shellB); su.uColC.value.set(c.plastron);
-    su.uPat.value.x = sp.pattern;
-    const ku = this.mats.skin.userData.uniforms;
-    ku.uSkinA.value.set(c.skinA); ku.uSkinB.value.set(c.skinB); ku.uSkinPat.value.x = sp.skinPattern;
+    this.mats.shell.userData.uniforms.uPat.value.x = sp.pattern;
+    this.mats.skin.userData.uniforms.uSkinPat.value.x = sp.skinPattern;
     const m = this.maturity;
     this.maturity = -1;
     this.setMaturity(m < 0 ? 0 : m);
@@ -410,12 +563,18 @@ export class TurtleModel {
   setMaturity(m) {
     if (Math.abs(m - this.maturity) < 0.002) return;
     this.maturity = m;
-    this.mats.shell.userData.uniforms.uPat.value.y = m;
-    this.mats.skin.userData.uniforms.uSkinPat.value.y = m;
+    const su = this.mats.shell.userData.uniforms, ku = this.mats.skin.userData.uniforms;
+    su.uPat.value.y = m;
+    ku.uSkinPat.value.y = m;
+    // hatchling colors blend into the adult palette as she grows
+    const c = speciesColors(this.species, m, this.cols || (this.cols = {}));
+    su.uColA.value.copy(c.shellA); su.uColB.value.copy(c.shellB); su.uColC.value.copy(c.plastron);
+    ku.uSkinA.value.copy(c.skinA); ku.uSkinB.value.copy(c.skinB);
     const r = computeRig(m, this.species.shape);
     this.rig = r;
     this.shell.position.fromArray(r.shell.p); this.shell.scale.fromArray(r.shell.s);
-    this.headPivot.position.fromArray(r.head.p);
+    this.headPivot.position.fromArray(r.neck.p);
+    this.headGroup.position.set(r.head.p[0] - r.neck.p[0], r.head.p[1] - r.neck.p[1], r.head.p[2] - r.neck.p[2]);
     this.head.scale.fromArray(r.head.s);
     this.eyeR.position.set(r.eye.p[0], r.eye.p[1], r.eye.p[2]);
     this.eyeL.position.set(-r.eye.p[0], r.eye.p[1], r.eye.p[2]);
@@ -433,6 +592,12 @@ export class TurtleModel {
   }
 
   setGlow(v) { this.mats.shell.userData.uniforms.uGlow.value = v; }
+
+  // 1 = just out of the water (glossy), 0 = dry and sandy
+  setWet(v) {
+    this.mats.wet.value = v;
+    this.mats.shell.clearcoat = 0.05 + 0.35 * v;
+  }
 
   // a: { mode, phase, amp, glide, turn, headYaw, headPitch }
   animate(dt, a) {

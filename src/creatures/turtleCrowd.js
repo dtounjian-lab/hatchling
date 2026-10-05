@@ -2,6 +2,7 @@
 // and the final wave of hatchlings. One draw call per body part.
 import * as THREE from 'three';
 import { turtleGeos, makeTurtleMaterials, computeRig, flipperPose, newPose } from '../player/turtleModel.js';
+import { speciesColors } from '../species.js';
 
 const _m = new THREE.Matrix4();
 const _b = new THREE.Matrix4();
@@ -71,13 +72,13 @@ export class TurtleCrowd {
 
   setSpecies(a, sp, m) {
     a.sp = sp; a.m = m;
-    const i = a.i, c = sp.colors;
-    _c.set(c.shellA); this.aColA.setXYZ(i, _c.r, _c.g, _c.b);
-    _c.set(c.shellB); this.aColB.setXYZ(i, _c.r, _c.g, _c.b);
-    _c.set(c.plastron); this.aColC.setXYZ(i, _c.r, _c.g, _c.b);
+    const i = a.i, c = speciesColors(sp, m, this._cols || (this._cols = {}));
+    this.aColA.setXYZ(i, c.shellA.r, c.shellA.g, c.shellA.b);
+    this.aColB.setXYZ(i, c.shellB.r, c.shellB.g, c.shellB.b);
+    this.aColC.setXYZ(i, c.plastron.r, c.plastron.g, c.plastron.b);
     this.aPat.setXY(i, sp.pattern, m);
-    _c.set(c.skinA); this.aSkinA.setXYZ(i, _c.r, _c.g, _c.b);
-    _c.set(c.skinB); this.aSkinB.setXYZ(i, _c.r, _c.g, _c.b);
+    this.aSkinA.setXYZ(i, c.skinA.r, c.skinA.g, c.skinA.b);
+    this.aSkinB.setXYZ(i, c.skinB.r, c.skinB.g, c.skinB.b);
     this.aSkinPat.setXY(i, sp.skinPattern, m);
     for (const at of [this.aColA, this.aColB, this.aColC, this.aPat, this.aSkinA, this.aSkinB, this.aSkinPat]) at.needsUpdate = true;
     a.rig = computeRig(m, sp.shape);

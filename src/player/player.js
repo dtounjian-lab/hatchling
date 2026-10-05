@@ -341,7 +341,11 @@ export class Player {
     m.body.rotation.x = isLand ? 0 : -Math.cos(this.stroke * TAU) * 0.04 * this.amp;
     const headYaw = clamp(wrapAngle(this.aimYaw - this.yaw), -0.6, 0.6) * 0.6;
     const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25;
-    m.headPivot.position.z = m.rig.head.p[2] + this.chomp * 0.09;
+    m.headPivot.position.z = m.rig.neck.p[2] + this.chomp * 0.09;
+    // wet and glossy in the water; out on the sand she dries and picks up grains
+    const inWater = this.mode === 'swim' || this.pos.y < surfaceHeight(this.pos.x, this.pos.z, this.game.time) + size * 0.1;
+    this.wet = inWater ? 1 : Math.max(0, (this.wet ?? 0.15) - dt / 30);
+    m.setWet(this.wet);
     m.animate(dt, {
       mode: this.digging ? 'dig' : isLand ? 'land' : 'swim',
       phase: this.stroke % 1, amp: this.amp, glide: this.glide,

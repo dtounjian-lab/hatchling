@@ -34,6 +34,7 @@ import { BeachLife } from './creatures/beachLife.js';
 import { Boats, Nets } from './creatures/hazards.js';
 import { TurtleCrowd } from './creatures/turtleCrowd.js';
 import { Player } from './player/player.js';
+import { TURTLE_WET } from './player/turtleModel.js';
 import { CameraRig } from './player/cameraRig.js';
 import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
@@ -757,6 +758,8 @@ class Game {
     }
     const surfAt = (x, z) => surfaceHeight(x, z, time);
     for (const k in this.particles) this.particles[k].update(dt, surfAt);
+    // siblings on the beach are dry and sandy, at sea they are wet and glossy
+    TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.2 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.update();
     // flipper tracks in the sand
     if (P.mode === 'land' && P.landSpeed > 0.15) {
