@@ -14,6 +14,7 @@ import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
 import { Ocean } from './world/ocean.js';
+import { Caustics } from './world/caustics.js';
 import { Atmosphere } from './world/atmosphere.js';
 import { createMarineSnow, ParticlePool } from './world/particles.js';
 import { createGodRays } from './world/godrays.js';
@@ -133,6 +134,7 @@ class Game {
         this.rig = new CameraRig(this.camera);
         this.post = createPost(R, S, this.camera);
         this.ocean = new Ocean();
+        this.caustics = new Caustics();
         this.skyCube = new SkyCube(R, S, this.sky.mesh);
         this.post.scenePass.prepare = (r, dt) => this.renderPrepare(r, dt);
         this.applyTier(this.quality.tier);
@@ -519,6 +521,22 @@ class Game {
   // and everything the water shader reads.
   renderPrepare(r, dt) {
     this.ocean.update(r, this.time, dt);
+    // caustics only matter when the camera can see underwater surfaces
+    const L = U.uSunDir.value;
+    if (this.caustics.mode) {
+      const c = this.caustics;
+      if (this.atmos.underwater || this.camera.position.y < 4) c.update(r, this.ocean, L, this.tier.id === 'high' ? 1 : 2);
+      U.uCausticTex.value = c.texture;
+      U.uCausticL.value = c.L;
+      U.uCausticLod.value = c.maxLod;
+    }
+    U.uCausticMode.value = this.caustics.mode ? 1 : 0;
+    // direction sunlight travels after refracting through a calm surface
+    const cd = U.uCausticDir.value.set(-L.x, -Math.max(L.y, 0.05), -L.z).normalize();
+    const eta = 1 / 1.333, ci = -cd.y, k = 1 - eta * eta * (1 - ci * ci);
+    cd.multiplyScalar(eta);
+    cd.y += eta * ci - Math.sqrt(Math.max(k, 0));
+    cd.normalize();
     this.skyCube.update(this.camera.position);
     this.water.update(this.camera.position, {
       ocean: this.ocean, opaque: this.post.scenePass.opaque, camera: this.camera, skyCube: this.skyCube,
@@ -529,6 +547,7 @@ class Game {
   applyTier(t) {
     this.tier = t;
     this.ocean.configure(t.cascades, t.fftN);
+    this.caustics.configure(t);
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
     const maxPR = Math.min(window.devicePixelRatio || 1, t.maxPR);
@@ -614,7 +633,20 @@ class Game {
     const depth = Math.max(0, -camPos.y);
     const warm = U.uWarm.value;
     const rays = under ? (this.day + warm * 0.9) * Math.exp(-depth / 45) * (zi === 4 ? 0 : zi === 2 ? 1.1 : 1) * 0.5 + this.godrayBoost * 0.5 : 0;
-    this.godrays.update(cam, rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size);
+    // volumetric shafts (Medium and High) replace the geometric god rays
+    const sh = this.post.shafts;
+    sh.active = under && sh.enabled;
+    if (sh.active) {
+      const u = sh.uniforms;
+      u.uCamPos.value.copy(camPos);
+      u.uSurfY.value = surfY;
+      u.uHasCaus.value = this.caustics.mode ? 1 : 0;
+      u.uCaus.value = this.caustics.texture;
+      const sunK = (this.day + warm * 0.6) * (zi === 4 ? 0.2 : 1) + this.godrayBoost * 0.4;
+      // shallow water is already bright with sand and caustics; ease the shafts off there
+      u.uColor.value.copy(U.uSunColor.value).multiplyScalar(0.62 * sunK * lerp(0.55, 1, smoothstep(2, 9, depth)));
+    }
+    this.godrays.update(cam, sh.active ? 0 : rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size);
     this.post.update(dt, time, this.atmos.grade, P.pos, P.size * 6 + 5, under ? 0.72 : lerp(0.72, 1.15, this.day));
 
     const underPlayer = P.mode === 'swim';

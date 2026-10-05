@@ -16,6 +16,8 @@ export const SPOTS = {
   openSea: { ch: 3, day: 1, pos: [0, -0.3, -560], yaw: Math.PI * 0.75, pitch: 0.1, mode: 'swim', growth: 0.8 },
   boats: { ch: 6, day: 0.75, pos: [6, -0.3, -330], yaw: Math.PI * 0.5, pitch: 0.12, mode: 'swim', growth: 1 },
   surfBack: { ch: 2, day: 0.3, pos: [0, -0.4, -40], yaw: 0, pitch: 0.1, mode: 'swim', growth: 0.15 },
+  shallows: { ch: 3, day: 1, pos: [6, -3.2, -70], yaw: Math.PI * 0.85, pitch: -0.35, mode: 'swim', growth: 0.3 },
+  reefFloor: { ch: 3, day: 1, pos: [-8, -6.5, -160], yaw: Math.PI * 1.1, pitch: -0.3, mode: 'swim', growth: 0.4 },
 };
 
 export async function setupSpot(game, name) {
@@ -118,23 +120,35 @@ export async function spot(game, name, tag, frames = 120) {
 // Call play(game) repeatedly; each call works for ~35 s and resumes where it left off.
 const real = (ms) => new Promise((r) => setTimeout(r, ms));
 const STAGES = [
-  async (G, P, I, run, tap) => {
-    // hatching: wait for the pip prompt, cut free, rest, then dig out
+  async (G, P, I, run, tap, until) => {
+    // I hatching: wait for the pip prompt, cut free, rest, then dig out
     for (let i = 0; i < 60 && G.chapter.stage !== 'pip'; i++) await run(0.25);
     for (let i = 0; i < 10 && G.chapter.stage === 'pip'; i++) await tap();
     for (let i = 0; i < 60 && G.chapter.stage !== 'dig'; i++) await run(0.25);
     for (let i = 0; i < 8 && G.chapter.stage === 'dig'; i++) await tap();
-    for (let i = 0; i < 20 && G.chapterIndex === 0; i++) { await run(0.5); await real(200); }
+    await until(1);
   },
-  async (G, P, I, run) => { await run(8); P.pos.set(0, 0.3, 0.4); await run(0.5); },
-  async (G, P, I, run) => { P.pos.set(0, -3, -86); await run(9); },
-  async (G, P, I, run) => {
+  // II the run: crawl, then step into the surf
+  async (G, P, I, run, tap, until) => { await run(6); await until(2, () => { if (G.chapterIndex === 1) P.pos.set(0, 0.3, 0.4); }); },
+  // III the surf: out past the breakers to the reef
+  async (G, P, I, run, tap, until) => { await run(2); await until(3, () => { if (G.chapterIndex === 2 && P.pos.z > -80) P.pos.set(0, -3, -86); }); },
+  // IV growing up: eat through the zones
+  async (G, P, I, run, tap, until) => {
+    await run(1);
     for (const [z, g] of [[-150, 0.1], [-500, 0.4], [-850, 0.7], [-1150, 0.9]]) { P.placeAt(P.pos.clone().set(0, z < -1000 ? -120 : -8, z), Math.PI, 'swim'); P.growth = g; await run(3); }
-    P.growth = 1; await run(0.5); await real(2000); await run(0.5);
+    await until(4, () => { P.growth = 1; });
   },
-  async (G, P, I, run) => { G.goto(5); await run(19); await real(2600); await run(0.3); await real(4300); await run(0.5); await real(1500); await run(1.5); },
-  async (G, P, I, run) => { P.pos.set(0, -5, -21); await run(0.5); await real(1800); await run(0.5); await real(1600); await run(0.5); await real(1500); await run(1); },
-  async (G, P, I, run) => { P.pos.set(0.5, 2.3, 56.6); await run(0.6); for (let i = 0; i < 16; i++) { I.keys.add('Space'); await run(1); if (G.chapter.stage === 'done') break; } I.keys.delete('Space'); },
+  // V the gathering, then VI the mate
+  async (G, P, I, run, tap, until) => { await run(3); G.goto(5); await until(6); },
+  // VII the journey home
+  async (G, P, I, run, tap, until) => { await run(2); await until(7, () => { if (G.chapter.ready) P.pos.set(0, -5, -21); }); },
+  // VIII nesting: crawl up, dig, lay
+  async (G, P, I, run) => {
+    for (let i = 0; i < 40 && !G.chapter.ready; i++) await run(0.25);
+    P.pos.set(0.5, 2.3, 56.6); await run(0.6);
+    for (let i = 0; i < 16; i++) { I.keys.add('Space'); await run(1); if (G.chapter.stage === 'done') break; }
+    I.keys.delete('Space');
+  },
   async (G, P, I, run) => { for (let i = 0; i < 14 && G.state !== 'results'; i++) { await run(3); await real(1500); } },
 ];
 export async function play(game, budgetMs = 35000) {
@@ -142,10 +156,12 @@ export async function play(game, budgetMs = 35000) {
   const st = (window.__play = window.__play || { stage: 0, log: [] });
   const run = async (sec) => { for (let t = 0; t < sec; t += 0.25) { G.step(0.25); await real(3); } };
   const tap = async () => { I.pressed.add('Space'); G.step(1 / 60); await real(5); await run(0.2); };
+  // step until the given chapter is active (fades run on wall time, so give them real time too)
+  const until = async (ch, each) => { for (let i = 0; i < 160 && G.chapterIndex !== ch; i++) { if (each) each(); await run(0.25); await real(40); } };
   const t0 = performance.now();
   while (st.stage < STAGES.length && performance.now() - t0 < budgetMs) {
-    await STAGES[st.stage](G, P, I, run, tap);
-    st.log.push(`stage ${st.stage} -> ch${G.chapterIndex} ${G.state}`);
+    await STAGES[st.stage](G, P, I, run, tap, until);
+    st.log.push(`stage ${st.stage} -> ch${G.chapterIndex} ${G.state} t=${G.time.toFixed(0)}`);
     st.stage++;
   }
   return { stage: st.stage, of: STAGES.length, log: st.log, state: G.state, errs: (window.__errs || []).slice(0, 8) };

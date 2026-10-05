@@ -17,7 +17,15 @@ export const U = {
   uWaterSide: { value: 0 },
   uInvViewProj: { value: new THREE.Matrix4() },
   uInvRes: { value: new THREE.Vector2(1, 1) },
+  // caustics map from the FFT surface (caustics.js); mode 0 falls back to the procedural pattern
+  uCausticTex: { value: null },
+  uCausticMode: { value: 0 },
+  uCausticDir: { value: new THREE.Vector3(0, -1, 0) },
+  uCausticL: { value: 11.3 },
+  uCausticLod: { value: 8 },
 };
+
+export const CAUSTIC_DEPTH = 4.0; // meters below the surface where the caustics map is sharpest
 
 // Fragment clip for transparent overlays, so the half under the sea renders before
 // the water (and is refracted by it) and the half above renders after it.
@@ -71,14 +79,25 @@ float causticPattern(vec2 p, float t){
   c = 1.17 - pow(c, 1.4);
   return clamp(pow(abs(c), 8.0), 0.0, 2.5);
 }
-float causticsAt(vec3 wp, vec3 n){
-  if (wp.y > 0.3) return 0.0;
+uniform sampler2D uCausticTex; uniform float uCausticMode; uniform vec3 uCausticDir; uniform float uCausticL; uniform float uCausticLod;
+vec3 causticsAt(vec3 wp, vec3 n){
+  if (wp.y > 0.3) return vec3(0.0);
   float depth = max(0.0, -wp.y);
+  // sunlight loses red first, then green, on its way down
+  // (and only below the swash line, so dry sand at the water's edge stays clean)
+  vec3 k = smoothstep(-0.25, 0.8, n.y) * smoothstep(0.05, -0.45, wp.y) * exp(-vec3(0.09, 0.035, 0.03) * depth) * uCaustic;
+  if (uCausticMode > 0.5) {
+    // follow the refracted sunlight back up to where it entered the surface
+    vec2 s = wp.xz - uCausticDir.xz * (depth / max(-uCausticDir.y, 0.2));
+    // sharpest a few meters down, softer above and below the focal depth
+    float blur = log2(1.0 + abs(depth - ${CAUSTIC_DEPTH.toFixed(1)}) * 0.7) + 0.25;
+    vec3 c = textureLod(uCausticTex, s / uCausticL, min(blur, uCausticLod)).rgb;
+    return max(c - 0.8, 0.0) * 1.35 * k;
+  }
   vec2 p1 = mod(wp.xz * 0.21, 6.2831853) - 250.0;
   vec2 p2 = mod(wp.xz * 0.13 + 1.7, 6.2831853) - 250.0;
   float c = causticPattern(p1, uTime * 0.55) * 0.65 + causticPattern(p2, uTime * 0.42 + 3.0) * 0.5;
-  float up = smoothstep(-0.25, 0.8, n.y);
-  return c * up * exp(-depth * 0.045) * uCaustic;
+  return c * k;
 }
 `;
 
@@ -101,7 +120,7 @@ export function patchMaterial(mat, opts = {}) {
   mat.userData.uniforms = opts.uniforms || {};
   const clipped = () => mat.transparent && !mat.userData.decal;
   mat.onBeforeCompile = (sh) => {
-    for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor']) sh.uniforms[k] = U[k];
+    for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod']) sh.uniforms[k] = U[k];
     if (clipped()) injectClip(sh);
     Object.assign(sh.uniforms, mat.userData.uniforms);
     sh.vertexShader = sh.vertexShader

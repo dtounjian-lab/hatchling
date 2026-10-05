@@ -95,7 +95,9 @@ export class Atmosphere {
       this.fog.color.copy(uc);
       this.fog.density = dens * (1 + (1 - day) * 0.25) * (1 + this.fogBoost);
       const lightK = Math.exp(-depth * 0.028);
-      this.sun.color.copy(sunCol).lerp(uc, 0.25);
+      // red light is absorbed first with depth, then green
+      this.sun.color.copy(sunCol).lerp(uc, 0.2);
+      this.sun.color.r *= Math.exp(-depth * 0.07); this.sun.color.g *= Math.exp(-depth * 0.022); this.sun.color.b *= Math.exp(-depth * 0.016);
       this.sun.intensity = lerp(0.45, 1.9, day) * lightK;
       this.hemi.color.copy(uc).multiplyScalar(2.2).lerp(sunCol, 0.15);
       this.hemi.groundColor.copy(uc).multiplyScalar(0.5);

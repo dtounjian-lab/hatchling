@@ -7,6 +7,7 @@ import {
   VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect,
 } from 'postprocessing';
 import { ScenePass } from './scenepass.js';
+import { ShaftsPass } from './shafts.js';
 
 const GRADE_FRAG = /* glsl */ `
 uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT;
@@ -41,6 +42,8 @@ export function createPost(renderer, scene, camera) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   const scenePass = new ScenePass(scene, camera);
   composer.addPass(scenePass);
+  const shafts = new ShaftsPass();
+  composer.addPass(shafts);
   const dof = new DepthOfFieldEffect(camera, { focusDistance: 4, focusRange: 6, bokehScale: 1.2, resolutionScale: 0.5 });
   dof.target = new THREE.Vector3();
   const bloom = new BloomEffect({ intensity: 1.05, luminanceThreshold: 0.72, luminanceSmoothing: 0.28, mipmapBlur: true, radius: 0.72 });
@@ -52,8 +55,8 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(new EffectPass(camera, bloom, tone, grade, vignette));
   const G = grade.uniforms;
   return {
-    composer, scenePass, dof, dofPass, bloom, grade,
-    setTier(t) { dofPass.enabled = t.dof; },
+    composer, scenePass, shafts, dof, dofPass, bloom, grade,
+    setTier(t) { dofPass.enabled = t.dof; shafts.setTier(t); },
     update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72) {
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
