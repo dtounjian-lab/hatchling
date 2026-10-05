@@ -16,6 +16,7 @@ export const SPOTS = {
   openSea: { ch: 3, day: 1, pos: [0, -0.3, -560], yaw: Math.PI * 0.75, pitch: 0.1, mode: 'swim', growth: 0.8 },
   boats: { ch: 6, day: 0.75, pos: [6, -0.3, -330], yaw: Math.PI * 0.5, pitch: 0.12, mode: 'swim', growth: 1 },
   surfBack: { ch: 2, day: 0.3, pos: [0, -0.4, -40], yaw: 0, pitch: 0.1, mode: 'swim', growth: 0.15 },
+  beachDay: { ch: 1, day: 1, pos: [4, null, 22], yaw: Math.PI * 1.15, pitch: 0.2, mode: 'land', growth: 0 },
   shallows: { ch: 3, day: 1, pos: [6, -3.2, -70], yaw: Math.PI * 0.85, pitch: -0.35, mode: 'swim', growth: 0.3 },
   reefFloor: { ch: 3, day: 1, pos: [-8, -6.5, -160], yaw: Math.PI * 1.1, pitch: -0.3, mode: 'swim', growth: 0.4 },
 };

@@ -1,0 +1,97 @@
+// Sun (or moon) shadows from one tightly fitted shadow map that follows the player:
+// an orthographic box around her, snapped to whole shadow texels in light space so
+// the edges never crawl as she moves. Reef, rocks, props, boats, animals and turtles
+// cast; everything lit receives. Grass, kelp, food and fish are left out as casters
+// (thin, numerous and swaying, they cost a lot for little). The map renders once per
+// frame, before the world pass. Underwater the shadows soften and fade with depth.
+import * as THREE from 'three';
+import { clamp, lerp, smoothstep } from '../core/util.js';
+
+const NO_CAST = /^(terrain|f_|fish|kelp|dunegrass|seagrassDecor|seagrape|tooth|seaglass|amb_je|worm|netfloat)/;
+// detailed branching coral and soft corals: High only (over a million triangles near the reef)
+const HEAVY = /^(coral|anem|whip|tube|fan)/;
+
+function keyOf(m) {
+  try { return m.customProgramCacheKey ? String(m.customProgramCacheKey()) : ''; } catch (e) { return ''; }
+}
+
+export class SunShadow {
+  constructor(renderer, light) {
+    this.renderer = renderer;
+    this.light = light;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.enabled = false;
+    const s = light.shadow;
+    s.bias = -0.0005;
+    s.normalBias = 0.035;
+    s.radius = 2.5;
+    s.camera.near = 0.5;
+    s.camera.far = 260;
+    this.size = 0;
+    this.tmp = new THREE.Vector3();
+    this.basis = new THREE.Matrix4();
+    this.inv = new THREE.Matrix4();
+  }
+
+  // Flag casters and receivers (cheap; safe to call again for objects added later).
+  classify(scene) {
+    scene.traverse((o) => {
+      if (o.userData.shadowDone || !o.isMesh || !o.material) return;
+      o.userData.shadowDone = true;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const lit = mats.every((m) => m.isMeshStandardMaterial && !m.transparent);
+      if (!lit) return;
+      o.receiveShadow = true;
+      const keys = mats.map(keyOf);
+      o.userData.shadowCast = keys.some((k) => NO_CAST.test(k)) ? 0 : keys.some((k) => HEAVY.test(k)) ? 2 : 1;
+      o.castShadow = o.userData.shadowCast === 1 || (o.userData.shadowCast === 2 && this.heavy);
+    });
+  }
+
+  setTier(t, scene) {
+    const size = t.shadow || 0;
+    const heavy = t.id === 'high';
+    if (heavy !== this.heavy) {
+      this.heavy = heavy;
+      scene.traverse((o) => { if (o.userData.shadowCast === 2) o.castShadow = heavy; });
+    }
+    if (size === this.size) return;
+    const was = this.renderer.shadowMap.enabled;
+    this.size = size;
+    const s = this.light.shadow;
+    this.renderer.shadowMap.enabled = size > 0;
+    this.light.castShadow = size > 0;
+    s.mapSize.set(size || 1, size || 1);
+    if (s.map) { s.map.dispose(); s.map = null; }
+    // lit materials pick up (or drop) the shadow code
+    if (was !== size > 0) scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  }
+
+  // focus: point to center on; radius: half size of the box (m); lightDir: toward the light
+  update(focus, radius, lightDir, under, depth) {
+    if (!this.size) return;
+    const L = this.light, s = L.shadow, cam = s.camera;
+    // light-space basis (looking down the light), used to snap the center to texels
+    const fwd = this.tmp.copy(lightDir).normalize();
+    const up = Math.abs(fwd.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    this.basis.lookAt(fwd, new THREE.Vector3(0, 0, 0), up);
+    this.inv.copy(this.basis).invert();
+    const texel = (radius * 2) / this.size;
+    const c = focus.clone().applyMatrix4(this.inv);
+    c.x = Math.round(c.x / texel) * texel;
+    c.y = Math.round(c.y / texel) * texel;
+    c.applyMatrix4(this.basis);
+    L.target.position.copy(c);
+    L.position.copy(c).addScaledVector(fwd, 130);
+    L.target.updateMatrixWorld();
+    L.updateMatrixWorld();
+    cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
+    cam.updateProjectionMatrix();
+    // water scatters the light: softer, fainter shadows the deeper she goes
+    s.intensity = under ? lerp(0.85, 0.25, smoothstep(2, 30, depth)) : 1;
+    s.radius = under ? lerp(3.5, 7, smoothstep(2, 20, depth)) : 2.5;
+    // render it this frame, right before the world pass (see ScenePass.beforeWorld)
+    this.wanted = s.intensity > 0.02 && lightDir.y > 0.02;
+  }
+}

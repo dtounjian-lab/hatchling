@@ -15,6 +15,7 @@ import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
 import { Ocean } from './world/ocean.js';
 import { Caustics } from './world/caustics.js';
+import { SunShadow } from './world/sunshadow.js';
 import { Atmosphere } from './world/atmosphere.js';
 import { createMarineSnow, ParticlePool } from './world/particles.js';
 import { createGodRays } from './world/godrays.js';
@@ -135,8 +136,10 @@ class Game {
         this.post = createPost(R, S, this.camera);
         this.ocean = new Ocean();
         this.caustics = new Caustics();
-        this.skyCube = new SkyCube(R, S, this.sky.mesh);
+        this.skyCube = new SkyCube(R, S, this.sky);
         this.post.scenePass.prepare = (r, dt) => this.renderPrepare(r, dt);
+        this.sunShadow = new SunShadow(R, this.atmos.sun);
+        this.post.scenePass.beforeWorld = (r) => { r.shadowMap.needsUpdate = !!this.sunShadow.wanted; };
         this.applyTier(this.quality.tier);
         this.quality.onChange((t) => this.applyTier(t));
         this.onResize();
@@ -147,7 +150,8 @@ class Game {
       this.ui.setLoading((i + 1) / (steps.length + 1));
       await nextFrame();
     }
-    classifyLayers(S, this.water.mesh, this.sky.mesh);
+    classifyLayers(S, this.water.mesh);
+    this.sunShadow.classify(S);
     this.setDay(0);
     this.setupTitle();
     this.updateTitle(0.016);
@@ -537,10 +541,11 @@ class Game {
     cd.multiplyScalar(eta);
     cd.y += eta * ci - Math.sqrt(Math.max(k, 0));
     cd.normalize();
-    this.skyCube.update(this.camera.position);
+    this.skyCube.update(this.camera.position, this.atmos);
+    this.skyCube.updateEnv(this.camera.position, this.atmos.underwater, dt);
     this.water.update(this.camera.position, {
       ocean: this.ocean, opaque: this.post.scenePass.opaque, camera: this.camera, skyCube: this.skyCube,
-      day: this.day, warm: U.uWarm.value, sunE: lerp(0.9, 2.8, this.day),
+      day: this.day, warm: U.uWarm.value, sunE: lerp(0.9, 2.8, this.day), sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis,
     });
   }
 
@@ -548,6 +553,7 @@ class Game {
     this.tier = t;
     this.ocean.configure(t.cascades, t.fftN);
     this.caustics.configure(t);
+    this.sunShadow.setTier(t, this.scene);
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
     const maxPR = Math.min(window.devicePixelRatio || 1, t.maxPR);
@@ -620,13 +626,18 @@ class Game {
     const surfY = surfaceHeight(camPos.x, camPos.z, time);
     this.sky.update(camPos);
     this.layerT = (this.layerT ?? 0) + 1;
-    if (this.layerT % 30 === 0) classifyLayers(this.scene, this.water.mesh, this.sky.mesh);
+    if (this.layerT % 30 === 0) { classifyLayers(this.scene, this.water.mesh); this.sunShadow.classify(this.scene); }
     const floraRange = camPos.y < 0.5 ? 140 : 70;
     this.reef.update(camPos, floraRange);
     this.kelp.update(camPos, floraRange);
     const zi = this.atmos.update(dt, cam, surfY, this.day, P.size);
     this.zone = zi;
     const under = this.atmos.underwater;
+    // the shadow box follows her, a little ahead toward where the camera looks
+    const fwd = this._fwd || (this._fwd = new THREE.Vector3());
+    cam.getWorldDirection(fwd);
+    const rad = clamp(4 + P.size * 16, 5, 28);
+    this.sunShadow.update(fwd.multiplyScalar(rad * 0.35).add(P.pos), rad, this.atmos.lightDir, under, Math.max(0, -camPos.y));
     this.sky.mesh.visible = !under;
     const snowCol = this.atmos.fog.color.clone().multiplyScalar(2.2).addScalar(0.12);
     this.snow.update(cam, under, snowCol, zi === 4 ? 1 : (1 - this.day) * 0.6, P.size);

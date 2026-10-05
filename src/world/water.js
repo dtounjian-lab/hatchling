@@ -338,7 +338,7 @@ const FRAG = /* glsl */ `
       float sunUp = smoothstep(-0.02, 0.06, L.y);
       // ---- foam, lit like any rough white surface
       vec3 foamCol = 0.9 * (uSunColor * uSunE * max(dot(Nm, L), 0.0) * sunUp / PI + skyIrr);
-      foamCol += vec3(0.3, 0.95, 0.9) * 0.6 * (1.0 - uDay) * min(glowFoam, 1.0);
+      foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0);
       col = mix(col, foamCol, foam);
     } else {
       // ---- from below: Snell's window, total internal reflection outside it
@@ -414,7 +414,6 @@ export function createWater(scene) {
   scene.add(mesh);
 
   const tmp = new THREE.Color();
-  const SUNSET_GLINT = new THREE.Color(1.0, 0.6, 0.3);
   return {
     mesh, uniforms,
     // tier: cascades and screen-space reflections
@@ -428,7 +427,7 @@ export function createWater(scene) {
     },
     update(camPos, ctx) {
       uniforms.uCenter.value.set(Math.round(camPos.x), Math.round(camPos.z));
-      const { ocean, opaque, camera, skyCube, day, warm, sunE } = ctx;
+      const { ocean, opaque, camera, skyCube, day, warm, sunE, sunTrans, moonVis } = ctx;
       if (ocean) {
         const tx = ocean.textures;
         uniforms.uOcean0.value = tx[0]; uniforms.uOcean1.value = tx[1] || tx[0]; uniforms.uOcean2.value = tx[2] || tx[0];
@@ -440,8 +439,8 @@ export function createWater(scene) {
       uniforms.uSunE.value = sunE;
       // the sun where the sky draws it, and the moon, each fading with the sky's own rules
       uniforms.uGlintDir0.value.copy(U.uSkySun.value);
-      uniforms.uGlintCol0.value.setRGB(1, 0.95, 0.82).lerp(SUNSET_GLINT, warm).multiplyScalar(2.8 * Math.min(1, Math.max(day, warm) * 1.4));
-      uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * smoothstep(0.32, 0.04, day));
+      uniforms.uGlintCol0.value.copy(sunTrans).multiplyScalar(2.8 * smoothstep(-0.02, 0.03, U.uSkySun.value.y));
+      uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * moonVis);
       // color of optically deep water seen from above, per zone
       ZONE.forEach((Z, i) => {
         tmp.copy(Z.night).lerp(Z.day, day).multiplyScalar(lerp(0.2, 0.16, day));

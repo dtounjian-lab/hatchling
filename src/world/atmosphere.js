@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
 import { smoothstep, lerp, clamp } from '../core/util.js';
-import { MOON_DIR, SUN_DIR, SUNSET_DIR } from './sky.js';
+import { MOON_DIR, SUN_DIR, SUNSET_DIR, sunTransmittance } from './sky.js';
 
 const C = (h) => new THREE.Color(h);
 export const ZONE = [
@@ -18,6 +18,18 @@ const BEACH_NIGHT = { sat: 0.86, con: 1.06, gain: [0.9, 0.97, 1.12], lift: [0.0,
 const ABOVE_DAY = { sat: 1.08, con: 1.03, gain: [1.03, 1.0, 0.97], lift: [0, 0, 0] };
 const NEAR_BLACK = C('#020309');
 const SUNSET = { sat: 1.25, con: 1.06, gain: [1.12, 0.98, 0.84], lift: [0.02, 0.008, 0.0] };
+
+// Sun height (radians) through the day: astronomical night at 0, sunset around 0.33,
+// golden light from there to ~0.5, and the full noon height of SUN_DIR at 1.
+const EL_KEYS = [[0, -18], [0.2, -6.5], [0.33, 0], [0.42, 4.5], [0.6, 17], [1, 59.1]];
+function sunElevation(day) {
+  const d = clamp(day, 0, 1);
+  for (let i = 0; i < EL_KEYS.length - 1; i++) {
+    const [d0, e0] = EL_KEYS[i], [d1, e1] = EL_KEYS[i + 1];
+    if (d <= d1) { const t = (d - d0) / (d1 - d0); return ((e0 + (e1 - e0) * (t * t * (3 - 2 * t) * 0.5 + t * 0.5)) * Math.PI) / 180; }
+  }
+  return Math.asin(SUN_DIR.y);
+}
 
 function zoneWeights(z) {
   const b = [1e9, -80, -420, -720, -1050, -1e9];
@@ -46,7 +58,11 @@ export class Atmosphere {
     this.tmp2 = new THREE.Color();
     this.lightDir = new THREE.Vector3();
     this.tmpSun = new THREE.Vector3();
+    this.sunTrans = new THREE.Color();
+    this.moonCol = new THREE.Color(0.55, 0.65, 0.95);
     this.sunset = false;
+    this.sunW = 0;
+    this.moonVis = 1;
   }
 
   update(dt, cam, surfaceY, day, playerSize = 1) {
@@ -61,14 +77,24 @@ export class Atmosphere {
     if (zi === 3 && cam.position.y < -95) zi = 4;
     this.zone = zi;
 
-    // light direction: moon at night, sun by day
-    const sun = this.sunset ? this.tmpSun.copy(SUN_DIR).lerp(SUNSET_DIR, smoothstep(0.9, 0.3, day)).normalize() : SUN_DIR;
+    // the sun's path: its height follows the day (-12 degrees at night, high at noon);
+    // it rises over the land, and on the journey home it sets over the Gulf
+    const el = sunElevation(day);
+    const azA = Math.atan2(SUN_DIR.x, SUN_DIR.z), azB = Math.atan2(SUNSET_DIR.x, SUNSET_DIR.z);
+    let az = azA;
+    if (this.sunset) { let dA = azB - azA; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); az = azA + dA * smoothstep(0.95, 0.45, day); }
+    const sun = this.tmpSun.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     U.uSkySun.value.copy(sun);
-    this.lightDir.copy(MOON_DIR).lerp(sun, smoothstep(0.15, 0.85, day)).normalize();
+    // moonlight takes over once the sun is down
+    this.sunW = smoothstep(-0.07, 0.05, sun.y);
+    this.moonVis = smoothstep(0.06, -0.12, sun.y);
+    this.lightDir.copy(MOON_DIR).lerp(sun, this.sunW).normalize();
     U.uSunDir.value.copy(this.lightDir);
-    const warm = smoothstep(0.04, 0.28, day) * (1 - smoothstep(0.55, 0.85, day)) * (this.warmScale ?? 1);
+    const warm = smoothstep(-0.07, 0.04, sun.y) * (1 - smoothstep(0.2, 0.5, sun.y)) * (this.warmScale ?? 1);
     U.uWarm.value = warm;
-    const sunCol = this.tmp2.setRGB(0.55, 0.65, 0.95).lerp(C('#fff1d6'), day).lerp(C('#ff9a5c'), warm * 0.75);
+    // sunlight colored by the air it crossed (white at noon, gold then red near the horizon)
+    sunTransmittance(sun, this.sunTrans).multiplyScalar(1.06);
+    const sunCol = this.tmp2.copy(this.moonCol).lerp(this.sunTrans, this.sunW);
     U.uSunColor.value.copy(sunCol);
 
     // underwater color for this spot
@@ -132,6 +158,10 @@ export class Atmosphere {
       this.grade.lift.set(mixv(g0.lift[0], SUNSET.lift[0]), mixv(g0.lift[1], SUNSET.lift[1]), mixv(g0.lift[2], SUNSET.lift[2]));
       this.grade.wobble = 0;
     }
+    // image-based light from the sky (or the underwater light field) now carries most of the ambient
+    const ibl = this.scene.environment ? 1 : 0;
+    this.hemi.intensity *= 1 - 0.6 * ibl;
+    this.scene.environmentIntensity = (under ? 0.45 : 0.6) * ibl;
     const camD = playerSize * 3.3 + 1.0;
     this.fill.intensity = this.fillK * Math.pow(camD, 1.5) * 1.6;
     this.fill.distance = camD * 4 + 10;

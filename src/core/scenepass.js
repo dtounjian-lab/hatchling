@@ -24,14 +24,13 @@ function addClip(mat) {
 
 // Sort scene objects into render layers. Cheap enough to run every few frames so
 // objects created later (chapter props) get classified too.
-export function classifyLayers(scene, water, sky) {
+export function classifyLayers(scene, water) {
   scene.traverse((o) => {
     if (o.userData.layerDone) return;
     o.userData.layerDone = true;
     if (o.isLight) { o.layers.enableAll(); return; }
     if (!o.material) return;
     if (o === water) { o.layers.set(LAYER.WATER); return; }
-    if (o === sky) { o.layers.set(LAYER.WORLD); o.layers.enable(LAYER.SKY); return; }
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     if (mats.some((m) => m.transparent && !m.userData.decal)) {
       o.layers.set(LAYER.OVERLAY);
@@ -65,6 +64,7 @@ export class ScenePass extends Pass {
     this.opaque.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
     this.opaque.texture.name = 'Scene.Opaque';
     this.prepare = null; // (renderer) => void, runs before the world render (sims, shadow flags)
+    this.beforeWorld = null; // (renderer) => void, right before the world render (shadow map flag)
     this.afterWorld = null; // (renderer, target) => void, runs after the copy
   }
 
@@ -85,6 +85,7 @@ export class ScenePass extends Pass {
     // 1. the world (the background color clears the target)
     camera.layers.mask = under ? M_WORLD : M_WORLD | M_OVERLAY;
     U.uWaterSide.value = -1;
+    if (this.beforeWorld) this.beforeWorld(renderer);
     renderer.setRenderTarget(inputBuffer);
     renderer.render(scene, camera);
     // 2. what the water sees

@@ -1,45 +1,92 @@
 // Sky radiance cube: what the water reflects from above and what Snell's window
-// shows from below (mipmapped, so rough water gets blurrier reflections). Also
-// prefiltered with PMREM into the scene environment for image-based ambient light:
-// the sky above water, an underwater light field below. Re-rendered only when the
-// sky has visibly changed.
+// shows from below (mipmapped, so rough water gets blurrier reflections), rendered
+// from the scattering model in sky.js only when the sky has visibly changed. It is
+// also prefiltered with PMREM into the scene environment for image-based ambient
+// light: the sky above water, and an underwater light field below.
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
 import { LAYER } from '../core/scenepass.js';
+import { SUN_E, MOON_E } from './sky.js';
+import { smoothstep } from '../core/util.js';
 
 export class SkyCube {
-  constructor(renderer, scene, skyMesh, size = 128) {
+  constructor(renderer, scene, sky, size = 128) {
     this.renderer = renderer;
     this.scene = scene;
-    this.sky = skyMesh;
+    this.sky = sky;
     const opt = { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter };
     this.rt = new THREE.WebGLCubeRenderTarget(size, opt);
     this.cam = new THREE.CubeCamera(1, 4000, this.rt);
     this.cam.layers.set(LAYER.SKY);
+    for (const c of this.cam.children) c.layers.set(LAYER.SKY);
     this.texture = this.rt.texture;
     this.maxLod = Math.log2(size);
     this.key = '';
     this.version = 0;
+    sky.uniforms.uSkyCube.value = this.texture;
+    // image-based light: the underwater light field gets its own cube, the same size as the
+    // sky's so both prefilter to the same PMREM layout (no shader recompiles when diving)
+    this.rtUnder = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
+    this.camUnder = new THREE.CubeCamera(1, 4000, this.rtUnder);
+    for (const c of [this.camUnder, ...this.camUnder.children]) c.layers.set(LAYER.SKY);
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envRT = null;
+    this.envKey = '';
+    this.envT = 0;
+    this.under = null;
   }
 
-  // Returns true when the cube was re-rendered this frame.
-  update(camPos) {
-    const sun = U.uSkySun.value, L = U.uSunDir.value;
-    const key = [U.uDay.value * 300, U.uWarm.value * 200, sun.x * 200, sun.y * 200, sun.z * 200, L.x * 200, L.y * 200].map(Math.round).join(',');
+  // Refresh the scene environment (rate limited; immediately when crossing the surface).
+  updateEnv(camPos, under, dt) {
+    this.envT -= dt;
+    const uc = U.uUnderColor.value;
+    const key = under ? 'u' + [uc.r * 300, uc.g * 300, uc.b * 300, U.uSunColor.value.g * 50].map(Math.round).join(',') : 's' + this.version;
+    if (key === this.envKey || (this.envT > 0 && under === this.under)) return;
+    this.envKey = key;
+    this.envT = 0.3;
+    this.under = under;
+    let src = this.texture;
+    if (under) {
+      const cu = this.sky.cubeUniforms;
+      cu.uUnderCol.value.copy(uc);
+      // light pouring down through Snell's window
+      cu.uUnderTop.value.copy(U.uSunColor.value).multiplyScalar(0.7).add(uc);
+      this.render(camPos, 1, this.camUnder);
+      src = this.rtUnder.texture;
+    }
+    this.envRT = this.pmrem.fromCubemap(src, this.envRT);
+    this.scene.environment = this.envRT.texture;
+  }
+
+  // Once per rendered frame, before the world renders.
+  update(camPos, atmos) {
+    const sun = U.uSkySun.value;
+    const cu = this.sky.cubeUniforms, du = this.sky.uniforms;
+    cu.uSunE.value = sun.y > -0.3 ? SUN_E : 0;
+    cu.uMoonE.value = MOON_E * atmos.moonVis;
+    // the dome's sharp features follow the same sun and moon every frame
+    du.uSunCol.value.copy(atmos.sunTrans);
+    du.uSunVis.value = smoothstep(-0.025, 0.01, sun.y);
+    du.uMoonVis.value = atmos.moonVis;
+    du.uStars.value = smoothstep(0.03, -0.14, sun.y);
+    const key = [sun.x * 400, sun.y * 600, sun.z * 400, atmos.moonVis * 50].map(Math.round).join(',');
     if (key === this.key) return false;
     this.key = key;
-    const R = this.renderer, S = this.scene;
-    const vis = this.sky.visible, bg = S.background, ac = R.autoClear;
-    this.sky.visible = true;
-    S.background = null;
-    R.autoClear = true;
-    this.cam.position.copy(camPos);
-    this.cam.updateMatrixWorld(true);
-    this.cam.update(R, S);
-    R.autoClear = ac;
-    this.sky.visible = vis;
-    S.background = bg;
+    this.render(camPos, 0, this.cam);
     this.version++;
     return true;
+  }
+
+  render(camPos, mode, cam) {
+    const R = this.renderer, S = this.scene;
+    const bg = S.background, ac = R.autoClear;
+    this.sky.cubeUniforms.uMode.value = mode;
+    S.background = null;
+    R.autoClear = true;
+    cam.position.copy(camPos);
+    cam.updateMatrixWorld(true);
+    cam.update(R, S);
+    R.autoClear = ac;
+    S.background = bg;
   }
 }
