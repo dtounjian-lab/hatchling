@@ -1,0 +1,108 @@
+// Camera exposure that adapts like an eye: the scene's average log luminance is
+// metered on the GPU (center weighted, into a small mipmapped target), eased over
+// time (fast toward brighter scenes, slower toward darker ones), and turned into an
+// exposure that keeps that average near the level the world was lit for. It is
+// clamped, so moonlit nights and the abyss stay dark instead of turning into day,
+// and scaled by a per-zone compensation from the atmosphere. Applied to the HDR
+// image before depth of field, bloom and tone mapping.
+import * as THREE from 'three';
+import { Pass } from 'postprocessing';
+
+const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+const METER = /* glsl */ `
+  uniform sampler2D tInput;
+  in vec2 vUv;
+  layout(location = 0) out vec4 o;
+  void main(){
+    vec3 c = texture(tInput, vUv).rgb;
+    float l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4, 24.0);
+    float w = 1.0 + 2.0 * (1.0 - smoothstep(0.08, 0.55, length((vUv - 0.5) * vec2(1.4, 1.0))));
+    o = vec4(log(l) * w, w, 0.0, 1.0);
+  }
+`;
+
+const ADAPT = /* glsl */ `
+  uniform sampler2D tLum; uniform sampler2D tPrev; uniform float uDt; uniform float uLod; uniform float uReset;
+  layout(location = 0) out vec4 o;
+  void main(){
+    vec2 m = textureLod(tLum, vec2(0.5), uLod).rg;
+    float L = exp(m.r / max(m.g, 1e-4));
+    float prev = texture(tPrev, vec2(0.5)).r;
+    float rate = L > prev ? 2.2 : 0.9;
+    float a = prev + (L - prev) * (1.0 - exp(-uDt * rate));
+    if (uReset > 0.5 || !(prev > 0.0) || prev > 1e4) a = L;
+    o = vec4(a, L, 0.0, 1.0);
+  }
+`;
+
+const APPLY = /* glsl */ `
+  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp;
+  in vec2 vUv;
+  layout(location = 0) out vec4 o;
+  void main(){
+    float La = texture(tAdapted, vec2(0.5)).r;
+    // partial adaptation: bright scenes still read brighter than dark ones
+    float e = clamp(pow(uKey / max(La, 1e-4), uStrength), uMinE, uMaxE) * uComp;
+    vec4 c = texture(tInput, vUv);
+    o = vec4(c.rgb * e, c.a);
+  }
+`;
+
+export class ExposurePass extends Pass {
+  constructor() {
+    super('ExposurePass');
+    this.needsSwap = true;
+    this.lum = new THREE.WebGLRenderTarget(64, 64, {
+      type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+    });
+    const one = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.adapt = [one(), one()];
+    this.cur = 0;
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    this.quad = new THREE.Mesh(tri);
+    this.quad.frustumCulled = false;
+    this.cam = new THREE.OrthographicCamera();
+    const mk = (frag, uniforms) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
+    this.meterMat = mk(METER, { tInput: { value: null } });
+    this.adaptMat = mk(ADAPT, { tLum: { value: this.lum.texture }, tPrev: { value: null }, uDt: { value: 0 }, uLod: { value: 6 }, uReset: { value: 1 } });
+    this.applyMat = mk(APPLY, {
+      tInput: { value: null }, tAdapted: { value: null },
+      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 },
+    });
+    this.uniforms = this.applyMat.uniforms;
+  }
+
+  draw(renderer, mat, target) {
+    this.quad.material = mat;
+    renderer.setRenderTarget(target);
+    renderer.render(this.quad, this.cam);
+  }
+
+  render(renderer, inputBuffer, outputBuffer, deltaTime = 0) {
+    this.meterMat.uniforms.tInput.value = inputBuffer.texture;
+    this.draw(renderer, this.meterMat, this.lum);
+    const prev = this.adapt[this.cur], next = this.adapt[1 - this.cur];
+    const au = this.adaptMat.uniforms;
+    au.tPrev.value = prev.texture;
+    au.uDt.value = Math.min(deltaTime, 0.1);
+    this.draw(renderer, this.adaptMat, next);
+    au.uReset.value = 0;
+    this.cur = 1 - this.cur;
+    this.applyMat.uniforms.tInput.value = inputBuffer.texture;
+    this.applyMat.uniforms.tAdapted.value = next.texture;
+    this.draw(renderer, this.applyMat, this.renderToScreen ? null : outputBuffer);
+  }
+
+  // jump straight to the current scene (after a teleport or chapter change)
+  reset() { this.adaptMat.uniforms.uReset.value = 1; }
+
+  // read back the adapted and current average luminance (debugging)
+  read(renderer) {
+    const px = new Float32Array(4);
+    renderer.readRenderTargetPixels(this.adapt[this.cur], 0, 0, 1, 1, px);
+    return { adapted: px[0], current: px[1] };
+  }
+}

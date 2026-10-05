@@ -263,7 +263,8 @@ const FRAG = /* glsl */ `
     vec3 Nm = normalize(vN);
     vec2 sl = -Nm.xz / max(Nm.y, 0.2);
     vec4 c0 = texture(uOcean0, q * uOceanInvL.x);
-    vec2 sd = c0.xy; float vr = max(c0.z - dot(c0.xy, c0.xy), 0.0); float jf = c0.w;
+    // (the coarsest cascade's foam is blotchy up close, so it counts for less)
+    vec2 sd = c0.xy; float vr = max(c0.z - dot(c0.xy, c0.xy), 0.0); float jf = c0.w * (CASCADES > 1 ? 0.5 : 1.0);
     #if CASCADES > 1
     vec4 c1 = texture(uOcean1, q * uOceanInvL.y);
     sd += c1.xy; vr += max(c1.z - dot(c1.xy, c1.xy), 0.0); jf += c1.w;
@@ -303,9 +304,9 @@ const FRAG = /* glsl */ `
       glowFoam = crest + sheetFoam * 0.6;
     }
     // Jacobian whitecaps: smooth in texture space, broken into lacy bubbles here
-    float lacy = vnoise(q * 5.3 + vec2(uTime * 0.05, 0.0)) * 0.6 + vnoise(q * 15.7) * 0.4;
-    // fresh foam is solid white, older foam thins into lace before it fades
-    float caps = (smoothstep(0.18, 0.62, jf * (0.55 + 0.9 * lacy)) + smoothstep(0.58, 0.78, lacy) * smoothstep(0.03, 0.22, jf) * 0.5) * uWhitecaps;
+    float lacy = vnoise(q * 7.3 + vec2(uTime * 0.05, 0.0)) * 0.5 + vnoise(q * 21.7) * 0.3 + vnoise(q * 57.0) * 0.2;
+    // fresh foam is solid white, older foam thins into lace and bubbles before it fades
+    float caps = (smoothstep(0.3, 0.75, jf * (0.4 + 1.2 * lacy)) + smoothstep(0.6, 0.8, lacy) * smoothstep(0.05, 0.25, jf) * 0.4) * uWhitecaps;
     caps += smoothstep(0.16, 0.22, vCrest) * smoothstep(0.55, 0.7, vnoise(q * 0.8 + uTime * 0.3)) * 0.35 * uWhitecaps;
     foam = clamp(foam + caps, 0.0, 1.0);
     vec3 skyIrr = sky(vec3(0.0, 1.0, 0.0), uSkyLod) * 0.85 + sky(normalize(vec3(V.x, 0.25, V.z)), uSkyLod - 1.0) * 0.15;

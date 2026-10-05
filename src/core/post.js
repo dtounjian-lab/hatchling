@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import {
   EffectComposer, EffectPass, BloomEffect, DepthOfFieldEffect,
   VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect,
+  SMAAEffect, SMAAPreset, EdgeDetectionMode,
 } from 'postprocessing';
 import { ScenePass } from './scenepass.js';
 import { ShaftsPass } from './shafts.js';
+import { ExposurePass } from './exposure.js';
 
 const GRADE_FRAG = /* glsl */ `
 uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT;
@@ -44,6 +46,8 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(scenePass);
   const shafts = new ShaftsPass();
   composer.addPass(shafts);
+  const exposure = new ExposurePass();
+  composer.addPass(exposure);
   const dof = new DepthOfFieldEffect(camera, { focusDistance: 4, focusRange: 6, bokehScale: 1.2, resolutionScale: 0.5 });
   dof.target = new THREE.Vector3();
   const bloom = new BloomEffect({ intensity: 1.05, luminanceThreshold: 0.72, luminanceSmoothing: 0.28, mipmapBlur: true, radius: 0.72 });
@@ -52,11 +56,23 @@ export function createPost(renderer, scene, camera) {
   const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.58 });
   const dofPass = new EffectPass(camera, dof);
   composer.addPass(dofPass);
-  composer.addPass(new EffectPass(camera, bloom, tone, grade, vignette));
+  const finalPass = new EffectPass(camera, bloom, tone, grade, vignette);
+  composer.addPass(finalPass);
+  // anti-aliasing on the finished (tone mapped) image, in its own pass
+  const smaa = new SMAAEffect({ preset: SMAAPreset.HIGH, edgeDetectionMode: EdgeDetectionMode.COLOR });
+  const smaaPass = new EffectPass(camera, smaa);
+  composer.addPass(smaaPass);
   const G = grade.uniforms;
   return {
-    composer, scenePass, shafts, dof, dofPass, bloom, grade,
-    setTier(t) { dofPass.enabled = t.dof; shafts.setTier(t); },
+    composer, scenePass, shafts, exposure, dof, dofPass, bloom, grade, smaa,
+    setTier(t) {
+      dofPass.enabled = t.dof;
+      shafts.setTier(t);
+      smaa.applyPreset(t.id === 'high' ? SMAAPreset.HIGH : SMAAPreset.MEDIUM);
+      smaaPass.enabled = !!t.smaa;
+      smaaPass.renderToScreen = !!t.smaa;
+      finalPass.renderToScreen = !t.smaa;
+    },
     update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72) {
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
@@ -66,6 +82,10 @@ export function createPost(renderer, scene, camera) {
       G.get('uLift').value.lerp(g.lift, Math.min(1, dt * 2));
       G.get('uWobble').value += (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);
       G.get('uT').value = time;
+      // a little less bloom underwater, where the shafts already glow
+      bloom.intensity += (1.05 - 0.22 * g.wobble - bloom.intensity) * Math.min(1, dt * 2);
+      const eu = exposure.uniforms.uComp;
+      eu.value += ((g.exp ?? 1) - eu.value) * Math.min(1, dt * 1.5);
       dof.target.copy(focusPos);
       dof.cocMaterial.focusRange = focusRange;
     },

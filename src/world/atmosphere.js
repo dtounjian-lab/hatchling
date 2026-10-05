@@ -49,7 +49,7 @@ export class Atmosphere {
     this.sun.position.copy(MOON_DIR).multiplyScalar(100);
     this.fill = new THREE.PointLight(0x9fd8ff, 0, 30, 1.5);
     scene.add(this.hemi, this.sun, this.sun.target, this.fill);
-    this.grade = { sat: 1, con: 1, gain: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(), wobble: 0 };
+    this.grade = { sat: 1, con: 1, gain: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(), wobble: 0, exp: 1 };
     this.zone = 0;
     this.depth = 0;
     this.underwater = false;
@@ -138,6 +138,8 @@ export class Atmosphere {
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
       this.grade.wobble = 1;
+      // the abyss and night dives stay dark even after the eye adapts
+      this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day);
     } else {
       const fogCol = this.tmp.setRGB(0.035, 0.07, 0.14).lerp(C('#8cc4e2'), day).lerp(C('#f0a266'), warm * 0.6);
       this.fog.color.copy(fogCol);
@@ -157,6 +159,7 @@ export class Atmosphere {
       this.grade.gain.set(mixv(g0.gain[0], SUNSET.gain[0]), mixv(g0.gain[1], SUNSET.gain[1]), mixv(g0.gain[2], SUNSET.gain[2]));
       this.grade.lift.set(mixv(g0.lift[0], SUNSET.lift[0]), mixv(g0.lift[1], SUNSET.lift[1]), mixv(g0.lift[2], SUNSET.lift[2]));
       this.grade.wobble = 0;
+      this.grade.exp = lerp(0.72, 1, smoothstep(0.1, 0.45, day));
     }
     // image-based light from the sky (or the underwater light field) now carries most of the ambient
     const ibl = this.scene.environment ? 1 : 0;

@@ -37,7 +37,9 @@ export class Quality {
     this.samples = [];
     this.settle = 3; // seconds to ignore after a change (shader compiles, warm-up)
     this.good = 0; // seconds of headroom in a row
-    this.ceiling = 'high'; // auto never climbs back to a tier it had to leave
+    this.bad = 0; // slow measurement windows in a row
+    this.retryAfter = 45; // seconds of headroom before retrying a tier it left (doubles each time)
+    this.ceiling = 'high'; // auto only retries a tier it had to leave after long headroom
     this.lastCost = 0;
   }
 
@@ -79,11 +81,18 @@ export class Quality {
     this.samples.length = 0;
     const i = ORDER.indexOf(this.tier.id);
     if (p75 > BUDGET && i > 0) {
-      this.ceiling = ORDER[i - 1];
-      this.apply(ORDER[i - 1]);
-    } else if (p75 < ROOMY && i < ORDER.indexOf(this.ceiling)) {
+      // two slow windows in a row, so a one-off hitch (shader compiles) never costs a tier
+      this.good = 0;
+      if (++this.bad >= 2) {
+        this.bad = 0;
+        this.ceiling = ORDER[i - 1];
+        this.retryAfter = Math.min(this.retryAfter * 2, 600);
+        this.apply(ORDER[i - 1]);
+      }
+    } else if (p75 < ROOMY && i < ORDER.length - 1) {
+      this.bad = 0;
       this.good += elapsed;
-      if (this.good > 12) this.apply(ORDER[i + 1]);
-    } else this.good = 0;
+      if (i < ORDER.indexOf(this.ceiling) ? this.good > 12 : this.good > this.retryAfter) { this.ceiling = ORDER[i + 1]; this.apply(ORDER[i + 1]); }
+    } else { this.good = 0; this.bad = 0; }
   }
 }
