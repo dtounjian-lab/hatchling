@@ -68,7 +68,8 @@ export function createKelp(scene) {
       fragEmissive: /* glsl */ `
         // light glowing through the blades
         float thru = max(dot(normalize(cameraPosition - vWPos), -normalize(uSunDir)), 0.0);
-        totalEmissiveRadiance += diffuseColor.rgb * uSunColor * (0.08 + 0.35 * pow(thru, 3.0)) * uDay * exp(max(0.0, -vWPos.y) * -0.05) ;
+        vec3 kAbs = exp(-vec3(0.09, 0.035, 0.03) * max(0.0, -vWPos.y));
+        totalEmissiveRadiance += diffuseColor.rgb * uSunColor * kAbs * (0.08 + 0.6 * pow(thru, 3.0)) * smoothstep(-0.05, 0.1, normalize(uSunDir).y) * 1.2;
       `,
     }
   );
@@ -129,9 +130,16 @@ export function createKelp(scene) {
   const matGeo = mergeGeometries(parts.map((q2) => { q2.deleteAttribute('uv'); return q2; }));
   matGeo.computeVertexNormals();
   const raftMat = std({ color: 0xffffff, roughness: 0.6, side: THREE.DoubleSide }, {
-    key: 'sargassumRaft', caustics: 0.3, rim: 0.3,
+    key: 'sargassumRaft', caustics: 0.3, rim: 0.3, translucency: 0.6,
     vertexTransform: `transformed.y += sin(uTime * 0.9 + position.x * 2.0 + instanceMatrix[3].x * 0.3) * 0.04;`,
-    fragEmissive: `totalEmissiveRadiance += diffuseColor.rgb * uSunColor * 0.3 * uDay;`,
+    fragDiffuse: /* glsl */ `
+      // olive-gold fronds with darker midribs, little air bladders and a wet sheen
+      float bl = smoothstep(0.62, 0.8, vnoise(vWPos.xz * 26.0 + vWPos.y * 9.0));
+      float rib = smoothstep(0.08, 0.0, abs(fract(vObj.x * 14.0 + vnoise(vWPos.xz * 3.0) * 1.5) - 0.5)) * 0.35;
+      diffuseColor.rgb *= (0.78 + 0.32 * vnoise(vWPos.xz * 4.0)) * (1.0 - rib);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 1.0, 0.7) + 0.03, bl * 0.6);
+    `,
+    fragEmissive: `totalEmissiveRadiance += diffuseColor.rgb * uSunColor * 0.16 * smoothstep(-0.05, 0.1, normalize(uSunDir).y);`,
   });
   const rafts = new THREE.InstancedMesh(matGeo, raftMat, spots.length);
   spots.forEach(([x, z, r], i) => {

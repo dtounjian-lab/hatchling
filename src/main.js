@@ -554,6 +554,7 @@ class Game {
     this.ocean.configure(t.cascades, t.fftN);
     this.caustics.configure(t);
     this.sunShadow.setTier(t, this.scene);
+    U.uDetail.value = t.detail ? 1 : 0;
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
     const maxPR = Math.min(window.devicePixelRatio || 1, t.maxPR);

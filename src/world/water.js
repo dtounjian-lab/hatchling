@@ -52,6 +52,10 @@ function swashLevel(x, z, t) {
 export function surfaceHeight(x, z, t) {
   return Math.max(baseHeight(x, z, t), swashLevel(x, z, t));
 }
+// the swell dies out where it reaches the sand; the swash takes over from there
+export function swellScale(z) {
+  return (1 - surfEnvelope(z) * 0.5) * (1 - smoothstep(-7, 0.5, z));
+}
 function baseHeight(x, z, t) {
   const env = surfEnvelope(z);
   let sw = 0;
@@ -59,7 +63,7 @@ function baseHeight(x, z, t) {
   const A = env * WAVE.amp;
   const u = surfPhase(z, t);
   const w = A * (Math.exp(-u * 16) + Math.exp(-(1 - u) * 3.5) * 0.85);
-  return sw * (1 - env * 0.5) + w - A * 0.35;
+  return sw * swellScale(z) + w - A * 0.35;
 }
 
 const f = (n) => n.toFixed(4);
@@ -123,7 +127,7 @@ const VERT = /* glsl */ `
     vec2 xz = base.xz;
     float env = surfEnv(xz.y);
     vec3 disp = vec3(0.0); vec3 nrm = vec3(0.0, 1.0, 0.0);
-    gerstner(xz, uTime, 1.0 - env * 0.5, disp, nrm);
+    gerstner(xz, uTime, (1.0 - env * 0.5) * (1.0 - smoothstep(-7.0, 0.5, xz.y)), disp, nrm);
     float e = 0.25;
     float hs = surfH(xz, uTime);
     float hx = surfH(xz + vec2(e, 0.0), uTime);
@@ -135,8 +139,11 @@ const VERT = /* glsl */ `
     vSheet = 0.0;
     if (wp.z > -8.0 && wp.z < 12.0) {
       vec3 sw = swashFront(wp.x, uTime);
-      if (wp.z < sw.x) {
-        float th = (sw.z > 0.5 ? 0.13 : 0.07) * smoothstep(sw.x + 0.2, sw.x - 2.5, wp.z);
+      // vertices just past the front rise too, so no triangle sags into the sand before it
+      if (wp.z < sw.x + 1.2) {
+        // (+3.5 cm keeps the coarse sheet above the finer sand between its vertices;
+        // the fragment shader trims it at the exact front)
+        float th = (sw.z > 0.5 ? 0.13 : 0.07) * smoothstep(sw.x + 0.2, sw.x - 2.5, wp.z) + 0.035;
         float lvl = groundV(wp.xz) + th;
         if (lvl > wp.y) { vSheet = 1.0; wp.y = lvl; nrm = mix(nrm, vec3(0.0, 1.0, 0.0), 0.6); }
       }
@@ -242,6 +249,12 @@ const FRAG = /* glsl */ `
   }
   void main(){
     vec2 q = vW.xz;
+    // the swash sheet ends exactly at its front: clip the parts of its triangles that
+    // reach past it over dry sand (the mesh is far coarser than the front's shape)
+    if (q.y > -1.0 && q.y < 12.0) {
+      vec3 sfd = swashFront(q.x, uTime);
+      if (q.y > sfd.x + 0.03 && groundAt(q) > 0.22) discard;
+    }
     vec3 toCam = cameraPosition - vW;
     float dist = length(toCam);
     vec3 V = toCam / dist;

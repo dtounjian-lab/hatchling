@@ -23,6 +23,7 @@ export const U = {
   uCausticDir: { value: new THREE.Vector3(0, -1, 0) },
   uCausticL: { value: 11.3 },
   uCausticLod: { value: 8 },
+  uDetail: { value: 1 }, // triplanar micro-detail normals (off on Low)
 };
 
 export const CAUSTIC_DEPTH = 4.0; // meters below the surface where the caustics map is sharpest
@@ -101,6 +102,29 @@ vec3 causticsAt(vec3 wp, vec3 n){
 }
 `;
 
+// Value noise with its analytic gradient, and a triplanar micro-detail bump built from it.
+export const GLSL_DETAIL = /* glsl */ `
+uniform float uDetail;
+vec3 vnoiseD(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+  float k = a - b - c + d;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
+}
+vec2 detailGrad(vec2 p){ return vnoiseD(p).yz + vnoiseD(p * 2.71 + 7.3).yz * 0.5; }
+// world-space slope of a fine procedural relief, projected from three planes
+vec3 detailBump(vec3 p, vec3 n, float scale){
+  vec3 w = pow(abs(n), vec3(4.0));
+  w /= (w.x + w.y + w.z + 1e-4);
+  vec3 g = vec3(0.0);
+  if (w.x > 0.05) { vec2 d = detailGrad(p.zy * scale); g += vec3(0.0, d.y, d.x) * w.x; }
+  if (w.y > 0.05) { vec2 d = detailGrad(p.xz * scale); g += vec3(d.x, 0.0, d.y) * w.y; }
+  if (w.z > 0.05) { vec2 d = detailGrad(p.xy * scale); g += vec3(d.x, d.y, 0.0) * w.z; }
+  return g;
+}
+`;
+
 const COMMON_HEAD = /* glsl */ `
 uniform float uTime; uniform float uDay; uniform float uCaustic; uniform vec3 uRimColor; uniform vec3 uSunDir; uniform vec3 uSunColor;
 varying vec3 vWPos; varying vec3 vWNrm; varying vec3 vObj;
@@ -110,17 +134,21 @@ varying vec3 vWPos; varying vec3 vWNrm; varying vec3 vObj;
  * Patch a MeshStandardMaterial with world-space varyings, caustics, rim light
  * and optional custom snippets.
  * opts: key, uniforms, vertexHead, vertexTransform (modify `transformed`),
- *       fragHead, fragDiffuse (modify diffuseColor), fragNormal, fragEmissive,
- *       caustics (strength, default 1), rim (strength, default 0)
+ *       fragHead, fragDiffuse (modify diffuseColor), fragRoughness (modify roughnessFactor),
+ *       fragNormal, fragEmissive, caustics (strength, default 1), rim (strength, default 0),
+ *       detail ({ scale, strength, far }: triplanar micro-detail normals),
+ *       translucency (strength: sunlight glowing through thin, backlit parts)
  */
 export function patchMaterial(mat, opts = {}) {
   const key = opts.key || 'm' + Math.random().toString(36).slice(2);
   const cs = opts.caustics ?? 1.0;
   const rim = opts.rim ?? 0.0;
+  const det = opts.detail;
+  const tl = opts.translucency ?? 0.0;
   mat.userData.uniforms = opts.uniforms || {};
   const clipped = () => mat.transparent && !mat.userData.decal;
   mat.onBeforeCompile = (sh) => {
-    for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod']) sh.uniforms[k] = U[k];
+    for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
     if (clipped()) injectClip(sh);
     Object.assign(sh.uniforms, mat.userData.uniforms);
     sh.vertexShader = sh.vertexShader
@@ -143,9 +171,18 @@ export function patchMaterial(mat, opts = {}) {
         ${opts.vertexBody || ''}`
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_HEAD}\n${GLSL_NOISE}\n${GLSL_CAUSTIC}\n${opts.fragHead || ''}`)
+      .replace('#include <common>', `#include <common>\n${COMMON_HEAD}\n${GLSL_NOISE}\n${GLSL_CAUSTIC}\n${det ? GLSL_DETAIL : ''}\n${opts.fragHead || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${opts.fragDiffuse || ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${opts.fragNormal || ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${opts.fragRoughness || ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${opts.fragNormal || ''}
+        ${det ? `if (uDetail > 0.5) {
+          float dFade = smoothstep(${(det.far ?? 22).toFixed(1)}, ${((det.far ?? 22) * 0.25).toFixed(1)}, length(cameraPosition - vWPos));
+          if (dFade > 0.01) {
+            vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+            nWd = normalize(nWd - detailBump(vWPos, nWd, ${det.scale.toFixed(3)}) * ${det.strength.toFixed(3)} * dFade);
+            normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz);
+          }
+        }` : ''}`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -153,6 +190,13 @@ export function patchMaterial(mat, opts = {}) {
           vec3 nW = normalize(vWNrm);
           ${cs > 0 ? `totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nW) * ${cs.toFixed(3)};` : ''}
           ${rim > 0 ? `vec3 Vw = normalize(cameraPosition - vWPos); float rimF = pow(1.0 - max(dot(nW, Vw), 0.0), 4.0); totalEmissiveRadiance += uRimColor * rimF * ${rim.toFixed(3)};` : ''}
+          ${tl > 0 ? `{
+            // sunlight glowing through thin tissue when it is between the eye and the light
+            vec3 Vt = normalize(cameraPosition - vWPos), Lt = normalize(uSunDir);
+            float thru = pow(max(dot(Vt, -Lt), 0.0), 3.0) + max(-dot(nW, Lt), 0.0) * 0.25;
+            vec3 absorb = exp(-vec3(0.09, 0.035, 0.03) * max(0.0, -vWPos.y));
+            totalEmissiveRadiance += diffuseColor.rgb * uSunColor * absorb * thru * smoothstep(-0.05, 0.1, Lt.y) * ${tl.toFixed(3)};
+          }` : ''}
         }
         ${opts.fragEmissive || ''}`
       );
@@ -164,6 +208,11 @@ export function patchMaterial(mat, opts = {}) {
 
 export function std(params = {}, opts = {}) {
   return patchMaterial(new THREE.MeshStandardMaterial(params), opts);
+}
+
+// Same patching on a physical material (clear coat, sheen and friends).
+export function phys(params = {}, opts = {}) {
+  return patchMaterial(new THREE.MeshPhysicalMaterial(params), opts);
 }
 
 // Soft round sprite shader chunk for Points.

@@ -1,6 +1,6 @@
 // One continuous seabed: moonlit beach -> surf -> reef -> kelp -> open ocean -> the deep.
 import * as THREE from 'three';
-import { std } from '../core/shared.js';
+import { std, GLSL_SWASH } from '../core/shared.js';
 import { fbm2, ridged2, smoothstep, clamp } from '../core/util.js';
 
 export const WORLD = {
@@ -119,6 +119,37 @@ export function createTerrain(scene) {
     {
       key: 'terrain',
       caustics: 0.95,
+      detail: { scale: 7.0, strength: 0.16, far: 26 },
+      fragHead: /* glsl */ `
+        ${GLSL_SWASH}
+        // Sand the swash has run over: x = wetness (dries over ~15 s), y = the thin
+        // mirror film right after the water leaves. Follows the same swash cycles as the water.
+        vec2 gWet = vec2(0.0);
+        vec2 swashWet(vec2 p, float t){
+          vec3 sf = swashFront(p.x, t);
+          if (p.y < sf.x) return vec2(1.0, sf.z > 0.5 ? 1.0 : 0.8);
+          float cyc = (5.2 * t + 2.0) / 30.0;
+          float n = floor(cyc);
+          float since = 1e3;
+          for (int k = 0; k < 6; k++) {
+            float nk = n - float(k);
+            float R = 6.5 + 2.2 * sin(p.x * 0.07 + nk * 1.7) + 1.2 * sin(p.x * 0.19);
+            float u = (p.y + 1.0) / R;
+            if (u < 1.0) {
+              // the backwash uncovers this spot partway down its retreat
+              float sBack = 0.32 + 0.63 * (1.0 - u);
+              float dt = t - ((nk + sBack) * 30.0 - 2.0) / 5.2;
+              if (dt >= 0.0) since = min(since, dt);
+            }
+          }
+          return vec2(exp(-since / 15.0), exp(-since / 1.8));
+        }
+      `,
+      fragRoughness: /* glsl */ `
+        // wet sand is darker and glossier; a fresh film of water is nearly a mirror
+        roughnessFactor = mix(roughnessFactor, 0.32, gWet.x * 0.75);
+        roughnessFactor = mix(roughnessFactor, 0.05, gWet.y);
+      `,
       fragDiffuse: /* glsl */ `
         vec3 wp = vWPos;
         float z = wp.z;
@@ -155,6 +186,10 @@ export function createTerrain(scene) {
         vec3 deepC = mix(vec3(0.16, 0.16, 0.2), vec3(0.08, 0.08, 0.11), rockMask);
         c = mix(c, deepC, deep);
         c *= mix(1.0, 0.82, smoothstep(-0.5, -3.0, wp.y));
+        if (z > -3.0 && z < 12.0 && wp.y > -0.6) {
+          gWet = swashWet(wp.xz, uTime);
+          c = mix(c, c * vec3(0.66, 0.6, 0.53), gWet.x);
+        }
         diffuseColor.rgb = c;
       `,
       fragNormal: /* glsl */ `

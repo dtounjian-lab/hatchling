@@ -1,7 +1,7 @@
 // Procedural sea turtle: geometry, species shaders, rig and flipper poses.
 // Shared by the player, the mate, the title turtle and the instanced crowd.
 import * as THREE from 'three';
-import { std } from '../core/shared.js';
+import { std, phys } from '../core/shared.js';
 import { lerp, TAU } from '../core/util.js';
 
 // ---------------------------------------------------------------- geometry
@@ -126,10 +126,12 @@ const vec2 SEEDS[13] = vec2[13](
   vec2(0.0, 0.64), vec2(0.0, 0.31), vec2(0.0, -0.01), vec2(0.0, -0.33), vec2(0.0, -0.64),
   vec2(0.49, 0.44), vec2(-0.49, 0.44), vec2(0.57, 0.11), vec2(-0.57, 0.11),
   vec2(0.55, -0.22), vec2(-0.55, -0.22), vec2(0.42, -0.52), vec2(-0.42, -0.52));
-vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat){
+// hgt: relief for the bump (scute seams are grooves, growth rings ripple each plate)
+vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat, out float hgt){
   if (p.y < -0.03) {
     vec2 q = p.xz;
     float seam = min(abs(q.x) * 1.4, abs(fract(q.y * 2.3) - 0.5) * 0.7);
+    hgt = smoothstep(0.0, 0.05, seam);
     return mix(C * 0.72, C, smoothstep(0.0, 0.05, seam));
   }
   vec2 q = vec2(p.x, p.z);
@@ -142,6 +144,7 @@ vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat){
     float sp = step(0.8, vnoise(q * 30.0)) * (0.5 + 0.5 * vnoise(q * 70.0));
     vec3 col = mix(A, B, sp * 0.55);
     col = mix(col, A * 2.2 + 0.035, ridge * 0.55);
+    hgt = ridge * 0.8 + sp * 0.1;
     return col;
   }
   float f1 = 9.0, f2 = 9.0; vec2 s1 = vec2(0.0);
@@ -178,6 +181,8 @@ vec3 shellPattern(vec3 p, vec3 A, vec3 B, vec3 C, float pat){
     col = mix(A, B, 0.22 * n + 0.12 * streak);
   }
   col *= 0.9 + 0.1 * rings;
+  hgt = smoothstep(0.0, 0.06, seam) * (0.88 + 0.12 * rings) + n * 0.05;
+  if (pat > 2.5 && pat < 3.5) hgt += smoothstep(-0.22, 0.14, (q - s1).y) * 0.35;
   float seamLine = 1.0 - smoothstep(0.0, 0.03, seam);
   vec3 seamCol = (pat > 2.5 && pat < 3.5) ? B * 1.25 : (pat < 0.5 ? B * 1.15 : A * 0.5);
   col = mix(col, seamCol, seamLine * 0.8);
@@ -198,8 +203,9 @@ function shellMaterial(instanced) {
   const vAssign = instanced
     ? 'vColA = aColA; vColB = aColB; vColC = aColC; vPat = aPat;'
     : 'vColA = uColA; vColB = uColB; vColC = uColC; vPat = uPat;';
-  return std(
-    { roughness: 0.42, metalness: 0.0 },
+  // a wet shell: keratin plates under a glossy clear coat of seawater
+  return phys(
+    { roughness: 0.6, metalness: 0.0, clearcoat: 0.45, clearcoatRoughness: 0.16 },
     {
       key: 'shell' + (instanced ? 'I' : 'S'),
       uniforms: u,
@@ -209,9 +215,23 @@ function shellMaterial(instanced) {
       vertexTransform: vAssign,
       fragHead: 'uniform float uGlow; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat;' + SHELL_FN,
       fragDiffuse: `
-        vec3 sc = shellPattern(vObj, vColA, vColB, vColC, vPat.x);
+        float shellH = 0.0;
+        vec3 sc = shellPattern(vObj, vColA, vColB, vColC, vPat.x, shellH);
         sc *= mix(0.8, 1.0, vPat.y);
         diffuseColor.rgb = sc;
+      `,
+      fragNormal: `
+        {
+          // bump from the relief: screen-space derivatives (Mikkelsen), relief sized in shell units
+          vec3 sp = -vViewPosition;
+          vec3 dpx = dFdx(sp), dpy = dFdy(sp);
+          float objPerView = length(dFdx(vObj)) / max(length(dpx), 1e-6);
+          float dhx = dFdx(shellH) * 0.009 / max(objPerView, 1e-4), dhy = dFdy(shellH) * 0.009 / max(objPerView, 1e-4);
+          vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+          float det = dot(dpx, r1);
+          vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+          normal = normalize(abs(det) * normal - grad);
+        }
       `,
       fragEmissive: `
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6));
@@ -231,6 +251,15 @@ function skinMaterial(instanced) {
       uniforms: u,
       rim: 0.3,
       caustics: 0.8,
+      // light scattering under the skin: thin flipper edges glow when backlit
+      translucency: 0.35,
+      fragEmissive: `
+        {
+          vec3 Ls = normalize(uSunDir), nS = normalize(vWNrm);
+          float wrap = max(0.0, dot(nS, Ls) * 0.5 + 0.5) - max(0.0, dot(nS, Ls));
+          totalEmissiveRadiance += diffuseColor.rgb * uSunColor * vec3(1.0, 0.72, 0.58) * wrap * 0.18 * smoothstep(-0.05, 0.1, Ls.y);
+        }
+      `,
       vertexHead: vHead + 'varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat;',
       vertexTransform: vAssign,
       fragHead: 'varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat;',
@@ -256,7 +285,8 @@ export function makeTurtleMaterials(instanced) {
   return {
     shell: shellMaterial(instanced),
     skin: skinMaterial(instanced),
-    eye: new THREE.MeshStandardMaterial({ color: 0x040507, roughness: 0.12, metalness: 0.0 }),
+    // a wet eye: dark iris under a mirror-smooth tear film that catches the sky
+    eye: new THREE.MeshPhysicalMaterial({ color: 0x040507, roughness: 0.2, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.02 }),
     hi: new THREE.MeshBasicMaterial({ color: 0xffffff }),
   };
 }
