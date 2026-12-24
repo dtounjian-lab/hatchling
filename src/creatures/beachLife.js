@@ -1,11 +1,16 @@
-// The dangers of the run: diving gulls, sideways-scuttling ghost crabs and
-// huge, oblivious humans whose footsteps shake the sand.
+// The dangers of the run: ghost crabs that wait at their burrows and laughing gulls
+// that arrive with first light. Both telegraph: a crab rears and spreads its claws
+// before it charges, a gull hovers with its shadow tightening on the sand before it
+// drops. Cover (rocks, driftwood, anything with an overhang) defeats a gull; distance,
+// a sprint, or the crowd of siblings defeats a crab. Targets are any hatchlings:
+// every player (local or remote) and every sibling.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
-import { groundHeight } from '../world/terrain.js';
-import { MOON_DIR } from '../world/sky.js';
-import { rand, pick, clamp, damp, dampAngle, TAU, lerp } from '../core/util.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Assets } from '../core/assets.js';
+import { groundHeight, beachY } from '../world/terrain.js';
+import { clamp, damp, dampAngle, TAU, lerp, mulberry32, smoothstep } from '../core/util.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
 
@@ -122,353 +127,330 @@ function crabGeo() {
   return g;
 }
 
-// ------------------------------------------------------------------ human
-const SKIN = ['#8d5a3b', '#c68863', '#e0ac85', '#5c3a26', '#f1c7a6', '#a86d4a'];
-const PANTS = ['#2d4a6b', '#6b2d3a', '#3f5f3f', '#c9b18a', '#222831', '#7b5ea7', '#d06a3c'];
-
-function makeHuman() {
-  const skin = std({ color: pick(SKIN), roughness: 0.7 }, { key: 'hskin', caustics: 0, rim: 0.25 });
-  const cloth = std({ color: pick(PANTS), roughness: 0.9 }, { key: 'hcloth', caustics: 0, rim: 0.2 });
-  const top = std({ color: pick(PANTS), roughness: 0.9 }, { key: 'htop', caustics: 0, rim: 0.2 });
-  const L = 2.2;
-  const root = new THREE.Group();
-  const pelvis = new THREE.Group();
-  root.add(pelvis);
-  const shorts = new THREE.Mesh(new THREE.CapsuleGeometry(0.92, 0.7, 6, 18), cloth);
-  shorts.scale.set(1, 1, 0.72);
-  shorts.position.y = 0.25;
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.95, 1.9, 8, 18), top);
-  torso.scale.set(1, 1, 0.62);
-  torso.position.y = 2.25;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.6, 18, 14), skin);
-  head.scale.set(0.9, 1.08, 0.95);
-  head.position.y = 4.4;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), std({ color: pick(['#1d1510', '#3a2616', '#6b4a2a', '#c9a060']), roughness: 0.9 }, { key: 'hhair', caustics: 0 }));
-  hair.position.y = 4.48;
-  pelvis.add(hair);
-  pelvis.add(shorts, torso, head);
-  const legs = [];
-  for (const s of [-1, 1]) {
-    const hip = new THREE.Group();
-    hip.position.set(s * 0.48, 0, 0);
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, L - 0.6, 6, 16), skin);
-    thigh.position.y = -L / 2;
-    const knee = new THREE.Group(); knee.position.y = -L;
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, L - 0.5, 6, 16), skin);
-    shin.scale.set(1, 1, 1.05);
-    shin.position.y = -L / 2;
-    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), skin);
-    knee.add(kneeCap);
-    const ankle = new THREE.Group(); ankle.position.y = -L;
-    const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.9, 6, 12), skin);
-    foot.rotation.x = Math.PI / 2;
-    foot.scale.set(1.5, 1, 0.9); foot.position.set(0, -0.12, 0.38);
-    ankle.add(foot); knee.add(shin, ankle); hip.add(thigh, knee); pelvis.add(hip);
-    legs.push({ hip, knee, ankle, prevC: 0, side: s });
-    // arms
-    const sh = new THREE.Group(); sh.position.set(s * 1.25, 3.4, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 2.3, 6, 12), skin);
-    arm.position.y = -1.3;
-    sh.add(arm); pelvis.add(sh);
-    legs[legs.length - 1].arm = sh;
+// ------------------------------------------------------------------ rigged actors
+// One instance of a rigged GLB with named clips. Falls back to nothing if the model is missing.
+class Actor {
+  constructor(gltf, scale) {
+    this.root = SkeletonUtils.clone(gltf.scene);
+    this.root.scale.setScalar(scale);
+    this.root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; o.userData.shadowDone = true; } });
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.clips = {};
+    for (const c of gltf.animations) this.clips[c.name] = this.mixer.clipAction(c);
+    this.cur = null;
   }
-  root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
-  return { root, pelvis, legs, legLen: 2 * L };
+  // play a clip (cross-faded); once: hold the last frame
+  play(name, { fade = 0.18, once = false, speed = 1, restart = false } = {}) {
+    const a = this.clips[name];
+    if (!a) return 0;
+    a.timeScale = speed;
+    if (this.cur === a && !restart) return a.getClip().duration;
+    a.reset();
+    a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    a.clampWhenFinished = once;
+    if (this.cur) a.crossFadeFrom(this.cur, fade, false);
+    a.play();
+    this.cur = a;
+    return a.getClip().duration;
+  }
+  update(dt) { this.mixer.update(dt); }
 }
 
-function humanShadowMat() {
-  return decalTag(new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
-    uniforms: { uStride: { value: 0 }, uA: { value: 0.55 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: /* glsl */ `uniform float uStride; uniform float uA; varying vec2 vUv;
-      void main(){
-        float v = vUv.y; float x = (vUv.x - 0.5) * 2.0;
-        float legs = v < 0.42 ? min(abs(x - 0.28 - uStride * (0.42 - v)), abs(x + 0.28 + uStride * (0.42 - v))) : 9.0;
-        float legM = 1.0 - smoothstep(0.1, 0.18, legs);
-        float body = (1.0 - smoothstep(0.42, 0.62, abs(x))) * step(0.4, v) * (1.0 - smoothstep(0.86, 0.9, v));
-        float head = 1.0 - smoothstep(0.14, 0.2, length(vec2(x * 0.9, (v - 0.94) * 3.2)));
-        float a = max(max(legM, body), head) * smoothstep(1.0, 0.6, v + 0.05) * uA;
-        a *= smoothstep(0.0, 0.03, v);
-        gl_FragColor = vec4(0.0, 0.0, 0.02, a);
-      }`,
-  }));
-}
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 export class BeachLife {
-  constructor(scene) {
+  // burrows: [{x, z, yaw}] (from the sand's static stamps); cover: [{x, z, r}] things a hatchling can shelter beside
+  constructor(scene, opts = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
     scene.add(this.group);
-    // gulls
+    this.seed = opts.seed ?? 1;
+    this.rnd = mulberry32(this.seed);
+    this.cover = opts.cover || [];
+    this.scale = 6.8; // world units per real meter at hatchling scale
     this.gulls = [];
-    for (let i = 0; i < 3; i++) {
-      const m = makeGull();
-      this.group.add(m.g);
-      const tele = decal(this.group, 1, 0x000000);
-      const shadow = decal(this.group, 1, 0x000000);
-      this.gulls.push({ ...m, pos: new THREE.Vector3(rand(-15, 15), 16, rand(15, 50)), state: 'circle', t: rand(0, 10), cool: rand(3, 7), ang: rand(0, TAU), center: new THREE.Vector3(rand(-8, 8), 0, rand(18, 44)), target: null, strike: new THREE.Vector3(), carry: null, tele, shadow, flap: rand(0, 10), yaw: 0, pitch: 0 });
-    }
-    // crabs
-    const cg = crabGeo();
     this.crabs = [];
-    const spots = [[-4, 50], [5, 42], [-6, 33], [3, 26], [-2, 17], [7, 10], [-8, 8], [9, 22]];
-    for (const [x, z] of spots) {
-      const mat = std({ color: 0xdccfb2, roughness: 0.55 }, {
-        key: 'ghostcrab', caustics: 0, rim: 0.35,
-        uniforms: { uPh: { value: 0 }, uAmp: { value: 0 } },
-        vertexHead: 'attribute float aLeg; uniform float uPh; uniform float uAmp; varying float vLeg;',
-        vertexTransform: /* glsl */ `
-          vLeg = aLeg;
-          if (aLeg >= 0.0) { float lp = uPh + aLeg * 1.7; transformed.y += max(0.0, sin(lp)) * 0.14 * uAmp * max(0.0, 0.4 - position.y) * 2.0; transformed.z += cos(lp) * 0.06 * uAmp; }`,
-        fragHead: 'varying float vLeg;',
-        fragDiffuse: 'if (vLeg < -1.5) diffuseColor.rgb = vec3(0.02);',
-      });
-      const mesh = new THREE.Mesh(cg, mat);
-      mesh.frustumCulled = false;
-      mesh.scale.setScalar(1.15);
-      this.group.add(mesh);
-      const burrow = decal(this.group, 1.1, 0x14100a);
-      const bp = new THREE.Vector3(x, groundHeight(x, z), z);
-      burrow.position.set(x, bp.y + 0.03, z);
-      burrow.material.uniforms.uA.value = 0.8;
-      this.crabs.push({ mesh, mat, home: bp, pos: bp.clone(), yaw: rand(0, TAU), state: 'idle', t: rand(0, 3), target: null, carry: null, ph: 0 });
-    }
-    // humans
-    this.humans = [];
-    const lanes = [[16, 1, -30], [31, -1, 25], [45, 1, 5]];
-    for (const [z, dir, x] of lanes) {
-      const h = makeHuman();
-      this.group.add(h.root);
-      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 1), humanShadowMat());
-      shadow.renderOrder = 3;
-      this.group.add(shadow);
-      const pool = decal(this.group, 7, 0xfff1c9, true);
-      const beamMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-        vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }',
-        fragmentShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.0); float a = f * (0.15 + 0.85 * vUv.y) * 0.1; gl_FragColor = vec4(vec3(1.0, 0.95, 0.8) * a, a); }',
-      });
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(1.8, 7, 24, 1, true), beamMat);
-      this.group.add(beam);
-      this.humans.push({ ...h, shadow, pool, beam, pos: new THREE.Vector3(x, 0, z), dir, speed: rand(3.4, 4.2), ph: rand(0, TAU), yaw: dir > 0 ? Math.PI / 2 : -Math.PI / 2, turning: 0, laneZ: z, light: z !== 31 });
-    }
-    this.shadowDir = new THREE.Vector2(-MOON_DIR.x, -MOON_DIR.z).normalize();
-    this.active = false;
+    this.models = { gull: null, crab: null };
+    this.gullsOn = false; // gulls arrive with first light
+    this.crabGeo = crabGeo();
+    this.build(opts.burrows || []);
     this.setVisible(false);
+  }
+
+  async loadModels() {
+    for (const [k, f] of [['gull', 'gull'], ['crab', 'ghost_crab']]) {
+      if (await Assets.exists(`models/${f}.glb`)) { try { this.models[k] = await Assets.model(f); } catch (e) { console.warn('model failed', f, e); } }
+    }
+    this.build(this.burrowList);
+    return this.models;
+  }
+
+  build(burrows) {
+    this.burrowList = burrows;
+    for (const g of this.gulls) { this.group.remove(g.node); this.group.remove(g.shadow); }
+    for (const c of this.crabs) this.group.remove(c.node);
+    this.gulls = []; this.crabs = [];
+    const R = this.rnd;
+    // ---- gulls: three hunters over the run, a few more loafing at the waterline
+    for (let i = 0; i < 7; i++) {
+      const hunter = i < 3;
+      let node, actor = null, wings = null;
+      if (this.models.gull) {
+        // a laughing gull is 0.4 m long; next to a 5 cm hatchling drawn at 0.34 it would tower, so it is scaled between the two worlds
+        actor = new Actor(this.models.gull, this.scale * 0.55);
+        node = actor.root;
+        actor.play(hunter ? 'glide' : 'stand');
+      } else { const m = makeGull(); node = m.g; wings = m; }
+      this.group.add(node);
+      const shadow = decal(this.group, 1, 0x000000);
+      this.gulls.push({
+        node, actor, wings, shadow, hunter,
+        pos: new THREE.Vector3((R() - 0.5) * 30, 15, 15 + R() * 35), vel: new THREE.Vector3(),
+        state: hunter ? 'away' : 'loaf', t: R() * 10, cool: 4 + R() * 5, ang: R() * TAU,
+        center: new THREE.Vector3((R() - 0.5) * 16, 0, 18 + R() * 26), radius: 9 + R() * 5,
+        target: null, strike: new THREE.Vector3(), carry: null, yaw: 0, pitch: 0, roll: 0, flap: R() * 10,
+        home: new THREE.Vector3((R() - 0.5) * 50, 0, 3.5 + R() * 2.5),
+      });
+    }
+    // ---- ghost crabs, each at its burrow
+    const n = Math.min(burrows.length, 14);
+    for (let i = 0; i < n; i++) {
+      const b = burrows[i];
+      let node, actor = null, mat = null;
+      if (this.models.crab) {
+        // a ghost crab is about as wide as a hatchling is long
+        actor = new Actor(this.models.crab, this.scale * 1.0);
+        node = actor.root;
+        actor.play('idle');
+      } else {
+        mat = std({ color: 0xdccfb2, roughness: 0.55 }, {
+          key: 'ghostcrab', caustics: 0, rim: 0.2,
+          uniforms: { uPh: { value: 0 }, uAmp: { value: 0 } },
+          vertexHead: 'attribute float aLeg; uniform float uPh; uniform float uAmp; varying float vLeg;',
+          vertexTransform: /* glsl */ `
+            vLeg = aLeg;
+            if (aLeg >= 0.0) { float lp = uPh + aLeg * 1.7; transformed.y += max(0.0, sin(lp)) * 0.14 * uAmp * max(0.0, 0.4 - position.y) * 2.0; transformed.z += cos(lp) * 0.06 * uAmp; }`,
+          fragHead: 'varying float vLeg;',
+          fragDiffuse: 'if (vLeg < -1.5) diffuseColor.rgb = vec3(0.02);',
+        });
+        node = new THREE.Mesh(this.crabGeo, mat);
+        node.frustumCulled = false;
+        node.scale.setScalar(0.5);
+      }
+      this.group.add(node);
+      const home = new THREE.Vector3(b.x, beachY(b.x, b.z), b.z);
+      this.crabs.push({ node, actor, mat, home, pos: home.clone(), yaw: b.yaw || 0, state: 'hidden', t: R() * 3, target: null, carry: null, ph: 0, out: 0, tired: 0 });
+    }
   }
 
   setVisible(v) { this.group.visible = v; }
 
-  // let go of the player (she wriggled free)
-  release() {
-    for (const g of this.gulls) if (g.carry && g.carry.isPlayer) g.carry = null;
-    for (const c of this.crabs) if (c.carry && c.carry.isPlayer) { c.carry = null; c.state = 'return'; c.t = 0; }
+  // let go of a player (she wriggled free)
+  release(t) {
+    for (const g of this.gulls) if (g.carry && g.carry.isPlayer && (!t || g.carry === t)) { g.carry = null; g.state = 'rise'; g.t = 0; }
+    for (const c of this.crabs) if (c.carry && c.carry.isPlayer && (!t || c.carry === t)) { c.carry = null; c.state = 'retreat'; c.t = 0; c.tired = 6; }
   }
 
   reset() {
-    for (const g of this.gulls) { g.state = 'circle'; g.cool = rand(3, 6); g.target = null; if (g.carry) g.carry = null; }
-    for (const c of this.crabs) { c.state = 'idle'; c.pos.copy(c.home); c.target = null; c.carry = null; }
+    for (const g of this.gulls) { g.state = g.hunter ? (this.gullsOn ? 'patrol' : 'away') : 'loaf'; g.cool = 3 + this.rnd() * 4; g.target = null; g.carry = null; }
+    for (const c of this.crabs) { c.state = 'hidden'; c.pos.copy(c.home); c.target = null; c.carry = null; c.out = 0; c.tired = 0; }
   }
 
-  // targets: [{ pos, isPlayer, agent, alive }]
-  // events: callbacks { onCatch(target, byWhat), onThud(pos, strength), onGullCry(pos), onCrab(pos) }
-  update(dt, time, targets, ev, player) {
+  // Is this point sheltered from the air?
+  covered(p) {
+    for (const c of this.cover) { const dx = p.x - c.x, dz = p.z - c.z; if (dx * dx + dz * dz < c.r * c.r) return true; }
+    return false;
+  }
+
+  // targets: [{ pos, vel, isPlayer, agent, alive(), invuln() }]
+  // ev: { onCatch(target, by, pos), onTelegraph(target, by, pos), onGullCry(pos), onCrab(pos), onMiss(target, by) }
+  update(dt, time, targets, ev) {
     if (!this.group.visible) return;
     const live = targets.filter((t) => t.alive());
-    // ---- gulls
+    const R = this.rnd;
+    this.updateGulls(dt, time, live, ev, R);
+    this.updateCrabs(dt, time, live, ev, R);
+  }
+
+  updateGulls(dt, time, live, ev, R) {
     for (const g of this.gulls) {
       g.t += dt; g.flap += dt;
-      let flapSpeed = 5, flapAmp = 0.6, glide = 0;
-      if (g.state === 'circle') {
-        g.ang += dt * 0.35;
-        const want = new THREE.Vector3(g.center.x + Math.cos(g.ang) * 11, 15 + Math.sin(g.t * 0.5) * 2, g.center.z + Math.sin(g.ang) * 11);
-        g.pos.lerp(want, 1 - Math.exp(-1.5 * dt));
-        glide = 0.6 + 0.4 * Math.sin(g.t * 0.7);
+      let clip = 'glide', speed = 1, flapAmp = 0.15;
+      const prev = _v.copy(g.pos);
+      if (g.state === 'away') {
+        // not yet light enough to hunt: far out over the water
+        g.pos.lerp(_v2.set(g.center.x * 3, 40, -160), 1 - Math.exp(-0.5 * dt));
+        if (this.gullsOn) { g.state = 'patrol'; g.cool = 2 + R() * 5; }
+      } else if (g.state === 'loaf') {
+        // standing at the waterline; they lift off if a hatchling comes close
+        g.pos.set(g.home.x, beachY(g.home.x, g.home.z), g.home.z);
+        clip = Math.sin(g.t * 0.3 + g.home.x) > 0.6 ? 'walk' : 'stand';
+        if (clip === 'walk') { g.home.x += Math.sin(g.yaw) * dt * 0.5; g.home.z = clamp(g.home.z + Math.cos(g.yaw) * dt * 0.5, 3, 7); }
+        g.yaw += Math.sin(g.t * 0.4 + g.home.x * 3) * dt * 0.5;
+        g.pitch = 0; g.roll = 0;
+        if (!this.gullsOn && this.gullsOn !== null) { /* stay */ }
+        for (const t of live) if (t.pos.distanceToSquared(g.pos) < 9) { g.state = 'flush'; g.t = 0; ev.onGullCry && ev.onGullCry(g.pos); break; }
+      } else if (g.state === 'flush') {
+        clip = 'fly'; speed = 1.3; flapAmp = 0.9;
+        g.pos.x += Math.sin(g.yaw) * dt * 6; g.pos.z -= dt * 5; g.pos.y += dt * 3.5;
+        if (g.t > 6) { g.state = 'loaf'; g.home.x += (R() - 0.5) * 30; g.home.x = clamp(g.home.x, -45, 45); }
+      } else if (g.state === 'patrol') {
+        g.ang += dt * 0.33;
+        const want = _v2.set(g.center.x + Math.cos(g.ang) * g.radius, 13 + Math.sin(g.t * 0.5) * 2.5, g.center.z + Math.sin(g.ang) * g.radius);
+        g.pos.lerp(want, 1 - Math.exp(-1.4 * dt));
+        clip = Math.sin(g.t * 0.7) > 0.2 ? 'glide' : 'fly'; flapAmp = clip === 'fly' ? 0.6 : 0.12;
         g.cool -= dt;
-        if (g.cool <= 0 && live.length) {
-          // prefer the player a third of the time, otherwise a sibling
-          const cand = live.filter((t) => Math.abs(t.pos.z - g.center.z) < 30);
-          const pl = cand.find((t) => t.isPlayer);
-          const tgt = pl && Math.random() < 0.28 ? pl : pick(cand.length ? cand : live);
-          if (tgt) { g.target = tgt; g.state = 'windup'; g.t = 0; ev.onGullCry && ev.onGullCry(g.pos); if (tgt.isPlayer && ev.onGullTarget) ev.onGullTarget(); }
+        if (!this.gullsOn) g.state = 'away';
+        else if (g.cool <= 0 && live.length) {
+          // one of the hatchlings near its circle; players are picked now and then, never while they just escaped
+          const cand = live.filter((t) => Math.abs(t.pos.z - g.center.z) < 26 && t.pos.z > 3 && !(t.invuln && t.invuln()));
+          const players = cand.filter((t) => t.isPlayer);
+          const tgt = players.length && R() < 0.3 ? players[Math.floor(R() * players.length)] : cand[Math.floor(R() * cand.length)];
+          if (tgt) { g.target = tgt; g.state = 'hover'; g.t = 0; ev.onGullCry && ev.onGullCry(g.pos); ev.onTelegraph && ev.onTelegraph(tgt, 'gull', g.pos); }
           else g.cool = 2;
         }
-      } else if (g.state === 'windup') {
+      } else if (g.state === 'hover') {
+        // hanging on the wind above its mark: the warning
         const tp = g.target.pos;
         g.strike.copy(tp);
-        if (g.target.vel) g.strike.addScaledVector(g.target.vel, 0.5);
-        g.strike.y = groundHeight(g.strike.x, g.strike.z);
-        const hover = g.strike.clone().add(new THREE.Vector3(0, 9, -6));
-        g.pos.lerp(hover, 1 - Math.exp(-2.2 * dt));
-        flapSpeed = 9; flapAmp = 0.8;
-        const k = Math.min(1, g.t / 1.8);
-        g.tele.visible = true;
-        g.tele.position.set(g.strike.x, g.strike.y + 0.05, g.strike.z);
-        g.tele.scale.setScalar(lerp(3.2, 1.6, k));
-        g.tele.material.uniforms.uA.value = 0.25 + 0.45 * k;
-        g.tele.material.uniforms.uRing.value = 1;
-        if (g.t > 1.8 || !g.target.alive()) { g.state = g.target.alive() ? 'dive' : 'rise'; g.t = 0; g.from = g.pos.clone(); }
+        if (g.target.vel) g.strike.addScaledVector(g.target.vel, 0.45);
+        g.strike.y = beachY(g.strike.x, g.strike.z);
+        g.pos.lerp(_v2.set(g.strike.x, g.strike.y + 6.5, g.strike.z + 4.5), 1 - Math.exp(-2.4 * dt));
+        clip = 'hover'; flapAmp = 0.9; speed = 1.2;
+        if (g.t > 1.7 || !g.target.alive()) {
+          if (!g.target.alive()) { g.state = 'rise'; g.t = 0; }
+          else if (this.covered(g.target.pos)) { g.state = 'balk'; g.t = 0; ev.onMiss && ev.onMiss(g.target, 'gull'); }
+          else { g.state = 'dive'; g.t = 0; g.from = g.pos.clone(); }
+        }
+      } else if (g.state === 'balk') {
+        // its mark slipped under cover: it sideslips away, complaining
+        clip = 'fly'; flapAmp = 0.8;
+        g.pos.y += dt * 3; g.pos.z += dt * 2; g.pos.x += Math.sin(g.t * 2) * dt * 3;
+        if (g.t > 1.6) { g.state = 'patrol'; g.cool = 5 + R() * 4; ev.onGullCry && ev.onGullCry(g.pos); }
       } else if (g.state === 'dive') {
         const k = Math.min(1, g.t / 0.55);
-        g.pos.lerpVectors(g.from, g.strike.clone().add(new THREE.Vector3(0, 0.6, 0)), k * k);
-        flapAmp = 0.1; glide = 1;
-        g.tele.material.uniforms.uA.value = 0.7;
+        g.pos.lerpVectors(g.from, _v2.copy(g.strike).setY(g.strike.y + 0.45), k * k);
+        clip = 'dive'; flapAmp = 0;
         if (k >= 1) {
-          const tp = g.target.pos;
+          const t = g.target, tp = t.pos;
           const dx = tp.x - g.strike.x, dz = tp.z - g.strike.z;
-          const lucky = !g.target.isPlayer && Math.random() < 0.55;
-          if (g.target.alive() && !lucky && dx * dx + dz * dz < (g.target.isPlayer ? 0.7 : 0.85) ** 2 && !(g.target.isPlayer && player.invuln > 0)) {
-            g.carry = g.target;
-            ev.onCatch && ev.onCatch(g.target, 'gull', g.pos);
-          }
+          const lucky = !t.isPlayer && R() < 0.5;
+          const hit = t.alive() && !lucky && !this.covered(tp) && dx * dx + dz * dz < (t.isPlayer ? 0.55 : 0.8) ** 2 && !(t.invuln && t.invuln());
+          if (hit) { g.carry = t; ev.onCatch && ev.onCatch(t, 'gull', g.pos); } else ev.onMiss && ev.onMiss(t, 'gull');
           ev.onGullCry && ev.onGullCry(g.pos);
-          g.state = 'rise'; g.t = 0; g.tele.visible = false;
+          g.state = hit && t.isPlayer ? 'hold' : 'rise'; g.t = 0;
         }
+      } else if (g.state === 'hold') {
+        // it has a player pinned and is trying to lift: she has a moment to wriggle free
+        clip = 'hover'; flapAmp = 1; speed = 1.5;
+        g.pos.lerp(_v2.copy(g.carry ? g.carry.pos : g.pos).add({ x: 0, y: 0.5, z: 0 }), 1 - Math.exp(-8 * dt));
+        if (!g.carry) { g.state = 'rise'; g.t = 0; }
       } else if (g.state === 'rise') {
-        g.pos.y += dt * 7; g.pos.z += dt * 3;
-        flapSpeed = 11; flapAmp = 0.9;
-        if (g.carry && g.carry.agent) { g.carry.agent.pos.copy(g.pos).add(new THREE.Vector3(0, -0.5, 1.1)); }
-        if (g.t > 2.2) {
+        clip = 'fly'; flapAmp = 1; speed = 1.25;
+        g.pos.y += dt * 6.5; g.pos.z += dt * 3; g.pos.x += Math.sin(g.yaw) * dt * 2;
+        if (g.carry && g.carry.agent) g.carry.agent.pos.copy(g.pos).add(_v2.set(0, -0.35, 0.2));
+        if (g.t > 2.4) {
           if (g.carry && g.carry.agent) g.carry.agent.active = false;
-          g.carry = null; g.state = 'circle'; g.cool = rand(4, 7);
+          g.carry = null; g.state = 'patrol'; g.cool = 4 + R() * 4;
         }
       }
-      // orientation from motion
-      const vx = Math.cos(g.ang + Math.PI / 2), vz = Math.sin(g.ang + Math.PI / 2);
-      let wantYaw = Math.atan2(vx, vz);
-      if (g.state !== 'circle') wantYaw = Math.atan2(g.strike.x - g.pos.x, g.strike.z - g.pos.z);
-      g.yaw = dampAngle(g.yaw, wantYaw, 3, dt);
-      g.pitch = damp(g.pitch, g.state === 'dive' ? 0.9 : g.state === 'rise' ? -0.5 : 0, 5, dt);
-      g.g.position.copy(g.pos);
-      g.g.rotation.set(g.pitch, g.yaw, g.state === 'circle' ? -0.35 : 0, 'YXZ');
-      const fl = Math.sin(g.flap * flapSpeed) * flapAmp * (1 - glide) + (glide ? 0.12 : 0);
-      g.wgL.rotation.z = fl; g.wgR.rotation.z = -fl;
-      if (g.state === 'dive') { g.wgL.rotation.z = 0.9; g.wgR.rotation.z = -0.9; }
-      // soft shadow under gull
-      const gy = groundHeight(g.pos.x, g.pos.z);
-      g.shadow.position.set(g.pos.x, gy + 0.04, g.pos.z);
+      // heading and bank from the motion
+      g.vel.copy(g.pos).sub(prev).divideScalar(Math.max(dt, 1e-4));
+      if (g.state !== 'loaf') {
+        const sp = Math.hypot(g.vel.x, g.vel.z);
+        let wantYaw = sp > 0.4 ? Math.atan2(g.vel.x, g.vel.z) : g.yaw;
+        if (g.state === 'hover' || g.state === 'dive' || g.state === 'hold') wantYaw = Math.atan2(g.strike.x - g.pos.x, g.strike.z - g.pos.z);
+        const before = g.yaw;
+        g.yaw = dampAngle(g.yaw, wantYaw, 3.5, dt);
+        g.roll = damp(g.roll, clamp(-(g.yaw - before) / Math.max(dt, 1e-4) * 0.5, -0.7, 0.7), 4, dt);
+        g.pitch = damp(g.pitch, g.state === 'dive' ? 1.0 : g.state === 'rise' || g.state === 'flush' ? -0.35 : g.state === 'hover' ? -0.2 : 0, 5, dt);
+      }
+      g.node.position.copy(g.pos);
+      g.node.rotation.set(g.pitch, g.yaw, g.roll, 'YXZ');
+      if (g.actor) { g.actor.play(clip, { speed, once: clip === 'dive' }); g.actor.update(dt); }
+      else {
+        const fl = Math.sin(g.flap * (clip === 'hover' ? 11 : 6)) * flapAmp + 0.1;
+        g.wings.wgL.rotation.z = clip === 'dive' ? 0.9 : fl; g.wings.wgR.rotation.z = clip === 'dive' ? -0.9 : -fl;
+        g.node.visible = g.state !== 'loaf';
+      }
+      // its shadow on the sand: faint when high, tightening and darkening as it commits
+      const gy = beachY(g.pos.x, g.pos.z);
       const hgt = g.pos.y - gy;
-      g.shadow.scale.setScalar(2.5 + hgt * 0.15);
-      g.shadow.material.uniforms.uA.value = clamp(0.5 - hgt * 0.02, 0.12, 0.5);
-      if (g.state !== 'windup' && g.state !== 'dive') g.tele.visible = false;
+      g.shadow.visible = g.state !== 'away' && g.state !== 'loaf' && hgt < 22;
+      if (g.shadow.visible) {
+        const warn = g.state === 'hover' ? Math.min(1, g.t / 1.7) : g.state === 'dive' ? 1 : 0;
+        const sx = g.state === 'hover' || g.state === 'dive' ? g.strike.x : g.pos.x, sz = g.state === 'hover' || g.state === 'dive' ? g.strike.z : g.pos.z;
+        g.shadow.position.set(sx, beachY(sx, sz) + 0.03, sz);
+        g.shadow.scale.setScalar(lerp(2.2 + hgt * 0.12, 1.1, warn));
+        g.shadow.material.uniforms.uA.value = clamp(0.42 - hgt * 0.016, 0.1, 0.42) + warn * 0.35;
+        g.shadow.material.uniforms.uRing.value = warn > 0 ? 1 : 0;
+      }
     }
+  }
 
-    // ---- crabs
+  updateCrabs(dt, time, live, ev, R) {
     for (const c of this.crabs) {
       c.t += dt;
-      let amp = 0, speed = 0;
-      if (c.state === 'idle') {
-        c.yaw += Math.sin(time * 0.7 + c.home.x) * dt * 0.4;
-        if (c.t > 1) {
-          let best = null, bd = 1e9;
-          for (const t of live) {
-            const d = t.pos.distanceToSquared(c.pos);
-            const R = t.isPlayer ? 4.2 : 2.6;
-            if (d < R * R && d < bd && !(t.isPlayer && player.invuln > 0)) { bd = d; best = t; }
-          }
-          if (best) { c.target = best; c.lucky = !best.isPlayer && Math.random() < 0.5; c.state = 'charge'; c.t = 0; ev.onCrab && ev.onCrab(c.pos); }
-        }
+      c.tired = Math.max(0, c.tired - dt);
+      let clip = 'idle', speed = 1, amp = 0, mv = 0;
+      const dHome = Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z);
+      // nearest hatchling
+      let best = null, bd = 1e9;
+      for (const t of live) {
+        if (t.invuln && t.invuln()) continue;
+        const d = (t.pos.x - c.pos.x) ** 2 + (t.pos.z - c.pos.z) ** 2;
+        if (d < bd) { bd = d; best = t; }
+      }
+      bd = Math.sqrt(bd);
+      if (c.state === 'hidden') {
+        c.out = damp(c.out, 0, 6, dt);
+        if (best && bd < 7 && c.tired <= 0) { c.state = 'peek'; c.t = 0; }
+      } else if (c.state === 'peek') {
+        // up out of the hole, eye stalks swiveling
+        c.out = damp(c.out, 1, 5, dt);
+        if (best) c.yaw = dampAngle(c.yaw, Math.atan2(best.pos.x - c.pos.x, best.pos.z - c.pos.z), 4, dt);
+        if (!best || bd > 9) { if (c.t > 2) { c.state = 'hidden'; c.t = 0; } }
+        else if (bd < (best.isPlayer ? 3.6 : 2.6) && c.t > 0.6) { c.target = best; c.state = 'threat'; c.t = 0; ev.onCrab && ev.onCrab(c.pos); ev.onTelegraph && ev.onTelegraph(best, 'crab', c.pos); }
+      } else if (c.state === 'threat') {
+        // reared up, claws wide: the warning
+        clip = 'threat';
+        const tp = c.target.pos;
+        c.yaw = dampAngle(c.yaw, Math.atan2(tp.x - c.pos.x, tp.z - c.pos.z), 6, dt);
+        if (c.t > 0.75) { c.state = c.target.alive() ? 'charge' : 'retreat'; c.t = 0; c.lucky = !c.target.isPlayer && R() < 0.45; }
       } else if (c.state === 'charge') {
         const tp = c.target.pos;
-        const dx = tp.x - c.pos.x, dz = tp.z - c.pos.z;
-        const d = Math.hypot(dx, dz);
-        speed = c.target.isPlayer ? 3.0 : 3.4; amp = 1;
-        // body sideways to motion: crab faces 90 degrees off travel direction
-        c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) + Math.PI / 2, 6, dt);
-        if (d > 0.01) { c.pos.x += (dx / d) * speed * dt; c.pos.z += (dz / d) * speed * dt; }
-        if (d < 0.45 && c.target.alive() && !(c.target.isPlayer && player.invuln > 0) && !c.lucky) {
+        const dx = tp.x - c.pos.x, dz = tp.z - c.pos.z, d = Math.hypot(dx, dz);
+        mv = c.target.isPlayer ? 3.3 : 3.6; clip = 'scuttle'; speed = 1.4; amp = 1;
+        // crabs run sideways: the body is turned a quarter from the way it goes
+        c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 8, dt);
+        if (d > 0.01) { c.pos.x += (dx / d) * mv * dt; c.pos.z += (dz / d) * mv * dt; }
+        if (d < 0.42 && c.target.alive() && !(c.target.invuln && c.target.invuln()) && !c.lucky) {
           c.carry = c.target;
           ev.onCatch && ev.onCatch(c.target, 'crab', c.pos);
-          c.state = 'return'; c.t = 0;
-        } else if (c.t > 1.5 || !c.target.alive()) { c.state = 'return'; c.t = 0; }
-      } else if (c.state === 'return') {
-        const dx = c.home.x - c.pos.x, dz = c.home.z - c.pos.z;
-        const d = Math.hypot(dx, dz);
-        speed = 2.2; amp = 0.8;
-        c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 5, dt);
-        if (d > 0.1) { c.pos.x += (dx / d) * speed * dt; c.pos.z += (dz / d) * speed * dt; }
-        if (c.carry && c.carry.agent) c.carry.agent.pos.copy(c.pos).add(new THREE.Vector3(0, 0.2, 0));
-        if (d < 0.2) {
+          c.state = c.target.isPlayer ? 'hold' : 'drag'; c.t = 0;
+        } else if (c.t > 2.1 || dHome > 6.5 || !c.target.alive()) { c.state = 'retreat'; c.t = 0; c.tired = 5; ev.onMiss && ev.onMiss(c.target, 'crab'); }
+      } else if (c.state === 'hold') {
+        // it has a player by the flipper: she taps to twist free
+        clip = 'pinch'; speed = 1.2;
+        if (!c.carry) { c.state = 'retreat'; c.t = 0; c.tired = 6; }
+      } else if (c.state === 'drag' || c.state === 'retreat') {
+        const dx = c.home.x - c.pos.x, dz = c.home.z - c.pos.z, d = Math.hypot(dx, dz);
+        mv = c.state === 'drag' ? 1.9 : 2.6; clip = 'scuttle'; amp = 0.8;
+        c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) + Math.PI / 2, 6, dt);
+        if (d > 0.08) { c.pos.x += (dx / d) * mv * dt; c.pos.z += (dz / d) * mv * dt; }
+        if (c.carry && c.carry.agent) c.carry.agent.pos.copy(c.pos).add(_v2.set(0, 0.06, 0));
+        if (d < 0.15) {
           if (c.carry && c.carry.agent) c.carry.agent.active = false;
-          c.carry = null;
-          if (c.t > 3.2) { c.state = 'idle'; c.t = 0; }
+          c.carry = null; c.state = 'hidden'; c.t = 0;
         }
       }
-      c.ph += dt * (speed * 5 + 1);
-      c.mat.userData.uniforms.uPh.value = c.ph;
-      c.mat.userData.uniforms.uAmp.value = amp;
-      c.pos.y = groundHeight(c.pos.x, c.pos.z);
-      c.mesh.position.copy(c.pos);
-      c.mesh.rotation.set(0, c.yaw, 0);
-    }
-
-    // ---- humans
-    for (const h of this.humans) {
-      if (h.turning > 0) {
-        h.turning -= dt;
-        h.yaw = dampAngle(h.yaw, h.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 2.5, dt);
-      } else {
-        h.pos.x += h.dir * h.speed * dt;
-        if (Math.abs(h.pos.x) > 55 && Math.sign(h.pos.x) === h.dir) { h.dir *= -1; h.turning = 1.6; h.laneZ += rand(-4, 4); h.laneZ = clamp(h.laneZ, 12, 50); }
-      }
-      h.pos.z = damp(h.pos.z, h.laneZ + Math.sin(time * 0.1 + h.speed) * 2, 0.5, dt);
-      const moving = h.turning <= 0 ? 1 : 0.2;
-      const L = 2.2, A = 0.42;
-      const omega = (h.speed * Math.PI) / (2 * 2 * L * Math.sin(A));
-      h.ph += dt * omega * moving;
-      const gy = groundHeight(h.pos.x, h.pos.z);
-      h.root.position.set(h.pos.x, gy, h.pos.z);
-      h.root.rotation.y = h.yaw;
-      h.pelvis.position.y = h.legLen - 0.15 + 0.12 * Math.cos(2 * h.ph) * moving;
-      for (const [i, lg] of h.legs.entries()) {
-        const p = h.ph + i * Math.PI;
-        const s = Math.sin(p), c = Math.cos(p);
-        const hipA = A * s * moving;
-        const knee = 1.05 * Math.max(0, c) * Math.max(0, Math.sin(p + 0.6)) * moving + 0.08;
-        lg.hip.rotation.x = -hipA;
-        lg.knee.rotation.x = knee;
-        lg.ankle.rotation.x = hipA - knee * 0.8;
-        lg.arm.rotation.x = hipA * 0.8;
-        // foot strike: swing -> stance
-        if (lg.prevC > 0 && c <= 0 && moving > 0.5) {
-          const fp = new THREE.Vector3();
-          lg.ankle.getWorldPosition(fp);
-          fp.y = groundHeight(fp.x, fp.z);
-          ev.onThud && ev.onThud(fp, 1);
-          for (const t of live) {
-            const dx = t.pos.x - fp.x, dz = t.pos.z - (fp.z);
-            if (dx * dx + dz * dz < 0.95 * 0.95 && !(t.isPlayer && player.invuln > 0)) ev.onCatch && ev.onCatch(t, 'human', fp);
-          }
-        }
-        lg.prevC = c;
-      }
-      // long moonlit shadow
-      const sd = this.shadowDir;
-      const len = 26, wid = 4.2;
-      const cx = h.pos.x + sd.x * len * 0.5, cz = h.pos.z + sd.y * len * 0.5;
-      const y0 = gy, y1 = groundHeight(h.pos.x + sd.x * len, h.pos.z + sd.y * len);
-      h.shadow.position.set(cx, (y0 + y1) / 2 + 0.06, cz);
-      h.shadow.rotation.set(0, 0, 0);
-      h.shadow.rotation.order = 'YXZ';
-      h.shadow.rotation.y = Math.atan2(-sd.x, -sd.y);
-      h.shadow.rotation.x = -Math.PI / 2 + Math.atan2(y1 - y0, len);
-      h.shadow.scale.set(wid, len, 1);
-      h.shadow.material.uniforms.uStride.value = Math.sin(h.ph) * 0.6 * moving;
-      // flashlight
-      h.beam.visible = h.pool.visible = h.light;
-      if (h.light) {
-        const fx = h.pos.x + Math.sin(h.yaw) * 7 + Math.sin(time * 0.8) * 1.2, fz = h.pos.z + Math.cos(h.yaw) * 7;
-        const fy = groundHeight(fx, fz);
-        h.pool.position.set(fx, fy + 0.05, fz);
-        h.pool.material.uniforms.uA.value = 0.5;
-        const hand = new THREE.Vector3(h.pos.x + Math.sin(h.yaw) * 1.2, gy + 6.2, h.pos.z + Math.cos(h.yaw) * 1.2);
-        const mid = hand.clone().lerp(new THREE.Vector3(fx, fy, fz), 0.5);
-        h.beam.position.copy(mid);
-        const dir = new THREE.Vector3(fx, fy, fz).sub(hand);
-        h.beam.scale.set(1, dir.length() / 7, 1);
-        h.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
-      }
+      c.ph += dt * (mv * 5 + 1);
+      c.pos.y = beachY(c.pos.x, c.pos.z) - (1 - c.out) * 0.3;
+      c.node.position.copy(c.pos);
+      c.node.rotation.set(0, c.yaw, 0);
+      c.node.visible = c.out > 0.03;
+      if (c.actor) { c.actor.play(clip, { speed, once: clip === 'threat' || clip === 'pinch' }); c.actor.update(dt); }
+      else { c.mat.userData.uniforms.uPh.value = c.ph; c.mat.userData.uniforms.uAmp.value = amp; }
     }
   }
 }

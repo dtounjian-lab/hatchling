@@ -286,7 +286,7 @@ export class Run extends Chapter {
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
     G.ui.setObjective('Reach the Gulf. Head for the moonlit surf.');
-    G.ui.tips('<b>W A S D</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble<br>Watch for gull shadows on the sand<br>Grabbed? Tap <b>Space</b> fast<br>Follow the moon, not the porch lights');
+    G.ui.tips('<b>W A S D</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble<br><b>V</b> her eyes / over her shell<br>Crabs rear up before they charge<br>A tightening shadow means a gull: get beside cover<br>Grabbed? Tap <b>Space</b> fast');
     for (const l of G.beach.lures) G.beach.setLure(l, true);
     this.lureWarned = false;
     this.lightsOff = 0;
@@ -298,9 +298,14 @@ export class Run extends Chapter {
     this.lastSurf = 0;
   }
 
+  // every hatchling on the sand: the players (local first) and the clutch
   buildTargets() {
-    const G = this.game, P = G.player;
-    const T = [{ pos: P.pos, vel: P.vel, isPlayer: true, alive: () => this.ready && P.mode === 'land' && !this.caughtLock && !this.grab }];
+    const G = this.game;
+    const T = [];
+    for (const P of G.players) {
+      const local = P === G.player;
+      T.push({ pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => this.ready && P.mode === 'land' && !(local && (this.caughtLock || this.grab)), invuln: () => P.invuln > 0 });
+    }
     for (const a of G.crowd.agents) {
       if (a.active && (a.state === 'run')) T.push({ pos: a.pos, vel: a.vel, agent: a, alive: () => a.active && a.state === 'run' });
     }
@@ -312,21 +317,33 @@ export class Run extends Chapter {
     const G = this.game, P = G.player;
     for (const a of G.crowd.agents) if (a.active) updateRunner(a, dt, G.time, G.obstacles);
     const targets = this.buildTargets();
+    // gulls come with the first light
+    G.beachLife.gullsOn = this.t > 14;
     G.beachLife.update(dt, G.time, targets, {
-      onCatch: (t, by, from) => {
-        if (t.isPlayer) { if (by === 'human') this.closeCall(from); else this.grabbed(by); }
-        else if (by !== 'human' && t.agent) { t.agent.state = 'taken'; G.stats.siblingsLost++; }
+      onCatch: (t, by) => {
+        if (t.isPlayer) { if (t.player === P) this.grabbed(by, t); }
+        else if (t.agent) { t.agent.state = 'taken'; G.stats.siblingsLost++; this.lost(t.agent, by); }
       },
-      onThud: (p, s) => {
-        const d = p.distanceTo(P.pos);
-        G.audio.thud(clamp(1.2 / (1 + d * 0.08), 0.1, 1));
-        G.rig.shake(clamp(0.35 * Math.exp(-d / 7), 0, 0.35));
-        G.particles.sand.burst(p.clone().add(new THREE.Vector3(0, 0.1, 0)), 10, 2.5, 0.6, 0.1, null, 1.5);
+      onTelegraph: (t, by) => {
+        if (!t.isPlayer || t.player !== P) return;
+        if (by === 'gull') G.ui.toast(G.beachLife.cover.length ? 'A gull is over you. Get beside cover, or keep moving!' : 'A gull is over you. Move!', 'bad');
+        else G.ui.toast('A ghost crab! Scramble away (Shift)', 'bad');
       },
+      onMiss: (t, by) => { if (t.isPlayer && t.player === P) { G.stats.closeCalls = (G.stats.closeCalls || 0) + 1; G.ui.toast(by === 'gull' ? 'It missed you.' : 'You outran it.', 'good'); } },
       onGullCry: (p) => G.audio.gull(clamp(1.2 - p.distanceTo(P.pos) / 40, 0.2, 1)),
       onCrab: () => G.audio.crab(),
-      onGullTarget: () => { G.ui.toast('A gull is diving at you. Move!', 'bad'); },
-    }, P);
+    });
+    // the clutch: how many are still running with her
+    this.countT = (this.countT || 0) - dt;
+    if (this.countT <= 0) {
+      this.countT = 0.5;
+      const total = G.stats.siblingsTotal || 0;
+      if (total) {
+        const still = G.crowd.agents.filter((a) => a.active && (a.state === 'run' || a.state === 'emerge' || a.state === 'swim')).length;
+        const safe = G.crowd.agents.filter((a) => a.data && a.data.reached).length;
+        G.ui.setShells(`Siblings  ${Math.max(still, safe)} of ${total}`);
+      }
+    }
     this.updateGrab(dt);
     // porch lights on Casey Key pull hatchlings inland, until neighbors switch them off
     if (this.ready) {
@@ -377,10 +394,18 @@ export class Run extends Chapter {
   }
 
   // a gull or crab has her: tap to wriggle free before she is carried off
-  grabbed(by) {
+  // one of the clutch is taken where she can see it
+  lost(agent, by) {
+    const G = this.game, P = G.player;
+    if (agent.pos.distanceTo(P.pos) > 9 || (this.lostT || 0) > G.time) return;
+    this.lostT = G.time + 9;
+    G.ui.toast(by === 'gull' ? 'A gull took one of your sisters.' : 'A crab took one of your brothers.', 'meh');
+  }
+
+  grabbed(by, t) {
     const G = this.game, P = G.player;
     if (this.grab || this.caughtLock) return;
-    this.grab = { by, t: 0, taps: 0 };
+    this.grab = { by, t: 0, taps: 0, target: t };
     P.control = false;
     P.landSpeed = 0;
     G.audio.hurt();
@@ -403,8 +428,8 @@ export class Run extends Chapter {
     }
     G.ui.hold(Math.min(1, gr.taps / 5));
     if (gr.taps >= 5) {
+      G.beachLife.release(this.grab.target);
       this.grab = null;
-      G.beachLife.release();
       P.control = true;
       P.invuln = 2.5;
       P.roll = 0;
@@ -441,7 +466,7 @@ export class Run extends Chapter {
     P.control = false;
     G.stats.caught++;
     G.audio.hurt();
-    const msg = { gull: 'Snatched by a gull.', crab: 'Grabbed by a ghost crab.', human: 'Stepped on.' }[by] || 'Caught.';
+    const msg = { gull: 'Snatched by a gull.', crab: 'Dragged off by a ghost crab.' }[by] || 'Caught.';
     G.ui.toast(msg, 'bad');
     G.ui.hurtFlash(0.8);
     if (by === 'gull') P.visible = false;

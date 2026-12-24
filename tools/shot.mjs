@@ -53,6 +53,7 @@ try {
   result = await page.evaluate(async (code, wait) => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 400 && !(window.game && window.bench && game.player && game.post); i++) await sleep(50);
+    if (wait && /[?&]ch=/.test(location.search)) { for (let i = 0; i < 600 && !game.chapter && !document.querySelector('.load-text')?.textContent.includes('wrong'); i++) await sleep(50); }
     if (wait && game.chapter) await bench.ready(game);
     const grab = (type, q, w) => {
       game.post.render(1 / 60);

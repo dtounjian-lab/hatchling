@@ -130,15 +130,16 @@ class Game {
         this.anglers = new Anglers(S, 7);
       },
       () => {
-        this.beachLife = new BeachLife(S);
+        this.tracks = new Tracks(this.trackMap);
+        setPitSource((x, z) => this.trackMap.heightAt(x, z));
+        this.tracks.layStatics(this.worldSeed);
+        this.cover = []; // {x, z, r}: places a hatchling is sheltered from the air (filled by the landmarks)
+        this.beachLife = new BeachLife(S, { seed: this.worldSeed, burrows: this.tracks.burrows, cover: this.cover });
         this.boats = new Boats(S, LANES);
         this.nets = new Nets(S, NETS);
         this.eggs = new Eggs(S);
         this.crowd = new TurtleCrowd(S, 100);
         this.blobs = new BlobShadows(S, 120);
-        this.tracks = new Tracks(this.trackMap);
-        setPitSource((x, z) => this.trackMap.heightAt(x, z));
-        this.tracks.layStatics(this.worldSeed);
       },
       () => {
         this.species = speciesById(params.get('sp') || 'loggerhead');
@@ -165,6 +166,7 @@ class Game {
       await nextFrame();
     }
     await this.debris.loadKit();
+    await this.beachLife.loadModels();
     this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
