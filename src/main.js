@@ -535,8 +535,9 @@ class Game {
   // Which of the good skies this stretch of her life has. Chosen from the world seed, so every
   // run differs and both players of a room see the same clouds.
   setSky(slot) {
-    // (heaped cloud before dawn reads as cotton wool under the moon: the dawn sky is high cloud or a veil)
-    const pools = { dawn: ['veil', 'cirrus', 'veil', 'cirrus'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'towering', 'cirrus', 'veil', 'broken'] };
+    // (heaped cloud before dawn reads as cotton wool under the moon: the dawn sky is high cloud or a veil.
+    // At dusk towering cloud lit from below turned to orange blotches: high cloud, a veil or small fair-weather cumulus)
+    const pools = { dawn: ['veil', 'cirrus', 'veil', 'cirrus'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'fair', 'cirrus', 'veil', 'cirrus'] };
     // a different sky each life (the same one for both players of a room; fixed in test runs)
     const r = mulberry32((this.skySeed ?? this.worldSeed) ^ (slot.length * 7919 + slot.charCodeAt(0) * 104729));
     const name = pools[slot] ? pools[slot][Math.floor(r() * pools[slot].length)] : slot;

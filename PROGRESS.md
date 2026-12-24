@@ -378,6 +378,31 @@ Not yet done from the phase 1 list: gull and crab behavior check in a real run (
 
 ## Numbers
 
+**Frame times, 1440 x 900, 2026-12-24** (headless Chrome on ANGLE Metal, M5 Max; `bench.benchAll`, wall time per frame
+over 40 frames with one GPU sync at the end, which is an upper bound on GPU time; the timer query reads two to three
+times higher on this driver and is given in brackets where it matters). Targets: High 10, Medium 6, Low 3 ms.
+
+| spot | High | Medium | Low |
+| --- | --- | --- | --- |
+| beach, morning (`morningBeach`) | 6.5 (timer 20) | 4.8 (13) | 2.6 (4.8) |
+| beach, sunset (`sunsetWest`) | 7.5 (22) | 5.1 (15) | 2.7 (5.9) |
+| shallows over grass | 4.5 | 4.4 | 2.7 |
+| reef ledges (`reefFloor`) | 4.7 | 4.3 | 2.7 |
+| the trench | 4.4 | 4.4 | 3.0 |
+| the wreck from outside | 4.5 | 4.4 | 3.1 |
+| inside the forward hold | 3.8 | 4.0 | 2.4 |
+| open Gulf under water | 2.8 | 3.2 | 1.7 |
+| sea at sunset | 6.1 | 4.8 | 2.6 |
+
+High and Medium are inside their targets by wall time everywhere measured. Low is at 3.0 to 3.1 at the wreck and the
+trench, inside elsewhere. By the timer query alone High would be over (20 ms on the beach): I trust the wall time
+(150 frames a second of real throughput), but it was not confirmed on a second machine. Medium and Low numbers for
+the sea were taken before the last two cuts (beach hidden from under the sea) except Low, which is after.
+Triangles per frame on High: beach 5.9 M, reef 1.8 M (was 4.8 M), wreck 2.0 M, open water 1.4 M.
+
+First visit (`node tools/loadsize.mjs`, local build): 32.9 MB and 160 requests to the title, 53.0 MB and 251 requests
+once the sea has arrived. Largest file 3.3 MB (`beach_props.glb`).
+
 Beach triangles on High at `morningBeach` after the 2026-12-24 cuts: 8.49 M to 5.3 M per frame (main pass with its
 shadow pass 6.28 M to about 4.7 M): dune sea oats and scanned shells thinned with the meshopt simplifier
 (`src/core/simplify.js`), shells and heads of absent species no longer drawn, backdrop plants and houses out of the
@@ -393,7 +418,6 @@ the phase 1 work. Wall time per frame with one sync at the end (an upper bound o
 Targets are 10 / 6 / 3 ms. High and Low are at the edge: triangle count is the first thing to cut in phase 7.
 First load on staging (chapter 1, High): 74 requests, 33.7 MB transferred (budget 40 MB). Largest file 3.4 MB.
 
-(frame times per tier go here)
 
 ## Known problems
 

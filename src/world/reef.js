@@ -243,7 +243,8 @@ const CORAL_SETS = [['coral_brain', 'coral_star'], ['coral_maze', 'coral_lettuce
 
 // Where seagrass grows: big soft-edged beds between about 1.5 and 7 deep, cut by bare sand channels.
 export function meadowAt(x, z) {
-  const band = smoothstep(-19, -27, z) * smoothstep(-83, -73, z);
+  // (grass starts seaward of the bar: nothing roots where the surf turns the sand over)
+  const band = smoothstep(-37, -45, z) * smoothstep(-86, -76, z);
   if (band <= 0) return 0;
   const beds = smoothstep(-0.12, 0.2, fbm2(x * 0.019 + 4.2, z * 0.027 - 1.7, 3) + 0.05);
   const channel = smoothstep(0.86, 0.74, ridged2(x * 0.016 + 9.0, z * 0.021 + 2.0, 2));

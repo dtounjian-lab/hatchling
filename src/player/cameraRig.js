@@ -127,9 +127,20 @@ export class CameraRig {
     dampV3(this.look, this.desiredLook, lambda * 1.6, dt);
 
     // (and after the smoothing too: a lens that lags behind a turn must not be left inside a wall)
-    if (this.solid && !this.noClip && player.mode === 'swim' && !(this.override && this.blend > 0.5)) this.solid(player.pos, this.pos, this.pos);
-    // (squeezed against her by a wall, the lens would sit inside her shell: tell her to hide her own body, as in first person)
-    { const near = this.pos.distanceTo(player.pos) < player.size * 0.8 && player.mode === 'swim' && this.view !== 'first'; this.tight = near ? true : this.tight && this.pos.distanceTo(player.pos) < player.size * 1.05; }
+    let pulled = false;
+    if (this.solid && !this.noClip && player.mode === 'swim' && !(this.override && this.blend > 0.5)) {
+      _p.copy(this.pos);
+      this.solid(player.pos, this.pos, this.pos);
+      pulled = _p.distanceToSquared(this.pos) > 1e-4;
+    }
+    // (squeezed against her by a wall, the lens would sit inside her shell: tell her to hide her own body, as in
+    // first person. Only a wall does this: in open water the lens may come as close as it likes)
+    {
+      const d = this.pos.distanceTo(player.pos);
+      if (pulled && d < player.size * 0.8 && this.view !== 'first') this.tight = true;
+      else if (this.tight && (d > player.size * 1.05 || !this.solid || player.mode !== 'swim')) this.tight = false;
+      else if (this.tight && !pulled) { this.tightT = (this.tightT || 0) + dt; if (this.tightT > 0.4) { this.tight = false; this.tightT = 0; } } else this.tightT = 0;
+    }
     // hard constraints: never inside the ground; stay on the player's side of the surface
     const gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
     if (this.pos.y < gh) this.pos.y = gh;

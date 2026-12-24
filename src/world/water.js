@@ -334,7 +334,9 @@ const FRAG = /* glsl */ `
     // (far away the cells are smaller than a pixel: there the lace is just its average cover, never a solid white sheet)
     float laceFar = smoothstep(12.0, 55.0, dist);
     // (where there is little foam the walls of the cells go too: thin cover leaves scattered flecks, not the whole lattice)
-    #define LACE(a) mix(smoothstep(mix(1.0, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.16, mix(1.0, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.05, laceRaw), (a) * (a) * 0.18 * clamp(raft, 0.0, 1.0), laceFar)
+    // (old foam never closes over: at its thickest it is still strands with dark water showing through. Only the
+    // white of a wave that has just broken is solid, and that is drawn on its own)
+    #define LACE(a) mix(smoothstep(mix(1.0, 0.3, clamp((a) * raft, 0.0, 0.6)) - 0.16, mix(1.0, 0.3, clamp((a) * raft, 0.0, 0.6)) + 0.05, laceRaw), (a) * (a) * 0.18 * clamp(raft, 0.0, 1.0), laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;
@@ -480,10 +482,11 @@ const FRAG = /* glsl */ `
       vec3 Nd = -N;
       float ci = clamp(dot(V, Nd), 1e-3, 1.0);
       float lw = max(lod - 1.0, 0.0);
-      vec3 tR = refract(Dv, Nd, 1.3310), tG = refract(Dv, Nd, 1.3335), tB = refract(Dv, Nd, 1.3372);
-      vec3 T = vec3(dot(tR, tR) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3310) : 0.0,
+      // (the colors part only a little at the rim of the window: more than this and every ray from the surface is a prism)
+      vec3 tR = refract(Dv, Nd, 1.3327), tG = refract(Dv, Nd, 1.3335), tB = refract(Dv, Nd, 1.3345);
+      vec3 T = vec3(dot(tR, tR) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3327) : 0.0,
                     dot(tG, tG) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3335) : 0.0,
-                    dot(tB, tB) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3372) : 0.0);
+                    dot(tB, tB) > 0.0 ? 1.0 - fresnel(ci, 1.0 / 1.3345) : 0.0);
       vec3 win = vec3(sky(tR, lw).r, sky(tG, lw).g, sky(tB, lw).b);
       // the sun and moon through the window
       if (dot(tG, tG) > 0.0) {
