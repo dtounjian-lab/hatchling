@@ -69,6 +69,9 @@ const APPLY = /* glsl */ `
       float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
       float hot = uGold * smoothstep(1.2, 5.0, lum);
       rgb.b *= 1.0 - 0.3 * hot; rgb.g *= 1.0 - 0.06 * hot;
+      // the low sun itself and its halo are the warmest thing in the frame
+      float disc = uGold * smoothstep(3.0, 14.0, lum);
+      rgb = mix(rgb, lum * vec3(1.22, 0.9, 0.46), disc * 0.75);
       rgb = max(rgb, 0.0);
     }
     o = vec4(mix(rgb, vec3(0.0), isnan(rgb)), c.a);

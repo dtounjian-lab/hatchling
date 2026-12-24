@@ -71,7 +71,8 @@ export class Player {
   get turnRate() { return lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1); }
   get breathCap() { return lerp(40, 115, this.growth) * this.species.stats.dive * 10; }
   get maxHealth() { return 100 * this.species.stats.health; }
-  get landMax() { return lerp(3.1, 2.1, this.growth) * Math.sqrt(this.species.stats.speed) * (this.eggs ? 0.85 : 1); }
+  // (a hatchling's crawl is a scramble of a few body lengths a second: the beach is a long way for her)
+  get landMax() { return lerp(2.05, 2.1, this.growth) * Math.sqrt(this.species.stats.speed) * (this.eggs ? 0.85 : 1); }
 
   forward(out = new THREE.Vector3()) {
     const cp = Math.cos(this.pitch);

@@ -89,7 +89,7 @@ export function spawnSibling(crowd, sp, pos, delay = 0) {
   a.size = 0.34 * (0.85 + 0.15 * sp.stats.size) * rand(0.92, 1.08);
   a.yaw = Math.PI + rand(-0.6, 0.6);
   a.state = delay > 0 ? 'emerge' : 'run';
-  a.data = { delay, seed: rand(0, 100), speed: rand(1.7, 2.5) };
+  a.data = { delay, seed: rand(0, 100), speed: rand(1.35, 1.95) };
   return a;
 }
 

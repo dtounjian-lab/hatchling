@@ -217,7 +217,7 @@ export class Hatching extends Chapter {
     if (!a) return;
     a.size = 0.34 * (0.85 + 0.15 * G.species.stats.size) * rand(0.92, 1.08);
     a.state = 'chamber';
-    a.data = { seed: rand(0, 100), speed: rand(1.7, 2.5) };
+    a.data = { seed: rand(0, 100), speed: rand(1.35, 1.95) };
     const dx = e.pos.x - this.floor.x, dz = e.pos.z - this.floor.z;
     this.climbers.push({ a, ang: Math.atan2(dz, dx), r: Math.hypot(dx, dz), y0: e.pos.y, rate: rand(0.75, 1.15), t: 0 });
     G.later(1.5, () => { e.sq = 1; });
@@ -291,7 +291,7 @@ export class Run extends Chapter {
     G.sys.shells = 'land';
     this.checkpoint = new THREE.Vector3(NEST.x, 0, NEST.z - 2);
     if (G.crowd.activeCount < 4) {
-      for (let i = 0; i < 14; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(NEST.x + rand(-1.5, 1.5), 0, NEST.z + rand(-2, 1)), rand(0, 1.5));
+      for (let i = 0; i < 44; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(NEST.x + rand(-1.6, 1.6), 0, NEST.z + rand(-2.2, 1.2)), rand(0, 5));
     }
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
@@ -445,7 +445,8 @@ export class Run extends Chapter {
       G.beachLife.release(this.grab.target);
       this.grab = null;
       P.control = true;
-      P.invuln = 2.5;
+      // (a scare, then a breather: for a while the hunters turn to easier prey)
+      P.invuln = 8;
       P.roll = 0;
       G.ui.prompt(''); G.ui.hold(null);
       G.stats.closeCalls = (G.stats.closeCalls || 0) + 1;
@@ -488,7 +489,7 @@ export class Run extends Chapter {
     P.visible = true;
     P.placeAt(this.checkpoint.clone(), Math.PI, 'land');
     P.pos.y = groundHeight(P.pos.x, P.pos.z);
-    P.invuln = 2.5;
+    P.invuln = 6;
     G.beachLife.reset();
     G.rig.snap(P);
     await G.sleep(0.3);

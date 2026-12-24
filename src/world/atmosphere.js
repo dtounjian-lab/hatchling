@@ -215,10 +215,25 @@ export class Atmosphere {
         // (a little of it reaches upward faces too, off the dunes and everything standing on the beach:
         // shade on pale sand is open and warm, never ink)
         this.hemi.color.copy(this.hemi.groundColor).multiplyScalar(0.3);
+        // night: the eye opens up. A cool fill, so the beach under a low moon reads as moonlit sand and not as a
+        // black floor with bright things standing on it (a low moon barely grazes level ground)
+        if (this.night > 0.01) {
+          const kl = (0.2126 * fx.keyIrr.r + 0.7152 * fx.keyIrr.g + 0.0722 * fx.keyIrr.b) * 0.55 * this.night;
+          this.hemi.color.r += 0.5 * kl; this.hemi.color.g += 0.64 * kl; this.hemi.color.b += 1.0 * kl;
+          this.hemi.groundColor.r += 0.2 * kl; this.hemi.groundColor.g += 0.26 * kl; this.hemi.groundColor.b += 0.4 * kl;
+        }
+        // twilight: the whole sky is the lamp. The baked cube carries too little of it, so the measured sky
+        // light is added here: without it the run before sunrise happens on a black beach
+        {
+          const tw = smoothstep(3, -4, fx.info.sunEl) * 0.34 * fx.skyIrr;
+          this.hemi.color.r += 0.6 * tw; this.hemi.color.g += 0.72 * tw; this.hemi.color.b += 1.0 * tw;
+          this.hemi.groundColor.r += 0.2 * tw; this.hemi.groundColor.g += 0.24 * tw; this.hemi.groundColor.b += 0.34 * tw;
+        }
         // (sand that the key light does not reach throws nothing back: in the long shadow of the dunes and the
         // houses, with the sun or the moon low behind them, things on the beach are lit by the sky alone)
         const groundLit = skylineLit(cam.position, fx.keyW);
-        this.hemi.intensity = under ? 0 : ((0.15 + 0.85 * onBeach) / 0.4) * (0.12 + 0.88 * groundLit);
+        this.hemi.groundColor.multiplyScalar(0.12 + 0.88 * groundLit);
+        this.hemi.intensity = under ? 0 : (0.15 + 0.85 * onBeach) / 0.4;
         // nights stay darker than days even after the eye adapts
         this.grade.exp = lerp(1, 0.92, this.night);
         // with the sun low a camera exposes for the sky, not the sand: the land goes to rich shadow and

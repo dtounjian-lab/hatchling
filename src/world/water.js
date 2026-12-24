@@ -373,7 +373,9 @@ const FRAG = /* glsl */ `
       // (no two bubbles the same size)
       float r3 = rad * (0.4 + 0.95 * f3.b), r4 = rad * (0.35 + 0.9 * f4.b);
       float b3 = smoothstep(r3, r3 - 0.1, f3.r), b4 = smoothstep(r4, r4 - 0.14, f4.r);
-      float bub = max(b3, b4 * 0.9);
+      // (froth is mostly small bubbles: the big ones are the exception, or the foam reads as polka dots)
+      b3 *= smoothstep(0.55, 0.8, f3.b);
+      float bub = max(b3, b4 * 0.95);
       // each bubble is a little dome: brighter toward its crown, a dark seam where two meet
       float dome = max((1.0 - f3.r / r3) * b3, (1.0 - f4.r / r4) * b4);
       foamShade = mix(1.0, 0.72 + 0.34 * dome, nearF);
