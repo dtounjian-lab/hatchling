@@ -57,6 +57,13 @@ export class Coop {
       } else if (kind === 'td') {
         // today's outing: she started it, she is out there, she came back
         if (G.today) G.today.onEvent(data, from);
+      } else if (kind === 'guide') {
+        // one field guide for the two of them: what she has met is added to this book too
+        if (G.album) { try { G.album.merge(data); } catch (e) { /* a note that does not fit is left out */ } }
+      } else if (kind === 'wear') {
+        // what rides on her partner's shell
+        this.partnerWear = (data && typeof data.id === 'string' && data.id) || null;
+        this.dressPartner();
       } else if (kind === 'done') {
         // her life is told: the two of them see the ending together
         this.partnerDone = true;
@@ -86,6 +93,9 @@ export class Coop {
       // (she may have chosen another species on her title screen since she opened the room)
       if (p && info.species && p.species.id !== info.species) { const sp = SPECIES.find((x) => x.id === info.species); if (sp) p.setSpecies(sp); }
       if (G.today) G.today.onPeers();
+      // (and she is told what this turtle carries and has in her book, a moment after she is in)
+      this.albumSaid = null; this.wearSaid = undefined; this.albumT = 1.5;
+      this.dressPartner();
       this.refreshPanel();
     };
     N.on.leave = (slot, lost) => { this.world.onLeave(slot); if (lv) lv(slot, lost); this.linkK = 0; if (G.today) G.today.onPeers(); this.refreshPanel(); };
@@ -270,8 +280,33 @@ export class Coop {
   }
 
   // ---------------------------------------------------------------- every frame
+  // her partner's turtle carries the hitchhiker her partner chose
+  dressPartner() {
+    const p = this.partner;
+    if (!p || !p.model || !p.model.setAccessory) return;
+    const id = this.partnerWear || null;
+    if ((p.model.accessoryId || null) !== id) { try { p.model.setAccessory(id); } catch (e) { /* a rider this build does not know */ } }
+  }
+
+  // the book is shared: say what this turtle carries when it changes, and her field notes when they have grown
+  shareAlbum(dt) {
+    const G = this.game, N = this.net, A = G.album;
+    if (!A || !N.active || !N.peers.size) return;
+    this.albumT = (this.albumT ?? 1.5) - dt;
+    if (this.albumT > 0) return;
+    this.albumT = 4;
+    const wear = A.currentAccessory() || null;
+    if (wear !== this.wearSaid) { this.wearSaid = wear; N.event('wear', { id: wear }); }
+    let st = null;
+    try { st = A.exportState(); } catch (e) { return; }
+    const size = st ? Object.keys(st.c || {}).length * 1e6 + Object.keys(st.s || {}).length * 1e3 + Object.keys(st.t || {}).length + Object.values(st.t || {}).reduce((a, r) => a + ((r && r.n) || 0), 0) * 1e-3 : 0;
+    if (st && size !== this.albumSaid) { this.albumSaid = size; N.event('guide', st); }
+    this.dressPartner();
+  }
+
   update(dt) {
     const G = this.game, P = G.player, I = G.input, who = this.partner;
+    this.shareAlbum(dt);
     this.emoteT = Math.max(0, this.emoteT - dt);
     // floating marks above whoever spoke
     for (let i = this.pops.length - 1; i >= 0; i--) {

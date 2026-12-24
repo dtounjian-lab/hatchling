@@ -85,6 +85,16 @@ if (only === 'all' || only === 'features') {
   await wait(1500);
   const rb = await b.p.evaluate(() => ({ slot: game.net.slot, ch: game.chapterIndex, players: game.players.length })), ra = await a.p.evaluate(() => ({ players: game.players.length, ch: game.chapterIndex }));
   check('a reload rejoins the same seat in the room’s chapter', rb.slot === seat && rb.ch === 3 && rb.players === 2 && ra.players === 2, JSON.stringify([rb, ra]));
+  // the book is shared: what one has met is in the other's field guide, and her hitchhiker rides on her turtle in both windows
+  {
+    const before = await b.p.evaluate(() => Object.keys(game.album.exportState().c).length);
+    const id = await a.p.evaluate(() => { const A = game.album; const st = A.exportState(); A.wear.set('sprig'); const pick = ['manta', 'whale_shark', 'rices_whale', 'anglerfish', 'goliath_grouper'].find((k) => !st.c[k]); const ok = pick ? A.guide.earn('c', pick) : null; return { pick, ok: !!ok, wear: A.currentAccessory(), n: Object.keys(A.exportState().c).length }; });
+    await b.p.waitForFunction((n) => Object.keys(game.album.exportState().c).length > n, { timeout: 15000 }, before).catch(() => {});
+    await b.p.waitForFunction(() => { const q = game.players.find((p) => p.remote); return q && q.model && q.model.accessoryId === 'sprig'; }, { timeout: 15000 }).catch(() => {});
+    const got = await b.p.evaluate(() => { const q = game.players.find((p) => p.remote); return { n: Object.keys(game.album.exportState().c).length, wear: q && q.model ? q.model.accessoryId || null : null }; });
+    check('one field guide for two: a page earned by one is in the other’s book', got.n > before, JSON.stringify({ before, after: got.n, earned: id }));
+    check('her hitchhiker rides on her turtle in her partner’s window', id.wear === 'sprig' && got.wear === 'sprig', JSON.stringify({ hers: id.wear, seen: got.wear }));
+  }
   // A leaves: B is told, and stays in her game
   await a.p.close(); await wait(1500);
   check('a clean goodbye when one leaves', (await b.p.evaluate(() => game.players.length)) === 1 && (await b.p.evaluate(() => game.state)) === 'play');
