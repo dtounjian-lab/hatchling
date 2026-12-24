@@ -297,7 +297,7 @@ export class Run extends Chapter {
     }
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
-    G.ui.setObjective('Reach the Gulf. Head for the moonlit surf.');
+    G.ui.setObjective('Reach the Gulf. Head for the moonlit surf');
     G.ui.tips('<b>W A S D</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble<br><b>V</b> her eyes / over her shell<br>Crabs rear up before they charge<br>A tightening shadow means a gull: get beside cover<br>Grabbed? Tap <b>Space</b> fast');
     for (const l of G.beach.lures) G.beach.setLure(l, true);
     this.lureWarned = false;
@@ -345,7 +345,7 @@ export class Run extends Chapter {
         if (by === 'gull') G.ui.toast(G.beachLife.cover.length ? 'A gull is over you. Get beside cover, or keep moving!' : 'A gull is over you. Move!', 'bad');
         else G.ui.toast('A ghost crab! Scramble away (Shift)', 'bad');
       },
-      onMiss: (t, by) => { if (t.isPlayer && t.player === P) { G.stats.closeCalls = (G.stats.closeCalls || 0) + 1; G.ui.toast(by === 'gull' ? 'It missed you.' : 'You outran it.', 'good'); } },
+      onMiss: (t, by) => { if (t.isPlayer && t.player === P) { G.stats.closeCalls = (G.stats.closeCalls || 0) + 1; G.ui.toast(by === 'gull' ? 'It missed you' : 'You outran it', 'good'); } },
       onGullCry: (p) => G.audio.gull(clamp(1.2 - p.distanceTo(P.pos) / 40, 0.2, 1)),
       onCrab: () => G.audio.crab(),
     });
@@ -366,7 +366,7 @@ export class Run extends Chapter {
       const offAt = [12, 26];
       if (this.lightsOff < 2 && this.t > offAt[this.lightsOff]) {
         const l = G.beach.lures.find((x) => x.on);
-        if (l) { G.beach.setLure(l, false); G.ui.toast('A neighbor switched off a porch light. Thank you.', 'good'); }
+        if (l) { G.beach.setLure(l, false); G.ui.toast('A neighbor switched off a porch light. Thank you', 'good'); }
         this.lightsOff++;
       }
       for (const l of G.beach.lures) {
@@ -376,7 +376,7 @@ export class Run extends Chapter {
         if (P.pos.z > 14 && d < 70) {
           const k = (1 - d / 70) * 0.45;
           P.landDrift.x += (dx / d) * k; P.landDrift.z += (dz / d) * k;
-          if (!this.lureWarned && k > 0.25) { this.lureWarned = true; G.ui.toast('Porch lights pull you inland. Turn toward the moon.', 'meh'); }
+          if (!this.lureWarned && k > 0.25) { this.lureWarned = true; G.ui.toast('Porch lights pull you inland. Turn toward the moon', 'meh'); }
         }
         for (const a of G.crowd.agents) {
           if (!a.active || a.state !== 'run' || a.pos.z < 16) continue;
@@ -415,7 +415,7 @@ export class Run extends Chapter {
     const G = this.game, P = G.player;
     if (agent.pos.distanceTo(P.pos) > 9 || (this.lostT || 0) > G.time) return;
     this.lostT = G.time + 9;
-    G.ui.toast(by === 'gull' ? 'A gull took one of your sisters.' : 'A crab took one of your brothers.', 'meh');
+    G.ui.toast(by === 'gull' ? 'A gull took one of your sisters' : 'A crab took one of your brothers', 'meh');
   }
 
   grabbed(by, t) {
@@ -500,7 +500,7 @@ export class Run extends Chapter {
     G.rig.snap(P);
     await G.sleep(0.3);
     G.ui.fade(0, 700);
-    G.ui.toast('Try again. Tap fast when something grabs you.', 'meh');
+    G.ui.toast('Try again. Tap fast when something grabs you', 'meh');
     P.control = true;
     this.caughtLock = false;
   }

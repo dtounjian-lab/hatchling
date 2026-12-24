@@ -72,8 +72,8 @@ export class Surf extends Chapter {
         if (k > 0.4) {
           P.roll += 0.8 * k;
           G.particles.bubbles.burst(P.pos, 20, 1.5, 1.2, 0.06);
-          G.ui.toast(k > 0.7 ? 'Tumbled by a wave. Dive under the next one.' : 'The wave rolls over you', 'meh');
-        } else G.ui.toast('Under the wave. Nice.', 'good');
+          G.ui.toast(k > 0.7 ? 'Tumbled by a wave. Dive under the next one' : 'The wave rolls over you', 'meh');
+        } else G.ui.toast('Under the wave. Nice', 'good');
       }
       this.lastPh = u;
     }
@@ -261,7 +261,7 @@ export class Growing extends Chapter {
         gh.state = 'drift'; gh.t = 0;
         N.mesh.visible = true;
         N.mat.uniforms.uA.value = 1;
-        G.ui.banner('A ghost net', 'Abandoned fishing gear drifts toward you. Get away, or break free.');
+        G.ui.banner('A ghost net', 'Abandoned fishing gear drifts toward you. Get away, or break free');
         G.audio.swell();
       }
       return;
@@ -297,7 +297,7 @@ export class Growing extends Chapter {
           P.vel.copy(P.forward(new THREE.Vector3()).multiplyScalar(P.maxSpeed));
           gh.state = 'leaving'; gh.t = 0;
           G.ui.prompt('');
-          G.ui.toast('Free. Ghost nets drift for years, catching everything they touch.', 'good');
+          G.ui.toast('Free. Ghost nets drift for years, catching everything they touch', 'good');
         }
       }
     } else if (gh.state === 'leaving') {
@@ -323,7 +323,7 @@ export class Growing extends Chapter {
     s.pos.set(P.pos.x - 20, Math.min(-8, P.pos.y + 22), P.pos.z + 20);
     s.circle = { t: 45 };
     s.state = 'circle';
-    G.later(1.5, () => G.ui.toast('A shark circles above. Stay deep until it leaves, but mind your air.', 'bad'));
+    G.later(1.5, () => G.ui.toast('A shark circles above. Stay deep until it leaves, but mind your air', 'bad'));
   }
 
   onDeath() {
@@ -663,7 +663,7 @@ export class Mate extends Chapter {
     P.model.setGlow(0.45);
     G.scene.remove(this.male.group);
     G.godrayBoost = 0;
-    await G.ui.line('She carries the next generation.', 3000);
+    await G.ui.line('She carries the next generation', 3000);
     G.goto(6);
   }
 
@@ -847,7 +847,7 @@ export class Journey extends Chapter {
       R.net.mesh.rotation.set(R.t * 0.1, R.t * 0.07, 0);
       if (R.state === 'waiting' && d < 80) {
         R.state = 'seen';
-        G.ui.banner('Caught in a ghost net', 'A young Kemp\'s Ridley is trapped. Swim over and tear her free.');
+        G.ui.banner('Caught in a ghost net', 'A young Kemp\'s Ridley is trapped. Swim over and tear her free');
         G.ui.setObjective('Free the trapped turtle');
       }
       if (d < P.size * 2.2 + 3) {
