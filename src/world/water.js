@@ -432,7 +432,13 @@ const FRAG = /* glsl */ `
       // (where the bent ray would have landed on something standing in the water, the straight view is used
       // instead. At a low angle that straight line runs far longer through the water than the bent one, and
       // the extra haze drew a pale ghost of the thing just beyond it: keep the length the bent ray had)
-      if (leak) { path = min(path, along0); down = min(down, max(depthHere, 0.0)); }
+      if (leak) {
+        path = min(path, along0); down = min(down, max(depthHere, 0.0));
+        // (and what the straight view finds there is the bed far beyond, sunlit, where the bent ray would have
+        // found the bed just below, in the shade of whatever stands in the water: take most of that light away,
+        // or the patch reads as a pale ghost of the thing's outline)
+        seen *= 0.55;
+      }
       vec3 Tv = exp(-uSigma * path);
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
       // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color

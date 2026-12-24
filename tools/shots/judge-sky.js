@@ -48,7 +48,8 @@ if (set === 'sunrise' || set === 'both') {
     for (let i = 0; i < 150; i++) { game.setTime(M.sunrise + 25 * 60e3); P.aimPitch = 0.04; P.aimYaw = 0.2; if (P.pos.y < W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.12) game.input.keys.add('Space'); else game.input.keys.delete('Space'); H.step(1 / 60); if (i % 2) await H.sleep(3); }
     game.input.keys.delete('Space');
     // (a swell can lift the surface over the lens: wait for a frame taken from above the water)
-    for (let i = 0; i < 240 && game.atmos.underwater; i++) { game.setTime(M.sunrise + 25 * 60e3); P.aimPitch = 0.04; P.aimYaw = 0.2; H.step(1 / 60); }
+    // (and then for the meter to settle: the first second after the lens breaks the surface is burnt out)
+    for (let i = 0, dry = 0; i < 700 && dry < 110; i++) { game.setTime(M.sunrise + 25 * 60e3); P.aimPitch = 0.04; P.aimYaw = 0.2; H.step(1 / 60); dry = game.atmos.underwater ? 0 : dry + 1; if (i % 4 === 0) await H.sleep(3); }
     await H.shot('s-4', 1440);
   }
 }
