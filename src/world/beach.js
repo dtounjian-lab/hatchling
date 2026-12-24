@@ -366,7 +366,7 @@ export function createBeach(scene) {
     }
     // ---- the skyline these make against a low sun or moon, for the shadow they lay across the beach
     {
-      const N = 512, X0 = -200, WID = 400, data = new Uint8Array(N * 4);
+      const N = 512, X0 = -200, WID = 400, data = new Uint8Array(N * 4), hs = new Float32Array(N);
       // [half width, height] of each house model, in meters
       const DIM = { house_a: [7.2, 13.5], house_b: [8.4, 12.7], house_c: [8.2, 12.7] };
       for (let i = 0; i < N; i++) {
@@ -378,7 +378,16 @@ export function createBeach(scene) {
           // (walls to the eaves, then the roof falls away toward the sides)
           if (u < 1) h = Math.max(h, groundHeight(hx, hz) + d[1] * sc * (u < 0.55 ? 1 : 1 - 0.45 * (u - 0.55) / 0.45));
         });
-        data[i * 4] = Math.min(255, Math.round((h / 40) * 255)); data[i * 4 + 3] = 255;
+        // (between and in front of the houses stand sea grape and palm: a ragged green wall a few meters high)
+        const dune = groundHeight(x, 118);
+        h = Math.max(h, dune + 2.2 + 5.5 * Math.max(0, fbm2(x * 0.09 + 3.7, 1.3) + 0.25) + 2.5 * Math.max(0, Math.sin(x * 1.7) * Math.sin(x * 0.63)));
+        hs[i] = h;
+      }
+      // (a wall's corner is not a knife: soften the outline a little so no shadow has a ruled edge)
+      for (let i = 0; i < N; i++) {
+        let a = 0, w = 0;
+        for (let k = -2; k <= 2; k++) { const j = Math.min(N - 1, Math.max(0, i + k)), ww = 3 - Math.abs(k); a += hs[j] * ww; w += ww; }
+        data[i * 4] = Math.min(255, Math.round((a / w / 40) * 255)); data[i * 4 + 3] = 255;
       }
       const tex = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
       tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true;

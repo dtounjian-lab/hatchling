@@ -93,11 +93,11 @@ Co-op design notes to honor while building phases 1 to 4:
 ## Phases
 
 - [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
-- [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water (built; 5 judge rounds each, gate not passed: see status)
-- [ ] 3. Hatching and the beach run, playable and fun (in progress: lantern egg, climb toward a growing circle of sky, clutch of 44, slower crawl, breather after an escape)
+- [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water (built; 8 judge rounds each, gate not passed: see status. Two rounds left before the 10 round limit)
+- [ ] 3. Hatching and the beach run, playable and fun (lantern egg, climb toward a growing circle of sky, clutch of 44, slower crawl, breather after an escape; choices that carry into the next life are in: see "Lineage")
 - [ ] 4. Sunset return, dusk, nesting (basics in: body pit and egg chamber pressed into the sand, closer camera, readable night; polish list in Known problems)
 - [x] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows). Live on staging and tested there: see "Phase 4b status"
-- [ ] 5. Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, coral, tight spaces) and the dark jellyfish stretch leading to it
+- [ ] 5. (in progress, four agents plus the lead: see "Phase 5 status") Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, coral, tight spaces) and the dark jellyfish stretch leading to it
 - [ ] 6. In order: (1) two-player treasure hunt, (2) jellyfish music, then (3) daily missions, (4) shared reef, (5) follower hatchlings, (6) field guide / scrapbook / accessories
 - [ ] 7. Performance, all species, final polish (plus fun pass, audio, photo mode where not already done)
 
@@ -185,6 +185,41 @@ siblings are each player's own (the two see different predators); sky type and c
 but not synced after a reload); no voice or text; the second window in the test follows rather than plays; touch
 controls have no F or emote buttons.
 
+## Phase 5 status: underwater (in progress, 2026-12-24)
+
+Plan: the lead owns the light and the site, four agents own the content, each with its own files
+(`tools/notes/phase5-brief.md` is the shared brief; each agent leaves a note in `tools/notes/`).
+
+- **Done by the lead.** The wreck site is carved into the seabed (`WRECK_SITE`, `TRENCH`, `siteMask`, `gloomAt` in
+  terrain.js, a finer 208 x 208 grid over it). The water column replaces the flat fog under the sea for every
+  material (`fog_fragment` override in shared.js): each color fades at its own rate, the haze is bright toward the
+  surface, dim toward the depths and glows around the refracted sun; a dome of the same haze sits behind everything;
+  caustics lost their rainbow; zone colors are less saturated; the trench is dark (`atmos.gloom`).
+  Gameplay for the wreck is written and waiting for the wreck module: `src/chapters/wreckHunt.js` (treasure hunt with
+  chart and bosun's list, the five-note song on a choir of jellyfish that opens the captain's door, air and hints
+  inside the hull, co-op events and room state).
+- **[drift] done** (`tools/notes/drifters-game.md`): `src/creatures/jellies.js` (glass jellyfish, 19 swarms, the
+  trench river of 220 glowing animals, `nearest`, `touch`, `lights`, `addSwarm`), sargassum rafts in `kelp.js`
+  (kelp removed: there is none in the Gulf), food and plastic drawn from the kit. Playthrough clean.
+- **[wreck], [reef], [sealife]**: running. Their hooks in main.js are marked with their tag.
+- Still to do after they land: wire `Wreck` + `WreckHunt` + reef solids into the player and the chapters, wreck
+  residents from the sea life module, route the Growing Up chapter through the trench to the ship, co-op test of
+  the hunt in two windows and once solo, before and after captures, numbers.
+
+## Lineage: choices that carry into the next life (done)
+
+`src/lineage.js`, saved in this browser only (`hatchling.lineage`). Three things a mother decides shape her
+daughter's first hour:
+- **Her mate** (chapter VI): two males present themselves, A the swift young one, D the big old one (picks itself
+  after 11 s). Daughters are 7 percent faster, or 40 percent harder for a crab or gull to hold.
+- **Her nest** (chapter VIII): two shimmering sites, by the dunes (z 58) or on the open beach (z 46). The next life
+  hatches from that nest: a long crawl with the whole clutch of 44, or a short dash with 30 (the tide takes some).
+- **Her diet**: each piece of plastic she swallowed costs 3 eggs (down to 16).
+The title shows whose daughter she is ("Daughter of Pearl · generation 2 · a nest by the dunes · swift like her
+father") with a "New line" button; another species starts a new line. The results screen says what she hands on and
+the button becomes "Begin her daughter's life". `?fresh` ignores a saved line, `?site=beach` forces the nest.
+Verified: full scripted playthrough saves the line; a life started with `?site=beach` hatches at z 46.
+
 ## Phase 2 status: sky, sunrise, sunset (integrated; judge gate not yet passed)
 
 Built on the live takram sky (see the commit "Phase 2: takram atmosphere..."). Added in this phase:
@@ -209,9 +244,22 @@ Built on the live takram sky (see the commit "Phase 2: takram atmosphere..."). A
 
 Judge rounds (capture: `tools/shots/judge-sky.js`, one fresh page per set: sunrise, sunset, night). Ours against
 the reference game's four daytime beach frames, with four real sunrise, dusk and sunset photos as the standard:
-- Sunrise: lost 68, lost 78, lost 62, WON 65, lost 60, lost 70.
-- Sunset: WON 58, WON 66, lost 70, lost 65, WON 68, lost 60.
-- Six rounds each. Moved on to the rest of the game with the gate open; more rounds if time allows (the brief allows ten).
+- Sunrise: lost 68, lost 78, lost 62, WON 65, lost 60, lost 70, then round 7 WON (ours 41, reference 34), round 8
+  lost (30 against 41).
+- Sunset: WON 58, WON 66, lost 70, lost 65, WON 68, lost 60, then round 7 lost (35 against 44), round 8 lost
+  (34 against 40).
+- Eight rounds each (the judge's wording was rewritten for rounds 7 and 8, so those scores run lower for every set;
+  real photos score 94 to 96). Two rounds left each before the ten round limit.
+- Changes for rounds 7 and 8: foam gathers in rafts with open water between and is packed froth up close (no polka
+  dots), the moon's disc is scaled by exposure so it stays small and sharp, deep night is darker, softer and keeps
+  the sand's warmth, porch lights are off in nesting season, the skyline shadow has a ragged tree line and a soft
+  edge, houses stand at different depths among sea grape and palm with empty lots, the adult shell is lower, matte,
+  algae-filmed and takes sand when dry, hatchling scale seams quieter, the water's reflection tracer finds a
+  hatchling (the grainy smudge under her is gone), the pale ghost beyond things standing in the water is gone.
+- Round 8 judges still named: the turtle models (hatchling reads as a dark cutout with wire-like scale lines, the
+  adult as a faceted shell with paper-thin flippers), cloud resolution and banding, driftwood texture, shells too
+  large and evenly scattered, a ruled line between dark and pale sand, the swash band's ripple moire at sunset, the
+  sun's reflection in separate blobs, a thin dark line on the horizon.
 The gate (three wins in a row) is not passed for either. What the judges keep naming in ours:
 clouds (soft blobs of one color, stair-stepped edges, a dither grain), the sun never a clean warm disc inside a warm
 glow, the moon a fuzzy ball, foam (flat, too regular), the far sea from the beach (a strip with no wave shapes),
@@ -271,6 +319,13 @@ What the judges still called fake in ours (carry into later polish; the sky and 
 Not yet done from the phase 1 list: gull and crab behavior check in a real run (phase 3 tuning), moving-frame judge.
 
 ## Numbers
+
+Beach triangles on High at `morningBeach` after the 2026-12-24 cuts: 8.49 M to 5.3 M per frame (main pass with its
+shadow pass 6.28 M to about 4.7 M): dune sea oats and scanned shells thinned with the meshopt simplifier
+(`src/core/simplify.js`), shells and heads of absent species no longer drawn, backdrop plants and houses out of the
+shadow map (the skyline strip shades the beach), eggs drawn only when in use, backdrop plants at 42 percent of their
+triangles. Still to cut: old fish schools draw 215 k on land (the sea life rewrite culls them), terrain patch 410 k
+twice. Frame times per tier need measuring again once phase 5 is in.
 
 Beach (bench spot `morningBeach`, 1440 x 900, headless Chrome on ANGLE Metal, M5 Max, other GPU jobs running), after
 the phase 1 work. Wall time per frame with one sync at the end (an upper bound on GPU time); the timer query reads high.

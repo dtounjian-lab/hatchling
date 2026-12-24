@@ -307,12 +307,16 @@ export class Atmosphere {
         // deep night: a low-light camera, not day through a blue filter. Darker, softer, quieter
         // (still readable: she has a nest to dig)
         const deep = this.night * smoothstep(-8, -14, el);
-        this.grade.exp *= 1 - 0.3 * deep;
+        this.grade.exp *= 1 - 0.42 * deep;
         this.grade.con *= 1 - 0.1 * deep;
-        this.grade.sat *= 1 - 0.14 * deep;
-        this.grade.lift.z += 0.012 * deep; this.grade.lift.y += 0.006 * deep;
+        // (moonlit sand is grey-beige, not snow: keep a little of its warmth)
+        this.grade.sat *= 1 + 0.12 * deep;
+        this.grade.gain.x *= 1 + 0.07 * deep; this.grade.gain.z *= 1 - 0.07 * deep;
+        this.grade.lift.z += 0.01 * deep; this.grade.lift.y += 0.005 * deep;
       }
     }
+    // (photo mode: the photographer's own exposure compensation, in stops)
+    if (this.photoEV) this.grade.exp *= Math.pow(2, this.photoEV);
     // image-based light from the sky (or the underwater light field) now carries most of the ambient
     const ibl = this.scene.environment ? 1 : 0;
     this.hemi.intensity *= 1 - 0.6 * ibl;

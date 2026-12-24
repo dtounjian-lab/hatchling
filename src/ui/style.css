@@ -274,3 +274,8 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .hunt-map { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 14; width: min(860px, 86vw); padding: 18px 20px 12px; border-radius: 18px; background: rgba(5,18,26,0.72); border: 1px solid rgba(244,230,189,0.25); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); pointer-events: none; }
 .hunt-map canvas { display: block; width: 100%; height: auto; }
 .hunt-map-foot { margin-top: 8px; text-align: center; font-size: 12px; letter-spacing: 0.04em; color: var(--ink-faint); }
+
+/* ---- photo mode: one quiet line of keys along the bottom */
+.photo-bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 20; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; max-width: 92vw; padding: 9px 18px; border-radius: 999px; background: rgba(6,18,26,0.5); border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-dim); pointer-events: none; }
+.photo-bar em { font-family: var(--display); font-style: normal; font-size: 14px; color: #f4e6bd; }
+.photo-bar b { color: var(--ink); font-weight: 500; }

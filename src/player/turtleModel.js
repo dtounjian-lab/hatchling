@@ -220,7 +220,8 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
       vertexTransform: vAssign + UV_VERT + (bend ? `
         { float t = clamp(abs(position.x), 0.0, 1.0); float k = t * t; transformed.y += uBend * k * 0.34; transformed.z -= abs(uBend) * k * 0.05; }` : ''),
       fragHead: 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0; float gSandy = 0.0;' + GLSL_SANDY,
-      fragRoughness: 'roughnessFactor = min(mix(0.96, 0.4, uWet) + gSeam * 0.08 + gSandy * 0.2, 1.0);',
+      // (a hatchling's wet skin is satin, not glass: at her size a mirror finish turns every scale edge into a bright wire)
+      fragRoughness: 'roughnessFactor = min(mix(0.96, mix(0.6, 0.4, smoothstep(0.08, 0.55, vSkinPat.y)), uWet) + gSeam * 0.08 + gSandy * 0.2, 1.0);',
       fragDiffuse: /* glsl */ `
         {
           vec4 mk = texture2D(uMsk, vTUv);
@@ -229,7 +230,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           // (hatchling scales are nearly one tone; the pale seams come in with age)
           // (on a grown turtle the seams are paler than the scales, but not a net drawn over her: each scale
           // has its own shade and the seams are only a little lighter)
-          vec3 col = mix(A * mix(0.84 - 0.12 * mature, 1.16 + 0.1 * mature, mk.g), mix(A, B, 0.35 + 0.3 * mature), mk.r * (0.16 + 0.34 * mature));
+          vec3 col = mix(A * mix(0.84 - 0.12 * mature, 1.16 + 0.1 * mature, mk.g), mix(A, B, 0.35 + 0.3 * mature), mk.r * (0.07 + 0.43 * mature));
           // leatherback: smooth dark skin flecked with pale spots
           if (vSkinPat.x > 0.5) col = mix(A, B * 0.85, smoothstep(0.8, 0.86, mk.g) * 0.55);
           float under = 1.0 - smoothstep(${kind === 0 ? '-0.62, -0.24' : '-0.4, 0.02'}, vObj.y);
@@ -237,7 +238,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           col = mix(col, pale, under * 0.92);
           ${kind === 2 ? 'col = mix(col, pale, 0.45);' : ''}
           ${kind === 0 ? 'col = mix(col, mix(A, vec3(0.42, 0.36, 0.27), 0.14 + 0.31 * mature) * 1.1, mk.a * 0.85);' : ''}
-          ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4 * mature), mk.a * (0.15 + 0.2 * young));' : ''}
+          ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4 * mature), mk.a * (0.15 + 0.1 * young));' : ''}
           // dry on the beach she is dusted with sand, most of all on the flippers that throw it
           float sandy = sandStuck(vObj * ${kind === 1 ? '2.2' : '1.0'}, ${kind === 1 ? '0.06' : kind === 0 ? '-0.08' : '0.1'} + 0.2 * mk.r, uWet);
           col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.55);

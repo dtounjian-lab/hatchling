@@ -91,7 +91,7 @@ export const GLSL_CLOUD_SHADOW = /* glsl */ `
     if (u < 0.0 || u > 1.0) return 1.0;
     float h = texture2D(uSkyline, vec2(u, 0.5)).r * 40.0;
     // the edge of the shadow softens with distance (the sun is a disc, the moon too)
-    float soft = 0.25 + t * 0.006;
+    float soft = 0.45 + t * 0.012;
     return smoothstep(-soft, soft, hit.y - h);
   }
   float cloudShadow0(vec3 wp);

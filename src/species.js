@@ -40,7 +40,7 @@ export const SPECIES = [
     colors: {
       shellA: '#5a2f19', shellB: '#a3622e', plastron: '#ead2a2', skinA: '#5f3a21', skinB: '#d8b47c',
     },
-    hatch: { shellA: '#3a332d', shellB: '#52483e', plastron: '#b7a58c', skinA: '#3b342f', skinB: '#8f8271' },
+    hatch: { shellA: '#443c35', shellB: '#5c5146', plastron: '#b7a58c', skinA: '#453d37', skinB: '#8f8271' },
     pattern: 1, skinPattern: 0, shellType: 'dome', headType: 'normal',
     stats: { speed: 1.0, agility: 0.95, size: 1.08, dive: 1.1, health: 1.25, accel: 1.0 },
     pips: { Speed: 3, Agility: 2, Size: 4, Diving: 3 },

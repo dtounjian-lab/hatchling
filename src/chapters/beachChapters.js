@@ -543,6 +543,8 @@ export class Nesting extends Chapter {
     G.beach.shimmer.visible = true;
     G.beach.shimmerMat.uniforms.uA.value = 0;
     G.beach.pit.visible = false;
+    // (nesting season on Casey Key: the porch lights are off for the turtles)
+    for (const l of G.beach.lures) G.beach.setLure(l, false);
     // (no stakes yet: the volunteers mark her nest after she has gone)
     if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.visible = false;
     G.hud({ meters: false, growth: false, diet: false });
