@@ -163,6 +163,17 @@ function shellMaterial(id, instanced, wet) {
           col = mix(col, mix(vColB, vColC, 0.3), smoothstep(0.965, 1.0, ring) * young * 0.5);
           // leatherback hatchlings: pale stripes along the seven ridges
           if (leather) col = mix(col, vColB, mk.a * (0.25 + 0.6 * young));
+          // years at sea: the color is uneven from scute to scute, a film of algae settles toward the seams
+          // and the rear, and a few barnacles take hold (none of it on a hatchling)
+          {
+            float mature = 1.0 - young;
+            float an = sdn(vObj.xz * 2.3 + 4.0), an2 = sdn(vObj.xz * 8.0 + vObj.y * 5.0 + 9.0);
+            col *= mix(1.0, 0.66 + 0.6 * an, mature * 0.85);
+            float algae = smoothstep(0.5, 0.78, an2 * 0.55 + an * 0.3 + mk.r * 0.35) * (leather ? 0.25 : 1.0);
+            col = mix(col, vec3(0.17, 0.2, 0.11), mature * algae * 0.5);
+            float barn = smoothstep(0.8, 0.86, sdn(vObj.xz * 15.0 + 11.0)) * smoothstep(0.5, 0.72, sdn(vObj.xz * 1.6 + 2.0));
+            col = mix(col, vec3(0.6, 0.58, 0.52), barn * mature * 0.75 * (leather ? 0.0 : 1.0));
+          }
           // the plastron
           vec3 under = mix(vColC, vColC * 0.55, mk.r * 0.55);
           under = mix(under, vColC * 0.8, clamp((mk.g - 0.5) * 0.3, 0.0, 1.0));

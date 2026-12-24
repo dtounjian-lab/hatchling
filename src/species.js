@@ -38,7 +38,7 @@ export const SPECIES = [
     status: 'Vulnerable',
     local: 'The most common nester on Casey Key. Thousands of nests on Sarasota County beaches every summer.',
     colors: {
-      shellA: '#7c3d1c', shellB: '#c47a3a', plastron: '#f2d6a0', skinA: '#6e3f20', skinB: '#e8bc7a',
+      shellA: '#5a2f19', shellB: '#a3622e', plastron: '#ead2a2', skinA: '#5f3a21', skinB: '#d8b47c',
     },
     hatch: { shellA: '#3a332d', shellB: '#52483e', plastron: '#b7a58c', skinA: '#3b342f', skinB: '#8f8271' },
     pattern: 1, skinPattern: 0, shellType: 'dome', headType: 'normal',
