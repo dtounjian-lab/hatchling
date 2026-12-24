@@ -546,7 +546,7 @@ export function createReef(scene) {
     // Left to chance, her first minutes on the reef were a swim over bare sand)
     {
       const rW = mulberry32(seed * 13 + 77);
-      const WAY = [[-13, -98], [21, -104], [-22, -126], [17, -140], [-9, -158], [27, -168], [-31, -178], [13, -204], [-34, -210], [31, -232], [4, -238], [-14, -262], [20, -272], [-30, -296], [3, -306], [-9, -338], [24, -342], [6, -372], [34, -388], [-6, -400]];
+      const WAY = [[-13, -98], [21, -104], [-22, -126], [17, -140], [-9, -158], [27, -168], [-41, -170], [25, -200], [-47, -208], [31, -232] /* (clear of the garden at -12, -200) */, [4, -238], [-14, -262], [20, -272], [-30, -296], [3, -306], [-9, -338], [24, -342], [6, -372], [34, -388], [-6, -400]];
       WAY.forEach(([x, z], i) => {
         const o = { x, z, mix: ['mixed', 'fans', 'sponges', 'plumes', 'whips'][i % 5], corals: CORAL_SETS[i % CORAL_SETS.length].slice(), horn: i % 2 ? 'coral_elkhorn' : 'coral_staghorn' };
         if (i % 4 === 3) ledge(rW, { ...o, head: rW() * 3.1, n: 3, L: [4.5, 7], D: [4, 6], H: [1.1, 1.9], gap: 0.3, dens: 1.5 });
