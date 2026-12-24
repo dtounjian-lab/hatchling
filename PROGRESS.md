@@ -202,9 +202,38 @@ Plan: the lead owns the light and the site, four agents own the content, each wi
   trench river of 220 glowing animals, `nearest`, `touch`, `lights`, `addSwarm`), sargassum rafts in `kelp.js`
   (kelp removed: there is none in the Gulf), food and plastic drawn from the kit. Playthrough clean.
 - **[wreck], [reef], [sealife]**: running. Their hooks in main.js are marked with their tag.
+- **Wired by the lead while they run** (all against the wreck module as it stands):
+  - `WreckHunt` is live: the hunt begins when she comes within 52 units of the ship. Five of sixteen hiding places
+    hold something, different every life (seeded; in co-op by the room). Alone she holds the chart (M) and the
+    bosun's list; together the first seat holds the chart and the second the list. Each find rings a note; five
+    finds make a tune; a choir of five jellyfish at the break sings it when touched in order (a wrong note only starts
+    the tune again, after 75 s the next singer shows herself); the captain's door swings open; the ship's log on his
+    desk ends it. Scripted solo run: found 5, song, door open, done, zero errors.
+  - Air: inside the hull a breath lasts about 80 s (measured drain 0.0127 per second), pockets refill it, under 38
+    percent a trail of lights leads to the nearest air or way out, at empty she comes to in the nearest pocket with a
+    full breath (never a death in the ship), and after 100 s with nothing found golden lights lead to the nearest thing.
+    Every room has a route to air and to open water (checked from all 21 open rooms).
+  - Jellyfish music: brushing a jellyfish in the trench rings its note on the same five-note scale (D E F sharp A B)
+    and it flashes; in co-op the partner sees and hears it.
+  - The trench is dark blue (exposure held down in the gloom), two lamps ride on the nearest glowing jellyfish, the
+    ghost net keeps out of the trench and the wreck site, the Growing Up chapter's compass points to the trench and
+    then the wreck until the hunt has begun, the camera stays out of the ship's plates and hides her body when a wall
+    presses it against her.
+  - Two-window test of the hunt (`node tools/coop-test.mjs <base> hunt`): 9 checks pass against a local build
+    (same hunt in both windows, chart and list split, finds shared, rejoin restores, notes shared, door opens for
+    both, the log ends it for both, no page errors).
+- **All five species finish all eight chapters** (scripted playthrough on Low, 2026-12-24: loggerhead, green,
+  leatherback, hawksbill, Kemp's ridley: `"state": "results"`, `"errs": []` each).
 - Still to do after they land: wire `Wreck` + `WreckHunt` + reef solids into the player and the chapters, wreck
   residents from the sea life module, route the Growing Up chapter through the trench to the ship, co-op test of
   the hunt in two windows and once solo, before and after captures, numbers.
+
+## Photo mode (done)
+
+P stops the world and frees the camera (`src/ui/photo.js`): mouse look, W A S D and Q E to move (Shift faster), scroll
+to zoom, [ and ] for exposure in quarter stops, comma and period to move the time of day (alone only; the story's
+time comes back on leaving), H hides the bar, Enter saves the frame as a PNG without the interface. Esc or P leaves.
+Checked by script (enter, move, exposure, exit) with zero errors; the PNG download itself was not exercised headless.
 
 ## Lineage: choices that carry into the next life (done)
 
