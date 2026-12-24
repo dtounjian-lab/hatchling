@@ -12,6 +12,7 @@ import { clamp, damp, dampAngle, wrapAngle } from '../../core/util.js';
 
 const WAIT = 0, HIDING = 1, SEEK = 2, SHOW = 3, DARK = 4; // the parts of a half
 const MODES = ['none', 'still', 'move', 'pop', 'off'];
+const FAR = 1e4; // where a thing is that somebody has crawled under
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const an = (w) => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
 const cap = (w) => w[0].toUpperCase() + w.slice(1);
@@ -31,6 +32,9 @@ const CSS = `
 .hide-watch svg { width: 32px; height: 22px; overflow: visible; filter: drop-shadow(0 1px 6px rgba(0,20,30,0.7)); }
 .hide-watch.hot { color: #ffc2a8; }
 .hide-beat { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(60,10,10,0) 52%, rgba(66,10,14,0.62) 100%); }
+/* (a mark fades when the lens is near, and here the lens is always near) */
+.play-pin.hide-you { opacity: 0.95 !important; }
+.play-pin.hide-you span { font-size: 16px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,16,24,0.9), 0 0 12px rgba(0,16,24,0.7); }
 canvas.hide-dizzy { animation: hide-dizzy 1.5s ease-in-out; }
 @keyframes hide-dizzy { 0%, 100% { transform: none; } 14% { transform: scale(1.12) rotate(5deg) translate(-1.4%, 1%); } 36% { transform: scale(1.13) rotate(-5.5deg) translate(1.6%, -1%); } 58% { transform: scale(1.11) rotate(3.6deg) translate(-1%, 1%); } 80% { transform: scale(1.06) rotate(-1.8deg); } }
 `;
@@ -77,10 +81,10 @@ export class HideSeek {
 
   setup() {
     const { play } = this;
-    this.solo = !play.pair; this.half = 0; this.ph = WAIT; this.t0 = 0; this.ended = false; this.robo = null;
+    this.solo = !play.pair; this.half = 0; this.ph = WAIT; this.t0 = 0; this.ended = false; this.robo = null; this.letGo = false;
     this.first = play.random(1)() < 0.5 ? 0 : 1;
     this.hid = [0, 0]; this.bank = [0, 0]; this.was = [0, 0]; this.caught = [false, false]; this.pops = [0, 0];
-    this.found = 0; this.soloAt = 0; this.lastWas = 0;
+    this.found = 0; this.soloAt = 0; this.lastWas = 0; this.takes = [];
     this.ring.place(H.at[0], H.at[1], H.radius);
     this.clear();
     this.scatter(0);
@@ -91,15 +95,14 @@ export class HideSeek {
   scatter(salt) {
     const { play } = this, r = play.random(20 + salt), n = H.sites.length / 2, at = [...Array(n).keys()], N = this.plant.recipes.length;
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [at[i], at[j]] = [at[j], at[i]]; }
-    // (each kind at least once, none more than three times: one more or less of a kind says nothing)
+    // (every kind about twice, and a few things close beside another, sometimes one of their own kind)
     const bag = []; for (let v = 0; v < N; v++) bag.push(v); const more = []; for (let v = 0; v < N; v++) more.push(v, v);
     while (bag.length < H.extras + (this.solo ? H.octopi : 0)) bag.push(more.splice(Math.floor(r() * more.length), 1)[0]);
     for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
-    // (and every other pair is two of the same, or two of the same would be her and the thing she copied)
     for (let i = 0; i < H.pairs; i += 2) bag[i] = bag[bag.length - 1 - i];
     const out = bag.map((v, i) => {
       const k = i < H.pairs, L = k ? H.beside : H.sites, n = at[k ? bag.length - 1 - i : i] * 2, w = k ? 0.3 : 0.9;
-      return { v, x: L[n] + (r() - 0.5) * w, z: L[n + 1] + (r() - 0.5) * w, yaw: r() * 6.283 };
+      return { v, x: L[n] + (r() - 0.5) * w, z: L[n + 1] + (r() - 0.5) * w, yaw: r() * 6.283, gone: false };
     });
     this.tapped.clear(); this.target = null; this.taps = this.solo ? H.soloTaps : H.taps;
     for (const d of this.D) d.drop();
@@ -121,13 +124,14 @@ export class HideSeek {
     this.D[0].setSpecies(hide || !o ? P.species : o.species);
     this.blind.setSpecies(P.species);
     this.anchor = { x, z, t: 0 }; this.near = false; this.bankT = -99; this.sendT = 0; this.view = 0; this.dizzy = 0; this.heartT = 0; this.gave = 0; this.crampSaid = false; this.said = -1; this.attK = 0; this.snapT = 0;
-    this.remote = null; this.scareT = 1;
+    this.remote = null; this.takes = this.takes.filter((d) => d[0] === this.half); this.scareT = 1; this.gawp = 0; this.gig = null;
   }
   // everything this game does to the turtle, the lens and the page, undone
   clear() {
     const { game, play } = this, P = play.P;
     P.visible = true; P.control = true; P.mod = 1; P.turnMod = 1;
     game.lookFree = false; game.rig.override = null; game.hud({ meters: true });
+    this.mark(null);
     this.blind.show(false); this.veil.className = 'hide-veil'; this.shut.className = 'hide-shut'; this.dots.className = 'hide-taps'; this.watch.className = 'hide-watch'; this.beat.style.opacity = 0;
     game.renderer.domElement.classList.remove('hide-dizzy');
   }
@@ -135,21 +139,22 @@ export class HideSeek {
     this.clear();
     this.extras.show(false); this.extras.update(this.game.camera.position);
     for (const d of this.D) d.drop();
+    this.letGo = false; this.gawp = 0; this.gig = null;
     this.ring.show(0); this.ringR = 0; this.aim.k = 0; this.aim.mesh.visible = false; this.puffer.t = 9; this.puffer.mesh.visible = false; this.target = null;
   }
 
   // ---------------------------------------------------------------- the parts of a half
   enter(ph, t0) {
     const { play } = this, hide = this.iHide;
-    this.ph = ph; this.t0 = t0; this.said = -1;
+    this.ph = ph; this.t0 = t0; this.said = -1; play.keyHint('');
     if (ph === HIDING) {
       this.veil.classList.remove('on');
-      if (hide) play.say('Hide', 'good', 1100);
+      if (hide) { if (!this.half) play.say('Hide', 'good', 1100); }
       else this.eyesShut(true);
     } else if (ph === SEEK) {
       this.anchor.x = this.D[0].x; this.anchor.z = this.D[0].z; this.anchor.t = play.t;
       if (hide) { if (!this.D[0].on) this.become(this.nearestThing(99), true); play.say(`${play.name(this.seeker)} is looking`, '', 1700); } else { this.eyesShut(false); play.say(this.solo ? 'Three of these are octopuses' : 'Ready or not', 'good', 1700); this.sound('go'); }
-    } else if (ph === DARK) this.veil.classList.add('on');
+    } else if (ph === DARK) { this.veil.classList.add('on'); play.say(hide ? 'Your turn to look' : 'Your turn to hide', 'good', 2200); } // (hide: she was the one hiding until now)
   }
   // the seeker's half of the bargain
   eyesShut(v, at = false) {
@@ -165,10 +170,13 @@ export class HideSeek {
       P.control = true; P.aimPitch = P.pitch = -0.08; this.game.hud({ meters: true });
     }
   }
+  // which of two sea fans is she? (only in her own window, of course)
+  mark(p) { const { play } = this; play.pin(0, p, 'You', '#fff'); play.pins[0].el.classList.toggle('hide-you', !!p); }
   setText(e, t) { if (e._t !== t) { e._t = t; e.textContent = t; } }
 
   update(dt, t) {
     const { play, game } = this, P = play.P, cam = game.camera.position, live = play.phase === 'run', time = game.time;
+    if (!this.solo && !live && play.phase !== 'end') play.keyHint(this.iHide ? 'You hide first' : 'You look first');
     // ---- where in the game we are (each window works out for itself what follows from the clock)
     if (live && !this.solo) {
       if (this.ph === WAIT) this.enter(HIDING, 0);
@@ -186,13 +194,16 @@ export class HideSeek {
     this.blind.update(time);
     if (this.shutEyes) this.blinded(dt, t);
     // ---- the two parts
-    if (this.solo) { if (this.ph === SEEK) this.octopuses(dt); }
+    // (a good look at each octopus as it goes: the clock waits)
+    if (this.gawp > 0) { this.gawp -= dt; this.t0 += dt; P.vel.multiplyScalar(Math.exp(-5 * dt)); if (this.gawp <= 0 && this.ph === SEEK) { P.control = true; game.rig.override = null; } }
+    if (this.solo) { if (this.ph === SEEK && !(this.gawp > 0)) this.octopuses(dt); }
     else if (this.iHide) { if (this.ph === HIDING || this.ph === SEEK) this.hiding(dt); }
     else this.follow(dt);
-    if (this.ph === SEEK && !this.iHide && live) this.seeking(dt); else { this.target = null; this.dots.classList.remove('on'); }
+    if (this.ph === SEEK && !this.iHide && live && !(this.gawp > 0)) this.seeking(dt); else { this.target = null; this.dots.classList.remove('on'); }
     if (this.ph !== HIDING && this.ph !== SEEK) this.watch.classList.remove('on');
     if (this.ph === SEEK && !this.solo) this.giggles(dt);
     if (this.ph === SHOW) this.showing(dt);
+    if (this.letGo && play.cardUp) { this.letGo = false; game.rig.override = null; P.control = true; }
     const T = this.target;
     if (T) this.aim.at(T.x, T.z, T.r + 0.35);
     this.aim.update(dt, T ? 1 : 0, time);
@@ -238,7 +249,7 @@ export class HideSeek {
   // ---------------------------------------------------------------- hiding
   nearestThing(reach) {
     const P = this.play.P, D = this.D[0]; let best = null, bd = reach;
-    this.list.forEach((o, i) => { const R = this.plant.recipes[o.v], d = Math.hypot(o.x - (D.on ? D.x : P.pos.x), o.z - (D.on ? D.z : P.pos.z)) - R.r; if (d < bd && !(D.on && D.v === o.v)) { bd = d; best = i; } });
+    this.list.forEach((o, i) => { const R = this.plant.recipes[o.v], d = Math.hypot(o.x - (D.on ? D.x : P.pos.x), o.z - (D.on ? D.z : P.pos.z)) - R.r; if (d < bd) { bd = d; best = i; } });
     return best;
   }
   rock(x, z) { return this.game.reef.rockY(x, z) > this.plant.y(x, z) + 0.04; }
@@ -250,15 +261,22 @@ export class HideSeek {
     for (const d of this.D) if (d !== but && d.on && d.mode !== 'off' && Math.hypot(d.x - x, d.z - z) < (d.recipe.r + r) * gap) return false;
     return true;
   }
-  spot(x, z, r, but, gap = 1) {
-    for (let k = 0; k < 90; k++) { const a = k * 2.4, d = 0.42 * Math.sqrt(k) * 1.6, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (this.free(px, pz, r, but, gap)) return [px, pz]; }
-    return [x, z];
+  // She crawls under the real thing. (It used to be a copy, and the copy always stood near what it was copied from: whoever
+  // tapped two alike close together had her.) What she wore before stays where she left it, so the patch is always just what
+  // was dealt, and nothing in it says that somebody is here
+  take(i, x, z, yaw) {
+    const D = this.D[0], o = this.list[i]; if (!o || o.gone) return false;
+    const { v, x: ox, z: oz, yaw: oy } = o;
+    if (D.on) { o.v = D.v; o.x = x; o.z = z; o.yaw = yaw; } else { o.gone = true; o.x = o.z = FAR; }
+    this.tapped.delete(i); this.extras.set(this.list);
+    D.wear(v, ox, oz, oy); return true;
   }
   become(i, quick = false) {
     const { play, game } = this, P = play.P, D = this.D[0], o = this.list[i];
-    if (!o) return;
-    const R = this.plant.recipes[o.v], was = D.on, [x, z] = this.spot(was ? D.x : P.pos.x, was ? D.z : P.pos.z, R.r, D);
-    D.wear(o.v, x, z, was ? D.yaw : P.yaw);
+    if (!o || o.gone) return;
+    const R = this.plant.recipes[o.v], was = D.on, { x, z } = o, w = [D.x, D.z, wrapAngle(D.yaw)].map((v) => Math.round(v * 200));
+    if (was) this.puff(D.pos, 0.6);
+    this.take(i, w[0] / 200, w[1] / 200, w[2] / 200); play.send('t', [this.half, i, ...w]);
     P.visible = false; P.control = false; P.vel.set(0, 0, 0); game.lookFree = true; game.hud({ meters: false });
     this.puff(D.pos.set(x, this.plant.y(x, z) + 0.5, z), 1);
     this.sound('become');
@@ -307,6 +325,7 @@ export class HideSeek {
     // ---- the turtle herself is only where the lens looks from
     P.control = false; P.visible = false; P.yaw = P.aimYaw; P.vel.set(0, 0, 0);
     P.pos.set(D.x, this.plant.y(D.x, D.z) + 0.75 + R.h * 0.25, D.z);
+    this.mark(_a.set(D.x, this.plant.y(D.x, D.z) + R.h + 0.25, D.z));
     this.tell(false, dt);
     this.watched(dt, go);
   }
@@ -355,8 +374,9 @@ export class HideSeek {
   // (and this is the other window)
   follow(dt) {
     const D = this.D[0], R = this.remote;
-    if (!R || (this.ph !== HIDING && this.ph !== SEEK)) return;
-    if (!D.on || D.v !== R.v) { const was = D.on; D.wear(R.v, R.x, R.z, R.yaw); if (was) this.puff(D.pos.set(R.x, this.plant.y(R.x, R.z) + 0.5, R.z), 0.7); else D.landT = 9; }
+    if (this.ph !== HIDING && this.ph !== SEEK) return;
+    while (this.takes.length && this.takes[0][0] === this.half) { const [, i, x, z, yaw] = this.takes.shift(), was = D.on; if (was) this.puff(D.pos, 0.6); if (!this.take(i, x / 200, z / 200, yaw / 200)) continue; if (was) this.puff(D.pos.set(D.x, this.plant.y(D.x, D.z) + 0.5, D.z), 1); else D.landT = 9; }
+    if (!R || !D.on || D.v !== R.v) return;
     const far = Math.hypot(R.x - D.x, R.z - D.z);
     if (far > 6) { D.x = R.x; D.z = R.z; }
     D.wob = R.wob;
@@ -453,7 +473,7 @@ export class HideSeek {
     if (this.ph === SHOW || this.solo) return;
     const { play, game } = this, D = this.D[0], h = this.hider, P = play.P;
     this.hid[h] = found ? clamp(at - this.t0, 0, H.seek) : H.seek; this.caught[h] = found; this.was[h] = D.v; this.out = out;
-    this.ph = SHOW; this.t0 = at; this.target = null; play.keyHint(''); this.watch.classList.remove('on'); this.beat.style.opacity = 0; this.dizzy = 0; P.mod = P.turnMod = 1; game.renderer.domElement.classList.remove('hide-dizzy');
+    this.ph = SHOW; this.t0 = at; this.target = null; play.keyHint(''); this.mark(null); this.watch.classList.remove('on'); this.beat.style.opacity = 0; this.dizzy = 0; P.mod = P.turnMod = 1; game.renderer.domElement.classList.remove('hide-dizzy');
     if (this.shutEyes) this.eyesShut(false);
     D.wob = 0; D.shiver = 0;
     if (D.on) D.setMode('off');
@@ -461,28 +481,40 @@ export class HideSeek {
     if (play.me === h) { P.visible = true; P.pos.set(D.x, this.plant.y(D.x, D.z) + 1.1, D.z); P.yaw = P.aimYaw = D.yaw; P.pitch = P.aimPitch = 0.15; P_spin(P); P.vel.set(0, 1.6, 0); }
     P.control = false; game.lookFree = false; game.hud({ meters: true });
     // both see it from the same side: the one who was found, and the finder behind her or before her
-    const S = play.turtle(this.seeker); let sx = (S ? S.pos.x : 0) - D.x, sz = (S ? S.pos.z : 0) - D.z; const L = Math.hypot(sx, sz) || 1; sx /= L; sz /= L;
-    const k = found ? 0.95 : 0.5, c = Math.cos(k), s = Math.sin(k), dx = sx * c - sz * s, dz = sx * s + sz * c, r = 6.4;
-    this.lens.look.set(D.x + sx * 0.9, this.plant.y(D.x, D.z) + 1.35, D.z + sz * 0.9);
-    this.lens.pos.set(D.x + dx * r, 0, D.z + dz * r); this.lens.pos.y = Math.max(this.plant.y(this.lens.pos.x, this.lens.pos.z) + 1.2, this.lens.look.y + 0.9); this.lens.fov = 56;
-    game.rig.override = this.lens;
+    this.frame(D, play.turtle(this.seeker), found ? 0.95 : 0.5, 6.4);
     this.caption = found ? `Found, as ${an(D.recipe.name)}` : `Never found, as ${an(D.recipe.name)}`; this.snapT = 0.55;
     play.say(found ? (play.me === h ? 'Found' : 'Found you') : out ? 'Out of taps' : 'Never found', found === (play.me !== h) ? 'good' : 'bad', 1500);
     this.told = false;
   }
+  // the lens beside a thing, turned `k` away from whoever stands before it
+  frame(D, S, k, r) {
+    let sx = (S ? S.pos.x : 0) - D.x, sz = (S ? S.pos.z : 0) - D.z; const L = Math.hypot(sx, sz) || 1, O = this.lens; sx /= L; sz /= L;
+    // (the side from which no rock and no big thing stands in the way)
+    let best = null, bs = -1;
+    for (const a of [k, -k, k * 1.6, -k * 1.6, 0.25]) {
+      const c = Math.cos(a), s = Math.sin(a), dx = sx * c - sz * s, dz = sx * s + sz * c; let open = 0;
+      for (let q = 0.3; q <= 1.01; q += 0.1) { const x = D.x + dx * r * q, z = D.z + dz * r * q; if (!this.rock(x, z) && !this.list.some((o) => Math.hypot(o.x - x, o.z - z) < this.plant.recipes[o.v].r + 0.3)) open++; else if (q > 0.5) open -= 1; }
+      if (open > bs) { bs = open; best = [dx, dz]; }
+    }
+    O.look.set(D.x + sx * 0.9, this.plant.y(D.x, D.z) + 1.35, D.z + sz * 0.9);
+    const [dx, dz] = best || [sx, sz], x = D.x + dx * r, z = D.z + dz * r;
+    O.pos.set(x, Math.max(this.plant.y(x, z) + 1.2, this.game.reef.rockY(x, z) + 1.2, O.look.y + 0.9), z); O.fov = 56;
+    this.game.rig.override = O;
+  }
   showing(dt) {
     const { play } = this, P = play.P, h = this.hider;
-    if (play.phase !== 'end') { P.control = false; if (play.me === h) { P.vel.y = damp(P.vel.y, 0, 2, dt); } else P.vel.multiplyScalar(Math.exp(-4 * dt)); }
+    if (play.phase !== 'end' || this.letGo) { P.control = false; if (play.me === h) { P.vel.y = damp(P.vel.y, 0, 2, dt); } else P.vel.multiplyScalar(Math.exp(-4 * dt)); }
     if (this.solo) return;
-    if (!this.told && this.now > 1.7) { this.told = true; const b = this.bank[h]; play.say(`${play.name(h)}: ${Math.floor(this.hid[h])} s as ${an(this.plant.recipes[this.was[h]].name)}${b ? `, and ${b} s for being swum past` : ''}`, '', 2300); }
+    if (!this.told && this.now > 1.7) { this.told = true; const b = this.bank[h]; play.say(`${play.name(h)} lasted ${Math.floor(this.hid[h])} s${b ? `  +${b} s swum past` : ''}`, '', 2300); }
   }
   finish() {
-    if (this.ended) return; this.ended = true;
+    if (this.ended) return; this.ended = true; HideSeek.meta.hold = 0.5;
     const T = [0, 1].map((s) => Math.round((this.hid[s] + this.bank[s]) * 10) / 10);
     this.play.finish({ win: Math.abs(T[0] - T[1]) < 0.15 ? -1 : T[0] > T[1] ? 0 : 1, T, h: this.hid.map((v) => Math.round(v * 10) / 10), b: this.bank, w: this.was, c: this.caught });
   }
   over() {
-    this.clear(); this.veil.style.transition = 'opacity 0.3s'; this.dizzy = 0; this.shutEyes = false;
+    const lens = this.game.rig.override;
+    this.clear(); this.game.rig.override = lens; this.play.P.control = false; this.letGo = true; this.veil.style.transition = 'opacity 0.3s'; this.dizzy = 0; this.shutEyes = false;
     for (const d of this.D) if (d.mode !== 'off') d.drop();
   }
   card(res) {
@@ -493,7 +525,7 @@ export class HideSeek {
     }
     const n = (s) => play.name(s), thing = (s) => this.plant.recipes[res.w[s]].name;
     const line = (s) => (res.c[s] ? `${n(s)} was found as ${an(thing(s))}` : `Nobody found ${n(s)}, ${an(thing(s))}`);
-    return { title: res.win < 0 ? 'A draw' : `${n(res.win)} wins`, sub: `${line(0)}  ·  ${line(1)}`, cells: [0, 1].flatMap((s) => [[`${res.h[s].toFixed(0)} s`, 'hidden', s], [`+${res.b[s]} s`, 'swum past', s]]) };
+    return { title: res.win < 0 ? 'A draw' : `${n(res.win)} wins`, sub: `${line(0)}  ·  ${line(1)}`, cells: [0, 1].flatMap((s) => [[`${Math.floor(res.h[s])} s`, 'hidden', s], [`+${res.b[s]} s`, 'swum past', s]]) };
   }
 
   // ---------------------------------------------------------------- alone: three octopuses
@@ -529,19 +561,19 @@ export class HideSeek {
     o.out = true; this.found++; D.wob = 0; D.yaw = Math.atan2(D.x - play.P.pos.x, D.z - play.P.pos.z); D.setMode('off');
     this.puff(D.pos, 1.6); this.ink(D.pos); this.sound('found', 0.9); this.game.rig.shake(0.08);
     play.say(this.found < H.octopi ? `Found one, ${H.octopi - this.found} to go` : 'That was all of them', 'good', 1700);
-    this.caption = `An octopus, not ${an(D.recipe.name)}`; this.snapT = 0.32;
+    this.caption = `An octopus, not ${an(D.recipe.name)}`; this.snapT = 0.5;
+    this.frame(D, play.P, 0.8, 6); this.gawp = 1.35; play.P.control = false; this.target = null; play.keyHint('');
     if (this.found >= H.octopi) this.soloEnd();
   }
   soloEnd() {
     if (this.ended) return; this.ended = true;
     const { play, game } = this, t = Math.min(H.solo, this.now);
-    this.lastWas = t; this.ph = SHOW; this.t0 = play.t;
+    this.lastWas = t; this.ph = SHOW; this.t0 = play.t; HideSeek.meta.hold = 2.4;
     // whoever is still out there shows itself
     const left = this.fakes.filter((o) => !o.out);
     for (const o of left) { o.d.wob = 0; o.d.setMode('off'); this.puff(o.d.pos, 1.4); this.ink(o.d.pos); }
-    if (left.length) { this.sound('found', 0.6); play.say(left.length > 1 ? 'There they were' : 'There it was', '', 1800); }
+    if (left.length) { this.frame(left[0].d, play.P, 0.6, 6.4); this.sound('found', 0.6); play.say(left.length > 1 ? 'There they were' : 'There it was', '', 1800); }
     play.finish({ win: null, found: this.found, time: Math.round(t * 10) / 10, left: this.taps });
-    if (left.length) { const D = left[0].d; this.lens.look.copy(D.pos).setY(D.pos.y + 1.2); const dx = play.P.pos.x - D.x, dz = play.P.pos.z - D.z, L = Math.hypot(dx, dz) || 1; this.lens.pos.set(D.x + (dx / L) * 7, D.pos.y + 2.4, D.z + (dz / L) * 7); this.lens.fov = 56; game.rig.override = this.lens; }
   }
   // her partner has gone: whatever was going on, it is octopuses now
   alone() {
@@ -557,13 +589,13 @@ export class HideSeek {
   // often than not, goes there and taps whatever stands where it saw that)
   robot(dt) {
     const { play, game } = this, P = play.P, I = game.input, K = I.keys, R = this.robo || (this.robo = { skill: 0.35 + Math.random() * 0.5, seen: null, goal: null, wait: 0, walk: 0, dir: 0, think: 0 });
-    const w = (v) => (v ? K.add('KeyW') : K.delete('KeyW')), press = () => I.pressed.add('KeyE');
+    const w = (v) => (v ? K.add('KeyW') : K.delete('KeyW')), press = () => I.pressed.add('KeyE'), pick = () => { let i; do i = Math.floor(Math.random() * this.list.length); while (this.list[i].gone); return i; };
     const steer = (x, y, z) => { P.aimYaw = dampAngle(P.aimYaw, Math.atan2(x - P.pos.x, z - P.pos.z), 5, dt); P.aimPitch = damp(P.aimPitch, clamp(Math.atan2(y - P.pos.y, Math.hypot(x - P.pos.x, z - P.pos.z)), -0.9, 0.6), 5, dt); };
     if (play.phase !== 'run' || (this.ph !== HIDING && this.ph !== SEEK) || this.shutEyes) { w(false); return; }
     if (this.iHide) {
       const D = this.D[0];
       if (!D.on) {
-        if (R.goal == null) R.goal = Math.floor(Math.random() * this.list.length);
+        if (R.goal == null) R.goal = pick();
         const o = this.list[R.goal]; steer(o.x, this.plant.y(o.x, o.z) + 1, o.z);
         const d = Math.hypot(o.x - P.pos.x, o.z - P.pos.z); w(d > 2.4);
         if (d < 3 || this.now > 10) { press(); R.walk = Math.random() * 3.5; R.dir = Math.random() * 6.283; }
@@ -590,7 +622,7 @@ export class HideSeek {
       if (L < 7) { R.think += dt; if (T && R.think > 0.5 && Math.hypot(T.x - R.seen.x, T.z - R.seen.z) < 2.4) { press(); R.seen = null; R.think = 0; } else if (R.think > 2.5) { R.seen = null; R.think = 0; } }
       return;
     }
-    if (R.goal == null || !this.list[R.goal]) { R.goal = Math.floor(Math.random() * this.list.length); R.wait = 0.4 + Math.random(); }
+    if (R.goal == null || !this.list[R.goal] || this.list[R.goal].gone) { R.goal = pick(); R.wait = 0.4 + Math.random(); }
     const o = this.list[R.goal]; steer(o.x, this.plant.y(o.x, o.z) + 0.9, o.z);
     const L = Math.hypot(o.x - P.pos.x, o.z - P.pos.z); w(L > 5.5);
     if (L < 6.5) { R.wait -= dt; if (R.wait < 0) { if (T && Math.random() < 0.07) press(); R.goal = null; } }
@@ -607,6 +639,7 @@ export class HideSeek {
   }
   on(k, d) {
     if (this.solo) return;
+    if (k === 't') { this.takes.push(d); this.remote = null; return; }
     if (k === 'd') { if (d[0] === this.half && !this.iHide) this.remote = { v: d[1], x: d[2] / 200, z: d[3] / 200, yaw: d[4] / 200, mode: MODES[d[5]], wob: d[6] / 100 }; } else if (k === 'b') { this.bank[1 - this.play.me] = d[1]; this.pops[1 - this.play.me] = d[2]; }
     else if (k === 'f') { if (d[0] === this.half && this.ph === SEEK) this.reveal(true, this.t0 + d[1]); else if (d[0] === this.half && this.ph === SHOW && this.play.lead && !this.caught[this.hider] && !this.out) { this.caught[this.hider] = true; this.hid[this.hider] = d[1]; } }
     else if (k === 'x' && d[0] === this.half) { this.wrong(d[1], this.play.other, false); if (d[2] <= 0 && this.play.lead) this.reveal(false, this.play.t, true); }
@@ -618,7 +651,7 @@ export class HideSeek {
     G.particles.sand.burst(_d.set(p.x, y, p.z), Math.round(16 * k), 1.3 * k, 1.1, 0.09, null, 0.5);
     G.particles.bubbles.burst(_d.set(p.x, y + 0.5, p.z), Math.round(14 * k), 1.3 * k, 1.3, 0.09, null, 0.7);
   }
-  ink(p) { const c = this.inkC || (this.inkC = new THREE.Color(0.02, 0.02, 0.04)); this.game.particles.sand.burst(_d.set(p.x, p.y + 0.6, p.z), 46, 1.7, 2.1, 0.42, c, 0.5); }
+  ink(p) { const c = this.inkC || (this.inkC = new THREE.Color(0.02, 0.02, 0.04)); this.game.particles.sand.burst(_d.set(p.x, p.y + 0.4, p.z), 90, 2.1, 2.2, 0.85, c, 0.4); }
   loud(D, far = 30) { const c = this.game.camera.position; return clamp(1.15 - Math.hypot(c.x - D.x, c.z - D.z) / far, 0.05, 1); }
   stepped(D) {
     if (D.mode === 'still' && D.up === 0) { this.sound('settle', this.loud(D) * 0.7); this.game.particles.sand.burst(_d.set(D.x, this.plant.y(D.x, D.z) + 0.1, D.z), 9, 0.9, 0.9, 0.07, null, 0.3); return; }

@@ -145,7 +145,7 @@ export class Extras {
     if (!this.dirty && (!this.on || cam.distanceToSquared(this.cam) < 0.6)) return;
     this.dirty = false; this.cam.copy(cam);
     for (const k in this.B) this.B[k].n = 0;
-    if (this.on) this.list.forEach((o, i) => this.P.put(this.B, this.P.recipes[o.v], o.x, o.z, o.yaw, cam, i === this.lit ? this.litK : 1));
+    if (this.on) this.list.forEach((o, i) => !o.gone && this.P.put(this.B, this.P.recipes[o.v], o.x, o.z, o.yaw, cam, i === this.lit ? this.litK : 1));
     for (const k in this.B) this.B[k].done();
   }
 }
@@ -165,7 +165,7 @@ export class Disguise {
     this.scene = scene; this.onStep = null;
     // (a soft dark patch under it while it is in the air: nothing else says so well that it has left the ground)
     const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,0.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#9a9a9a'); g.addColorStop(0.8, '#222'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x06202a, alphaMap: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.blob.visible = false; this.blob.userData.shadowDone = true; this.blob.userData.shadowCast = 0; scene.add(this.blob);
     if (who === 'turtle') {
@@ -216,7 +216,7 @@ export class Disguise {
     // ---- how it is held just now
     let lift = this.up * (0.17 * T + hop * 0.3), roll = this.up * side * hop * 0.2, pitch = this.up * (0.05 - hop * 0.12), turn = 0, sy = 1 + this.up * (hop - 0.45) * 0.1, big = 1, dx = 0, dz = 0;
     if (this.landT < 0.7) sy *= 1 - 0.12 * Math.exp(-this.landT * 7) * Math.cos(this.landT * 24);
-    if (this.wob > 0) { const a = 0.03 + 0.17 * this.wob * this.wob; this.wobT += dt * (12 + 12 * this.wob); roll += Math.sin(this.wobT) * a; pitch += Math.sin(this.wobT * 0.73 + 1) * a * 0.6; turn += Math.sin(this.wobT * 1.31) * a * 0.5; }
+    if (this.wob > 0) { const a = 0.03 + 0.25 * this.wob ** 1.6; this.wobT += dt * (12 + 12 * this.wob); roll += Math.sin(this.wobT) * a; pitch += Math.sin(this.wobT * 0.73 + 1) * a * 0.6; turn += Math.sin(this.wobT * 1.31) * a * 0.5; }
     if (this.shiver > 0) { this.shiver -= dt; const a = 0.045 * Math.min(1, this.shiver * 3); roll += Math.sin(time * 34) * a; sy *= 1 + 0.05 * Math.sin(time * 27) * Math.min(1, this.shiver * 3); }
     if (pop) { const k = clamp(this.t, 0, 1); lift += Math.sin(Math.PI * k) * 2.3; turn += k * 6.283; roll += Math.sin(k * 6.283) * 0.5; }
     if (off) { const k = this.t; lift += 5.6 * k - 4.6 * k * k; roll += k * 5; pitch += k * 3; dx = -Math.sin(this.yaw) * k * 1.8; dz = -Math.cos(this.yaw) * k * 1.8; big = clamp((1.35 - k) / 0.4, 0, 1); }
@@ -244,15 +244,15 @@ export class Disguise {
       this.oct.n = 0;
       if (show || off) {
         // (off: away she goes, arms trailing, and is gone in a cloud of ink)
-        const k = off ? this.t : 0, s = T * 1.35 * (off ? clamp((1.5 - k) / 0.5, 0, 1) : 0.6 + 0.4 * this.up), pu = off ? 1 + 0.35 * Math.sin(k * 16) : 1 + 0.16 * Math.sin(this.stride * 6.283);
+        const k = off ? this.t : 0, s = T * (off ? 1.8 * clamp((1.6 - k) / 0.5, 0, 1) : 1.35 * (0.6 + 0.4 * this.up)), pu = off ? 1 + 0.35 * Math.sin(k * 16) : 1 + 0.16 * Math.sin(this.stride * 6.283);
         _q.setFromEuler(_e.set(off ? -0.9 : 0, this.yaw, 0, 'YXZ'));
-        this.oct.put(_m.compose(_p.set(this.x + Math.sin(this.yaw) * k * 5, y + 0.03 + k * 4.5, this.z + Math.cos(this.yaw) * k * 5), _q, _s.set(s * M / pu, s * M * pu, s * M / pu)), 1.1, 0.78, 0.66, 90);
+        this.oct.put(_m.compose(_p.set(this.x + Math.sin(this.yaw) * k * k * 3.4, y + 0.1 + k * 1.2 + k * k * 1.8, this.z + Math.cos(this.yaw) * k * k * 3.4), _q, _s.set(s * M / pu, s * M * pu, s * M / pu)), 1.1, 0.78, 0.66, 90);
       }
       this.oct.done();
     }
     const bl = this.up * (off ? big : 1);
     this.blob.visible = bl > 0.03;
-    if (this.blob.visible) { this.P.normal(this.x, this.z, _n); this.blob.position.set(this.x, y + 0.05, this.z); this.blob.quaternion.setFromUnitVectors(UP, _n); this.blob.scale.setScalar(R.r * (1.35 + 0.15 * hop)); this.blob.material.opacity = bl * (0.5 - 0.16 * hop); }
+    if (this.blob.visible) { this.P.normal(this.x, this.z, _n); this.blob.position.set(this.x, y + 0.05, this.z); this.blob.quaternion.setFromUnitVectors(UP, _n); this.blob.scale.setScalar(R.r * (1.35 + 0.15 * hop)); this.blob.material.opacity = bl * (0.62 - 0.2 * hop); }
   }
 }
 
