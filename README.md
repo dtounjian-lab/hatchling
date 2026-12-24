@@ -27,7 +27,21 @@ Three things a mother decides shape her daughter's first hour: her mate (daughte
 
 "Play together" on the title makes a private link. Whoever opens it shares the room: no accounts, two seats. Hatch side by side and grow up together, free each other from crabs, gulls and nets, hold flippers (F) to swim faster, and talk with a chirp, a spin and a heart of bubbles (1, 2, 3). In the wreck one of you holds the chart and the other the bosun's list.
 
+The world is one world for both: the host's clock, sky, siblings, gulls, crabs, sharks, boats, whale and dolphins are what the partner sees, and if the host stalls or leaves, the partner carries it on.
+
 P is the camera: photo mode stops the world, frees the lens and saves a picture.
+
+## A day at sea
+
+"Today" on the title holds three small missions for the date, the same three for both of you: something to bring up from the freighter, a tune to ring on the trench jellyfish, six places on the reef to swim through together, a young ridley to cut free of a ghost net, a portrait of the day's animal, breakfast. About ten minutes, as grown turtles, with nothing that can go wrong: no hunters, no clock, a hint when you are lost. Each one finished stamps the day's card.
+
+A stamp earns a cutting for the reef garden: a clearing on the reef that you plant together (E at an empty plot). Corals, sea fans and sponges grow by real days, a week to full size, and a finished treasure hunt adds something from the ship. A pair's garden is kept by their room, so open "Back to our reef" to return to it; a solo garden is kept by the browser.
+
+Two to four small hatchlings with names of their own tag along on a day at sea like ducklings. They cannot be lost and want nothing.
+
+## The field guide
+
+G opens a notebook that fills as she meets the world: 51 animals (an entry after a second near her and in view), the shells of Casey Key, fossil shark teeth from the wrack line (this is the shark tooth coast), and a scrapbook of the photographs taken with P. Collecting brings the hitchhikers real turtles carry: a sprig of sargassum, a Columbus crab riding by the tail, goose barnacles, a remora.
 
 ## Species
 
@@ -65,7 +79,10 @@ src/
   player/              turtle model and rig, player controller, camera rig
   creatures/           fish, food, jellyfish, sharks, anglerfish, whale,
                        gulls and ghost crabs, boats and nets, turtle crowd
-  net/                 two-player room client, the remote turtle, co-op play
+  net/                 two-player room client, the remote turtle, co-op play,
+                       the shared world (world.js)
+  today/               a day at sea: daily missions, the reef garden, followers
+  album/               field guide, photo scrapbook, hitchhikers
   chapters/            the eight chapters, and the wreck's treasure hunt
   lineage.js           what one life hands to the next
   audio/               procedural ambience, music and sound effects
