@@ -69,7 +69,9 @@ export class SkyCube {
     du.uSunVis.value = smoothstep(-0.025, 0.01, sun.y);
     du.uMoonVis.value = atmos.moonVis;
     du.uStars.value = smoothstep(0.03, -0.14, sun.y);
-    const key = [sun.x * 400, sun.y * 600, sun.z * 400, atmos.moonVis * 50].map(Math.round).join(',');
+    const md = atmos.moonDir;
+    cu.uMoonDir.value.copy(md); du.uMoonDir.value.copy(md);
+    const key = [sun.x * 400, sun.y * 600, sun.z * 400, atmos.moonVis * 50, md.x * 200, md.y * 300].map(Math.round).join(',');
     if (key === this.key) return false;
     this.key = key;
     this.render(camPos, 0, this.cam);

@@ -119,6 +119,15 @@ export class CameraRig {
     }
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);
+    // ... and out of the beach's landmarks (rocks, driftwood) while she is on the sand
+    if (this.obstacles && (player.mode === 'land' || player.mode === 'locked') && !this.noClip) {
+      const pad = 0.12 + player.size * 0.25;
+      for (const o of this.obstacles) {
+        const dx = this.pos.x - o.x, dz = this.pos.z - o.z, m = o.r + pad;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < m * m && d2 > 1e-6) { const d = Math.sqrt(d2); this.pos.x = o.x + (dx / d) * m; this.pos.z = o.z + (dz / d) * m; }
+      }
+    }
     // avoid sitting exactly on the waterline
     if (Math.abs(this.pos.y - sy) < 0.12 && !this.noClip) this.pos.y = sy + (this.pos.y > sy ? 0.12 : -0.12);
 

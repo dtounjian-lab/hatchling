@@ -542,7 +542,8 @@ export function createWater(scene) {
       uniforms.uCenter.value.set(Math.round(camPos.x), Math.round(camPos.z));
       strip.visible = camPos.z > -150 && camPos.z < 140;
       uniforms.uStripOn.value = strip.visible ? 1 : 0;
-      const { ocean, opaque, camera, skyCube, day, warm, sunE, sunTrans, moonVis } = ctx;
+      const { ocean, opaque, camera, skyCube, day, warm, sunE, sunTrans, moonVis, moonDir } = ctx;
+      if (moonDir) uniforms.uGlintDir1.value.copy(moonDir);
       if (ocean) {
         const tx = ocean.textures;
         uniforms.uOcean0.value = tx[0]; uniforms.uOcean1.value = tx[1] || tx[0]; uniforms.uOcean2.value = tx[2] || tx[0];

@@ -60,12 +60,18 @@ export class Atmosphere {
     this.tmpSun = new THREE.Vector3();
     this.sunTrans = new THREE.Color();
     this.moonCol = new THREE.Color(0.55, 0.65, 0.95);
+    this.duskCol = new THREE.Color(0.62, 0.5, 0.66);
+    this.moonDir = MOON_DIR.clone();
+    this.moonLit = 1;
+    this.nightK = 1;
+    this.tmpNight = new THREE.Vector3();
+    this.tmp3 = new THREE.Color();
     this.sunset = false;
     this.sunW = 0;
     this.moonVis = 1;
   }
 
-  update(dt, cam, surfaceY, day, playerSize = 1) {
+  update(dt, cam, surfaceY, day, playerSize = 1, sky = null) {
     const under = cam.position.y < surfaceY;
     this.underwater = under;
     U.uCamUnder.value = under ? 1 : 0;
@@ -77,24 +83,42 @@ export class Atmosphere {
     if (zi === 3 && cam.position.y < -95) zi = 4;
     this.zone = zi;
 
-    // the sun's path: its height follows the day (-12 degrees at night, high at noon);
-    // it rises over the land, and on the journey home it sets over the Gulf
-    const el = sunElevation(day);
-    const azA = Math.atan2(SUN_DIR.x, SUN_DIR.z), azB = Math.atan2(SUNSET_DIR.x, SUNSET_DIR.z);
-    let az = azA;
-    if (this.sunset) { let dA = azB - azA; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); az = azA + dA * smoothstep(0.95, 0.45, day); }
-    const sun = this.tmpSun.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    // the sun and moon: from the real sky clock (ephemeris.js), or in debug spots from the old
+    // 0..1 day value (the sun's height follows the day; it rises over the land and sets over the Gulf)
+    const sun = this.tmpSun;
+    if (sky) {
+      sun.copy(sky.sun);
+      this.moonDir.copy(sky.moon);
+      this.moonLit = sky.illum;
+    } else {
+      const el = sunElevation(day);
+      const azA = Math.atan2(SUN_DIR.x, SUN_DIR.z), azB = Math.atan2(SUNSET_DIR.x, SUNSET_DIR.z);
+      let az = azA;
+      if (this.sunset) { let dA = azB - azA; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); az = azA + dA * smoothstep(0.95, 0.45, day); }
+      sun.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+      this.moonDir.copy(MOON_DIR);
+      this.moonLit = 1;
+    }
     U.uSkySun.value.copy(sun);
-    // moonlight takes over once the sun is down
+    // moonlight takes over once the sun is down, if the moon is up; between sunset and
+    // moonrise the only light is the glow where the sun went
+    const moonUp = smoothstep(-0.03, 0.05, this.moonDir.y) * this.moonLit;
     this.sunW = smoothstep(-0.07, 0.05, sun.y);
-    this.moonVis = smoothstep(0.06, -0.12, sun.y);
-    this.lightDir.copy(MOON_DIR).lerp(sun, this.sunW).normalize();
+    this.moonVis = smoothstep(0.06, -0.12, sun.y) * moonUp;
+    const glow = smoothstep(-0.26, -0.03, sun.y); // twilight: 1 at sunset, gone by 15 degrees below
+    const night = this.tmpNight;
+    if (moonUp > 0.05) night.set(this.moonDir.x, Math.max(this.moonDir.y, 0.12), this.moonDir.z).normalize();
+    else night.set(sun.x, 0, sun.z).normalize().multiplyScalar(0.96).setY(0.26).normalize();
+    this.nightK = Math.max(moonUp, glow * 0.55, 0.12); // how much key light the night has
+    this.lightDir.copy(night).lerp(sun, this.sunW).normalize();
     U.uSunDir.value.copy(this.lightDir);
     const warm = smoothstep(-0.07, 0.04, sun.y) * (1 - smoothstep(0.2, 0.5, sun.y)) * (this.warmScale ?? 1);
     U.uWarm.value = warm;
     // sunlight colored by the air it crossed (white at noon, gold then red near the horizon)
     sunTransmittance(sun, this.sunTrans).multiplyScalar(1.06);
-    const sunCol = this.tmp2.copy(this.moonCol).lerp(this.sunTrans, this.sunW);
+    // the night's key light: cool moonlight, or the rose-blue of the afterglow
+    const nightCol = this.tmp3.copy(this.moonCol).lerp(this.duskCol, moonUp > 0.05 ? 0 : 1).multiplyScalar(this.nightK);
+    const sunCol = this.tmp2.copy(nightCol).lerp(this.sunTrans, this.sunW);
     U.uSunColor.value.copy(sunCol);
 
     // underwater color for this spot

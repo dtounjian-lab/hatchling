@@ -5,6 +5,7 @@ import { groundHeight, WORLD } from '../world/terrain.js';
 import { surfaceHeight, swashFront } from '../world/water.js';
 import { rand, clamp, lerp, smoothstep, damp, mulberry32, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
+import { MOMENT } from '../world/ephemeris.js';
 
 const NEST = WORLD.nest;
 const nestY = () => groundHeight(NEST.x, NEST.z);
@@ -20,7 +21,9 @@ export class Hatching extends Chapter {
 
   enter() {
     const G = this.game, P = G.player, N = G.nestInterior;
-    G.setDay(0);
+    // 06:18 on the 28th of August: the full moon is low over the Gulf
+    G.setTime(MOMENT.hatch);
+    G.runTime(MOMENT.runStart, 14);
     P.growth = 0;
     P.mode = 'locked';
     P.visible = true;
@@ -259,11 +262,11 @@ export class Hatching extends Chapter {
 
 // ============================================================== II The Run to the Sea
 export class Run extends Chapter {
-  static meta = { num: 'Chapter II', title: 'The Run to the Sea', sub: 'Follow the brightest horizon. Do not stop.', mood: 'night' };
+  static meta = { num: 'Chapter II', title: 'The Run to the Sea', sub: 'The moon is going down over the Gulf. Follow it to the water before the gulls wake.', mood: 'night' };
 
   enter() {
     const G = this.game, P = G.player;
-    G.setDay(0);
+    if (G.skyClock.ms < MOMENT.runStart || G.skyClock.ms > MOMENT.runEnd || !G.skyClock.on) G.setTime(MOMENT.runStart);
     P.mode = 'land';
     P.visible = true;
     P.control = true;
@@ -317,8 +320,12 @@ export class Run extends Chapter {
     const G = this.game, P = G.player;
     for (const a of G.crowd.agents) if (a.active) updateRunner(a, dt, G.time, G.obstacles);
     const targets = this.buildTargets();
+    // the sky follows the run: night at the nest, first light by the wrack line, a burning east at the water
+    let lead = P.pos.z;
+    for (const q of G.players) lead = Math.min(lead, q.pos.z);
+    if (G.skyClock.on) G.timeProgress(MOMENT.runStart, MOMENT.runEnd, 1 - (lead - 2) / 54);
     // gulls come with the first light
-    G.beachLife.gullsOn = this.t > 14;
+    G.beachLife.gullsOn = G.skyClock.on ? G.skyClock.ms > MOMENT.firstLight - 5 * 60e3 : this.t > 14;
     G.beachLife.update(dt, G.time, targets, {
       onCatch: (t, by) => {
         if (t.isPlayer) { if (t.player === P) this.grabbed(by, t); }
@@ -496,7 +503,9 @@ export class Nesting extends Chapter {
 
   enter() {
     const G = this.game, P = G.player;
-    G.setDay(0);
+    // just after sunset on the 30th of June; dusk deepens as she climbs the beach
+    G.setTime(MOMENT.sunset + 3 * 60e3);
+    G.runTime(MOMENT.dusk, 22);
     G.sys.food = false; G.sys.shells = 'land'; G.sys.sharks = false; G.sys.currents = false;
     G.boats.setVisible(false); G.nets.setVisible(false);
     G.crowd.clear();
@@ -546,6 +555,7 @@ export class Nesting extends Chapter {
         G.rig.override = { pos: P.pos.clone().addScaledVector(side, S * 2.6).addScaledVector(f, -S * 1.6).add(new THREE.Vector3(0, S * 1.2, 0)), look: pit, fov: 50, follow: 1.5, lambda: 1.2 };
         P.control = false;
         G.ui.setObjective('Dig a nest in the warm sand');
+        G.runTime(MOMENT.moonrise + 10 * 60e3, 55);
         G.ui.prompt('Hold Space to dig');
         G.ui.tips('');
         G.audio.chime();
@@ -593,7 +603,7 @@ export class Nesting extends Chapter {
       }
       if (this.prog >= 1) {
         this.prog = 0;
-        if (this.stage === 'dig') { this.stage = 'lay'; G.ui.setObjective('Lay the next generation'); G.ui.prompt('Hold Space to lay your eggs'); P.model.setGlow(0.9); }
+        if (this.stage === 'dig') { this.stage = 'lay'; G.runTime(MOMENT.nestEnd, 70); G.ui.setObjective('Lay the next generation'); G.ui.prompt('Hold Space to lay your eggs'); P.model.setGlow(0.9); }
         else if (this.stage === 'lay') { this.stage = 'cover'; G.stats.eggs = this.eggCount; G.ui.setObjective('Cover and hide the nest'); G.ui.prompt('Hold Space to cover the nest'); P.model.setGlow(0); P.eggs = false; }
         else { this.stage = 'done'; G.ui.prompt(''); G.ui.hold(null); P.digging = false; this.finale(); }
       }
@@ -628,6 +638,9 @@ export class Nesting extends Chapter {
     G.ui.tips('');
     G.ui.setObjective('');
     await G.ui.line('Sixty nights later', 3000);
+    // the 28th of August again: the same setting moon she hatched under
+    G.setTime(MOMENT.runStart + 8 * 60e3);
+    G.runTime(MOMENT.runEnd, 45);
     this.stage = 'finale';
     const c = new THREE.Vector3(NEST.x, groundHeight(NEST.x, NEST.z), NEST.z);
     G.rig.override = { pos: c.clone().add(new THREE.Vector3(2.2, 1.3, 2.8)), look: c.clone().add(new THREE.Vector3(0, 0.2, -1.5)), fov: 54, follow: 2, lambda: 40 };

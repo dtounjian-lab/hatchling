@@ -14,6 +14,7 @@ import { loadSand, setSandScale, TrackMap } from './world/sand.js';
 import { Assets } from './core/assets.js';
 import { Debris, Landmarks } from './world/debris.js';
 import { NestInterior } from './world/nestInterior.js';
+import { SkyClock, MOMENT } from './world/ephemeris.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
@@ -80,6 +81,7 @@ class Game {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.whaleT = 10;
     this.breathBubbleT = 2;
+    this.skyClock = new SkyClock(); // the world's real date and time (shared state in co-op)
     this.worldSeed = 20260828; // shared by both players in co-op: dressing, clutch, sky type
   }
 
@@ -184,14 +186,15 @@ class Game {
     await this.debris.loadKit();
     this.landmarks = new Landmarks(S, this.worldSeed);
     await this.landmarks.build(this.obstacles, this.cover);
+    this.rig.obstacles = this.obstacles;
     await this.beachLife.loadModels();
     this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
-    this.setDay(0);
+    this.setTime(MOMENT.title);
     this.setupTitle();
     this.updateTitle(0.016);
-    this.atmos.update(0.016, this.camera, 0, 0, 0.3);
+    this.atmos.update(0.016, this.camera, 0, this.day, 0.3, this.skyClock.now);
     try { await R.compileAsync(S, this.camera); } catch (e) { /* not critical */ }
     this.ui.setLoading(1);
     window.addEventListener('resize', () => this.onResize());
@@ -376,7 +379,12 @@ class Game {
 
   hud(flags) { Object.assign(this.hudFlags, flags); }
 
-  setDay(v) { this.day = v; U.uDay.value = v; }
+  // Debug and legacy: drive the sky from a 0..1 day value instead of the clock.
+  setDay(v) { this.skyClock.on = false; this.day = v; U.uDay.value = v; }
+  // The sky clock: jump to a moment, run toward one, or follow progress between two (never backward).
+  setTime(ms) { this.skyClock.set(ms); this.day = this.skyClock.day; U.uDay.value = this.day; }
+  runTime(ms, rate) { this.skyClock.runTo(ms, rate); }
+  timeProgress(a, b, k) { this.skyClock.progress(a, b, k); }
 
   sleep(s) { return new Promise((resolve) => this.timers.push({ t: s, resolve })); }
 
@@ -584,7 +592,7 @@ class Game {
     this.skyCube.updateEnv(this.camera.position, this.atmos.underwater, dt);
     this.water.update(this.camera.position, {
       ocean: this.ocean, opaque: this.post.scenePass.opaque, camera: this.camera, skyCube: this.skyCube,
-      day: this.day, warm: U.uWarm.value, sunE: lerp(0.9, 2.8, this.day), sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis,
+      day: this.day, warm: U.uWarm.value, sunE: lerp(0.9, 2.8, this.day), sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis, moonDir: this.atmos.moonDir,
     });
   }
 
@@ -636,6 +644,8 @@ class Game {
   update(dt) {
     this.time += dt;
     U.uTime.value = this.time;
+    this.skyClock.update(dt);
+    if (this.skyClock.on) { this.day = this.skyClock.day; U.uDay.value = this.day; }
     const P = this.player;
     // timers (game time)
     for (let i = this.timers.length - 1; i >= 0; i--) {
@@ -672,7 +682,7 @@ class Game {
     const floraRange = camPos.y < 0.5 ? 140 : 70;
     this.reef.update(camPos, floraRange);
     this.kelp.update(camPos, floraRange);
-    const zi = this.atmos.update(dt, cam, surfY, this.day, P.size);
+    const zi = this.atmos.update(dt, cam, surfY, this.day, P.size, this.skyClock.on ? this.skyClock.now : null);
     this.zone = zi;
     const under = this.atmos.underwater;
     // the shadow box follows her, a little ahead toward where the camera looks

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Chapter, spawnSibling, updateRunner } from './base.js';
 import { groundHeight, WORLD, ZONES, zoneIndexAt } from '../world/terrain.js';
 import { surfaceHeight, surfEnvelope, surfPhase } from '../world/water.js';
+import { MOMENT } from '../world/ephemeris.js';
 import { TurtleModel } from '../player/turtleModel.js';
 import { GhostNet } from '../creatures/hazards.js';
 import { SPECIES } from '../species.js';
@@ -12,11 +13,13 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
 // ============================================================== III Breaking the Surf
 export class Surf extends Chapter {
-  static meta = { num: 'Chapter III', title: 'Breaking the Surf', sub: 'The ocean pushes back. Push harder.', mood: 'night' };
+  static meta = { num: 'Chapter III', title: 'Breaking the Surf', sub: 'Sunrise. The ocean pushes back. Push harder.', mood: 'night' };
 
   enter() {
     const G = this.game, P = G.player;
-    G.setDay(0);
+    if (!G.skyClock.on || G.skyClock.ms < MOMENT.runEnd - 60e3 || G.skyClock.ms > MOMENT.surfEnd) G.setTime(MOMENT.runEnd);
+    // the sun comes up behind the island while she fights the breakers
+    G.runTime(MOMENT.surfEnd, 34);
     P.mode = 'swim';
     P.control = true;
     P.visible = true;
@@ -109,7 +112,7 @@ export class Surf extends Chapter {
     const G = this.game, P = G.player;
     this.rt += dt;
     const k = smoothstep(0, 7, this.rt);
-    G.setDay(smoothstep(0.5, 6.5, this.rt));
+    if (this.rt < 0.2) G.runTime(MOMENT.morning, 620);
     G.audio.intensity = 0.4 + k * 0.5;
     P.aimYaw = Math.PI; P.aimPitch = -0.1;
     const o = G.rig.override;
@@ -150,7 +153,7 @@ export class Growing extends Chapter {
 
   enter() {
     const G = this.game, P = G.player;
-    G.setDay(1);
+    if (!G.skyClock.on || G.skyClock.ms < MOMENT.morning || G.skyClock.ms > MOMENT.afternoon) G.setTime(MOMENT.morning);
     P.mode = P.mode === 'air' ? 'air' : 'swim';
     P.control = true;
     P.bounds = { minX: -215, maxX: 215, minZ: -415, maxZ: -40 };
@@ -172,6 +175,8 @@ export class Growing extends Chapter {
     super.update(dt);
     const G = this.game, P = G.player;
     const g = P.growth;
+    // the day wears on as she grows
+    if (this.revealed !== false) G.timeProgress(MOMENT.morning, MOMENT.afternoon, P.growth);
     // size-gated zones
     let minZ = -415, msg = 'Grow to Juvenile to reach the Sargassum Line';
     if (g >= 0.25) { minZ = -715; msg = 'Grow to Subadult to cross into the open Gulf'; }
@@ -343,7 +348,9 @@ export class Gathering extends Chapter {
 
   enter() {
     const G = this.game, P = G.player;
-    G.setDay(1);
+    // a June afternoon, years later
+    G.setTime(MOMENT.gathering);
+    G.runTime(MOMENT.golden, 26);
     P.control = true;
     P.growth = 1;
     P.depthLimit = -1e9;
@@ -598,7 +605,7 @@ export class Journey extends Chapter {
     this.startZ = -700;
     (async () => {
       if (G.ui.fadeValue < 1) await G.ui.fade(1, 800);
-      G.setDay(1);
+      G.setTime(MOMENT.journeyStart);
       P.growth = 1;
       P.eggs = true;
       P.model.setGlow(0.45);
@@ -648,7 +655,8 @@ export class Journey extends Chapter {
     if (!this.ready) return;
     const G = this.game, P = G.player, I = G.input;
     const progress = clamp((P.pos.z - this.startZ) / -this.startZ, 0, 1);
-    G.setDay(lerp(1, 0.04, smoothstep(0.15, 0.97, progress)));
+    // the sun goes down over the Gulf behind her as she nears the beach
+    G.timeProgress(MOMENT.journeyStart, MOMENT.sunset + 90e3, smoothstep(0.08, 0.97, progress));
     // compass
     const nx = WORLD.nest.x - P.pos.x, nz = WORLD.nest.z - P.pos.z;
     const ang = Math.atan2(nx, nz);
