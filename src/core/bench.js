@@ -127,11 +127,15 @@ export async function spot(game, name, tag, frames = 120) {
 const real = (ms) => new Promise((r) => setTimeout(r, ms));
 const STAGES = [
   async (G, P, I, run, tap, until) => {
-    // I hatching: wait for the pip prompt, cut free, rest, then dig out
-    for (let i = 0; i < 60 && G.chapter.stage !== 'pip'; i++) await run(0.25);
-    for (let i = 0; i < 10 && G.chapter.stage === 'pip'; i++) await tap();
-    for (let i = 0; i < 60 && G.chapter.stage !== 'dig'; i++) await run(0.25);
-    for (let i = 0; i < 8 && G.chapter.stage === 'dig'; i++) await tap();
+    // I hatching: wait for the pip prompt, cut the shell, push out, then climb to the surface
+    for (let i = 0; i < 80 && G.chapter.stage !== 'pip'; i++) { await run(0.25); await real(60); }
+    for (let i = 0; i < 12 && G.chapter.stage === 'pip'; i++) await tap();
+    I.keys.add('Space');
+    for (let i = 0; i < 40 && G.chapter.stage === 'push'; i++) await run(0.25);
+    I.keys.delete('Space');
+    I.keys.add('KeyW');
+    for (let i = 0; i < 80 && G.chapterIndex === 0; i++) await run(0.25);
+    I.keys.delete('KeyW');
     await until(1);
   },
   // II the run: crawl, then step into the surf

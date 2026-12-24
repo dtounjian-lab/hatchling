@@ -256,6 +256,22 @@ const FRAG_AO = /* glsl */ `
   reflectedLight.indirectDiffuse *= gSandAO;
   reflectedLight.indirectSpecular *= gSandAO;
   reflectedLight.directDiffuse *= mix(1.0, gSandAO, 0.55);
+  if (uDetail > 0.5 && vWPos.y > 0.05) {
+    // quartz glitter: here and there a grain's facet lines up with the sun and flashes.
+    // Cells follow the pixel footprint, so the glints stay pixel-sized near and far.
+    vec3 Vg = normalize(cameraPosition - vWPos), Lg = normalize(uSunDir);
+    vec3 Hg = normalize(Vg + Lg);
+    float fp = max(length(dFdx(vWPos.xz)), length(dFdy(vWPos.xz)));
+    float lvl = floor(log2(max(fp, 1e-5) * 1.6));
+    float cs = exp2(lvl);
+    vec2 cell = floor(vWPos.xz / cs);
+    float h1 = hash12(cell + lvl * 17.0), h2 = hash12(cell * 1.7 + 9.1 + lvl);
+    vec3 fn = normalize(vec3((h1 - 0.5) * 1.3, 1.0, (h2 - 0.5) * 1.3));
+    float sp = pow(max(dot(fn, Hg), 0.0), 900.0) * step(0.8, hash12(cell + 3.3 + lvl * 5.0));
+    // only where the sun actually reaches (direct light already carries the shadow)
+    float lit = dot(reflectedLight.directDiffuse, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.05);
+    reflectedLight.directSpecular += uSunColor * sp * lit * 9.0 * (1.0 - gWet.x) * smoothstep(0.02, 0.2, Lg.y);
+  }
 `;
 
 // near-field patch: real displacement in the vertex stage

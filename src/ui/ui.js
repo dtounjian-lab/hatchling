@@ -16,6 +16,15 @@ export class UI {
   }
 
   // ---------------------------------------------------------- loading
+  // The game cannot run here: say so plainly and stop.
+  fatal(msg) {
+    const el = document.getElementById('loading');
+    if (!el) return;
+    el.classList.add('show');
+    const t = el.querySelector('.load-text'), bar = el.querySelector('.load-bar');
+    if (bar) bar.style.display = 'none';
+    if (t) { t.textContent = msg; t.classList.add('load-fatal'); }
+  }
   setLoading(p) { const b = document.querySelector('.load-bar i'); if (b) b.style.width = `${Math.round(p * 100)}%`; }
   hideLoading() { this.el.loading.classList.remove('show'); }
 

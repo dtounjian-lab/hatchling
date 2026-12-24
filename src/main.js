@@ -83,7 +83,23 @@ class Game {
     this.worldSeed = 20260828; // shared by both players in co-op: dressing, clutch, sky type
   }
 
+  // Can this browser run the game at all? Returns a plain reason if not.
+  static unsupported() {
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2', { powerPreference: 'high-performance' });
+      if (!gl) return 'This browser does not have WebGL 2, which Hatchling needs to draw the ocean.';
+      if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return 'This device cannot render to floating point textures, which the ocean and sky need.';
+      if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 8) return 'This device\'s graphics are too limited for Hatchling.';
+      const lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    } catch (e) { return 'This browser could not start 3D graphics.'; }
+    return null;
+  }
+
   async init() {
+    const why = Game.unsupported();
+    if (why) { this.ui.fatal(why); return; }
     const canvas = document.getElementById('gl');
     const R = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance' }));
     R.setPixelRatio(this.pixelRatio);
@@ -860,8 +876,7 @@ window.game = game;
 if (params.has('nolock')) import('./core/bench.js').then((b) => { window.bench = b; });
 game.init().catch((e) => {
   console.error(e);
-  const t = document.querySelector('.load-text');
-  if (t) t.textContent = 'Something went wrong. Please reload.';
+  game.ui.fatal('Something went wrong while loading. Please reload the page. If it keeps happening, try a current version of Chrome, Edge, Firefox or Safari on a computer.');
 });
 
 export { lerp, smoothstep };

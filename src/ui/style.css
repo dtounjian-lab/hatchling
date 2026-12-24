@@ -233,3 +233,5 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .res .k { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-faint); margin-top: 4px; }
 .results-fact { margin: 24px auto 0; max-width: 460px; font-size: 14px; color: var(--ink-dim); line-height: 1.6; font-style: italic; }
 .results-box .begin { max-width: 320px; }
+
+.load-fatal { max-width: 34rem; margin: 1rem auto 0; line-height: 1.5; opacity: 1 !important; color: #fff; text-wrap: balance; text-transform: none; letter-spacing: 0.01em; font-size: 15px; }
