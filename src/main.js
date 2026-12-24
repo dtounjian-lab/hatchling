@@ -6,6 +6,7 @@ import { createPost } from './core/post.js';
 import { Quality } from './core/quality.js';
 import { classifyLayers } from './core/scenepass.js';
 import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
+const _flick = new THREE.Vector3();
 import { UI, wait } from './ui/ui.js';
 import { AudioEngine } from './audio/audio.js';
 import { SPECIES, speciesById, FOODS, dietGuide } from './species.js';
@@ -784,7 +785,9 @@ class Game {
       day: this.day, warm: U.uWarm.value, sunE: this.atmos.sunE, sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis, moonDir: this.atmos.moonDir,
       fx: this.atmos.real ? this.skyfx : null,
       // where she is, while she swims at or just under the surface: foam parts around her
-      body: this.player && this.player.mode === 'swim' ? [this.player.pos.x, this.player.pos.z, this.player.size * 1.15 + 0.22, clamp(1.2 + this.player.pos.y / (0.5 + this.player.size * 0.4), 0, 1) * 0.92] : null,
+      // (wading through the swash on her flippers counts too, more faintly)
+      body: this.player && this.player.mode === 'swim' ? [this.player.pos.x, this.player.pos.z, this.player.size * 1.15 + 0.22, clamp(1.2 + this.player.pos.y / (0.5 + this.player.size * 0.4), 0, 1) * 0.92]
+        : this.player && this.player.mode === 'land' && this.player.pos.z < 13 && surfaceHeight(this.player.pos.x, this.player.pos.z, this.time) > this.player.pos.y - this.player.size * 0.05 ? [this.player.pos.x, this.player.pos.z, this.player.size * 1.15 + 0.22, 0.55 * clamp(this.player.amp ?? 0, 0, 1)] : null,
     });
   }
 
@@ -1026,6 +1029,21 @@ class Game {
     }
     if (camPos.z < -1000) this.vents.update(dt, camPos, this.particles.bubbles);
 
+    // on dry sand each stroke of a front flipper flicks a little sand out behind it
+    if (P.mode === 'land' && this.state === 'play' && (P.amp || 0) > 0.35 && P.pos.z > 11.5 && !P.digging) {
+      const beat = Math.floor(P.stroke * 2);
+      if (beat !== this.flickBeat) {
+        this.flickBeat = beat;
+        const f = P.forward(), sx = f.z, sz = -f.x, sd = beat % 2 ? 1 : -1, k = P.size;
+        const dry = clamp((P.pos.z - 11.5) / 4, 0.3, 1);
+        _flick.set(P.pos.x + sx * sd * k * 0.5 - f.x * k * 0.05, P.pos.y + k * 0.03, P.pos.z + sz * sd * k * 0.5 - f.z * k * 0.05);
+        for (let n = Math.round(lerp(3, 7, clamp(k / 2, 0, 1)) * dry); n > 0; n--) {
+          this.particles.sand.spawn(_flick.x + rand(-0.1, 0.1) * k, _flick.y, _flick.z + rand(-0.1, 0.1) * k,
+            (-f.x * rand(0.5, 1.3) + sx * sd * rand(0.1, 0.6)) * (0.35 + k * 0.5), rand(0.5, 1.2) * (0.35 + k * 0.35), (-f.z * rand(0.5, 1.3) + sz * sd * rand(0.1, 0.6)) * (0.35 + k * 0.5),
+            rand(0.3, 0.55), rand(0.012, 0.022) + k * 0.012);
+        }
+      }
+    }
     // player trails: speed-line bubbles on fast dives, plankton glow in the dark, breath bubbles
     if (underPlayer && this.state === 'play') {
       const sp = P.vel.length();

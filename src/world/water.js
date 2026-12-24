@@ -308,6 +308,12 @@ const FRAG = /* glsl */ `
     #endif
     float chop = uChop * (1.0 - vSheet * 0.8);
     vec2 st = sl + sd * chop;
+    // where she breaks the surface, rings run out from her (the sea answers what moves in it)
+    if (uBody.w > 0.0) {
+      vec2 bd = q - uBody.xy; float bl = length(bd), rr = uBody.z;
+      float benv = uBody.w * smoothstep(rr * 6.5, rr * 1.1, bl) * smoothstep(rr * 0.25, rr * 0.8, bl);
+      st += (bd / max(bl, 1e-3)) * cos(bl * (8.0 / rr) - uTime * 6.5) * 0.085 * benv;
+    }
     vr *= chop * chop;
     vec3 N = normalize(vec3(-st.x, 1.0, -st.y));
     // GGX roughness: slope variance the mips averaged away, plus unresolved capillaries
