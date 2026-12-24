@@ -154,6 +154,8 @@ Status of this list is kept here: update the line when an item is done.
     turtles' species. No chores.
   - Field guide (shells, shark teeth, creatures met), photo scrapbook (photo mode keeps thumbnails), accessories.
 - Item 5 notes: boats kit is placed (`Boats.loadModels`) but only the shrimper; `boats.glb` has more hulls.
+  Done early while the agents ran (commit "Whole shells rarer..."): whole shells are rarer, smaller and half buried.
+  Still open in item 5: clouds at low sun, driftwood texture, night sand, more boat hulls, judging moving frames.
 - [ ] 1 turtle models (agent running, `?turtle=v2` switch while it compares)  - [x] 2 surfacing wash (deployed, bundle `index-af1BQYkV.js`)  - [ ] 3 co-op world (agent running)  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
 
 ## Phases
