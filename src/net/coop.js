@@ -42,7 +42,7 @@ export class Coop {
         this.rescue = true;
         G.ui.toast(`${who ? who.name : 'Your partner'} pulled you free`, 'good');
         if (who) this.show('rescue', G.player);
-      } else if (kind === 'hunt' || kind === 'note') {
+      } else if (kind === 'hunt' || kind === 'note' || kind === 'jnote') {
         if (G.hunt) G.hunt.onEvent(kind, data);
       } else if (kind === 'done') {
         // her life is told: the two of them see the ending together

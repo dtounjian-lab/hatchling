@@ -279,6 +279,11 @@ export class WreckHunt {
   onEvent(kind, data) {
     if (kind === 'hunt' && data) { if (this.state === 'idle' && this.wreck && this.wreck.ready) this.begin(); this.take(data.i); }
     else if (kind === 'note' && data) this.sing(data.n, true);
+    else if (kind === 'jnote' && data) {
+      // her partner brushed a jellyfish in the trench: it flashes here too, and rings if she is near enough to hear
+      const J = this.game.jellies, r = J && J.touch ? J.touch(data.id) : null;
+      if (r && r.pos && r.pos.distanceTo(this.game.player.pos) < 45) this.game.audio.note && this.game.audio.note(data.n, 0.07);
+    }
   }
   onShared(patch) {
     // (a new life in the same room: a new hunt)
@@ -289,8 +294,26 @@ export class WreckHunt {
   }
 
   // ------------------------------------------------------------------ every frame
+  // The river of jellyfish in the trench is an instrument: brush past one and it rings its note and flashes.
+  // All of them sit on the one five-note scale (the biggest sing lowest), so any path through them is a tune.
+  updateMusic(dt) {
+    const G = this.game, P = G.player, J = G.jellies;
+    if (!J || !J.nearest || P.mode !== 'swim') return;
+    this.musT = (this.musT || 0) - dt;
+    if (this.musT > 0) return;
+    const n = J.nearest(P.pos, P.size * 0.5 + 0.9);
+    if (!n) { this.lastJ = -1; return; }
+    if (n.note < 0 || n.id === this.lastJ) return;
+    this.lastJ = n.id; this.musT = 0.16;
+    J.touch(n.id);
+    G.audio.note && G.audio.note(n.note, 0.13);
+    G.stats.notes = (G.stats.notes || 0) + 1;
+    if (G.net.active) G.net.event('jnote', { id: n.id, n: n.note });
+  }
+
   update(dt) {
     const G = this.game, P = G.player, W = this.wreck;
+    if (G.state === 'play') this.updateMusic(dt);
     if (!W || !W.ready || G.state !== 'play') { this.hud.classList.add('hidden'); return; }
     const dSite = Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z);
     const near = dSite < 110 && P.mode === 'swim' && [3, 6].includes(G.chapterIndex);
