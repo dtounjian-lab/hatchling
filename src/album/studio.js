@@ -20,6 +20,8 @@ const VIEWS = {
   low: { dir: [0.85, 0.28, 0.6], up: [0, 1, 0] }, // things that stand up from the ground
   flat: { dir: [0.0, 1, 0.08], up: [0, 0, -1] }, // a tooth lying on the table, tip up the page
   jelly: { dir: [0.9, 0.16, 0.42], up: [0, 1, 0] },
+  behind: { dir: [-0.62, 0.6, -0.7], up: [0, 1, 0] }, // her, from over her tail: what rides on her back
+  under: { dir: [0.66, -0.55, 0.42], up: [0, 1, 0] }, // and from below: what rides under her
 };
 const SS = 2; // drawn at twice the size and scaled down: that is the antialiasing
 
@@ -103,7 +105,9 @@ export class Studio {
   }
 
   // Photograph `obj` (an Object3D). Returns a data URL, or null if the renderer would not give the pixels back.
-  shoot(obj, { view = 'side', w = 272, h = 180, pad = 1.14, yaw = 0 } = {}) {
+  // top, front: frame only that share of the subject, from its top down or from its nose back (long trailing
+  // tentacles and whip tails would otherwise shrink the animal to a speck)
+  shoot(obj, { view = 'side', w = 272, h = 180, pad = 1.14, yaw = 0, top = 1, front = 1 } = {}) {
     if (this.failed) return null;
     const V = VIEWS[view] || VIEWS.side, cam = this.cam, r = this.r;
     this.stage.add(obj);
@@ -112,6 +116,8 @@ export class Studio {
     obj.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); o.computeBoundingBox(); } });
     _box.setFromObject(obj);
     if (_box.isEmpty()) { this.stage.remove(obj); return null; }
+    if (top < 1) _box.min.y = _box.max.y - (_box.max.y - _box.min.y) * top;
+    if (front < 1) _box.min.z = _box.max.z - (_box.max.z - _box.min.z) * front;
     _box.getCenter(_c);
     const dir = _v.set(V.dir[0], V.dir[1], V.dir[2]).normalize();
     _f.copy(dir).negate();
@@ -191,7 +197,7 @@ export class Studio {
       if (kind === 'sea') {
         const kit = G.fish && G.fish.kit;
         if (!kit || !kit.geo[art[1]] || !kit.mat[art[2]]) return null;
-        s = { obj: new THREE.Mesh(kit.geo[art[1]], plain(kit.mat[art[2]])), view: art[3] || 'side', pad: art[3] === 'top' ? 1.1 : 1.16 };
+        s = { obj: new THREE.Mesh(kit.geo[art[1]], plain(kit.mat[art[2]])), view: art[3] || 'side', pad: art[3] === 'top' ? 1.1 : 1.16, front: art[4] ? +art[4] : 1 };
       } else if (kind === 'food') {
         const list = G.food && G.food.kit && G.food.kit[art[1]];
         const v = list && list.find((x) => x.src && x.src.name === art[2]);
@@ -200,7 +206,7 @@ export class Studio {
       } else if (kind === 'jelly') {
         const kit = G.jellies && G.jellies.kit, K = JELLY_KINDS[art[1]];
         if (!kit || !K || !kit[K.mesh]) return null;
-        s = { obj: new THREE.Mesh(kit[K.mesh].geometry, glass(kit[K.mesh].material)), view: 'jelly', pad: 1.14 };
+        s = { obj: new THREE.Mesh(kit[K.mesh].geometry, glass(kit[K.mesh].material)), view: 'jelly', pad: 1.14, top: art[2] ? +art[2] : 1 };
       } else if (kind === 'actor') {
         const gltf = G.beachLife && G.beachLife.models && G.beachLife.models[art[1]];
         if (!gltf) return null;
@@ -256,6 +262,24 @@ export class Studio {
         const mat = toothMaterial();
         mat.color.set(TOOTH_COLOR[art[1]] || 0x33363c).multiplyScalar(1.5);
         s = { obj: new THREE.Mesh(toothGeometry(art[1]), mat), view: 'flat', pad: 1.3 };
+      } else if (kind === 'ride') {
+        // her, with a rider on: ['ride', species, rider or 'none', how grown]. One model, set up afresh each time
+        const sp = TURTLES.find((x) => x.id === art[1]);
+        if (!sp) return this.miss(key);
+        if (!this.turtleReady.has(sp.id)) {
+          if (!this.turtleAsked) this.turtleAsked = new Set();
+          if (!this.turtleAsked.has(sp.id)) { this.turtleAsked.add(sp.id); loadTurtleSpecies(sp).then(() => this.turtleReady.add(sp.id)); }
+          return null;
+        }
+        const m = this.rideModel || (this.rideModel = new TurtleModel(sp));
+        if (m.species !== sp) m.setSpecies(sp);
+        m.setMaturity(Math.min(1, Math.max(0, +art[3] || 0)));
+        m.setWet(0.6);
+        const id = art[2] === 'none' ? null : art[2];
+        if ((m.accessoryId || null) !== id) m.setAccessory(id);
+        const pose = { mode: 'swim', phase: 0.3, amp: 0.7, glide: 0.3, turn: 0.1, headYaw: 0.15, headPitch: 0.05 };
+        for (let i = 0; i < 40; i++) m.animate(1 / 30, pose); // (the rider settles into place)
+        return { obj: m.group, view: id === 'remora' ? 'under' : 'behind', pad: 1.04 };
       } else if (kind === 'wear') {
         s = { obj: wearSubject(art[1]), view: art[1] === 'remora' ? 'side' : art[1] === 'sprig' ? 'three' : 'low', pad: 1.18, yaw: art[1] === 'crab' ? 2.6 : art[1] === 'barnacles' ? 0.9 : 0 };
       }

@@ -51,126 +51,139 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const hash = (i, k = 0) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // ---------------------------------------------------------------- the Columbus crab
+// Planes minutus: a smooth, nearly square carapace, stout flattened legs held close, two small equal claws.
 // Carapace one unit wide, facing +Z, standing on y = 0.
 function crabGeometry() {
   const parts = [];
-  const shell = new THREE.SphereGeometry(0.5, 24, 14);
+  const shell = new THREE.SphereGeometry(0.5, 28, 16);
   const p = shell.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    // squarish with rounded corners, a touch wider toward the front, domed above and nearly flat below
-    const sx = Math.sign(x) * Math.pow(Math.abs(x) * 2, 0.7) * 0.5, sz = Math.sign(z) * Math.pow(Math.abs(z) * 2, 0.78) * 0.5;
-    p.setXYZ(i, sx * (1 + 0.1 * sz), (y > 0 ? y * 0.4 : y * 0.2) + 0.21, sz * 0.9);
+    // a rounded square in plan (a superellipse), a touch wider toward the front, domed above, nearly flat below
+    const r = Math.hypot(x, z), a = Math.atan2(x, z), k = r > 1e-5 ? Math.pow(Math.pow(Math.abs(Math.sin(a)), 3.4) + Math.pow(Math.abs(Math.cos(a)), 3.4), -1 / 3.4) : 1;
+    const X = Math.sin(a) * r * k, Z = Math.cos(a) * r * k;
+    // (a shallow groove behind the eyes and a faint ridge to each side: the regions of a crab's back)
+    const groove = 0.018 * Math.exp(-Math.pow((Z - 0.12) / 0.07, 2)) * Math.exp(-Math.pow(X / 0.3, 2)) * (y > 0 ? 1 : 0);
+    p.setXYZ(i, X * (1 + 0.1 * Z) * 1.0, (y > 0 ? y * 0.34 - groove : y * 0.16) + 0.19, Z * 0.9);
   }
   shell.computeVertexNormals();
-  // chestnut, paler toward the middle of the back, with the pale blotch many of them carry
+  // chestnut and olive, paler on the crown of the back, with the pale blotch many of them carry
   parts.push(piece(shell, (x, y, z, c) => {
-    const blotch = Math.exp(-((x * x) / 0.02 + ((z + 0.06) * (z + 0.06)) / 0.012));
-    c.set(0x6a3d1c).lerp(_tmp.set(0x9a6a36), clamp(y * 3.2 - 0.6, 0, 1) * 0.7).lerp(_tmp.set(0xe6dcc2), blotch * 0.85 * (y > 0.25 ? 1 : 0));
+    const top = clamp((y - 0.19) / 0.17, 0, 1), blotch = Math.exp(-((x * x) / 0.02 + ((z + 0.12) * (z + 0.12)) / 0.012)) * top;
+    const speck = hash(Math.round(x * 23) + Math.round(z * 29) * 57, 3);
+    c.set(0x55311a).lerp(_tmp.set(0x8e6233), top * (0.55 + 0.35 * speck)).lerp(_tmp.set(0xd9c9a4), clamp(blotch * 1.1, 0, 0.7));
   }, 0, 0));
-  const reach = (x, y, z) => clamp((Math.hypot(x, z) - 0.44) / 0.6, 0, 1);
+  const reach = (x, y, z) => clamp((Math.hypot(x, z) - 0.42) / 0.42, 0, 1);
+  const legPaint = (x, y, z, c) => { const r = reach(x, y, z); c.set(0x6b411f).lerp(_tmp.set(0xc49a5c), r * r).multiplyScalar(0.85 + 0.3 * Math.abs(Math.sin(r * 9))); };
   for (const s of [-1, 1]) {
-    // four walking legs a side, flattened, fanned from the shoulder back to the hip
+    // four walking legs a side: short, flat, bent down at the knee, fanned from the shoulder back to the hip
     for (let k = 0; k < 4; k++) {
-      const th = (48 + k * 29) * Math.PI / 180, sp = (36 + k * 37) * Math.PI / 180;
-      const base = V(s * 0.44 * Math.sin(th), 0.2, 0.42 * Math.cos(th));
+      const th = (52 + k * 28) * Math.PI / 180, sp = (40 + k * 36) * Math.PI / 180;
+      const base = V(s * 0.43 * Math.sin(th), 0.17, 0.4 * Math.cos(th));
       const d = V(s * Math.sin(sp), 0, Math.cos(sp));
-      const knee = base.clone().addScaledVector(d, 0.3).setY(0.3);
-      const ankle = knee.clone().addScaledVector(d, 0.25).setY(0.14);
-      const tip = ankle.clone().addScaledVector(d, 0.1).setY(0);
+      const knee = base.clone().addScaledVector(d, 0.22).setY(0.25);
+      const ankle = knee.clone().addScaledVector(d, 0.15).setY(0.11);
+      const tip = ankle.clone().addScaledVector(d, 0.05).setY(0);
       const id = k + (s > 0 ? 4 : 0) + 1;
-      const paint = (x, y, z, c) => c.set(0x7a4a22).lerp(_tmp.set(0xb98a4e), reach(x, y, z));
-      parts.push(piece(limb(base, knee, 0.062, 0.05, 0.6), paint, id, reach));
-      parts.push(piece(limb(knee, ankle, 0.05, 0.034, 0.6), paint, id, reach));
-      parts.push(piece(limb(ankle, tip, 0.034, 0.008, 0.7, 5), paint, id, reach));
-      parts.push(piece(ball(knee.x, knee.y, knee.z, 0.052, 7, 5), paint, id, reach));
-      parts.push(piece(ball(ankle.x, ankle.y, ankle.z, 0.036, 6, 4), paint, id, reach));
+      parts.push(piece(limb(base, knee, 0.075, 0.066, 0.5, 7), legPaint, id, reach));
+      parts.push(piece(limb(knee, ankle, 0.064, 0.046, 0.55, 7), legPaint, id, reach));
+      parts.push(piece(limb(ankle, tip, 0.044, 0.01, 0.7, 5), legPaint, id, reach));
+      parts.push(piece(ball(knee.x, knee.y, knee.z, 0.062, 7, 5).scale(1, 0.8, 1).translate(0, knee.y * 0.2, 0), legPaint, id, reach));
+      parts.push(piece(ball(ankle.x, ankle.y, ankle.z, 0.045, 6, 4), legPaint, id, reach));
     }
-    // the claws: small, equal, folded in front of the mouth
-    const sh = V(s * 0.3, 0.17, 0.4), el = V(s * 0.44, 0.13, 0.6), wr = V(s * 0.22, 0.11, 0.72);
-    const claw = (x, y, z, c) => c.set(0x8a5426).lerp(_tmp.set(0xe9d9b8), clamp((0.3 - Math.abs(x)) * 4, 0, 1) * clamp((z - 0.6) * 6, 0, 1));
-    const cw = (x, y, z) => clamp((z - 0.4) * 0.9, 0, 0.3);
-    parts.push(piece(limb(sh, el, 0.06, 0.07, 0.8), claw, 9 + (s > 0 ? 1 : 0), cw));
-    parts.push(piece(limb(el, wr, 0.085, 0.07, 0.75, 7), claw, 9 + (s > 0 ? 1 : 0), cw));
-    parts.push(piece(ball(el.x, el.y, el.z, 0.075, 7, 5), claw, 9 + (s > 0 ? 1 : 0), cw));
-    parts.push(piece(limb(wr, V(s * 0.05, 0.13, 0.76), 0.05, 0.012, 0.8, 5), claw, 9 + (s > 0 ? 1 : 0), cw));
-    parts.push(piece(limb(wr, V(s * 0.07, 0.07, 0.75), 0.04, 0.01, 0.8, 5), claw, 9 + (s > 0 ? 1 : 0), cw));
+    // the claws: stout and equal, folded across the front
+    const sh = V(s * 0.3, 0.15, 0.38), el = V(s * 0.47, 0.13, 0.55), wr = V(s * 0.24, 0.11, 0.69), g = 9 + (s > 0 ? 1 : 0);
+    const claw = (x, y, z, c) => c.set(0x7a4a22).lerp(_tmp.set(0xf1e4c6), clamp((0.26 - Math.abs(x)) * 5, 0, 1) * clamp((z - 0.58) * 7, 0, 1));
+    const cw = (x, y, z) => clamp((z - 0.4) * 0.8, 0, 0.26);
+    parts.push(piece(limb(sh, el, 0.07, 0.085, 0.8, 7), claw, g, cw));
+    parts.push(piece(limb(el, wr, 0.105, 0.085, 0.72, 8), claw, g, cw));
+    parts.push(piece(ball(el.x, el.y, el.z, 0.09, 8, 6), claw, g, cw));
+    parts.push(piece(limb(wr, V(s * 0.04, 0.135, 0.735), 0.062, 0.014, 0.8, 6), claw, g, cw));
+    parts.push(piece(limb(wr, V(s * 0.06, 0.07, 0.73), 0.05, 0.012, 0.8, 6), claw, g, cw));
     // eyes on short stalks at the front corners
-    parts.push(piece(limb(V(s * 0.33, 0.24, 0.4), V(s * 0.35, 0.31, 0.44), 0.03, 0.03, 1, 5), 0x5a3418, 0, 0));
-    parts.push(piece(ball(s * 0.35, 0.33, 0.445, 0.048, 8, 6), 0x0b0907, 0, 0));
+    parts.push(piece(limb(V(s * 0.34, 0.2, 0.37), V(s * 0.37, 0.27, 0.41), 0.032, 0.03, 1, 6), 0x5a3418, 0, 0));
+    parts.push(piece(ball(s * 0.375, 0.29, 0.415, 0.05, 9, 7), 0x0b0907, 0, 0));
   }
   return mergeGeometries(parts);
 }
 const _tmp = new THREE.Color();
 
 // ---------------------------------------------------------------- goose barnacles
-// A cluster about one unit tall, rooted at the origin, leaning toward -Z (the way the water goes by).
+// Lepas: a dark rubbery stalk, and on it a flat almond of five pale plates with dark seams and a rusty lip.
+// A cluster about one unit tall, rooted at the origin, trailing toward -Z (the way the water goes by).
 function barnacleGeometry() {
-  const parts = [], R = mulberry32(77);
-  const N = 7;
+  const parts = [], R = mulberry32(31);
+  const N = 6;
   for (let i = 0; i < N; i++) {
-    const a = (i / N) * TAU + R() * 0.7, r0 = i === 0 ? 0 : 0.1 + R() * 0.16;
-    const size = i === 0 ? 1 : 0.5 + R() * 0.42;
-    const base = V(Math.cos(a) * r0, 0, Math.sin(a) * r0 * 0.8);
-    // each stalk leans out from the middle of the cluster and back
-    const dir = V(Math.cos(a) * r0 * 1.6, 1, Math.sin(a) * r0 * 1.2 - 0.32).normalize();
-    const stalkLen = 0.34 * size, mid = base.clone().addScaledVector(dir, stalkLen * 0.55), top = base.clone().addScaledVector(dir, stalkLen);
-    mid.z -= 0.02;
-    const wt = (x, y, z) => clamp(y / 0.95, 0, 1);
-    // the rubbery stalk, dark as wet leather
-    parts.push(piece(limb(base, mid, 0.07 * size, 0.06 * size, 1, 7), 0x33242a, i + 1, wt));
-    parts.push(piece(limb(mid, top, 0.06 * size, 0.07 * size, 1, 7), 0x3b2a30, i + 1, wt));
-    // the shell: five pale plates, flattened, coming to a point, with a dark seam and a rusty edge where it opens
-    const cap = new THREE.SphereGeometry(0.5, 18, 14);
+    const a = (i / (N - 1)) * 2.4 - 1.2 + (R() - 0.5) * 0.3, r0 = i === 2 ? 0.02 : 0.1 + R() * 0.12;
+    const size = [0.62, 0.8, 1, 0.9, 0.7, 0.52][i] * (0.92 + R() * 0.16);
+    const base = V(Math.sin(a) * r0, 0, -Math.abs(Math.cos(a)) * r0 * 0.5 + (R() - 0.5) * 0.08);
+    // each stalk fans out to the side and trails back
+    const dir = V(Math.sin(a) * 0.55, 1, -0.55 - R() * 0.25).normalize();
+    const stalk = 0.36 * size, r = 0.062 * size;
+    const wt = (x, y, z) => clamp(Math.hypot(y, z) / 0.9, 0, 1);
+    // the stalk: wrinkled, dark as wet leather, a little thicker where it meets the shell
+    let prev = base.clone();
+    for (let k = 1; k <= 4; k++) {
+      const next = base.clone().addScaledVector(dir, stalk * k / 4);
+      next.z -= 0.02 * size * Math.sin(k * 0.8);
+      parts.push(piece(limb(prev, next, r * (k % 2 ? 1.12 : 0.98), r * (k % 2 ? 0.98 : 1.1), 1, 7), (x, y, z, c) => c.set(0x2c1f25).lerp(_tmp.set(0x5a3f44), k / 5), i + 1, wt));
+      prev = next;
+    }
+    const top = prev;
+    // the shell
+    const cap = new THREE.SphereGeometry(0.5, 20, 12);
     const p = cap.attributes.position;
+    const prof = (t) => Math.max(Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), 0.78)), 0.5), 0.34 * (1 - t));
     for (let k = 0; k < p.count; k++) {
-      const x = p.getX(k), y = p.getY(k) + 0.5, z = p.getZ(k);
-      const taper = 1 - 0.55 * Math.pow(y, 1.8);
-      p.setXYZ(k, x * 0.46 * taper + 0.07 * y * y, y * 0.62, z * 0.2 * (0.6 + 0.4 * taper));
+      const x = p.getX(k) * 2, t = p.getY(k) + 0.5, z = p.getZ(k) * 2, w = prof(t);
+      p.setXYZ(k, x * 0.25 * w + 0.06 * t * t, t * 0.6, z * 0.075 * (0.45 + 0.55 * w));
     }
     cap.computeVertexNormals();
-    const yaw = R() * TAU;
-    cap.rotateY(yaw);
-    cap.scale(size, size, size);
-    cap.applyQuaternion(_q.setFromUnitVectors(UP, dir));
-    const inv = _q.clone().invert();
-    cap.translate(top.x, top.y, top.z);
-    const cs = Math.cos(-yaw), sn = Math.sin(-yaw);
-    parts.push(piece(cap, (x, y, z, c) => {
-      // back in the plate's own frame, to draw its seams
-      _a.set(x - top.x, y - top.y, z - top.z).applyQuaternion(inv).divideScalar(size);
-      const lx = _a.x * cs + _a.z * sn, ly = _a.y;
-      const seam = Math.exp(-Math.pow((lx - 0.02 - 0.12 * ly) / 0.035, 2)) + Math.exp(-Math.pow((ly - 0.3 - lx * 0.5) / 0.035, 2)) * (lx < 0.05 ? 1 : 0);
-      const edge = clamp((lx - 0.1 - 0.1 * ly) * 9, 0, 1) * clamp(ly * 4, 0, 1);
-      c.set(0xe8ecee).lerp(_tmp.set(0x9fb2bd), clamp(0.25 - ly, 0, 1) * 1.2).lerp(_tmp.set(0x2a2228), clamp(seam, 0, 1) * 0.75).lerp(_tmp.set(0xc8742c), edge * 0.8);
-    }, i + 1, wt));
+    // painted in its own frame: x across (the lip is +x, the keel -x), y up
+    const painted = piece(cap, (x, y, z, c) => {
+      const t = y / 0.6, w = 0.25 * prof(t), u = (x - 0.06 * t * t) / Math.max(w, 1e-3); // -1 keel .. +1 lip
+      const line = (d, wd) => Math.exp(-Math.pow(d / wd, 2));
+      const seam = Math.max(line(u + 0.52, 0.09), line(t - (0.47 + 0.14 * u), 0.03) * (u > -0.52 ? 1 : 0), line(t - 0.07, 0.035));
+      const lip = clamp((u - 0.72) * 5, 0, 1) * clamp((t - 0.12) * 6, 0, 1) * clamp((0.93 - t) * 8, 0, 1);
+      c.set(0xe9eef2).lerp(_tmp.set(0xaebfcb), clamp(0.5 - t, 0, 0.5) * 0.9 + 0.12 * Math.abs(Math.sin(t * 34))).lerp(_tmp.set(0x231c22), clamp(seam, 0, 1) * 0.85).lerp(_tmp.set(0xd07a26), lip * 0.9);
+    }, i + 1, 0);
+    painted.rotateY((R() - 0.5) * 1.0 + (Math.sin(a) > 0 ? 0.5 : -0.5));
+    painted.scale(size, size, size);
+    painted.applyQuaternion(_q.setFromUnitVectors(UP, dir));
+    painted.translate(top.x, top.y - 0.03 * size, top.z);
+    // (how freely it moves is known only now that it stands where it stands)
+    const pp = painted.attributes.position, mv = painted.attributes.aMove;
+    for (let k = 0; k < pp.count; k++) mv.setY(k, wt(pp.getX(k), pp.getY(k), pp.getZ(k)));
+    painted.computeVertexNormals();
+    parts.push(painted);
   }
   return mergeGeometries(parts);
 }
 
 // ---------------------------------------------------------------- the remora
-// One unit long, nose toward +Z. The origin is the middle of the sucker plate on top of its head, so the node
-// can be pressed against her plastron; the body trails away behind and a little below.
+// A sharksucker: slender, flat headed, a dark band down each flank between two pale lines, long low fins, and on
+// top of its head the oval plate of slats it holds on with. One unit long, nose toward +Z. The origin is the
+// middle of that plate, so the node can be pressed against her plastron; the body trails away behind.
 function remoraGeometry() {
   const parts = [];
-  const RINGS = 28, SIDES = 16;
+  const RINGS = 30, SIDES = 20, Z0 = 0.5, LEN = 0.86;
+  const spline = (pts) => { const c = new THREE.SplineCurve(pts.map(([t, v]) => new THREE.Vector2(t, v))); const tab = c.getSpacedPoints(120); return (t) => { let lo = 0; while (lo < tab.length - 2 && tab[lo + 1].x < t) lo++; const a = tab[lo], b = tab[lo + 1]; return a.y + (b.y - a.y) * clamp((t - a.x) / Math.max(b.x - a.x, 1e-5), 0, 1); }; };
+  const RY = spline([[0, 0.014], [0.05, 0.03], [0.15, 0.043], [0.3, 0.052], [0.5, 0.05], [0.7, 0.038], [0.9, 0.02], [1, 0.012]]);
+  const RX = spline([[0, 0.024], [0.05, 0.043], [0.15, 0.057], [0.3, 0.059], [0.5, 0.05], [0.7, 0.035], [0.9, 0.017], [1, 0.008]]);
   const pos = [], idx = [], col = [], mv = [];
-  const prof = (t) => Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), 0.62)), 0.75); // blunt head, long taper
   for (let i = 0; i <= RINGS; i++) {
-    const t = i / RINGS, z = 0.5 - t * 0.86;
-    const k = Math.max(prof(t * 0.97 + 0.02), 0.06);
-    const rx = 0.052 * k * (t < 0.3 ? 1.15 : 1), ry = 0.046 * k;
-    const flatTop = t < 0.34 ? 1 - 0.55 * (1 - t / 0.34) * 0.9 : 1; // the head is flat on top, where the plate sits
+    const t = i / RINGS, z = Z0 - t * LEN, rx = RX(t), ry = RY(t);
+    // the head is flat on top, where the plate sits; the lower jaw runs out past the upper
+    const flat = t < 0.36 ? 0.55 + 0.45 * smooth(0.1, 0.36, t) : 1;
     for (let j = 0; j < SIDES; j++) {
       const a = (j / SIDES) * TAU, cx = Math.sin(a), cy = Math.cos(a);
-      const y = cy > 0 ? cy * ry * flatTop : cy * ry * 1.05;
-      pos.push(cx * rx, y - 0.02, z);
-      // dark slate, a darker band along each flank edged above and below with a pale line
+      pos.push(cx * rx, (cy > 0 ? cy * ry * flat : cy * ry) - 0.03 + (t < 0.05 && cy < 0 ? 0 : 0), z + (t < 0.04 && cy > 0.2 ? -0.012 : 0));
       const side = Math.abs(cy);
-      _c.set(0x3a4046);
-      if (side < 0.2) _c.set(0x16191c);
-      else if (side < 0.5 && t > 0.06 && t < 0.92) _c.set(0xc9cfcc);
-      else if (cy < 0) _c.set(0x444a50);
+      if (side < 0.17) _c.set(0x101214);
+      else if (side < 0.47 && t > 0.05 && t < 0.95) _c.set(0xe2e7e4);
+      else if (cy > 0) _c.set(0x353b41);
+      else _c.set(0x4a5158);
       col.push(_c.r, _c.g, _c.b);
       mv.push(0, t);
     }
@@ -179,8 +192,7 @@ function remoraGeometry() {
     const a = i * SIDES + j, b = i * SIDES + (j + 1) % SIDES, c = a + SIDES, d = b + SIDES;
     idx.push(a, c, b, b, c, d);
   }
-  // nose and tail caps
-  const nose = pos.length / 3; pos.push(0, -0.024, 0.512); _c.set(0x2c3136); col.push(_c.r, _c.g, _c.b); mv.push(0, 0);
+  const nose = pos.length / 3; pos.push(0, -0.034, Z0 + 0.012); _c.set(0x2c3136); col.push(_c.r, _c.g, _c.b); mv.push(0, 0);
   for (let j = 0; j < SIDES; j++) idx.push(nose, j, (j + 1) % SIDES);
   let body = new THREE.BufferGeometry();
   body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -190,62 +202,65 @@ function remoraGeometry() {
   body = body.toNonIndexed();
   body.computeVertexNormals();
   parts.push(body);
-  const along = (x, y, z) => clamp((0.5 - z) / 0.98, 0, 1);
-  // the sucker plate: an oval of cross slats, pale with dark gaps
-  for (let i = 0; i < 16; i++) {
-    const u = (i + 0.5) / 16, z = 0.445 - u * 0.25, w = 0.043 * Math.sqrt(Math.max(0, 1 - Math.pow(u * 2 - 1, 2))) + 0.006;
-    const slat = new THREE.BoxGeometry(w * 2, 0.005, 0.0105).translate(0, 0.001, z);
-    parts.push(piece(slat, i % 2 ? 0xb9c0bd : 0x7f8a8a, 0, along));
+  const along = (x, y, z) => clamp((Z0 - z) / 0.98, 0, 1);
+  // the plate: an oval rim, a seam down the middle, and a ladder of pale slats to either side
+  const top = (t) => RY(t) * (0.55 + 0.45 * smooth(0.1, 0.36, t)) - 0.03;
+  for (let i = 0; i < 18; i++) {
+    const u = (i + 0.5) / 18, t = 0.045 + u * 0.27, z = Z0 - t * LEN, w = 0.046 * Math.sqrt(Math.max(0, 1 - Math.pow(u * 2 - 1, 2))) + 0.004;
+    for (const s of [-1, 1]) parts.push(piece(new THREE.BoxGeometry(w - 0.003, 0.006, 0.0075).translate(s * (w * 0.5 + 0.002), top(t) + 0.002, z), 0xcfd6d2, 0, along));
   }
-  parts.push(piece(new THREE.CylinderGeometry(0.05, 0.05, 0.004, 16).scale(1, 1, 2.7).translate(0, -0.003, 0.32), 0x23272b, 0, along));
-  // fins: thin dark blades with a pale edge
-  const fin = (pts, pale = 0.7) => {
-    // pts: [root front, root back, tip] ; a two-sided triangle with a little thickness is not worth it at this size
+  parts.push(piece(new THREE.CylinderGeometry(0.052, 0.052, 0.006, 20).scale(1, 1, 2.35).translate(0, top(0.18) - 0.004, Z0 - 0.18 * LEN), 0x1d2125, 0, along));
+  // fins: thin dark blades, paler toward the edge (given as fans of points, drawn on both faces)
+  const fin = (pts, edge = 0x5c666c) => {
+    const arr = [];
+    for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1], pts[0], pts[i + 1], pts[i]]) arr.push(q[0], q[1], q[2]);
     const g = new THREE.BufferGeometry();
-    const [a, b, c] = pts;
-    g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...b], 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
     g.computeVertexNormals();
-    return piece(g, (x, y, z, cc) => { const tip = Math.abs(x - c[0]) + Math.abs(y - c[1]) + Math.abs(z - c[2]) < 1e-4; cc.set(0x23272b).lerp(_tmp.set(0xdfe4e1), tip ? pale : 0); }, 0, along);
+    const root = pts[0];
+    return piece(g, (x, y, z, cc) => { const d = Math.hypot(x - root[0], y - root[1]); cc.set(0x1b1f23).lerp(_tmp.set(edge), clamp(d / 0.07, 0, 1)); }, 0, along);
   };
-  parts.push(fin([[0, 0.012, -0.02], [0, 0.0, -0.3], [0, 0.07, -0.16]])); // the long low fin of the back
-  parts.push(fin([[0, -0.05, -0.02], [0, -0.03, -0.3], [0, -0.115, -0.16]])); // and its twin underneath
-  parts.push(fin([[0, -0.02, -0.33], [0, -0.02, -0.37], [0, 0.065, -0.5]], 0.9)); // tail, two lobes
-  parts.push(fin([[0, -0.02, -0.33], [0, -0.02, -0.37], [0, -0.105, -0.5]], 0.9));
-  parts.push(fin([[0, -0.02, -0.34], [0, -0.03, -0.37], [0, -0.02, -0.47]], 0.2));
+  const zt = (t) => Z0 - t * LEN, yb = (t) => RY(t) - 0.03, yu = (t) => -RY(t) - 0.03;
+  // the long low fin of the back, and its twin underneath
+  parts.push(fin([[0, yb(0.56) - 0.006, zt(0.56)], [0, yb(0.6) + 0.05, zt(0.62)], [0, yb(0.75) + 0.034, zt(0.77)], [0, yb(0.94) + 0.012, zt(0.95)], [0, yb(0.95) - 0.004, zt(0.95)]]));
+  parts.push(fin([[0, yu(0.58) + 0.006, zt(0.58)], [0, yu(0.62) - 0.048, zt(0.64)], [0, yu(0.76) - 0.032, zt(0.78)], [0, yu(0.94) - 0.012, zt(0.95)], [0, yu(0.95) + 0.004, zt(0.95)]]));
+  // the tail: a short fan with pale corners
+  const zp = zt(0.985), zf = zt(1) - 0.125;
+  parts.push(fin([[0, -0.03, zp + 0.02], [0, 0.048, zf], [0, -0.03, zf + 0.03], [0, -0.108, zf]], 0xe6ebe8));
   for (const s of [-1, 1]) {
-    parts.push(fin([[s * 0.045, -0.015, 0.2], [s * 0.045, -0.03, 0.14], [s * 0.13, -0.035, 0.06]], 0.5)); // pectorals
-    parts.push(fin([[s * 0.02, -0.062, 0.16], [s * 0.02, -0.062, 0.11], [s * 0.05, -0.1, 0.04]], 0.5)); // pelvics
-    parts.push(piece(ball(s * 0.046, -0.012, 0.4, 0.0085, 7, 5), 0x0a0a0a, 0, along)); // eyes
+    parts.push(fin([[s * RX(0.3) * 0.9, -0.022, zt(0.3)], [s * (RX(0.3) + 0.03), -0.03, zt(0.33)], [s * (RX(0.3) + 0.075), -0.045, zt(0.44)], [s * RX(0.36) * 0.9, -0.04, zt(0.37)]])); // pectorals
+    parts.push(fin([[s * 0.015, yu(0.33) + 0.004, zt(0.33)], [s * 0.035, yu(0.36) - 0.02, zt(0.38)], [s * 0.03, yu(0.4) - 0.028, zt(0.45)], [s * 0.01, yu(0.4) + 0.004, zt(0.41)]])); // pelvics
+    parts.push(piece(ball(s * RX(0.1) * 0.93, -0.024, zt(0.1), 0.0095, 8, 6), 0x060606, 0, along)); // eyes
   }
   // (the plate, not the middle of the fish, is what touches her)
-  return mergeGeometries(parts).translate(0, 0, -0.32);
+  return mergeGeometries(parts).translate(0, -top(0.18), -(Z0 - 0.18 * LEN));
 }
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---------------------------------------------------------------- the sargassum sprig
 // Built over a surface: `at(u)` gives a point and its normal along the strand for u = 0..1 (in the space the
 // leaves should be true to shape in), `out(v)` turns a finished vertex into the space the mesh lives in.
 function sprigGeometry(at, out = null, seed = 5, scale = 1) {
   const parts = [], R = mulberry32(seed), K = scale;
-  const STEPS = 15;
+  const STEPS = 22;
   const pts = [], nrm = [];
-  for (let i = 0; i <= STEPS; i++) { const s = at(i / STEPS); pts.push(s.p.clone().addScaledVector(s.n, 0.012 * K)); nrm.push(s.n.clone()); }
-  const sway = (i) => clamp((i / STEPS - 0.25) / 0.75, 0, 1); // the free end moves the most
+  for (let i = 0; i <= STEPS; i++) { const s = at(i / STEPS); pts.push(s.p.clone().addScaledVector(s.n, 0.009 * K)); nrm.push(s.n.clone()); }
+  const sway = (i) => clamp((i / STEPS - 0.3) / 0.7, 0, 1); // the free end moves the most
   for (let i = 0; i < STEPS; i++) {
-    const w0 = sway(i), w1 = sway(i + 1);
-    const g = limb(pts[i], pts[i + 1], 0.0075 * K, 0.0068 * K, 1, 5);
-    parts.push(piece(g, 0x6d5220, i, (x, y, z) => lerp(w0, w1, clamp(_a.set(x, y, z).sub(pts[i]).length() / pts[i].distanceTo(pts[i + 1]), 0, 1)) * 0.6));
-    const dir = _b.copy(pts[i + 1]).sub(pts[i]).normalize().clone(), n = nrm[i], side = new THREE.Vector3().crossVectors(n, dir).normalize();
-    // leaves: narrow, saw edged, alternating, lying nearly flat with their tips lifted
-    for (const s of i % 2 ? [1] : [-1, 1]) {
-      if (R() < 0.12) continue;
-      const len = (0.07 + R() * 0.05) * K, wid = len * (0.2 + R() * 0.06), ang = (0.7 + R() * 0.5) * s, lift = 0.25 + R() * 0.5;
-      const ld = dir.clone().multiplyScalar(Math.cos(ang)).addScaledVector(side, Math.sin(ang)).addScaledVector(n, lift * 0.35).normalize();
+    const w0 = sway(i), w1 = sway(i + 1), a0 = pts[i], a1 = pts[i + 1], seg = a0.distanceTo(a1);
+    parts.push(piece(limb(a0, a1, 0.0062 * K, 0.0056 * K, 1, 5), 0x5f471c, i, (x, y, z) => lerp(w0, w1, clamp(_a.set(x, y, z).sub(a0).length() / seg, 0, 1)) * 0.6));
+    const dir = a1.clone().sub(a0).normalize(), n = nrm[i], side = new THREE.Vector3().crossVectors(n, dir).normalize();
+    // leaves: narrow, saw edged, to either side, lying nearly flat with their tips a little lifted
+    for (const s of [-1, 1]) {
+      if (R() < 0.22) continue;
+      const len = (0.05 + R() * 0.04) * K, wid = len * (0.17 + R() * 0.06), ang = (0.75 + R() * 0.55) * s, lift = 0.15 + R() * 0.45;
+      const ld = dir.clone().multiplyScalar(Math.cos(ang)).addScaledVector(side, Math.sin(ang)).addScaledVector(n, lift * 0.3).normalize();
       const lw = new THREE.Vector3().crossVectors(n, ld).normalize();
-      const root = pts[i].clone().lerp(pts[i + 1], R());
-      const P = [], N = 6;
+      const root = a0.clone().lerp(a1, R());
+      const P = [], N = 8;
       for (let k = 0; k <= N; k++) {
-        const u = k / N, half = wid * Math.sin(Math.PI * Math.pow(u, 0.75)) * (k % 2 ? 1 : 0.8) + 0.0012 * K;
-        const c = root.clone().addScaledVector(ld, len * u).addScaledVector(n, len * 0.3 * u * u * lift);
+        const u = k / N, half = wid * Math.sin(Math.PI * Math.pow(u, 0.7)) * (k % 2 ? 1.08 : 0.72) + 0.001 * K;
+        const c = root.clone().addScaledVector(ld, len * u).addScaledVector(n, len * 0.22 * u * u * lift + 0.0025 * K * Math.sin(u * 9 + i));
         P.push(c.clone().addScaledVector(lw, -half), c.clone().addScaledVector(lw, half));
       }
       const arr = [];
@@ -253,14 +268,14 @@ function sprigGeometry(at, out = null, seed = 5, scale = 1) {
       const g2 = new THREE.BufferGeometry();
       g2.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
       g2.computeVertexNormals();
-      const tone = 0.75 + R() * 0.5, ws = sway(i);
-      parts.push(piece(g2, (x, y, z, c) => c.set(0xa8842c).multiplyScalar(tone).lerp(_tmp.set(0xd9b850), clamp(_a.set(x, y, z).sub(root).length() / len, 0, 1) * 0.5), i + 0.5 * s,
+      const tone = 0.78 + R() * 0.4, ws = sway(i), warm = R();
+      parts.push(piece(g2, (x, y, z, c) => c.set(0x86702a).lerp(_tmp.set(0x9c7226), warm * 0.6).multiplyScalar(tone).lerp(_tmp.set(0xc4a54c), clamp(_a.set(x, y, z).sub(root).length() / len, 0, 1) * 0.45), i + 0.5 * s,
         (x, y, z) => clamp(ws * 0.6 + 0.5 * _a.set(x, y, z).sub(root).length() / len, 0, 1)));
       // the gas bladders that keep the weed afloat: small beads on short stalks
-      if (R() < 0.62) {
-        const br = (0.0085 + R() * 0.004) * K, bp = root.clone().addScaledVector(ld, len * 0.22).addScaledVector(n, br * 1.5 + 0.004 * K).addScaledVector(lw, (R() - 0.5) * wid);
-        parts.push(piece(limb(root, bp, 0.003 * K, 0.003 * K, 1, 4), 0x7d6126, i, ws * 0.7));
-        parts.push(piece(ball(bp.x, bp.y, bp.z, br, 8, 6), (x, y, z, c) => c.set(0xcfae4c).lerp(_tmp.set(0xf0dc8e), clamp((y - bp.y) / br * 0.5 + 0.3, 0, 1) * 0.5), i, ws * 0.8));
+      if (R() < 0.5) {
+        const br = (0.0068 + R() * 0.0034) * K, bp = root.clone().addScaledVector(ld, len * 0.24).addScaledVector(n, br * 1.3 + 0.003 * K).addScaledVector(lw, (R() - 0.5) * wid * 1.6);
+        parts.push(piece(limb(root, bp, 0.0024 * K, 0.0024 * K, 1, 4), 0x6f5520, i, ws * 0.7));
+        parts.push(piece(ball(bp.x, bp.y, bp.z, br, 9, 7), (x, y, z, c) => c.set(0xa98c3c).lerp(_tmp.set(0xe2cf86), clamp(_a.set(x, y, z).sub(bp).dot(n) / br * 0.5 + 0.35, 0, 1) * 0.55), i, ws * 0.8));
       }
     }
   }
@@ -319,12 +334,12 @@ function seat(geo, x, z, fromAbove = true, r = 0.06) {
 
 // where each rider sits, in shell unit space (x to her right... the shell is symmetric; +z is her head)
 const SEATS = {
-  crab: { x: 0.0, z: -0.74, above: true },
-  barnacles: { x: 0.4, z: -0.3, above: true },
+  crab: { x: -0.06, z: -0.6, above: true }, // on the last scutes of her back, over the tail
+  barnacles: { x: 0.36, z: -0.6, above: true }, // near the rear margin, where the water leaves her
   remora: { x: 0.16, z: 0.3, above: false },
 };
 // the sprig's strand: over her left shoulder, across the first scutes and off the edge of the shell
-const STRAND = [[-0.08, 0.52], [-0.22, 0.44], [-0.38, 0.33], [-0.52, 0.2], [-0.66, 0.06], [-0.8, -0.08], [-0.96, -0.2], [-1.1, -0.3], [-1.22, -0.42]];
+const STRAND = [[-0.1, 0.64], [-0.26, 0.55], [-0.4, 0.42], [-0.5, 0.27], [-0.56, 0.1], [-0.62, -0.06], [-0.7, -0.2], [-0.8, -0.32]];
 const S0 = new THREE.Vector3(0.4, 0.185, 0.5); // a shell's usual scale: the sprig is true to shape at this, and close to it at any age
 function strandOn(geo) {
   // points and normals along the strand, in body proportions (unit space times S0)
@@ -333,13 +348,13 @@ function strandOn(geo) {
   for (const [x, z] of STRAND) {
     const c = cast(geo, x, z, true);
     if (c && c.p.y > -0.05) { last = { p: c.p.clone().multiply(S0), n: c.n.clone().divide(S0).normalize() }; pts.push(last); }
-    else if (last) {
-      // past the rim it hangs free, sagging a little
-      const k = pts.length;
-      pts.push({ p: new THREE.Vector3(x, 0, z).multiply(S0).setY(last.p.y - 0.012 * (k - 3)), n: new THREE.Vector3(-0.5, 0.86, 0).normalize() });
-    }
   }
   if (pts.length < 3) return null;
+  {
+    // the loose end slips a little way over the rim and hangs there
+    const a = pts[pts.length - 2].p, b = last.p, d = b.clone().sub(a).setY(0).normalize();
+    pts.push({ p: b.clone().addScaledVector(d, 0.05).setY(b.y - 0.035), n: d.clone().multiplyScalar(0.8).setY(0.6).normalize() });
+  }
   const curve = new THREE.CatmullRomCurve3(pts.map((q) => q.p));
   return (u) => {
     const f = u * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), k = f - i;
@@ -390,7 +405,7 @@ const MOTION = {
     }`,
 };
 const LOOK = {
-  crab: { roughness: 0.46, frag: 'diffuseColor.rgb *= 0.72 + 0.5 * vnoise(vObj.xz * 13.0 + 2.0) * vnoise(vObj.zx * 31.0);' },
+  crab: { roughness: 0.56, frag: 'diffuseColor.rgb *= 0.72 + 0.5 * vnoise(vObj.xz * 13.0 + 2.0) * vnoise(vObj.zx * 31.0);' },
   barnacles: { roughness: 0.38, frag: 'diffuseColor.rgb *= 0.86 + 0.2 * vnoise(vObj.xy * 18.0);' },
   remora: { roughness: 0.34, frag: '' },
   sprig: { roughness: 0.6, frag: 'diffuseColor.rgb *= 0.85 + 0.3 * vnoise(vObj.xz * 40.0);', translucency: 0.55, side: THREE.DoubleSide },
@@ -450,8 +465,8 @@ class Hitch {
     this.home = (this.home || new THREE.Vector3()).copy(p);
     this.up = (this.up || new THREE.Vector3()).copy(n);
     let size, fwd;
-    if (id === 'crab') { size = lerp(0.2, 0.115, m); fwd = _b.set(0.35, 0, -1); }
-    else if (id === 'barnacles') { size = lerp(0.2, 0.15, m); fwd = _b.set(0, 0, 1); }
+    if (id === 'crab') { size = lerp(0.135, 0.1, m); fwd = _b.set(0.4, 0, -1); }
+    else if (id === 'barnacles') { size = lerp(0.15, 0.125, m); fwd = _b.set(0, 0, 1); }
     else { size = lerp(0.62, 0.6, m); fwd = _b.set(-0.12, 0, 1); n.negate().lerp(UP, 0.5).normalize(); } // its back is toward her, and it hangs level
     // stand on the surface: y along its normal, z as near `fwd` as the surface allows
     const z = fwd.addScaledVector(n, -fwd.dot(n)).normalize(), x = new THREE.Vector3().crossVectors(n, z).normalize();

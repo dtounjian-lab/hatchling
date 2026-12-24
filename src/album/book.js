@@ -18,10 +18,11 @@ import { CREATURES, GROUPS, SHELLS, TEETH, TEETH_NOTE, HITCHHIKERS, NEED_TEXT, b
 
 let album = null;
 // ---------------------------------------------------------------- for co-op
-export const exportState = () => (album ? album.guide.exportState() : null);
-export const merge = (state) => (album ? album.guide.merge(state) : 0);
-export const currentAccessory = () => (album ? album.wear.current() : null);
-export const setAccessory = (id) => (album ? album.wear.set(id) : false);
+// (the same four are on the album itself, as game.album.exportState() and so on)
+export const exportState = () => (album ? album.exportState() : null);
+export const merge = (state) => (album ? album.merge(state) : 0);
+export const currentAccessory = () => (album ? album.currentAccessory() : null);
+export const setAccessory = (id) => (album ? album.setAccessory(id) : false);
 
 const TABS = ['creatures', 'finds', 'scrapbook', 'hitch'];
 const H = byId(HITCHHIKERS);
@@ -71,9 +72,12 @@ export class Album {
 
     this.guide.onNew = (section, def) => {
       const G = this.game;
+      // (the very first page of a new book says where the book is)
+      const p = this.guide.progress, first = p.creatures + p.shells + p.kinds === 1;
       if (section === 'c') this.say(`${def.name}  ·  new in her field guide`);
       else if (section === 's') { this.say(`${def.name}  ·  new in her field guide`); if (G.audio.pickup) G.audio.pickup(); }
       else if (section === 't' && !this.guide.quiet) this.say(`${def.name}  ·  new in her field guide`); // (a tooth she crawls over says its own line)
+      if (first) this.say('G opens her field guide', 'meh');
       this.changed();
     };
     this.guide.onMerge = (n) => { this.say(`${n} ${n === 1 ? 'page' : 'pages'} from her partner's notes`); this.changed(); };
@@ -94,6 +98,16 @@ export class Album {
     window.addEventListener('resize', () => { if (this.isOpen) this.render(); });
   }
 
+  // ---------------------------------------------------------------- for co-op
+  // her notes as a small JSON-safe object: { v, c: creatures, s: shells, t: teeth, photos }
+  exportState() { return this.guide.exportState(); }
+  // take in her partner's notes (the union of the two books). Returns how many entries were new to hers
+  merge(state) { return this.guide.merge(state); }
+  // what rides on the local turtle: 'sprig' | 'crab' | 'barnacles' | 'remora' | null
+  currentAccessory() { return this.wear.current(); }
+  // choose it (null or '' for none). False if she has not earned that one yet
+  setAccessory(id) { return this.wear.set(id); }
+
   // ---------------------------------------------------------------- the frame's share
   // (nothing in here may ever stop the game: a fault is noted once and the book goes quiet)
   update(dt) {
@@ -108,7 +122,7 @@ export class Album {
       }
       if (this.toasts.length) {
         this.toastT -= dt;
-        if (this.toastT <= 0) { this.toastT = 1.1; const [text, kind] = this.toasts.shift(); this.game.ui.toast(text, kind); }
+        if (this.toastT <= 0) { this.toastT = 1.5; const [text, kind] = this.toasts.shift(); this.game.ui.toast(text, kind); }
       }
       if (this.isOpen) {
         if (this.dirty) { this.dirty = false; this.render(); }
@@ -124,7 +138,7 @@ export class Album {
     for (const h of HITCHHIKERS) {
       if (this.unlockedBefore.has(h.id) || !this.wear.unlocked(h.id)) continue;
       this.unlockedBefore.add(h.id);
-      this.say(`A ${h.name.toLowerCase()} can ride with her now  ·  G, Hitchhikers`, 'good');
+      this.say(`${h.earned}  ·  G, Hitchhikers`, 'good');
     }
     this.titleRow();
   }
@@ -238,7 +252,7 @@ export class Album {
     if (hit('.album-close')) this.close();
     else if ((n = hit('.album-tab'))) this.show(n.dataset.tab);
     else if ((n = hit('[data-wear]'))) { this.wear.set(n.dataset.wear === 'none' ? '' : n.dataset.wear); this.sel.hitch = n.dataset.wear; this.render(); }
-    else if ((n = hit('.plate'))) { this.sel[this.tab] = n.dataset.id; this.render(); }
+    else if ((n = hit('.plate'))) { this.sel[this.tab] = n.dataset.id; this.render(false, this.tab !== 'hitch'); }
     else if ((n = hit('[data-remove]'))) {
       // twice, so a photograph is never lost to one stray click
       const id = +n.dataset.remove;
@@ -263,7 +277,8 @@ export class Album {
     return Math.max(2, Math.floor((w + gap) / (tile + gap)));
   }
 
-  render(top = false) {
+  // entryOnly: a plate was chosen on this page. The plates stay as they are, only the entry beside them is rewritten
+  render(top = false, entryOnly = false) {
     const G = this.game, E = this.el;
     const nameEl = document.getElementById('turtleName');
     const name = (G.state === 'title' ? nameEl && nameEl.value : G.turtleName) || (nameEl && nameEl.value) || 'Her';
@@ -277,8 +292,10 @@ export class Album {
       E.body.innerHTML = `<div class="album-page ${this.tab}"><div class="album-list"></div>${this.tab === 'scrapbook' ? '' : '<aside class="album-entry"></aside>'}</div>`;
     }
     const list = E.body.querySelector('.album-list'), entry = E.body.querySelector('.album-entry');
-    if (this.tab === 'creatures') this.pageCreatures(list, entry);
-    else if (this.tab === 'finds') this.pageFinds(list, entry);
+    const only = entryOnly && !!keep && list.children.length > 0;
+    if (only) for (const p of list.querySelectorAll('.plate')) p.classList.toggle('on', p.dataset.id === this.sel[this.tab]);
+    if (this.tab === 'creatures') this.pageCreatures(only ? null : list, entry);
+    else if (this.tab === 'finds') this.pageFinds(only ? null : list, entry);
     else if (this.tab === 'scrapbook') this.pageScrapbook(list);
     else this.pageHitch(list, entry);
     list.scrollTop = scroll;
@@ -302,7 +319,7 @@ export class Album {
     let no = 0;
     const all = CREATURES.map((c) => ({ ...c, no: ++no, met: !!st[c.id], blank: 'Not met yet' }));
     if (!this.sel.creatures) this.sel.creatures = (all.find((c) => c.met) || all[0]).id;
-    list.innerHTML = GROUPS.map((g) => {
+    if (list) list.innerHTML = GROUPS.map((g) => {
       const mine = all.filter((c) => c.group === g.id), met = mine.filter((c) => c.met).length;
       return `<section class="album-group"><header><span>${g.name}</span><i>${met} of ${mine.length}</i></header>${this.rows(mine, 126)}</section>`;
     }).join('');
@@ -319,7 +336,7 @@ export class Album {
     if (!this.sel.finds) this.sel.finds = (all.find((c) => c.met) || all[0]).id;
     let n = 0;
     for (const id in T) n += T[id].n || 1;
-    list.innerHTML = `<section class="album-group"><header><span>Shells and beach finds</span><i>${shells.filter((c) => c.met).length} of ${shells.length}</i></header>${this.rows(shells, 126)}</section>
+    if (list) list.innerHTML = `<section class="album-group"><header><span>Shells and beach finds</span><i>${shells.filter((c) => c.met).length} of ${shells.length}</i></header>${this.rows(shells, 126)}</section>
       <section class="album-group"><header><span>Fossil shark teeth</span><i>${teeth.filter((c) => c.met).length} of ${teeth.length} kinds  ·  ${n} found</i></header><p class="album-aside">${TEETH_NOTE}</p>${this.rows(teeth, 126)}</section>`;
     const e = all.find((c) => c.id === this.sel.finds) || all[0];
     if (e.kind === 's') this.entry(entry, e, `Find ${String(e.no).padStart(2, '0')}  ·  Shells`, S[e.id], 'First found', 'Not found yet', 'Walk over a whole shell, or nose it, and its kind goes in the book');
@@ -358,19 +375,24 @@ export class Album {
   fileName(p) { const t = new Date(p.t), z = (n) => String(n).padStart(2, '0'); return `hatchling-${t.getFullYear()}${z(t.getMonth() + 1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}.jpg`; }
 
   pageHitch(list, entry) {
-    const cur = this.wear.current() || 'none';
+    const cur = this.wear.current() || 'none', sp = this.game.species ? this.game.species.id : 'loggerhead';
     if (!this.sel.hitch) this.sel.hitch = cur;
     const tile = (h) => {
       const none = !h, id = none ? 'none' : h.id, open = none || this.wear.unlocked(id), on = cur === id, [have, need] = none ? [1, 1] : this.wear.toward(id);
-      const state = on ? 'Riding with her' : open ? (none ? 'Nothing rides' : 'Ready to ride') : `${NEED_TEXT[h.need[0]](need)}`;
-      return `<button class="plate wear ${open ? 'met' : 'unmet'}${this.sel.hitch === id ? ' on' : ''}${on ? ' worn' : ''}" data-id="${id}" ${open ? `data-wear="${id}"` : ''}><span class="plate-no">${on ? 'With her' : open ? 'Hers' : 'Not yet'}</span><span class="plate-art">${none ? '<span class="bare"></span>' : `<img alt="" data-art="wear:${id}" data-src="wear:${id}" data-met="${open ? 1 : 0}" />`}</span><span class="plate-name">${none ? 'Bare shell' : esc(h.name)}</span><span class="plate-state">${state}</span>${open ? '' : `<span class="plate-bar"><i style="width:${Math.round((have / need) * 100)}%"></i></span>`}</button>`;
+      const state = none ? (on ? 'Travelling alone' : 'Nothing rides') : on ? 'Riding with her' : open ? 'Ready to ride' : `${NEED_TEXT[h.need[0]](need)}`;
+      return `<button class="plate wear ${open ? 'met' : 'unmet'}${this.sel.hitch === id ? ' on' : ''}${on ? ' worn' : ''}" data-id="${id}" ${open ? `data-wear="${id}"` : ''}><span class="plate-no">${on ? (none ? 'As she is' : 'With her') : open ? 'Hers' : 'Not yet'}</span><span class="plate-art">${none ? `<img alt="" data-art="turtle:${sp}:met" data-src="turtle:${sp}" data-met="1" />` : `<img alt="" data-art="wear:${id}" data-src="wear:${id}" data-met="${open ? 1 : 0}" />`}</span><span class="plate-name">${none ? 'Bare shell' : esc(h.name)}</span><span class="plate-state">${state}</span>${open ? '' : `<span class="plate-bar"><i style="width:${Math.round((have / need) * 100)}%"></i></span>`}</button>`;
     };
     const tiles = [null, ...HITCHHIKERS];
     let i = 0;
-    list.innerHTML = `<section class="album-group"><header><span>What rides on a sea turtle</span><i>one at a time</i></header><p class="album-aside">Nobody dresses a turtle. These are the travellers that really settle on one. The first is hers already, and filling the book brings the others</p>${balance(tiles.length, this.per(150, 12)).map((n) => `<div class="album-row">${tiles.slice(i, (i += n)).map(tile).join('')}</div>`).join('')}</section>`;
+    // her, as she is now, with the chosen one riding (a locked one shows her as she is)
     const id = this.sel.hitch, h = H[id];
+    const shown = h && this.wear.unlocked(id) ? id : h ? cur : 'none', grown = Math.round(Math.min(1, Math.max(0, this.game.player.growth || 0)) * 10) / 10;
+    const ride = `ride:${sp}:${shown}:${grown}`;
+    const cap = shown === 'none' ? 'Travelling alone' : shown === 'remora' ? 'Seen from below, at sea. On the sand it lets go' : shown === cur ? 'As she carries it now' : 'How it would ride on her';
+    list.innerHTML = `<section class="album-group"><header><span>What rides on a sea turtle</span><i>one at a time</i></header><p class="album-aside">Nobody dresses a turtle. These are the travellers that really settle on one. The first is hers already, and filling the book brings the others</p>${balance(tiles.length, this.per(134, 10)).map((n) => `<div class="album-row">${tiles.slice(i, (i += n)).map(tile).join('')}</div>`).join('')}
+      <figure class="ride"><div class="ride-art"><img alt="" data-art="${ride}" data-src="${ride}" data-met="1" data-wide="1" /></div><figcaption>${cap}</figcaption></figure></section>`;
     if (!h) {
-      entry.innerHTML = `<div class="entry-art met"><span class="bare big"></span></div><div class="entry-kicker">Hitchhikers</div><h3 class="entry-name">Bare shell</h3><div class="entry-rule"></div><p class="entry-line">Nothing but her own carapace, the way she hatched</p><div class="entry-met"><span class="label">Now</span><span>${cur === 'none' ? 'Nothing rides with her' : 'Choose it to travel alone'}</span></div>`;
+      entry.innerHTML = `<div class="entry-art met"><img alt="" data-art="turtle:${sp}:met@2" data-src="turtle:${sp}" data-met="1" data-big="1" /></div><div class="entry-kicker">Hitchhikers</div><h3 class="entry-name">Bare shell</h3><div class="entry-rule"></div><p class="entry-line">Nothing but her own carapace, the way she hatched</p><div class="entry-met"><span class="label">Now</span><span>${cur === 'none' ? 'Nothing rides with her' : 'Choose it to travel alone'}</span></div>`;
       return;
     }
     const open = this.wear.unlocked(id), [have, need] = this.wear.toward(id);
@@ -385,9 +407,9 @@ export class Album {
   fill() {
     for (const img of this.el.body.querySelectorAll('img[data-art]')) {
       const key = img.dataset.art, url = this.art.get(key);
-      if (url) { if (img.getAttribute('src') !== url) img.src = url; img.classList.add('in'); } else if (url === undefined && !this.queue.some((q) => q.key === key)) {
-        const job = { key, art: img.dataset.src.split(':'), met: img.dataset.met === '1', big: !!img.dataset.big };
-        if (job.big) this.queue.unshift(job); else this.queue.push(job);
+      if (url) { if (img.getAttribute('src') !== url) img.src = url; img.classList.add('in', 'now'); } else if (url === undefined && !this.queue.some((q) => q.key === key)) {
+        const job = { key, art: img.dataset.src.split(':'), met: img.dataset.met === '1', big: !!img.dataset.big, wide: !!img.dataset.wide };
+        if (job.big || job.wide) this.queue.unshift(job); else this.queue.push(job);
       }
     }
   }
@@ -401,8 +423,10 @@ export class Album {
       const s = this.studio.subject(job.art, job.met);
       if (!s) { this.queue.push(job); continue; } // its model has not arrived yet: come back to it
       let url = '';
-      if (s.obj) url = this.studio.shoot(s.obj, { view: s.view, pad: s.pad, yaw: s.yaw || 0, w: job.big ? 600 : 272, h: job.big ? 400 : 180 }) || '';
+      if (s.obj) url = this.studio.shoot(s.obj, { view: s.view, pad: s.pad, yaw: s.yaw || 0, top: s.top, front: s.front, w: job.wide ? 800 : job.big ? 600 : 272, h: job.wide ? 400 : job.big ? 400 : 180 }) || '';
       this.art.set(job.key, url);
+      // (plates are small and all kept; the large pictures are let go again, oldest first)
+      if (job.big || job.wide) { (this.large ||= []).push(job.key); while (this.large.length > 18) this.art.delete(this.large.shift()); }
       if (url) for (const img of this.el.body.querySelectorAll('img[data-art]')) if (img.dataset.art === job.key) { img.src = url; img.classList.add('in'); }
     }
   }

@@ -203,15 +203,15 @@ export class Guide {
     const G = this.game;
     _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_pm);
-    let best = null, bd = 1e18;
+    let best = null, bs = 0;
     const o = cam.position;
     try {
       eachAnimal(G, o, reach, (id) => !!C[id], (id, x, y, z) => {
-        const dx = x - o.x, dy = y - o.y, dz = z - o.z, d = dx * dx + dy * dy + dz * dz;
-        // (big animals read from further off than small ones)
-        const lim = Math.min(reach, C[id].r * 2.2 + 6);
-        if (d > lim * lim || d / (C[id].r * C[id].r) >= bd) return;
-        if (_frustum.containsPoint(_v.set(x, y, z))) { bd = d / (C[id].r * C[id].r); best = C[id]; }
+        const dx = x - o.x, dy = y - o.y, dz = z - o.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        // the one that fills the most of the picture: big animals read from further off than small ones
+        const r = C[id].r, lim = Math.min(reach, r * 2.2 + 6), score = Math.pow(r, 1.5) / Math.max(d, 1);
+        if (d > lim || score <= bs) return;
+        if (_frustum.containsPoint(_v.set(x, y, z))) { bs = score; best = C[id]; }
       });
     } catch (e) { /* no caption is better than no photograph */ }
     return best;

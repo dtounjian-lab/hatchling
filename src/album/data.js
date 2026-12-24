@@ -2,8 +2,9 @@
 // can carry. One true line each. Names and lines are display copy: no closing period, no em dashes.
 //
 // `art` says what the book's studio photographs for the plate (see studio.js):
-//   ['sea', mesh, file, view]   the sea life kit            ['food', type, variant]   the reef kit, as the food draws it
-//   ['jelly', kind]             the drifters kit            ['actor', which, clip]    the rigged gull and ghost crab
+//   ['sea', mesh, file, view, front?]   the sea life kit    ['food', type, variant]   the reef kit, as the food draws it
+//   ['jelly', kind, top?]       the drifters kit            ['actor', which, clip]    the rigged gull and ghost crab
+//   (front, top: frame only that share of it, from the nose back or from the top down: whip tails, long tentacles)
 //   ['turtle', species id]      her own kind                ['angler']                the anglerfish of the escarpment
 //   ['prop', name]              the beach kit               ['landmark', file]        a scanned shell
 //   ['tooth', kind]             a fossil tooth              ['wear', id]              a hitchhiker
@@ -91,11 +92,11 @@ export const CREATURES = [
     line: 'Six gill slits where most sharks have five. It keeps to the deep and the dark' },
   { id: 'whale_shark', group: 'rays', name: 'Whale shark', latin: 'Rhincodon typus', r: huge, art: ['sea', 'shark_whale', 'sharks', 'side'],
     line: 'The largest fish alive, and it eats plankton' },
-  { id: 'southern_stingray', group: 'rays', name: 'Southern stingray', latin: 'Hypanus americanus', r: sm, art: ['sea', 'ray_southern_stingray', 'fish_large', 'top'],
+  { id: 'southern_stingray', group: 'rays', name: 'Southern stingray', latin: 'Hypanus americanus', r: sm, art: ['sea', 'ray_southern_stingray', 'fish_large', 'top', 0.56],
     line: 'It lies under a dusting of sand with only its eyes showing' },
-  { id: 'cownose', group: 'rays', name: 'Cownose ray', latin: 'Rhinoptera bonasus', r: lg, art: ['sea', 'ray_cownose', 'fish_large', 'top'],
+  { id: 'cownose', group: 'rays', name: 'Cownose ray', latin: 'Rhinoptera bonasus', r: lg, art: ['sea', 'ray_cownose', 'fish_large', 'top', 0.6],
     line: 'They travel in schools, sometimes thousands together, wingtips breaking the surface' },
-  { id: 'manta', group: 'rays', name: 'Giant manta ray', latin: 'Mobula birostris', r: 30, art: ['sea', 'ray_manta', 'fish_large', 'top'],
+  { id: 'manta', group: 'rays', name: 'Giant manta ray', latin: 'Mobula birostris', r: 30, art: ['sea', 'ray_manta', 'fish_large', 'top', 0.66],
     line: 'The widest ray in the sea, as much as seven meters across. It filters plankton and has no sting' },
 
   // ---- mammals
@@ -111,13 +112,13 @@ export const CREATURES = [
     line: 'Four pale rings show through the bell. Its sting is too weak to trouble a turtle' },
   { id: 'jelly_cannonball', group: 'drift', name: 'Cannonball jelly', latin: 'Stomolophus meleagris', r: 7, art: ['jelly', 'cannonball'],
     line: 'A firm round bell with a brown rim and no long tentacles. Leatherbacks eat them' },
-  { id: 'jelly_nettle', group: 'drift', name: 'Sea nettle', latin: 'Chrysaora', r: 8, art: ['jelly', 'nettle'],
+  { id: 'jelly_nettle', group: 'drift', name: 'Sea nettle', latin: 'Chrysaora', r: 8, art: ['jelly', 'nettle', 0.5],
     line: 'Long trailing tentacles that sting. A leatherback eats them anyway' },
   { id: 'jelly_comb', group: 'drift', name: 'Comb jelly', latin: 'Mnemiopsis leidyi', r: 5, art: ['jelly', 'comb'],
     line: 'Not a jellyfish. Eight rows of beating combs scatter the light into moving rainbows' },
   { id: 'jelly_salp', group: 'drift', name: 'Salp', latin: 'family Salpidae', r: 6, art: ['jelly', 'salp'],
     line: 'A clear barrel that pumps water through itself to swim and to eat. Distant kin of animals with backbones' },
-  { id: 'jelly_manowar', group: 'drift', name: "Portuguese man o' war", latin: 'Physalia physalis', r: 9, art: ['jelly', 'manowar'],
+  { id: 'jelly_manowar', group: 'drift', name: "Portuguese man o' war", latin: 'Physalia physalis', r: 9, art: ['jelly', 'manowar', 0.38],
     line: 'Not one animal but a colony, sailing on a gas float. Its tentacles sting long after it washes ashore' },
 
   // ---- small company
@@ -170,9 +171,9 @@ export const SHELLS = [
   { id: 'whelk', name: 'Lightning whelk', latin: 'Sinistrofulgur perversum', from: ['shell_whelk'], art: ['prop', 'shell_whelk'],
     line: 'It opens to the left. Nearly every other snail shell opens to the right' },
   { id: 'fighting_conch', name: 'Florida fighting conch', latin: 'Strombus alatus', from: ['shell_conch'], art: ['prop', 'shell_conch'],
-    line: 'It eats algae, and is named for the way a live one kicks when it is picked up' },
+    line: 'A grazer of algae. Picked up alive, it kicks hard with its clawed foot' },
   { id: 'sand_dollar', name: 'Keyhole sand dollar', latin: 'Mellita quinquiesperforata', from: ['sand_dollar', 'shell_sand_dollar'], art: ['landmark', 'shell_sand_dollar'],
-    line: 'A flat sea urchin with five slots. Alive it is brown and velvety. The white ones are bare skeletons' },
+    line: 'A flat sea urchin with five slots. Alive it wears a velvet of tiny spines. The white ones are bare skeletons' },
   { id: 'crown_conch', name: 'Crown conch', latin: 'Melongena corona', from: ['shell_crown_conch'], art: ['landmark', 'shell_crown_conch'],
     line: 'A ring of spines crowns each whorl. It hunts oysters and clams in the bays' },
   { id: 'junonia', name: 'Junonia', latin: 'Scaphella junonia', from: ['shell_junonia'], art: ['landmark', 'shell_junonia'],
@@ -213,11 +214,11 @@ export const TEETH_NOTE = 'Venice, a few miles down this coast, calls itself the
 export const HITCHHIKERS = [
   { id: 'sprig', name: 'Sargassum sprig', latin: 'Sargassum fluitans', need: null, where: 'Caught on her shell',
     line: 'The golden weed young turtles ride for years. A sprig of it has caught on her shell' },
-  { id: 'crab', name: 'Columbus crab', latin: 'Planes minutus', need: ['creatures', 5], where: 'Rides by her tail',
+  { id: 'crab', name: 'Columbus crab', latin: 'Planes minutus', need: ['creatures', 5], where: 'Rides by her tail', earned: 'A Columbus crab will ride with her now',
     line: "A thumbnail of a crab that lives by a loggerhead's tail and cleans her shell. Columbus is said to have seen them on drifting weed in 1492" },
-  { id: 'barnacles', name: 'Goose barnacles', latin: 'Lepas anatifera', need: ['teeth', 3], where: 'Rooted on her shell',
+  { id: 'barnacles', name: 'Goose barnacles', latin: 'Lepas anatifera', need: ['teeth', 3], where: 'Rooted on her shell', earned: 'Goose barnacles will ride with her now',
     line: 'They ride anything that drifts: logs, bottles, turtles. People once believed geese hatched from them' },
-  { id: 'remora', name: 'Remora', latin: 'Echeneis naucrates', need: ['photos', 10], where: 'Under her, at sea only',
+  { id: 'remora', name: 'Remora', latin: 'Echeneis naucrates', need: ['photos', 10], where: 'Under her, at sea only', earned: 'A remora will ride with her now',
     line: 'The fin on its head has become a suction plate. It rides for nothing and eats the scraps' },
 ];
 export const NEED_TEXT = { creatures: (n) => `Meet ${n} creatures`, teeth: (n) => `Find ${n} shark teeth`, photos: (n) => `Keep ${n} photographs` };

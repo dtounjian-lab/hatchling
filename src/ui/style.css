@@ -315,6 +315,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .plate-art { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
 .plate-art img { max-width: 100%; max-height: 100%; opacity: 0; transition: opacity 0.45s ease; filter: drop-shadow(0 6px 7px rgba(0,0,0,0.4)); }
 .plate-art img.in { opacity: 1; }
+.album img.now { transition: none; }
 .plate-name { min-height: 31px; display: flex; align-items: center; text-align: center; font-family: var(--display); font-size: 13.5px; line-height: 1.14; color: var(--moon); }
 .plate.unmet { border-style: dashed; border-color: rgba(190,240,230,0.13); background: rgba(255,255,255,0.012); }
 .plate.unmet .plate-art img.in { filter: brightness(0) invert(1); opacity: 0.15; }
@@ -355,10 +356,15 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .print.big .print-links span { margin-right: auto; color: #6a5f4e; }
 .album-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; }
 .album-empty-mark { width: 150px; height: 108px; border-radius: 3px; border: 1px dashed rgba(244,230,189,0.4); background: rgba(244,230,189,0.04); transform: rotate(-3deg); }
-.album-empty p { margin: 0; max-width: 540px; font-family: var(--display); font-size: 22px; line-height: 1.4; color: var(--ink-dim); }
+.album-empty p { margin: 0; max-width: 780px; font-family: var(--display); font-size: 22px; line-height: 1.4; color: var(--ink-dim); }
 .album-empty b { padding: 2px 8px; border-radius: 6px; font-family: var(--ui); font-size: 13px; font-weight: 500; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); vertical-align: middle; }
-/* hitchhikers: larger tiles, the one she carries ringed in sea green */
-.plate.wear { width: 150px; height: 192px; padding-bottom: 10px; }
+/* hitchhikers: larger tiles, the one she carries ringed in sea green, and under them a picture of her with it on */
+.ride { margin: 6px auto 0; width: min(430px, 100%); }
+.ride-art { position: relative; height: 214px; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1px solid rgba(244,230,189,0.14); background: radial-gradient(ellipse at 50% 46%, rgba(120,200,215,0.2), rgba(4,14,20,0.2) 72%); overflow: hidden; }
+.ride-art img { max-width: 100%; max-height: 100%; opacity: 0; transition: opacity 0.4s ease; filter: drop-shadow(0 16px 18px rgba(0,0,0,0.45)); }
+.ride-art img.in { opacity: 1; }
+.ride figcaption { margin-top: 8px; text-align: center; font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-faint); }
+.plate.wear { width: 134px; height: 188px; padding-bottom: 10px; }
 .plate.wear .plate-name { min-height: 0; margin-top: 4px; font-size: 15px; }
 .plate.wear.unmet .plate-name { font-family: var(--display); font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--ink-dim); }
 .plate-state { margin-top: 3px; font-size: 10.5px; letter-spacing: 0.05em; text-align: center; color: var(--ink-dim); }
@@ -384,3 +390,67 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .sp-hitch-name small { display: block; font-family: var(--ui); font-size: 10px; letter-spacing: 0.06em; color: var(--ink-faint); }
 .sp-hitch-name small:empty { display: none; }
 /* ---- [/album] */
+
+/* ---- [today] the day's card on the title, the checklist on the HUD, the end of the day, labels in the world */
+.today-card { width: 406px; max-width: 100%; margin-top: 12px; padding: 14px 18px 12px; border-radius: 14px; background: rgba(6,20,28,0.42); border: 1px solid rgba(244,230,189,0.3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.today-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.today-head .eyebrow { font-size: 11px; }
+.today-date { font-family: var(--display); font-size: 19px; line-height: 1.1; color: var(--moon); }
+.today-row { display: flex; justify-content: center; gap: 10px; margin: 13px 0 12px; }
+.today-m { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; font-size: 12.5px; line-height: 1.25; color: var(--ink-dim); }
+.today-m.on span { color: var(--moon); }
+.stamp { display: block; flex: none; width: 42px; height: 42px; }
+.stamp svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.stamp .ring { fill: none; stroke: rgba(244,230,189,0.42); stroke-width: 1.2; stroke-dasharray: 2.6 3.2; }
+.stamp .ink { fill: none; stroke: var(--moon); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform-origin: 20px 20px; transform: rotate(-22deg) scale(1.55); transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.on > .stamp .ring, .done > .stamp .ring { stroke: var(--moon); stroke-dasharray: none; }
+.on > .stamp .ink, .done > .stamp .ink { opacity: 1; transform: rotate(-9deg) scale(1); filter: drop-shadow(0 0 5px rgba(244,230,189,0.45)); }
+.today-go { width: 100%; padding: 12px 18px; border: 0; border-radius: 12px; cursor: pointer; font-family: var(--ui); font-size: 14.5px; font-weight: 500; letter-spacing: 0.08em; color: #062019; background: linear-gradient(135deg, #f4e6bd, #b9f3e3 60%, #8fe3cf); box-shadow: 0 8px 26px rgba(244,230,189,0.2); transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s; }
+.today-go:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(244,230,189,0.34); }
+.today-go.wait { opacity: 0.72; cursor: progress; transform: none; }
+.today-foot { margin-top: 9px; text-align: center; font-size: 12px; line-height: 1.4; letter-spacing: 0.02em; color: var(--ink-dim); }
+.together-row { display: flex; gap: 8px; }
+.together-row .together { flex: 1 1 0; width: auto; padding-left: 8px; padding-right: 8px; }
+.today-pause { margin-top: 8px; }
+/* the checklist: top right, under the name of the water she is in */
+.today-list { position: absolute; top: 70px; right: 30px; width: 268px; padding: 10px 13px 9px 15px; border-radius: 14px; background: rgba(6,20,28,0.34); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.tl-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-faint); }
+.tl-head em { font-style: normal; letter-spacing: 0.05em; text-transform: none; font-size: 11px; }
+.tl-head kbd { padding: 1px 6px; margin-right: 3px; border-radius: 5px; font: inherit; font-size: 10px; color: var(--ink-dim); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }
+.tl-row { display: flex; align-items: center; gap: 9px; min-height: 30px; margin-left: -9px; padding: 2px 0 2px 7px; border-left: 2px solid transparent; font-size: 13px; color: var(--ink-dim); }
+.tl-row b { flex: 1; min-width: 0; font-weight: 400; }
+.tl-row.track { border-left-color: var(--moon); }
+.tl-row.track b { color: #fff8e6; }
+.tl-row.done b { color: var(--ink-faint); }
+.tl-row .stamp { width: 23px; height: 23px; }
+.tl-row .stamp .ring { stroke-width: 1.8; }
+.tl-row .stamp .ink { stroke-width: 1.7; }
+.tl-read { flex: none; font-size: 12px; letter-spacing: 0.04em; color: var(--moon); font-variant-numeric: tabular-nums; }
+.tl-notes { display: inline-flex; align-items: flex-end; gap: 5px; height: 23px; }
+.tl-notes i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--c); margin-bottom: calc(var(--h) * 3px); opacity: 0.7; }
+.tl-notes i.on { background: var(--c); opacity: 1; box-shadow: 0 0 8px var(--c); }
+.sprig { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 0 100% 0 100%; background: linear-gradient(135deg, #c9ffe9, #8fe3cf); transform: rotate(-45deg); box-shadow: 0 0 8px rgba(143,227,207,0.5); }
+.tl-row .sprig { margin: 0 6px; }
+/* a portrait day: one line over the camera's keys */
+.today-photo { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 20; padding: 7px 16px; border-radius: 999px; white-space: nowrap; font-size: 13px; letter-spacing: 0.03em; color: var(--ink-dim); background: rgba(6,18,26,0.5); border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; transition: color 0.25s, border-color 0.25s; }
+.today-photo.ok { color: var(--moon); border-color: rgba(244,230,189,0.55); }
+/* the end of the day */
+.today-end { z-index: 44; background: radial-gradient(ellipse at 50% 42%, rgba(6,26,36,0.5), rgba(0,0,0,0.72)); transition: opacity 0.6s ease; }
+.today-end-box { width: min(560px, 92vw); padding: 30px 36px 28px; text-align: center; }
+.today-end-title { margin: 10px 0 22px; font-family: var(--display); font-weight: 400; font-size: 46px; line-height: 1.1; color: #fff8e6; }
+.today-end-stamps { display: flex; justify-content: center; gap: 14px; }
+.today-end-stamps .today-m { font-size: 13.5px; gap: 10px; }
+.today-end-stamps .stamp { width: 66px; height: 66px; }
+.today-end-line { margin: 22px auto 4px; max-width: 430px; font-size: 14.5px; line-height: 1.55; color: var(--ink-dim); }
+.sprigs { display: block; margin-bottom: 10px; }
+.sprigs .sprig { margin: 0 5px; width: 13px; height: 13px; }
+.today-end-btns { display: flex; gap: 10px; margin-top: 18px; }
+.today-end-btns .begin, .today-end-btns .together { flex: 1 1 0; width: auto; margin-top: 0; padding: 13px 16px; font-size: 14px; }
+/* small quiet labels in the world: a follower's name, a plot's age */
+.today-tag { position: fixed; left: 0; top: 0; z-index: 11; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity 0.3s ease; will-change: transform, opacity; text-shadow: 0 1px 10px rgba(0,0,0,0.75); }
+.today-tag.name { font-family: var(--display); font-size: 14px; letter-spacing: 0.02em; color: #fff8e6; }
+.today-tag.plot { padding: 6px 12px 7px; border-radius: 10px; text-align: center; background: rgba(6,20,28,0.5); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.today-tag.plot b { display: block; font-family: var(--display); font-weight: 400; font-size: 15px; color: var(--moon); }
+.today-tag.plot span { font-size: 11.5px; letter-spacing: 0.03em; color: var(--ink-dim); }
+@media (max-height: 780px) { .today-card { padding: 10px 16px 9px; } .today-row { margin: 9px 0; } .today-card .stamp { width: 34px; height: 34px; } }
+/* ---- [/today] */

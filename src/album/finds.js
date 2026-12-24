@@ -9,7 +9,7 @@
 // Nothing here runs per frame: the checks are made a few times a second, and only on the beach.
 import * as THREE from 'three';
 import { std, U } from '../core/shared.js';
-import { beachY, groundNormal } from '../world/terrain.js';
+import { beachY, groundHeight, groundNormal } from '../world/terrain.js';
 import { wrackMask } from '../world/sand.js';
 import { mulberry32, clamp } from '../core/util.js';
 import { SHELLS, TEETH, byId } from './data.js';
@@ -80,9 +80,10 @@ const OUTLINE = {
     sh.moveTo(-0.52, 0.04);
     edge(sh, [[-0.52, 0.04], [-0.56, 0.2], [-0.5, 0.36]]);
     edge(sh, [[-0.5, 0.36], [-0.38, 0.56], [-0.26, 0.76], [-0.17, 0.92]], 0.01, 14);
-    // the break: rough, running down across the blade
-    for (const [x, y] of [[-0.08, 0.86], [-0.02, 0.9], [0.06, 0.78], [0.12, 0.8], [0.2, 0.66], [0.27, 0.68], [0.33, 0.5], [0.4, 0.5], [0.42, 0.36], [0.36, 0.22], [0.4, 0.1], [0.3, 0.03]]) sh.lineTo(x, y);
-    edge(sh, [[0.3, 0.03], [0.1, 0.1], [-0.1, 0.14], [-0.32, 0.09], [-0.52, 0.04]]);
+    // the break: it runs down across the blade from near the tip to the other shoulder, uneven as snapped stone
+    for (const [x, y] of [[-0.1, 0.9], [-0.03, 0.83], [0.02, 0.8], [0.07, 0.69], [0.16, 0.65], [0.2, 0.55], [0.3, 0.5], [0.34, 0.41], [0.43, 0.36], [0.5, 0.31]]) sh.lineTo(x, y);
+    edge(sh, [[0.5, 0.31], [0.55, 0.17], [0.5, 0.04]]);
+    edge(sh, [[0.5, 0.04], [0.25, 0.1], [0.0, 0.15], [-0.26, 0.1], [-0.52, 0.04]]);
   },
 };
 const GEO = {};
@@ -90,15 +91,8 @@ export function toothGeometry(kind) {
   if (GEO[kind]) return GEO[kind];
   const sh = new THREE.Shape();
   (OUTLINE[kind] || OUTLINE.bull)(sh);
-  const thick = kind === 'megalodon' ? 0.1 : kind === 'sand_tiger' ? 0.075 : 0.06;
-  const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: thick * 0.75, bevelSize: 0.035, bevelSegments: 3, curveSegments: 8 });
-  // the middle of a blade is thicker than its edges, the root thicker still: swell the faces
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), mid = thick / 2;
-    const swell = (1 - clamp(Math.abs(x) * 2.2, 0, 1)) * (0.5 + 0.9 * clamp(1 - y * 1.3, 0, 1));
-    p.setZ(i, mid + (z - mid) * (1 + swell * 1.4));
-  }
+  const thick = kind === 'megalodon' ? 0.07 : kind === 'sand_tiger' ? 0.05 : 0.04;
+  const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: thick * 0.8, bevelSize: 0.028, bevelSegments: 3, curveSegments: 8 });
   g.translate(0, -0.45, -thick / 2);
   g.rotateX(-Math.PI / 2); // lying flat: the tip toward -Z, the thickness up
   g.computeVertexNormals();
@@ -112,10 +106,12 @@ const TOOTH_FRAG_HEAD = 'float gBlade = 0.0;';
 const TOOTH_DIFFUSE = /* glsl */ `
   {
     float h = -vObj.z + 0.45;
+    mat2 tr = mat2(0.8, -0.6, 0.6, 0.8);
     gBlade = smoothstep(0.24, 0.36, h + 0.05 * vnoise(vObj.xz * 9.0));
-    vec3 root = diffuseColor.rgb * vec3(1.9, 1.7, 1.45) + 0.05;
-    root *= 0.75 + 0.4 * vnoise(vObj.xz * 26.0);
-    vec3 blade = diffuseColor.rgb * (0.8 + 0.35 * vnoise(vObj.xz * 5.0 + 3.0));
+    // (the root of a fossil tooth is bone, not enamel: it takes the color of the sand and silt it lay in)
+    vec3 root = mix(diffuseColor.rgb * 1.5, vec3(0.34, 0.28, 0.22), 0.6);
+    root *= 0.72 + 0.3 * vnoise(tr * vObj.xz * 17.0) + 0.24 * vnoise(tr * tr * vObj.xz * 41.0 + 5.0);
+    vec3 blade = diffuseColor.rgb * (0.8 + 0.35 * vnoise(tr * vObj.xz * 5.0 + 3.0));
     blade *= 1.0 - 0.25 * (smoothstep(0.3, 0.38, h) - smoothstep(0.42, 0.5, h));
     diffuseColor.rgb = mix(root, blade, gBlade);
   }`;
@@ -124,7 +120,7 @@ export function toothMaterial(plain = false) {
   return std({ color: 0xffffff, roughness: 0.3, metalness: 0.05 }, {
     key: 'tooth_fossil', caustics: 0.4, rim: 0.12,
     fragHead: TOOTH_FRAG_HEAD, fragDiffuse: TOOTH_DIFFUSE,
-    fragRoughness: 'roughnessFactor = mix(0.86, 0.2, gBlade);',
+    fragRoughness: 'roughnessFactor = mix(0.9, 0.3, gBlade);',
   });
 }
 
@@ -157,11 +153,17 @@ export class Finds {
     const nx = 0; // she comes down the beach near the middle
     const list = [];
     const total = COMMON.reduce((a, t) => a + t.w, 0);
-    const place = (x) => {
-      let z = 12.5;
-      for (let k = 0; k < 14; k++) { z = r(8.5, 17); if (wrackMask(x, z) > 0.6) break; }
-      const at = G.landmarks ? G.landmarks.freeNear(x, z, 0.35) : { x, z };
-      return at;
+    // on the wrack line, and on open sand: where she can crawl (clear of everything solid) and where it can be
+    // seen (not inside a pile of weed, not under a small log or a big shell)
+    const solid = G.obstacles || [];
+    const soft = (G.landmarks ? G.landmarks.items : []).filter((it) => /sargassum_clump|seagrass_wrack|driftwood_small|horseshoe|^shell_/.test(it.file || ''));
+    const open = (x, z) => !solid.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.5) && !soft.some((it) => Math.hypot(it.x - x, it.z - z) < it.r * 1.15 + 0.25);
+    const place = (x0) => {
+      for (let k = 0; k < 160; k++) {
+        const x = clamp(x0 + (k ? (R() * 2 - 1) * Math.min(14, 0.6 + k * 0.2) : 0), -40, 40), z = r(8.5, 17);
+        if (wrackMask(x, z) > 0.6 && open(x, z) && !list.some((t) => Math.hypot(t.x - x, t.z - z) < 1.5)) return { x, z }; // (and no two in one spot)
+      }
+      return null; // (nowhere clear: this life has one tooth fewer rather than one nobody can reach)
     };
     // nine a life: four not far from her way down, five for whoever walks the tide line
     for (let i = 0; i < 9; i++) {
@@ -169,10 +171,10 @@ export class Finds {
       let pick = R() * total, kind = COMMON[0].id;
       for (const t of COMMON) { pick -= t.w; if (pick <= 0) { kind = t.id; break; } }
       const at = place(x);
-      list.push({ kind, x: at.x, z: at.z, yaw: r(0, 6.283), tilt: r(-0.16, 0.16), roll: r(-0.2, 0.2), got: false });
+      if (at) list.push({ kind, x: at.x, z: at.z, yaw: r(0, 6.283), tilt: r(-0.16, 0.16), roll: r(-0.2, 0.2), got: false });
     }
     // one life in three, a piece of megalodon lies somewhere out toward the ends of the beach
-    if (R() < 1 / 3) { const at = place((R() < 0.5 ? -1 : 1) * r(16, 36)); list.push({ kind: 'megalodon', x: at.x, z: at.z, yaw: r(0, 6.283), tilt: r(-0.1, 0.1), roll: r(-0.1, 0.1), got: false }); }
+    if (R() < 1 / 3) { const at = place((R() < 0.5 ? -1 : 1) * r(16, 36)); if (at) list.push({ kind: 'megalodon', x: at.x, z: at.z, yaw: r(0, 6.283), tilt: r(-0.1, 0.1), roll: r(-0.1, 0.1), got: false }); }
     this.teeth = list;
     this.build();
   }
@@ -200,8 +202,8 @@ export class Finds {
       this.glint = new THREE.Points(g, new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         uniforms: { uTime: U.uTime, uK: { value: 1 } },
-        vertexShader: 'uniform float uTime; uniform float uK; varying float vT; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float s = sin(uTime * 2.3 + position.x * 3.1 + position.z * 1.7); vT = smoothstep(0.55, 1.0, s); gl_PointSize = uK * (18.0 + 16.0 * vT) / max(0.3, -mv.z); gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'varying float vT; void main(){ vec2 c = gl_PointCoord - 0.5; float s = max(0.0, 1.0 - abs(c.x) * 16.0) * max(0.0, 1.0 - abs(c.y) * 2.4) + max(0.0, 1.0 - abs(c.y) * 16.0) * max(0.0, 1.0 - abs(c.x) * 2.4); s += smoothstep(0.2, 0.0, length(c)) * 0.6; gl_FragColor = vec4(vec3(0.82, 0.92, 1.0) * s * vT * 0.7, s * vT); }',
+        vertexShader: 'uniform float uTime; uniform float uK; varying float vT; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float s = sin(uTime * 2.3 + position.x * 3.1 + position.z * 1.7); vT = smoothstep(0.55, 1.0, s); gl_PointSize = uK * (44.0 + 30.0 * vT) / max(0.4, -mv.z); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'varying float vT; void main(){ vec2 c = gl_PointCoord - 0.5; float s = max(0.0, 1.0 - abs(c.x) * 9.0) * max(0.0, 1.0 - abs(c.y) * 2.2) + max(0.0, 1.0 - abs(c.y) * 9.0) * max(0.0, 1.0 - abs(c.x) * 2.2); s = s * 0.7 + smoothstep(0.26, 0.0, length(c)); gl_FragColor = vec4(vec3(0.82, 0.92, 1.0) * s * vT * 0.85, s * vT); }',
       }));
       this.glint.frustumCulled = false;
       this.group.add(this.glint);
@@ -218,11 +220,11 @@ export class Finds {
     for (const t of this.teeth) {
       const len = (T[t.kind].cm / 100) * scale * 1.15;
       if (t.got) { t.mesh.setMatrixAt(t.i, _m.makeScale(0, 0, 0)); continue; }
-      const y = beachY(t.x, t.z);
+      // (the sand she walks on stands a little proud of the smooth beach under it: lie on that, pressed in a touch)
+      const y = Math.max(beachY(t.x, t.z), groundHeight(t.x, t.z));
       groundNormal(t.x, t.z, _n);
       _q.setFromUnitVectors(UP, _n).multiply(_q2.setFromEuler(_e.set(t.tilt, t.yaw, t.roll, 'YXZ')));
-      // (half pressed into the sand, the way the tide leaves them)
-      t.y = y + len * 0.02;
+      t.y = y + len * 0.04;
       _m.compose(_p.set(t.x, t.y, t.z), _q, _s.setScalar(len));
       t.mesh.setMatrixAt(t.i, _m);
       t.r = len * 0.5;
