@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { std, U, patchMaterial } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { rand, pick, clamp, smoothstep } from '../core/util.js';
+import { surfaceHeight } from '../world/water.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
 
@@ -206,8 +207,13 @@ export class Nets {
         }`,
     });
     this.mat = mat;
-    const floatMat = std({ color: 0xff7a2a, roughness: 0.5 }, { key: 'netfloat', caustics: 0.4 });
-    const floatGeo = new THREE.SphereGeometry(0.35, 8, 6);
+    // (net corks: small, sun-faded, a little unevenly strung, and riding the swell. A ruler-straight row of bright
+    // orange balls read as a row of red dots on the horizon)
+    const floatMat = std({ color: 0xffffff, roughness: 0.75 }, { key: 'netfloat', caustics: 0.4 });
+    const floatGeo = new THREE.SphereGeometry(0.24, 8, 6);
+    floatGeo.scale(1, 0.8, 1.25);
+    const tint = new THREE.Color();
+    this.floats = [];
     for (const N of nets) {
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(N.w, N.h, 40, 6), mat);
       plane.position.set(N.x, -N.h / 2, N.z);
@@ -216,9 +222,17 @@ export class Nets {
       const nf = Math.floor(N.w / 2.5);
       const floats = new THREE.InstancedMesh(floatGeo, floatMat, nf);
       const m = new THREE.Matrix4();
-      for (let i = 0; i < nf; i++) { m.makeTranslation(N.x - N.w / 2 + i * 2.5, 0, N.z); floats.setMatrixAt(i, m); }
+      const at = [];
+      for (let i = 0; i < nf; i++) {
+        const h = Math.abs(Math.sin((N.x + i * 12.9898 + N.z * 78.233) * 43758.5453)) % 1, h2 = (h * 7.31) % 1;
+        const fx = N.x - N.w / 2 + i * 2.5 + (h - 0.5) * 0.9, fz = N.z + (h2 - 0.5) * 0.3;
+        at.push(fx, fz, h * 6.28);
+        m.makeTranslation(fx, 0, fz); floats.setMatrixAt(i, m);
+        floats.setColorAt(i, h2 < 0.22 ? tint.setRGB(0.78, 0.76, 0.7) : tint.setRGB(0.72 + h * 0.14, 0.33 + h2 * 0.1, 0.16));
+      }
       floats.frustumCulled = false;
       this.group.add(floats);
+      this.floats.push({ mesh: floats, at });
       this.nets.push({ ...N, plane });
     }
     this.setVisible(false);
@@ -228,6 +242,20 @@ export class Nets {
     this.mat.uniforms.uTime.value = time;
     if (!this.visible) return null;
     const p = player.pos;
+    // the corks ride the swell (near ones every frame, the rest on a slower beat)
+    this.tick = (this.tick || 0) + 1;
+    for (const F of this.floats) {
+      const far = Math.abs(F.at[1] - p.z) > 60;
+      if (far && this.tick % 6) continue;
+      const M = this.m4 || (this.m4 = new THREE.Matrix4());
+      for (let i = 0, n = F.at.length / 3; i < n; i++) {
+        const x = F.at[i * 3], z = F.at[i * 3 + 1];
+        M.makeRotationZ(Math.sin(time * 1.3 + F.at[i * 3 + 2]) * 0.25);
+        M.setPosition(x, surfaceHeight(x, z, time) + 0.03, z);
+        F.mesh.setMatrixAt(i, M);
+      }
+      F.mesh.instanceMatrix.needsUpdate = true;
+    }
     for (const N of this.nets) {
       if (Math.abs(p.z - N.z) < player.size * 0.4 + 0.4 && Math.abs(p.x - N.x) < N.w / 2 && p.y > -N.h && p.y < 0.5) return N;
     }

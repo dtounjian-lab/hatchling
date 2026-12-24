@@ -532,7 +532,7 @@ const FRAG = /* glsl */ `
     // the far sea melts into the air above it: no knife edge at the horizon
     if (gl_FrontFacing) {
       vec3 hz = sky(normalize(vec3(-V.x, 0.035, -V.z)), 2.0);
-      col = mix(col, hz, smoothstep(180.0, 850.0, dist) * 0.55);
+      col = mix(col, hz, smoothstep(180.0, 850.0, dist) * 0.55 + smoothstep(500.0, 1500.0, dist) * 0.3);
     }
     gl_FragColor = vec4(col, 1.0);
     #include <fog_fragment>

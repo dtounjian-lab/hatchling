@@ -246,6 +246,21 @@ export class SkyFX {
     this.skyMat = mkSky();
     // below the horizon the sky draws the planet: the strip past the far plane reads as distant sea
     this.skyMat.groundAlbedo.setRGB(0.03, 0.07, 0.09);
+    // (with the sun low that strip is nearly black, and one pixel row of it showed past the far edge of the sea as
+    // a ruled dark line under the sky. A ray that dips just under the horizon is lifted back onto it, so the last
+    // of the sea meets air of the horizon's own color)
+    {
+      const prev = this.skyMat.onBeforeCompile;
+      this.skyMat.onBeforeCompile = (sh, r) => {
+        if (prev) prev.call(this.skyMat, sh, r);
+        const a = 'vec3 rayDirection = normalize(vRayDirection);';
+        if (sh.fragmentShader.includes(a)) {
+          sh.fragmentShader = sh.fragmentShader.replace(a, a + `
+          { vec3 upH = normalize(vCameraPosition); float eH = dot(rayDirection, upH);
+            if (eH < 0.004 && eH > -0.02) rayDirection = normalize(rayDirection + upH * (0.004 - eH)); }`);
+        }
+      };
+    }
     this.sky = tag(new THREE.Mesh(fsGeo, this.skyMat), 1000);
     this.moonGlow = tag(new THREE.Mesh(fsGeo, mkGlow()), 1002);
     this.scene.add(this.sky, this.moonGlow);
