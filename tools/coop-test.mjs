@@ -267,7 +267,7 @@ if (only === 'all' || only === 'world') {
   const beachRate = rate(bytes0, sa.sent, secs);
   check('the host sends under 10 KB a second on the beach', beachRate.all < 10000, `world ${beachRate.world} B/s, with her own turtle ${beachRate.all} B/s; her partner sent ${sb.sent.world - bytesB.world} characters of world in that time`);
   // a crab takes the guest: she waits by a burrow, the host's window decides, both see the crab on her, and the host frees her
-  await b.p.evaluate(() => { const G = game, P = G.player, c = G.beachLife.crabs.filter((q) => q.state === 'hidden').sort((p, q) => Math.abs(p.home.x - P.pos.x) - Math.abs(q.home.x - P.pos.x))[0]; P.placeAt(new P.pos.constructor(c.home.x + 0.9, c.home.y, c.home.z + 0.3), Math.PI, 'land'); P.invuln = 0; G.rig.snap(P); });
+  await b.p.evaluate(() => { const G = game, P = G.player, c = G.beachLife.crabs.filter((q) => q.state === 'hidden').sort((p, q) => Math.abs(p.home.x - P.pos.x) - Math.abs(q.home.x - P.pos.x))[0]; P.placeAt(new P.pos.constructor(c.home.x + 0.4, c.home.y, c.home.z + 2.4), Math.PI, 'land'); P.invuln = 0; G.rig.snap(P); });
   await b.p.waitForFunction(() => game.chapter.grab, { timeout: 20000 }).catch(() => {});
   await wait(500);
   [sa, sb] = await both();

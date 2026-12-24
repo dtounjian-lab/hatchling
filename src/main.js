@@ -78,6 +78,7 @@ if (params.has('nolock')) {
   window.addEventListener('unhandledrejection', (e) => window.__errs.push('rejection: ' + (e.reason && e.reason.message)));
 }
 
+const _lit = new THREE.Color();
 class Game {
   constructor() {
     this.ui = new UI();
@@ -1164,6 +1165,8 @@ class Game {
       }
     }
     const surfAt = (x, z) => surfaceHeight(x, z, time);
+    // (sand thrown up on the beach is lit like the beach: at its own color it glowed in the half light)
+    { const A = this.atmos, L = this.particles.sand.lit; if (P.mode === 'land') L.copy(A.sun.color).multiplyScalar(A.sun.intensity * Math.max(0.25, U.uSunDir.value.y) / Math.PI).add(_lit.copy(A.hemi.color).multiplyScalar(A.hemi.intensity / Math.PI)).multiplyScalar(2.6); else L.setRGB(1, 1, 1); }
     for (const k in this.particles) this.particles[k].update(dt, surfAt);
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
     TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);

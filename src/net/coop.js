@@ -249,7 +249,7 @@ export class Coop {
     if (!who) return;
     const near = who.pos.distanceTo(G.player.pos) < 60;
     if (k === 'chirp') { if (near) G.audio.chirp(); }
-    else if (k === 'spin') { who.spinT = 0.9; if (near) G.audio.chirp(); }
+    else if (k === 'spin' || k === 'pop') { who.spinT = 0.9; if (k === 'pop') who.hopT = 0.55; if (near) G.audio.chirp(); }
     else if (k === 'heart' || k === 'rescue') this.heart(who);
     this.pops.push({ who, k, t: 0, el: this.popEl(ICON[k] || '') });
   }

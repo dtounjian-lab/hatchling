@@ -24,6 +24,7 @@ export class CameraRig {
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
     this.tight = false;
     this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
+    this.wary = 0; this.waryK = 0; // something on the beach is after her: the lens draws back and up, to show the sand around her
     this.inside = null; // (point) => the nearest point to it inside the space the lens may be in (the nest chamber)
     this.props = null; // [{x, z, r, h}]: things standing on the sand that the lens should clear
   }
@@ -65,9 +66,10 @@ export class CameraRig {
           dl.copy(_t).addScaledVector(a, size * 1.6);
           this.lambda = 9; this.baseFov = 66;
         } else {
-        const dist = size * lerp(2.1, 2.8, g) * this.distScale;
+        this.waryK = damp(this.waryK, this.wary, this.wary ? 3.2 : 1.3, dt);
+        const dist = size * lerp(2.1, 2.8, g) * this.distScale * (1 + 0.75 * this.waryK);
         // (high enough to read her back as a turtle's: the scutes, both flippers, the head beyond)
-        const el = clamp(0.3 - player.aimPitch * 0.85, 0.03, 1.0);
+        const el = clamp(0.3 - player.aimPitch * 0.85, 0.03, 1.0) + 0.26 * Math.min(1.25, this.waryK);
         _t.copy(player.pos); _t.y += size * 0.22;
         des.set(_t.x - sy * Math.cos(el) * dist, _t.y + Math.sin(el) * dist, _t.z - cy * Math.cos(el) * dist);
         // look past her toward where she is heading; the horizon sits in the upper third

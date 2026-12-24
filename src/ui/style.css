@@ -460,3 +460,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .today-tag.plot span { font-size: 11.5px; letter-spacing: 0.03em; color: var(--ink-dim); }
 @media (max-height: 780px) { .today-card { padding: 10px 16px 9px; } .today-row { margin: 9px 0; } .today-card .stamp { width: 34px; height: 34px; } }
 /* ---- [/today] */
+
+/* (when something has her, the words stand clear of its face) */
+body.held .hud-prompt { bottom: auto; top: 21vh; }
+body.held .hud-hold { bottom: auto; top: 27vh; }

@@ -278,6 +278,28 @@ export class AudioEngine {
       o.connect(f).connect(g).connect(this.sfxBus); o.start(tt); o.stop(tt + 0.25);
     }
   }
+  // a gull with something to say about it: one long rising complaint, then three short ones, falling
+  squawk(v = 0.5) {
+    if (!this.ready) return;
+    const t = this.now, ctx = this.ctx;
+    [[0, 0.42, 700, 1500, 1050], [0.5, 0.13, 1350, 1500, 1000], [0.67, 0.13, 1280, 1400, 920], [0.84, 0.24, 1200, 1250, 560]].forEach(([at, d, a, b, c]) => {
+      const tt = t + at, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), w = ctx.createOscillator(), wg = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(a, tt); o.frequency.exponentialRampToValueAtTime(b, tt + d * 0.4); o.frequency.exponentialRampToValueAtTime(c, tt + d);
+      w.type = 'square'; w.frequency.value = 38; wg.gain.value = 90; w.connect(wg).connect(o.frequency);
+      f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 2.2;
+      g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(v * 0.34, tt + 0.025); g.gain.setValueAtTime(v * 0.3, tt + d * 0.6); g.gain.exponentialRampToValueAtTime(0.001, tt + d);
+      o.connect(f).connect(g).connect(this.sfxBus); o.start(tt); w.start(tt); o.stop(tt + d + 0.05); w.stop(tt + d + 0.05);
+    });
+  }
+  // something falling out of the sky at you
+  whistle(v = 0.5, long = 0.8) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 1900, 620, long, 0.07 * v); this.noiseHit(t, long, 'bandpass', 600, 2600, 0.16 * v, 1.4); }
+  // face first into the beach
+  flump(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 150, 42, 0.22, 0.55 * v); this.noiseHit(t, 0.38, 'bandpass', 1500, 380, 0.5 * v, 0.6); this.noiseHit(t + 0.1, 0.5, 'highpass', 3600, 2600, 0.09 * v); }
+  // a cork coming out, and a little slide up after it (k: how far through the wriggle she is)
+  pop(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 260, 1150, 0.085, 0.6 * v); this.noiseHit(t, 0.05, 'highpass', 1800, 1200, 0.2 * v); [74, 81, 86].forEach((n, i) => this.pluck(t + 0.09 + i * 0.07, mtof(n), 0.1 * v)); }
+  wriggle(k = 0) { if (!this.ready) return; const t = this.now; this.tone(t, 'triangle', 420 + k * 260, 760 + k * 420, 0.1, 0.22); this.tone(t + 0.09, 'triangle', 700 + k * 380, 480 + k * 260, 0.09, 0.16); this.noiseHit(t, 0.16, 'bandpass', 1200, 700, 0.22, 0.8); }
+  // shell on its back, legs in the air: a hollow knock and a rattle that runs down
+  topple(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t + 0.32, 'triangle', 520, 300, 0.09, 0.4 * v); this.tone(t + 0.44, 'triangle', 430, 260, 0.08, 0.22 * v); for (let i = 0; i < 11; i++) this.noiseHit(t + 0.5 + i * 0.09 + i * i * 0.004, 0.025, 'highpass', 3300, 2800, 0.16 * v); }
   crab() {
     if (!this.ready) return;
     const t = this.now;

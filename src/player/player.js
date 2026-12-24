@@ -32,6 +32,7 @@ export class Player {
     this.auto = { ...NO_INPUT };
     this.alive = true;
     this.invuln = 0;
+    this.aloft = 0; this.rushT = 0; this.hopT = 0;
     this.safe = false;
     this.hidden = false;
     this.ext = new THREE.Vector3();
@@ -120,7 +121,7 @@ export class Player {
       rise: input.rise, dive: input.dive, dash: input.dash, sprint: input.sprint,
     } : this.auto;
     this.prevPos.copy(this.pos);
-    this.invuln = Math.max(0, this.invuln - dt);
+    this.invuln = Math.max(0, this.invuln - dt); this.rushT = Math.max(0, this.rushT - dt);
     this.dashCD = Math.max(0, this.dashCD - dt);
     this.dashT = Math.max(0, this.dashT - dt);
     this.slowT = Math.max(0, this.slowT - dt);
@@ -164,6 +165,7 @@ export class Player {
       this.yaw += clamp(diff, -tr * dt, tr * dt);
       let factor = 1;
       if (I.sprint && this.stamina > 0.05) { factor = 1.5; this.stamina = Math.max(0, this.stamina - dt / 2.8); }
+      if (this.rushT > 0) factor *= 1.25; // (a close dodge puts a spring in her step)
       target = this.landMax * factor * Math.max(0.25, Math.cos(diff)) * (1 - 0.9 * Math.max(0, this.climb || 0) + 0.3 * Math.max(0, -(this.climb || 0)));
     }
     if (!(I.sprint && len > 0.01)) this.stamina = Math.min(1, this.stamina + dt / 2.5);
@@ -195,7 +197,7 @@ export class Player {
     const ha = beachY(this.pos.x + Math.sin(this.yaw) * e, this.pos.z + Math.cos(this.yaw) * e);
     const hb = beachY(this.pos.x - Math.sin(this.yaw) * e, this.pos.z - Math.cos(this.yaw) * e);
     const hs = beachY(this.pos.x + Math.cos(this.yaw) * w, this.pos.z - Math.sin(this.yaw) * w) + beachY(this.pos.x - Math.cos(this.yaw) * w, this.pos.z + Math.sin(this.yaw) * w);
-    const g = (beachY(this.pos.x, this.pos.z) + ha + hb + hs) / 5;
+    const g = (beachY(this.pos.x, this.pos.z) + ha + hb + hs) / 5 + this.aloft; // (aloft: something has her by the shell and is trying to lift)
     this.groundV = damp(this.groundV || 0, clamp((g + this.size * 0.062 - this.pos.y) * 14, -4, 4), 22, dt);
     this.pos.y += this.groundV * dt;
     const slopeA = Math.atan2(ha - hb, 2 * e);
@@ -356,6 +358,8 @@ export class Player {
     m.group.scale.setScalar(size * (this.displayScale || 1));
     m.setMaturity(this.growth);
     const isLand = this.mode === 'land' || (this.mode === 'locked' && this.lockAnim !== 'swim');
+    // popping free of something: one happy hop
+    if (this.hopT > 0) { this.hopT = Math.max(0, this.hopT - dt); m.group.position.y += Math.sin((1 - this.hopT / 0.55) * Math.PI) * size * 1.5; }
     const bob = isLand ? Math.abs(Math.sin(this.stroke * TAU)) * 0.035 * this.amp : Math.sin(this.stroke * TAU) * 0.02 * this.amp;
     m.body.position.y = bob;
     m.body.rotation.x = isLand ? 0 : -Math.cos(this.stroke * TAU) * 0.04 * this.amp;

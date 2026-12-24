@@ -91,16 +91,16 @@ export class ParticlePool {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uScale: { value: 300 * size } },
+      uniforms: { uScale: { value: 300 * size }, uLit: { value: this.lit = new THREE.Color(1, 1, 1) } }, // (lit: the light that falls on them, set by whoever knows it)
       vertexShader: /* glsl */ `
-        uniform float uScale;
+        uniform float uScale; uniform vec3 uLit;
         attribute float aSize; attribute float aAlpha; attribute vec3 aColor;
         varying float vA; varying vec3 vC;
         void main(){
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           // (a bubble drifting past the lens fades out instead of swelling into a ring that fills a corner of the frame)
           gl_PointSize = min(aSize * uScale / max(0.1, -mv.z), 44.0);
-          vA = aAlpha * smoothstep(0.3, 1.4, -mv.z); vC = aColor;
+          vA = aAlpha * smoothstep(0.3, 1.4, -mv.z); vC = aColor * uLit;
           gl_Position = projectionMatrix * mv;
         }
       `,
