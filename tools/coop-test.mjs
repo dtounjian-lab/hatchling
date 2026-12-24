@@ -10,11 +10,13 @@
 import puppeteer from 'puppeteer-core';
 const base = process.argv[2] || 'http://localhost:8787';
 const only = process.argv[3] || 'all';
-const launch = () => puppeteer.launch({
+const open_ = []; // (every browser this test opens is closed with it, also when it fails)
+process.on('exit', () => { for (const b of open_) { try { b.process().kill(); } catch (e) { /* closed already */ } } });
+const launch = async () => { const b = await puppeteer.launch({
   executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new',
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=960,600', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
   defaultViewport: { width: 960, height: 600 }, protocolTimeout: 600000,
-});
+}); open_.push(b); return b; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = []; let failed = 0;
 const check = (name, ok, info = '') => { results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`); if (!ok) failed++; console.log(results[results.length - 1]); };

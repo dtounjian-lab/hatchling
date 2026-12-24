@@ -7,7 +7,9 @@ player, the camera, net, quality, play.js, kit.js and the stylesheet are the dir
 Setting up a worktree: `ln -s /Users/devontounjian/Sites/turtle_game/node_modules node_modules` (never commit it: `git add` files by name). Build with `npx vite build`. Run the game with its room server on your own
 port: `npx --yes wrangler@latest dev -c wrangler.next.jsonc --port <yours> --inspector-port <yours+100>` in the background; stop only that process, by its pid. Test: `node tools/play-test.mjs http://localhost:<port> <id> solo|pair|all` (screenshots in
 `.shots/play-<id>/`; LOOK at them with the Read tool, they are how you judge the picture). Straight into your game: `/?ch=8&play=<id>&nolock&mute&q=medium` (window.game is there; `game.play.cur` is your game). Always
-`nolock` or `mute`: tests are silent. Never deploy, never push, never touch another branch or process. Do not measure frame rates (four of you share one graphics chip); the director does that.
+`nolock` or `mute`: tests are silent. Never deploy, never push, never touch another branch or process. Do not measure frame rates; the director does that.
+Be light on the machine. Every command that opens a browser goes through the queue, so that one graphics test runs at a time: `node /Users/devontounjian/Sites/turtle_game/tools/turn.mjs node tools/play-test.mjs ...` (it waits its turn and
+closes what is left open). No browser stays open between tests. Logic and balance: a small window (640 x 400), pixel ratio 1, `q=low`; bigger only for pictures you mean to look at. Stop your room server when you are finished.
 
 The world: +x north, +y up, +z east. The Gulf is toward -z, the surface is y = 0 with waves (`surfaceHeight(x, z, time)` in world/water.js), the seabed is `groundHeight(x, z)` in world/terrain.js. The reef runs from
 z = -80 to -420 (bed about 6 to 14 deep), kelp to -720 (to 30 deep), open water beyond, wreck near (-14, -584). Reef garden round (-12, -200): keep 25 clear of it. Rocks and coral heads are colliders

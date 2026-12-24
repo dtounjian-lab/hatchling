@@ -11,11 +11,13 @@ const shots = arg('shots', `.shots/play-${id}`); fs.mkdirSync(shots, { recursive
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  (' + info + ')' : ''}`); };
-const launch = () => puppeteer.launch({
+const open_ = []; // (every browser this test opens is closed with it, also when it fails)
+process.on('exit', () => { for (const b of open_) { try { b.process().kill(); } catch (e) { /* closed already */ } } });
+const launch = async () => { const b = await puppeteer.launch({
   executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new',
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=1200,750', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
   defaultViewport: { width: 1200, height: 750 }, protocolTimeout: 600000,
-});
+}); open_.push(b); return b; };
 const open = async (br, url) => { const p = await br.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 220))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errs.push(m.text().slice(0, 220)); }); await p.goto(url); return { p, errs }; };
 const phase = (q, ph, ms = 90000) => q.p.waitForFunction((x) => window.game && game.play && game.play.phase === x, { timeout: ms }, ph).then(() => true, () => false);
 const st = (q) => q.p.evaluate(() => { const L = game.play; return { phase: L.phase, n: L.n, seed: L.seed, t: L.t, t0: L.t0, pair: L.pair, lead: L.lead, me: L.me, id: L.cur && L.cur.constructor.meta.id, res: L.res, card: document.querySelector('.play-end.show h2')?.textContent || '', tally: document.querySelector('.pe-tally')?.textContent || '' }; });
