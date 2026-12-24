@@ -906,9 +906,13 @@ class Game {
     // (dune plants, driftwood, shells and houses are a million triangles on High)
     {
       const land = !(camPos.y < surfY - 0.4 && camPos.z < -45);
-      if (land !== this.landShown) {
-        this.landShown = land;
-        for (const g of [this.beach && this.beach.group, this.debris && this.debris.group, this.landmarks && this.landmarks.group]) if (g) g.visible = land;
+      // (and from far out at sea nothing lying on the sand can be made out: shells, wrack and driftwood are not
+      // drawn at all from there. The island's own line of houses and palms stays on the horizon)
+      const small = land && camPos.z > -240;
+      if (land !== this.landShown || small !== this.smallShown) {
+        this.landShown = land; this.smallShown = small;
+        if (this.beach && this.beach.group) this.beach.group.visible = land;
+        for (const g of [this.debris && this.debris.group, this.landmarks && this.landmarks.group]) if (g) g.visible = small;
       }
     }
     this.atmos.gloomTarget = camPos.y < -18 ? gloomAt(camPos.x, camPos.y, camPos.z) : 0;
