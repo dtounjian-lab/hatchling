@@ -87,14 +87,14 @@ export const beachFade = (z) => clamp((z - 1.5) / 6, 0, 1);
 
 // A tiling close-up grain layer: rg = grain normal, b = albedo variation, a = sparkle seed.
 function buildGrain() {
-  const n = 256, cell = 4, cells = n / cell, rnd = mulberry32(777);
+  const n = 512, cell = 8, cells = n / cell, rnd = mulberry32(777);
   const pts = [];
   for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
     const kind = rnd();
     pts.push({
       x: (i + 0.15 + rnd() * 0.7) * cell, y: (j + 0.15 + rnd() * 0.7) * cell,
       // mostly pale quartz, some tan shell, a few dark heavy-mineral grains
-      alb: kind < 0.06 ? 0.25 + rnd() * 0.2 : kind < 0.3 ? 0.62 + rnd() * 0.15 : 0.8 + rnd() * 0.2,
+      alb: kind < 0.07 ? 0.16 + rnd() * 0.22 : kind < 0.34 ? 0.52 + rnd() * 0.2 : 0.78 + rnd() * 0.22,
       tx: (rnd() - 0.5) * 0.9, ty: (rnd() - 0.5) * 0.9, r: (0.42 + rnd() * 0.3) * cell, sp: rnd(),
     });
   }
@@ -115,7 +115,8 @@ function buildGrain() {
     const o = (y * n + x) * 4;
     data[o] = clamp(128 + nx * 110, 0, 255);
     data[o + 1] = clamp(128 + ny * 110, 0, 255);
-    data[o + 2] = clamp(bp.alb * (1 - 0.35 * dome * dome) * 255, 0, 255);
+    // (each grain is lit on its crown and sits in the shadow of its neighbors at the rim)
+    data[o + 2] = clamp(bp.alb * (1 - 0.6 * dome * dome * dome) * 255, 0, 255);
     data[o + 3] = bp.sp * 255;
   }
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);

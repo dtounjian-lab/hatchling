@@ -114,8 +114,9 @@ export class Shells {
       fragEmissive: 'totalEmissiveRadiance += vec3(0.5, 0.55, 0.65) * 0.12 * (0.6 + 0.4 * sin(uTime * 3.0 + vWPos.x));',
     });
     const glassMat = std({ color: 0xffffff, roughness: 0.5, transparent: true, opacity: 0.88 }, {
-      key: 'seaglass', rim: 1.1,
-      fragEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * (0.35 + 0.2 * sin(uTime * 2.5 + vWPos.z));',
+      key: 'seaglass', rim: 0.35,
+      // (it glows only down in the water; on the sand it is a small frosted pebble that catches the light)
+      fragEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * (0.35 + 0.2 * sin(uTime * 2.5 + vWPos.z)) * mix(0.06, 1.0, smoothstep(0.0, -1.5, vWPos.y));',
     });
     const teeth = this.items.filter((i) => i.kind === 'tooth');
     const glass = this.items.filter((i) => i.kind === 'glass');
@@ -159,7 +160,7 @@ export class Shells {
       }
       const idx = this.items.indexOf(s);
       if (arr.getY(idx) < -9999) { arr.setY(idx, s.pos.y + 0.25); dirty = true; }
-      const sc = (s.land ? 0.22 : 0.45) * (s.kind === 'glass' ? 0.7 : 1);
+      const sc = (s.land ? 0.13 : 0.45) * (s.kind === 'glass' ? 0.7 : 1);
       _q.setFromEuler(_e.set(0, time * (s.land ? 0 : 0.8) + s.ph, 0));
       _p.copy(s.pos); if (!s.land) _p.y += Math.sin(time * 1.5 + s.ph) * 0.1;
       _m.compose(_p, _q, _s.setScalar(sc));

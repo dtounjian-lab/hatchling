@@ -155,8 +155,9 @@ function shellMaterial(id, instanced, wet) {
           under = mix(under, vColC * 0.8, clamp((mk.g - 0.5) * 0.3, 0.0, 1.0));
           col = mix(col, under, smoothstep(1.0, 1.04, ring));
           // dry on the beach: sand settles in the seams and on the low flanks
-          float sandy = sandStuck(vObj, 0.06 + 0.22 * mk.r + 0.26 * smoothstep(0.6, 1.0, ring), uWet);
-          col = mix(col, vec3(0.6, 0.55, 0.45), sandy * 0.8);
+          // (her back stays mostly its own dark self: the sand gathers toward the margin and in the seams)
+          float sandy = sandStuck(vObj, -0.1 + 0.2 * mk.r + 0.34 * smoothstep(0.55, 1.0, ring), uWet);
+          col = mix(col, vec3(0.6, 0.55, 0.45), sandy * 0.6);
           gSandy = sandy;
           gTurtleAO = mk.b;
           diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
@@ -278,7 +279,7 @@ export function computeRig(m, shape) {
     // (thick: a hatchling's flippers are soft, fleshy paddles, an adult's are thin blades)
     ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl, thick: lerp(2.1, 1.0, smoothstep(0.0, 0.5, m)) },
     rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m), thick: lerp(2.4, 1.0, smoothstep(0.0, 0.5, m)) },
-    tail: { p: [0, -0.01, -0.44 * sl], s: [0.035, 0.028, 0.11 * lerp(0.7, 1.0, m)] },
+    tail: { p: [0, -0.012, -0.44 * sl], s: [lerp(0.02, 0.035, m), lerp(0.016, 0.028, m), lerp(0.05, 0.11, m)] },
   };
   return r;
 }
@@ -416,7 +417,8 @@ export class TurtleModel {
   // 1 = just out of the water (glossy), 0 = dry and sandy
   setWet(v) {
     this.mats.wet.value = v;
-    for (const id in this.mats.shells) this.mats.shells[id].clearcoat = 0.03 + 0.4 * v;
+    // (only a properly wet shell shines: a dry, sandy one has no gloss at all)
+    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.42 * v * v; m.specularIntensity = 0.2 + 0.4 * v; }
   }
 
   // a: { mode, phase, amp, glide, turn, headYaw, headPitch }

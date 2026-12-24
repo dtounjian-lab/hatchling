@@ -122,19 +122,24 @@ Co-op design notes to honor while building phases 1 to 4:
   - `src/world/debris.js`: seeded cell-streamed scatter on the same bands as the sand shader (CPU `shellMask`,
     `wrackMask`, `dampMask`), placeholder pebbles until `beach_props.glb` lands (then `loadKit`).
 
-## In flight (parallel agents)
+## Parallel agents (asset work)
 
-Done: CC0 asset fetch (tools/notes/assets.md, CREDITS.md; 28 scanned models, 9 texture sets; committed).
-Running (each writes a hand-over note in tools/notes/ when finished; integrate when the note exists):
-- Blender turtle parts -> `public/assets/models/turtle_parts.glb`, `public/assets/tex/turtle/*`, note `turtle.md`.
-- Blender gull + ghost crab (rigged, clips) -> `gull.glb`, `ghost_crab.glb`, note `creatures.md` (beachLife.js picks them up by itself).
-- Blender beach props kit -> `beach_props.glb` (or `_a`/`_b`), note `props.md` (debris.js `loadKit` picks it up; names in SCATTER).
-- Takram sky + clouds spike -> `tools/demos/sky.*`, note `takram.md` (the phase 2 integration guide).
-- Blender backdrop kit (sabal palms, sea grape, 3 stilt houses, boats) -> `backdrop_plants.glb`, `backdrop_houses.glb`, `boats.glb`, note `backdrop.md`.
-- Blender sea life (fish, sharks, rays, dolphin, manatee, Rice's whale; vertex-color swim weights) -> `fish_small.glb`, `fish_large.glb`, `sharks.glb`, `mammals.glb`, note `sealife.md`.
-- Blender reef kit (jellies, sargassum, seagrass, soft corals, sponges, food animals, plastic) -> `reef_drifters.glb`, `reef_plants.glb`, `reef_animals.glb`, note `reefkit.md`.
-- Blender shipwreck (64 unit freighter built from collision boxes, with `wreck.json`: solids, air pockets, rooms, openings, shafts, nav graph, treasure spots, growth anchors, sealed door) -> `wreck.glb`, `wreck.json`, `tools/blender/wreck_check.py`, notes `wreck.md`, `wreck-map.png`.
-If context was lost and agents are no longer running, check which notes exist and re-brief the missing ones from the list above.
+Delivered and committed, with a hand-over note each in `tools/notes/`:
+- CC0 scans (assets.md, CREDITS.md), takram spike (takram.md, tools/demos/sky.*), beach props kit (props.md),
+  gull + ghost crab (creatures.md), turtle parts (turtle.md), backdrop kit: houses, palms, sea grape, boats (backdrop.md),
+  sea life: 29 animals in fish_small / fish_large / sharks / mammals .glb (sealife.md).
+Still running at the time of writing (integrate when the note exists; re-brief from this list if context was lost):
+- Reef kit (jellies, sargassum, seagrass, soft corals, sponges, food animals, plastic) -> `reef_drifters.glb`,
+  `reef_plants.glb`, `reef_animals.glb`, note `reefkit.md`.
+- Shipwreck (64 unit freighter from collision boxes, with `wreck.json`: solids, air pockets, rooms, openings, shafts,
+  nav graph, treasure spots, growth anchors, sealed door) -> `wreck.glb`, `wreck.json`, notes `wreck.md`, `wreck-map.png`.
+
+Loading gotchas learned the hard way:
+- Kits made with gltf-transform are quantized: each mesh NODE carries the scale and offset that restore meters. Never take
+  `mesh.geometry` alone into an InstancedMesh (beach.js `bakeNode` bakes it), and never overwrite the node's scale (wrap it).
+  The sea life kit was exported with float positions on purpose, so its geometry drops straight in.
+- COLOR_0 in the kits is data (sway weights, glass ids, swim weights): set `material.vertexColors = false` and read
+  `color` in the shader.
 
 ## Deploys
 
@@ -172,26 +177,37 @@ If context was lost and agents are no longer running, check which notes exist an
 - `Atmosphere.update(..., sky)` takes real sun/moon directions; `game.setTime / runTime / timeProgress`; `game.setDay` remains as a debug override.
 - Chapters are scheduled on the clock (see MOMENT uses in the chapter files). Phase 2 replaces only the sky renderer and light units.
 
-## Next
+## Phase 1 status (beach at hatchling height)
 
-- Also done since: surf rework in `src/world/water.js` (oblique crests `crestOffset(x)`, per-wave height `setAmp(n)`,
-  `surfWave(x,z,t)`; swash reach follows wave size; fine surf strip mesh 160 x 75 m at 0.25 m rows; bubble foam texture;
-  stranded foam lines on the sand; caustics no longer draw at the waterline; slope-biased reflections). JS and GLSL
-  wave functions were changed together: keep them in sync (GLSL_WAVES in water.js, GLSL_SWASH in shared.js, swashWet in terrain.js).
-- Hatching (ch 0) rewritten in first person: `src/world/nestInterior.js` (egg interior with tear, nest chamber with
-  roof hole), head camera (`rig.view = 'first'`, `rig.noClip` underground, `atmos.interior` cuts sky light).
-  Needs an art pass once the new turtle, eggs and eggshell props are in.
-- `src/creatures/beachLife.js` rewritten: no people; crabs (hidden, peek, threat, charge, hold/drag, retreat) at
-  the burrows stamped in the sand; gulls (away, patrol, hover, dive, balk, hold, rise, plus loafers at the waterline
-  that flush); cover list defeats gulls; rigged GLB actors when `gull.glb` / `ghost_crab.glb` exist, primitives otherwise.
-  Run chapter shows "Siblings N of M" and reports losses nearby.
-- `Landmarks` (debris.js): scanned rocks, driftwood and big shells placed from the world seed; they add obstacles and cover.
-- `game.players` exists (local first); `game.worldSeed` seeds dressing; new code takes target lists, not "the player".
+Integrated since the last entry:
+- New turtle (`src/player/turtleModel.js`, `turtleCrowd.js`): sculpted parts + baked normal/mask maps, species color in
+  the shader, eyes in the sculpted sockets (`EYE` table), keel knobs displaced on young shells, fleshy hatchling flippers
+  (`rig.ff.thick`), raised head and waddle on land, belly on the sand, charcoal matte dry look with sand dusting, gloss
+  only when wet. All five species checked as hatchlings.
+- Debris mix (`debris.js` SCATTER): shell hash chips (procedural, thousands), coquinas, few stones, few big shells,
+  chalky shell tint, clean swash zone. Landmarks: mostly driftwood, a few half-buried stones. Seaweed toned to dry brown.
+- Foam: bubble-scale detail near the lens, distance-safe lace (no solid white sheet far away), thin foam is translucent.
+- Macro lens on land: depth of field scales with turtle size (main.js: `bokehScale`, focus range); softer vignette.
+- Crab and gull materials join the shared lighting (`dress()` in beachLife.js); crab is sand colored.
+- Backdrop kit in `beach.js` `loadBackdrop(tier)`: 13 modeled houses on pilings, palms, sea grape, palmetto, 1100 dune
+  grass clumps, a dune walkover. From hatchling height on the upper beach the dune hides the houses (true to life);
+  they show from the lower beach and from the water.
+- Bug fixed: one-frame black flashes. A 0/0 in the caustics map made NaN texels; the terrain sampled them, focus blur
+  and bloom smeared them over the frame. Fixed at the source (caustics.js) and scrubbed in the exposure pass, which every
+  frame passes through before the blurs. 937 frames walked with no dark frame after the fix.
 
-- Phase 1 remaining: swap in props kit, rocks/driftwood/shell scans; new turtle parts; gull and crab models and a
-  rewritten beachLife (no people); dune line (sea oats, fence, nest stakes); shoreline (camera above swash, foam lines);
-  sparkle on sand; then judge rounds (5+) with fresh image-only subagents against .ref.
-- Water notes for later phases: the surf has no real breaker shape; sea looks hazy from the beach.
+Judge rounds (fresh image-only subagent each time; ours vs 4 beach frames of the reference game vs 4 real photos).
+Capture script: `tools/shots/judge-beach.js`. Sets are copied to the scratchpad with neutral names.
+- Round 1 (morning light): reference won, 78. Ours: chocolate dome turtles, broken waterline foam, rod flippers,
+  marshmallow pebbles, cotton clouds, no depth of field.
+- Round 2 (morning light, after turtle/debris/foam/focus work): reference won, 62. Ours: hero turtle read as a "sun hat"
+  from straight behind, white bar sea, same-looking clouds, toy props, airbrushed sand.
+- Round 3 (late afternoon light, sun over the Gulf; camera a little higher; sand coat thinned; grain sharpened): pending.
+- Rule from the brief: the phase is done at 3 wins in a row, or log and move on after 10 rounds.
+
+Still open in phase 1: surf line shape from far up the beach, cloud variety and grain, Hatching art pass (egg and
+chamber with the new turtle and kit eggshells), gull and crab behavior check in a real run, moving-frame checks
+(shimmer, popping, sliding flippers).
 
 ## Numbers
 
@@ -199,4 +215,10 @@ If context was lost and agents are no longer running, check which notes exist an
 
 ## Known problems
 
-(none logged yet)
+- Triangle count on High at the beach is far too high (11.75 M measured before the chips and backdrop went in): phase 7.
+- `public/assets` is about 55 MB in total; first-load budget (40 MB) needs the underwater kits and unused species
+  textures deferred (turtle textures alone are 15 MB, only the chosen species loads at start).
+- README still tells the old moonlit story and says everything is procedural: rewrite with the chapter texts in phase 2/3.
+- Crab legs have no visible joints up close (model); gulls far away smear under the focus blur.
+- Dusk and blue hour are still too purple.
+- Boats kit (`boats.glb`) is not placed yet: the ocean chapters still use the old box boats.

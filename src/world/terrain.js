@@ -202,10 +202,14 @@ const FRAG_DIFFUSE = /* glsl */ `
     float gk = smoothstep(3.2, 0.5, camD / uSandK) * uDetail;
     if (gk > 0.01) {
       vec4 g = texture(uGrain, sp / uGrainS);
-      c *= mix(1.0, 0.7 + 0.42 * g.b, gk);
-      // (a second, rotated fetch breaks the grain's own repeat)
+      // (a second, rotated fetch breaks the grain's own repeat; a third, coarser one is the shell grit among the quartz)
       vec4 g2 = texture(uGrain, (SAND_R * sp) / (uGrainS * 1.37) + 0.31);
-      gSandN += ((g.rg * 2.0 - 1.0) * 0.3 + ((g2.rg * 2.0 - 1.0) * SAND_R) * 0.22) * gk;
+      vec4 g3 = texture(uGrain, (SAND_R * sp.yx) / (uGrainS * 2.6) + 0.57);
+      c *= mix(1.0, (0.5 + 0.7 * g.b) * (0.8 + 0.3 * g3.b), gk);
+      // dark heavy minerals and warm shell among the pale quartz
+      c = mix(c, c * vec3(1.1, 0.98, 0.84), gk * smoothstep(0.55, 0.75, g3.a) * 0.5);
+      gSandN += ((g.rg * 2.0 - 1.0) * 0.5 + ((g2.rg * 2.0 - 1.0) * SAND_R) * 0.25 + (g3.rg * 2.0 - 1.0).yx * 0.3) * gk;
+      gSandAO *= mix(1.0, 0.72 + 0.34 * g.b, gk);
       gGrain = gk; gSpark = g.a;
     }
   }

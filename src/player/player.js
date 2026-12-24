@@ -183,7 +183,8 @@ export class Player {
     }
     // she rides the real sand surface: hummocks, footprints and ruts tip and slow her
     const g = beachY(this.pos.x, this.pos.z);
-    this.pos.y = damp(this.pos.y, g + this.size * 0.1, 30, dt);
+    // (her plastron rides on the sand: no daylight under the shell)
+    this.pos.y = damp(this.pos.y, g + this.size * 0.062, 30, dt);
     const e = this.size * 0.5;
     const ha = beachY(this.pos.x + Math.sin(this.yaw) * e, this.pos.z + Math.cos(this.yaw) * e);
     const hb = beachY(this.pos.x - Math.sin(this.yaw) * e, this.pos.z - Math.cos(this.yaw) * e);
@@ -343,9 +344,13 @@ export class Player {
     const bob = isLand ? Math.abs(Math.sin(this.stroke * TAU)) * 0.035 * this.amp : Math.sin(this.stroke * TAU) * 0.02 * this.amp;
     m.body.position.y = bob;
     m.body.rotation.x = isLand ? 0 : -Math.cos(this.stroke * TAU) * 0.04 * this.amp;
+    // on the sand she waddles: the body swings toward whichever front flipper is reaching
+    const sync = this.species.gaitSync;
+    m.body.rotation.y = isLand && !sync ? Math.sin(this.stroke * TAU) * 0.13 * this.amp : 0;
+    m.body.rotation.z = isLand && !sync ? Math.cos(this.stroke * TAU) * 0.05 * this.amp : 0;
     const headYaw = clamp(wrapAngle(this.aimYaw - this.yaw), -0.6, 0.6) * 0.6;
     // (on the sand she carries her head high, looking for the brightest horizon)
-    const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25 + (isLand ? 0.34 + 0.06 * Math.sin(this.stroke * TAU * 2) * this.amp : 0);
+    const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25 + (isLand ? 0.2 + 0.07 * Math.sin(this.stroke * TAU * 2) * this.amp : 0);
     m.headPivot.position.z = m.rig.neck.p[2] + this.chomp * 0.09;
     // wet and glossy in the water; out on the sand she dries and picks up grains
     const inWater = this.mode === 'swim' || this.pos.y < surfaceHeight(this.pos.x, this.pos.z, this.game.time) + size * 0.1;

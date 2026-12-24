@@ -1,9 +1,10 @@
 // Beach dressing: dune grass, driftwood (solid obstacles), decorative seagrass
 // meadows in the shallows, the nest pit decal and the magnetic "home" shimmer.
 import * as THREE from 'three';
-import { std, U } from '../core/shared.js';
+import { std, U, patchMaterial } from '../core/shared.js';
+import { Assets } from '../core/assets.js';
 import { groundHeight, WORLD } from './terrain.js';
-import { rand, fbm2 } from '../core/util.js';
+import { rand, fbm2, mulberry32 } from '../core/util.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
@@ -280,5 +281,127 @@ export function createBeach(scene) {
   pav.position.set(96, groundHeight(96, 110), 110);
   group.add(pav);
 
-  return { group, obstacles, pit, pitMat, shimmer, shimmerMat, lures, setLure, hideOldGrass() { grass.visible = false; } };
+  // ---------------------------------------------------------------- the modeled dune line
+  // Houses on pilings, sabal palms, sea grape, palmetto and dune grass from the backdrop kit
+  // replace the boxes and leaf discs above once they are loaded.
+  // The kit's geometry is quantized: each mesh node carries the scale and offset that restore real meters.
+  // For instancing, bake that transform into plain float positions.
+  function bakeNode(mesh) {
+    mesh.updateMatrix();
+    const g = mesh.geometry.clone(), src = g.attributes.position, out = new Float32Array(src.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < src.count; i++) { v.fromBufferAttribute(src, i).applyMatrix4(mesh.matrix); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
+    g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    return g;
+  }
+  async function loadBackdrop(tier) {
+    if (!(await Assets.exists('models/backdrop_houses.glb')) || !(await Assets.exists('models/backdrop_plants.glb'))) return false;
+    const [HG, PG] = await Promise.all([Assets.model('backdrop_houses'), Assets.model('backdrop_plants')]);
+    const R = mulberry32(90417);
+    const rr = (a, b) => a + (b - a) * R();
+    const low = tier && tier.id === 'low', med = tier && tier.id === 'medium';
+    // ---- houses (the porch side of each model faces +Z; the Gulf is at -Z)
+    HG.scene.traverse((o) => {
+      if (!o.isMesh || o.material.userData.dressed) return;
+      const m = o.material; m.userData.dressed = true;
+      if (/glass/.test(m.name)) {
+        // COLOR_0 is data here (G = glass, B = an id per pane), never a tint
+        m.vertexColors = false;
+        patchMaterial(m, {
+          key: 'bd_glass', caustics: 0,
+          vertexHead: 'attribute vec3 color; varying float vPane;',
+          vertexTransform: 'vPane = fract(color.b * 7.31 + modelMatrix[3].x * 0.137 + modelMatrix[3].z * 0.071);',
+          fragHead: 'varying float vPane;',
+          // by day a window is a dark mirror of the sky; at night a few are lit from inside
+          fragDiffuse: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.055, 0.07), 0.8);',
+          fragRoughness: 'roughnessFactor = 0.07;',
+          fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.6, 0.28) * step(0.8, vPane) * 1.3 * (1.0 - smoothstep(0.02, 0.3, uDay));',
+        });
+      } else patchMaterial(m, { key: 'bd_house', caustics: 0, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);' });
+      if (!/glass/.test(m.name)) m.metalness = Math.min(m.metalness, 0.15), m.metalnessMap = null;
+      m.needsUpdate = true;
+    });
+    const kinds = ['house_a', 'house_b', 'house_c'].map((n) => HG.scene.getObjectByName(n)).filter(Boolean);
+    if (kinds.length) {
+      houses.visible = false; roofs.visible = false;
+      homes.forEach(([x, z], i) => {
+        // (the model keeps its own scale node: place it through a parent)
+        const h = new THREE.Group();
+        h.add(kinds[i % kinds.length].clone());
+        const sc = rr(0.95, 1.12);
+        h.position.set(x, groundHeight(x, z) + 0.1, z);
+        h.rotation.y = Math.PI + rr(-0.09, 0.09);
+        h.scale.setScalar(sc);
+        h.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        group.add(h);
+      });
+      // a dune walkover from one of the houses down to the open beach
+      const bw = HG.scene.getObjectByName('boardwalk_section');
+      const home = homes.reduce((a, b) => (Math.abs(b[0] - 22) < Math.abs(a[0] - 22) ? b : a));
+      if (bw && bw.isMesh) {
+        const N = 9, im = new THREE.InstancedMesh(bakeNode(bw), bw.material, N);
+        for (let i = 0; i < N; i++) {
+          const z = home[1] - 9 - i * 4.0, y0 = groundHeight(home[0], z + 2), y1 = groundHeight(home[0], z - 2);
+          _q.setFromEuler(_e.set(Math.atan2(y1 - y0, 4.0), 0, 0));
+          _m.compose(_p.set(home[0], (y0 + y1) / 2 - 0.45, z), _q, _s.set(1, 1, 1.02));
+          im.setMatrixAt(i, _m);
+        }
+        im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();
+        group.add(im);
+      }
+    }
+    // ---- plants: instanced, swaying by the weight painted into COLOR_0.r, glowing when the sun is behind them
+    const pm = PG.scene.getObjectByName('palm_sabal_a');
+    const plantMat = pm && pm.material;
+    if (plantMat) {
+      plantMat.vertexColors = false;
+      plantMat.alphaTest = 0.4; plantMat.transparent = false; plantMat.side = THREE.DoubleSide; plantMat.alphaToCoverage = false;
+      patchMaterial(plantMat, {
+        key: 'bd_plants', caustics: 0, translucency: 0.55,
+        vertexHead: 'attribute vec3 color;',
+        vertexTransform: /* glsl */ `
+          {
+            float sw = color.r * (0.35 + 0.1 * position.y);
+            float ph = uTime * 1.05 + instanceMatrix[3].x * 0.3 + instanceMatrix[3].z * 0.2 + position.y * 0.3;
+            transformed.x += (sin(ph) * 0.2 + sin(ph * 2.7 + 1.3) * 0.06) * sw;
+            transformed.z += cos(ph * 1.3) * 0.12 * sw;
+            transformed.y -= abs(sin(ph * 0.5)) * 0.05 * sw;
+          }`,
+      });
+      plantMat.needsUpdate = true;
+      const free = (x, z, pad) => homes.every(([hx, hz]) => Math.abs(x - hx) > 9 + pad || Math.abs(z - hz) > 8 + pad);
+      // [node, count, z range, scale range, keep clear of houses by]
+      const PLANTS = [
+        ['palm_sabal_a', 12, [106, 152], [0.9, 1.25], 1], ['palm_sabal_b', 14, [100, 150], [0.85, 1.2], 1], ['palm_coconut', 6, [112, 150], [0.9, 1.15], 2],
+        ['sea_grape_a', 22, [92, 124], [0.8, 1.3], 0], ['sea_grape_b', 26, [90, 128], [0.8, 1.3], 0],
+        ['saw_palmetto', 46, [94, 138], [0.8, 1.4], 0], ['dune_grass_clump', 1100, [79, 150], [1.3, 2.6], -6],
+      ];
+      for (const [name, count0, zr, sr, pad] of PLANTS) {
+        const src = PG.scene.getObjectByName(name);
+        if (!src || !src.isMesh) continue;
+        const count = Math.round(count0 * (low ? 0.4 : med ? 0.7 : 1));
+        const im = new THREE.InstancedMesh(bakeNode(src), plantMat, count);
+        let k = 0;
+        for (let i = 0; i < count * 30 && k < count; i++) {
+          const x = rr(-170, 170), z = rr(zr[0], zr[1]);
+          if (!free(x, z, pad)) continue;
+          // grass thins toward the open beach and gathers on the dune crests
+          if (name === 'dune_grass_clump' && fbm2(x * 0.05, z * 0.05) < -0.15 + (z < 88 ? 0.35 : 0)) continue;
+          if (name !== 'dune_grass_clump' && fbm2(x * 0.04 + 7, z * 0.04) < -0.25) continue;
+          const sc = rr(sr[0], sr[1]);
+          _q.setFromEuler(_e.set(rr(-0.04, 0.04), rr(0, 6.28), rr(-0.04, 0.04)));
+          _m.compose(_p.set(x, groundHeight(x, z) - 0.06 * sc, z), _q, _s.set(sc, sc * rr(0.9, 1.12), sc));
+          im.setMatrixAt(k++, _m);
+        }
+        im.count = k;
+        im.castShadow = name !== 'dune_grass_clump'; im.receiveShadow = true;
+        im.frustumCulled = false;
+        group.add(im);
+      }
+      grapes.visible = false; grass.visible = false;
+    }
+    return true;
+  }
+
+  return { group, obstacles, pit, pitMat, shimmer, shimmerMat, lures, setLure, loadBackdrop, hideOldGrass() { grass.visible = false; } };
 }

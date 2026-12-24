@@ -199,6 +199,7 @@ class Game {
     this.rig.obstacles = this.obstacles;
     this.rig.avoid = this.cover;
     await this.beachLife.loadModels();
+    await this.beach.loadBackdrop(this.quality.tier);
     this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);

@@ -12,8 +12,8 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 // on the sand a hatchling carries her head high
-const HEAD_UP = { x: -0.34, y: 0, z: 0 };
-const _hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.34, 0, 0, 'YZX')), _ev = new THREE.Vector3();
+const HEAD_UP = { x: -0.2, y: 0, z: 0 };
+const _hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0, 0, 'YZX')), _ev = new THREE.Vector3();
 const _c = new THREE.Color();
 
 export class TurtleCrowd {

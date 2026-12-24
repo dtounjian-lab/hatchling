@@ -69,8 +69,7 @@ const SCATTER = [
   ['chip_a', 30, 'any', 0.3, 0.5], ['chip_b', 26, 'shell', 0.3, 0.5], ['chip_c', 20, 'any', 0.3, 0.6], ['chip_d', 12, 'shell', 0.3, 0.6],
   ['shell_coquina_a', 5, 'damp', 0.1, 0.4], ['shell_coquina_b', 6, 'shell', 0.1, 0.4],
   ['shell_broken_a', 3, 'shell', 0.15, 0.5, 0.6], ['shell_broken_b', 3, 'shell', 0.15, 0.5, 0.6], ['shell_broken_c', 2.5, 'shell', 0.15, 0.5, 0.7],
-  ['pebble_e', 2.5, 'any', 0.3, 0.3], ['pebble_f', 1.6, 'any', 0.3, 0.3], ['pebble_a', 1.0, 'shell', 0.35, 0.3, 0.7],
-  ['pebble_c', 0.7, 'shell', 0.35, 0.3, 0.6], ['pebble_d', 0.6, 'shell', 0.35, 0.3, 0.6], ['pebble_b', 0.35, 'shell', 0.4, 0.2, 0.6],
+  ['pebble_e', 2.0, 'any', 0.35, 0.3, 0.8], ['pebble_f', 1.2, 'any', 0.35, 0.3, 0.8], ['pebble_c', 0.4, 'shell', 0.45, 0.3, 0.5], ['pebble_d', 0.3, 'shell', 0.45, 0.3, 0.5],
   ['shell_jingle', 1.6, 'shell', 0.1, 0.4], ['shell_cockle', 0.5, 'shell', 0.2, 0.6, 0.8], ['shell_scallop', 0.5, 'shell', 0.15, 0.5, 0.8],
   ['shell_auger', 0.8, 'shell', 0.2, 1.2], ['shell_olive', 0.5, 'shell', 0.25, 1.2],
   ['shell_whelk', 0.12, 'wrack', 0.25, 0.8, 0.8], ['shell_conch', 0.08, 'wrack', 0.25, 0.8, 0.8], ['sand_dollar', 0.15, 'damp', 0.3, 0.1, 0.8],
@@ -85,10 +84,10 @@ function chipGeometry(seed, sides, size) {
   const rnd = mulberry32(seed);
   const pos = [], idx = [], col = [];
   const tone = 0.82 + rnd() * 0.18;
-  pos.push(0, size * 0.16, 0); col.push(tone, tone, tone);
+  pos.push(0, size * 0.09, 0); col.push(tone, tone, tone);
   for (let i = 0; i < sides; i++) {
     const a = (i / sides) * Math.PI * 2 + (rnd() - 0.5) * 0.5, r = size * 0.5 * (0.6 + rnd() * 0.55);
-    pos.push(Math.cos(a) * r, size * 0.07 * rnd(), Math.sin(a) * r * (0.6 + 0.4 * rnd())); const t = tone * (0.86 + rnd() * 0.14); col.push(t, t, t);
+    pos.push(Math.cos(a) * r, size * 0.04 * rnd(), Math.sin(a) * r * (0.6 + 0.4 * rnd())); const t = tone * (0.86 + rnd() * 0.14); col.push(t, t, t);
   }
   for (let i = 0; i < sides; i++) {
     const a = 1 + i, b = 1 + ((i + 1) % sides);
@@ -107,7 +106,7 @@ function chipGeometry(seed, sides, size) {
   return g;
 }
 // [name, sides, real size (m), color]
-const CHIPS = [['chip_a', 6, 0.007, 0xd9cdb6], ['chip_b', 5, 0.011, 0xc9b79a], ['chip_c', 7, 0.005, 0xa8a097], ['chip_d', 6, 0.009, 0xc7a68e]];
+const CHIPS = [['chip_a', 9, 0.0045, 0xd9cdb6], ['chip_b', 8, 0.006, 0xc9b79a], ['chip_c', 9, 0.0032, 0xa8a097], ['chip_d', 8, 0.0052, 0xc7a68e]];
 
 
 export class Debris {
@@ -158,7 +157,7 @@ export class Debris {
         const c = chips[name];
         const mat = propMaterial(null, name, { color: c.color, dust: 0.25, h: 0.001 });
         mat.vertexColors = true;
-        this.addType({ name, geo: c.geo, mat, w, where, sink, tilt, h: 0.003, vary: [0.6, 1.7], max: 9000, k: 1, chip: true });
+        this.addType({ name, geo: c.geo, mat, w, where, sink, tilt, h: 0.0015, vary: [0.6, 1.5], max: 9000, k: 1, chip: true });
         continue;
       }
       const m = found[name];
@@ -168,7 +167,7 @@ export class Debris {
       const bb = g.boundingBox, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), h = bb.max.y - bb.min.y;
       const flat = /wrack|sargassum|litter/.test(name);
       // (sun-bleached shell is chalky, not paper white)
-      const tint = /^shell_|sand_dollar/.test(name) ? 0xc9c2b4 : /^pebble_/.test(name) ? 0xd8d2c8 : 0xffffff;
+      const tint = /^shell_|sand_dollar/.test(name) ? 0xc9c2b4 : /^pebble_/.test(name) ? 0xd8d2c8 : /sargassum/.test(name) ? 0x7d6a4c : 0xffffff;
       this.addType({ name, geo: g, mat: propMaterial(m.material, name, { alpha: flat || m.material.transparent, dust: flat ? 0.15 : 0.4, h: h * 0.35, tint }), w, where, sink, tilt, real: len, h, k, vary: flat ? [0.8, 1.3] : [0.7, 1.3], max: flat ? 500 : w >= 4 ? 5000 : 1500 });
     }
     this.key = '';
@@ -286,7 +285,7 @@ export class Landmarks {
       const geo = src.geometry.clone();
       geo.computeBoundingBox();
       const bb = geo.boundingBox, ly = bb.max.y - bb.min.y, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
-      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3 }), list.length);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3, tint: opts.tint }), list.length);
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = opts.cast !== false; mesh.receiveShadow = true;
       list.forEach(([x, z, sc, yaw], i) => {
@@ -304,9 +303,9 @@ export class Landmarks {
     };
     // seaweed along the newest high-tide line: piles a hatchling can burrow beside
     const wrack = (n, lo, hi) => { const out = []; for (let i = 0; i < n; i++) { let x = r(-48, 48), z = 12.5; for (let k = 0; k < 12; k++) { z = r(9, 17); if (wrackMask(x, z) > 0.55) break; } if (Math.hypot(x, z - nest.z) > 6) out.push([x, z, r(lo, hi)]); } return out; };
-    place('sargassum_clump_a', wrack(16, 3.2, 5.2), { alpha: true, cover: 0.9, squash: 0.8, sink: 0.04, dust: 0.1 });
-    place('sargassum_clump_b', wrack(16, 3.0, 5.0), { alpha: true, cover: 0.9, squash: 0.8, sink: 0.04, dust: 0.1 });
-    place('seagrass_wrack', wrack(22, 3.0, 5.5), { alpha: true, sink: 0.02, dust: 0.25, cast: false });
+    place('sargassum_clump_a', wrack(16, 3.2, 5.2), { alpha: true, cover: 0.9, squash: 0.8, sink: 0.04, dust: 0.18, tint: 0x7d6a4c });
+    place('sargassum_clump_b', wrack(16, 3.0, 5.0), { alpha: true, cover: 0.9, squash: 0.8, sink: 0.04, dust: 0.18, tint: 0x6e6248 });
+    place('seagrass_wrack', wrack(22, 3.0, 5.5), { alpha: true, sink: 0.02, dust: 0.3, cast: false, tint: 0x9a917c });
     // the dunes: sea oats in drifts, thinning toward the open beach
     const oats = (n) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const x = r(-150, 150), z = r(74, 150); const dens = clamp((z - 74) / 14, 0.15, 1) * (0.55 + 0.45 * Math.sin(x * 0.09 + z * 0.05)); if (rnd() < dens) out.push([x, z, r(2.2, 3.8)]); } return out; };
     this.oats = [place('sea_oats_a', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0 }), place('sea_oats_b', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0 })];

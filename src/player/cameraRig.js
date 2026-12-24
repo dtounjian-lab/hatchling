@@ -52,7 +52,8 @@ export class CameraRig {
         this.baseFov = 74;
       } else {
         const dist = size * lerp(2.1, 2.8, g) * this.distScale;
-        const el = clamp(0.22 - player.aimPitch * 0.85, 0.03, 1.0);
+        // (high enough to read her back as a turtle's: the scutes, both flippers, the head beyond)
+        const el = clamp(0.3 - player.aimPitch * 0.85, 0.03, 1.0);
         _t.copy(player.pos); _t.y += size * 0.22;
         des.set(_t.x - sy * Math.cos(el) * dist, _t.y + Math.sin(el) * dist, _t.z - cy * Math.cos(el) * dist);
         // look past her toward where she is heading; the horizon sits in the upper third
