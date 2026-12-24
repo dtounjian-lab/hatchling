@@ -155,6 +155,13 @@ export class Coop {
       if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0);
       this.rescue = false;
       G.goto(ch);
+      // out at sea she is brought to her partner's side: the two of them go on together from where the leader is
+      if (ch >= 2 && who && who.visible && G.chapterIndex === ch) {
+        const P = G.player, side = (this.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1);
+        P.placeAt(who.pos.clone().add(new THREE.Vector3(side, 0, 0)), who.yaw, who.mode === 'land' ? 'land' : 'swim');
+        P.vel.set(0, 0, 0);
+        G.rig.snap(P);
+      }
       G.ui.toast(who ? `${who.name} leads the way` : 'Catching up with the room', 'good');
     } finally { this.following = false; }
   }

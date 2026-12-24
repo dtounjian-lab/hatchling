@@ -55,7 +55,10 @@ if (only === 'all' || only === 'features') {
   await b.p.waitForFunction(() => game.chapterIndex === 3, { timeout: 30000 }).catch(() => {});
   check('when one moves on, the other is taken along', (await b.p.evaluate(() => game.chapterIndex)) === 3);
   await wait(2500);
-  await b.p.evaluate(() => { const r = game.players.find((q) => q.remote); game.player.pos.set(r.pos.x + 0.5, r.pos.y, r.pos.z); game.player.vel.set(0, 0, 0); game.input.keys.add('KeyF'); });
+  // (the jump came from the beach: put her in open water over the reef, as the story would have)
+  await a.p.evaluate(() => { const P = game.player; P.placeAt(new P.pos.constructor(0, -6, -120), Math.PI, 'swim'); P.vel.set(0, 0, 0); });
+  await wait(1500);
+  await b.p.evaluate(() => { const r = game.players.find((q) => q.remote), P = game.player; P.placeAt(new P.pos.constructor(r.pos.x + 0.5, r.pos.y, r.pos.z), Math.PI, 'swim'); P.vel.set(0, 0, 0); game.input.keys.add('KeyF'); });
   await a.p.evaluate(() => { game.input.keys.add('KeyF'); });
   await wait(2500);
   const la = await a.p.evaluate(() => ({ k: game.coop.linkK, boost: game.player.linkBoost, d: game.player.pos.distanceTo(game.players.find((q) => q.remote).pos) }));
