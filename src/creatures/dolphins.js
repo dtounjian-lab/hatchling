@@ -36,7 +36,31 @@ export class Dolphins {
     this.active = false;
     this.manatees = null;
     this.particles = null;
+    this.led = null; // [play] a game has the pod (see lend)
   }
+
+  // [play] A game takes the pod over: it stops travelling by itself, and once a frame, after the turtles have moved, `led()`
+  // draws its dolphins with draw(). lend(null, herd) gives it back: whoever was in the game ({ pos, fwd, speed }) swims on
+  // from where it is, the rest of the pod a little way behind.
+  lend(led, herd = null) {
+    const had = this.led;
+    this.led = led;
+    if (led) { this.active = false; return; }
+    if (!had || !herd || !herd.length) return;
+    this.center.set(0, 0, 0); this.dir.set(0, 0, 0);
+    for (const h of herd) { this.center.addScaledVector(h.pos, 1 / herd.length); this.dir.add(h.fwd); }
+    this.center.y = -3; this.dir.y = 0;
+    if (this.dir.lengthSq() < 0.05) this.dir.set(1, 0, 0);
+    this.dir.normalize();
+    this.place();
+    this.list.forEach((d, i) => {
+      const h = herd[i];
+      if (h) { d.pos.copy(h.pos); if (d.pos.y > -1) d.pos.y = -1; d.fwd.copy(h.fwd); d.speed = h.speed; d.vel.copy(d.fwd).multiplyScalar(d.speed); } else d.pos.addScaledVector(this.dir, -45);
+    });
+    this.active = true;
+    this.visitT = rand(70, 110);
+  }
+  draw(p, f, roll, size, ph, amp, bend, arch, seed) { if (this.batch) writeSwimmer(this.batch, p.x, p.y, p.z, f.x, f.y, f.z, roll, M * size, ph, amp, bend, arch, seed, 1, 0); }
 
   // tier: quality tier, seed: world seed (where the manatees live), game: optional, for the splash of a leap
   async load(tier, seed = 1, game = null) {
@@ -58,6 +82,7 @@ export class Dolphins {
   update(dt, time, player, allowed) {
     dt = Math.max(dt, 1e-4); // (a paused frame has no length; the rates below divide by it)
     if (this.manatees) this.manatees.update(dt, time, player.game && player.game.camera ? player.game.camera.position : player.pos);
+    if (this.led) { if (this.batch) this.batch.begin(); this.led(); if (this.batch) this.batch.end(); return 1e9; } // [play]
     this.visitT -= dt;
     const pp = player.pos;
     if (allowed && this.visitT <= 0 && pp.z < -90 && pp.z > -1000) {
