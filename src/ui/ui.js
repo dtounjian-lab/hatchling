@@ -31,7 +31,33 @@ export class UI {
   cover(text) { const t = document.querySelector('.load-text'); if (t) t.textContent = text; this.el.loading.classList.add('show'); }
 
   // ---------------------------------------------------------- title
-  showTitle(show) { this.el.title.classList.toggle('show', show); }
+  showTitle(show) {
+    this.el.title.classList.toggle('show', show);
+    if (show && !this.fitting) {
+      this.fitting = true;
+      const fit = () => this.fitTitle();
+      window.addEventListener('resize', fit);
+      // (the room's panel opens, a family line appears, another row of games: whatever makes either half taller)
+      if (window.ResizeObserver) { const o = new ResizeObserver(fit); for (const half of this.halves()) for (const c of half.children) o.observe(c); }
+    }
+    if (show) this.fitTitle();
+  }
+  halves() { return [...this.el.title.querySelectorAll('.title-left, .species-panel')]; }
+  // Both halves of the title fit the window whatever its height: drawn a little smaller when they would not (never
+  // below 0.7: from there the right one scrolls)
+  fitTitle() {
+    if (!this.el.title.classList.contains('show')) return;
+    const H = window.innerHeight, gap = 20;
+    for (const el of this.halves()) {
+      const was = el.style.zoom, left = el.classList.contains('title-left');
+      el.style.maxHeight = 'none'; el.style.zoom = 1;
+      const h = el.offsetHeight, k = Math.max(0.7, Math.min(1, Math.floor(((H - gap * 2) / h) * 50) / 50));
+      el.style.zoom = k;
+      if (left) el.style.transform = `translateY(${-Math.max(0, Math.min(H * 0.04, (H - h * k) / 2 - gap)) / k}px)`;
+      else if (h * k > H - gap) el.style.maxHeight = `${(H - gap) / k}px`;
+      if (was !== el.style.zoom) el.style.setProperty('--fit', k);
+    }
+  }
   setSpecies(sp, idx, total) {
     $('spCount').textContent = `${idx + 1} / ${total}`;
     $('spName').textContent = sp.name;
