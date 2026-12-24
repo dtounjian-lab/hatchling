@@ -184,7 +184,19 @@ Status of this list is kept here: update the line when an item is done. (State a
   skyline shadow no longer ends where its measured stretch ends, the bed seen through the surface dims with the
   light that enters). Still open: clouds at low sun (blotchy, stepped edges), the far edge of the see-through
   shallows still shows as a soft line at sunrise, the foam sheet in the swash is a flat grey mat, one pixel row at
-  the horizon is slightly bright, and **the moving-frame clips have not yet been put to a fresh judge**.
+  the horizon is slightly bright.
+  **Moving-frame judge, round 1** (a fresh judge, 30 frames only: six clips of five frames a sixth of a second apart,
+  no reference set since the reference game has only stills). Scores for "could pass as real footage while moving":
+  the run before dawn 18, out through the surf 12, the dive to the reef 42, over the freighter 28, the adult at the
+  water's edge at sunset 20, the beach under the moon 30. Named, in order: (1) flippers are flat paddles on one fast
+  alternating loop for hatchling and adult alike (an adult should heave and rest, two to three seconds a stride);
+  (2) foam is thresholded cutouts that erode and pop instead of flowing; (3) a level string of bubbles sits glued
+  beside the turtle and never rises, ring bubbles pop in; (4) nothing she touches answers: no wake, ripples or
+  thrown sand, and the gull and the big fish hold one rigid pose; (5) the camera vaults a log in one frame, pops
+  through the surface, snaps its tilt. Also: the sea beyond the swash identical from frame to frame, tracks as
+  separate blobs with no drag trough, a wood-grain contour pattern on the shallows with straight diagonal edges.
+  Strongest: the reef dive (light, shadow, parallax and stroke agree). This is the honest state of motion: stills
+  flatter the game.
 
 ## Phases
 
