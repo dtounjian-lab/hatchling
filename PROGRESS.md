@@ -34,6 +34,26 @@ How to measure (all real loop, pixel ratio 2, 1728 x 1000):
 
 Cut or switched off: compulsory trip to the escarpment, field guide pop-ups, leaf litter on the sand, empty reef garden ring during a life, stakes in the finale.
 
+## Fun job (from 2026-12-24, after Devon: "smooth now and I'm impressed. Next: fix my notes, then make it genuinely fun")
+
+**The test for everything: would two people laugh, compete, or want one more go? A few great things beat twelve thin ones.** The repair job's rules above still hold.
+Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play/tune.js` (games): change them there after somebody has played.
+
+**Step 1, Devon's notes (done, staging version 51ec2ff2):**
+- *Nest climb.* Real causes: the hole was painted by a shader on a shaft with no back, the lens had no walls to stop it, and the beach above has no underside, so anything outside the thin tube showed. Now a closed mesh of sand
+  (`world/nestInterior.js`), a hole that is really a hole and grows, the lens kept inside it in every view (`rig.inside`), and the world above not drawn at all while she is buried (`Game.hideWorld`). `node tools/nest.mjs` climbs in 8
+  combinations of view, mouse and window shape and looks at every frame (473 each): 0 leaks.
+- *Crabs* (`creatures/crabRig.js`): planted feet, a body with weight, eyes that follow. 1.3 s of warning, a charge at 0.8 of her crawl, one hunter per player at a time. 7 percent of charges catch a turtle that only walks on, 0 percent if she sidesteps.
+- *Gulls*: a shadow that grows on the sand ahead, then mostly a mouthful of sand. 17 percent of dives catch her if she only walks, 0 percent if she dodges. A near miss gives a short burst of speed.
+- *Breaking loose*: 3 taps, no hurry, a pop; doing nothing drops her nearby after 5.5 s. No restart. 14 s of peace after.
+- `node tools/hunters.mjs --runs 60 --modes walk,dodge,still` measures the catch rates.
+
+**Step 2, group 1, games for two** (designs: `docs/design/group1.md`, for builders: `docs/design/builders.md`):
+- `src/play/play.js` is everything the games share: opened from the title screen or with T at sea, both windows ready before the countdown, one clock, the lead's word on who won, R again, a print, the tally between the two, one may leave. The comment
+  at the top is the contract. A game is one file in `src/play/games/`. `?ch=8&play=race|keepaway|breach|hide` goes straight in.
+- While a game is on both are the same turtle (`P.fair`), the day's list and hatchlings step aside, currents, food and breath are off.
+- `node tools/play-test.mjs <base with a room server> <id> [solo|pair|all]` plays whole rounds in real windows.
+
 ## How to run and capture
 
 - Dev server: Browser pane `preview_start {name: "hatchling"}` (port 5173), or `npx vite --port 5173`.
