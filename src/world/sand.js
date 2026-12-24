@@ -150,9 +150,11 @@ const sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * 
 export function shellMask(x, z) {
   const wa = 2.2 * Math.sin(x * 0.071 + 1.3) + 1.1 * Math.sin(x * 0.173 + 4.1) + 0.5 * Math.sin(x * 0.41 + z * 0.13);
   const wb = 1.6 * Math.sin(x * 0.053 + 2.9) + 0.8 * Math.sin(x * 0.211 + 0.7);
-  const l1 = sst(2.4, 0.3, Math.abs(z + wa - 12.5));
-  const l2 = sst(1.5, 0.2, Math.abs(z + wb - 27)) * 0.85;
-  const l3 = sst(1.3, 0.2, Math.abs(z + wb * 0.6 - 5.5)) * 0.7;
+  // (a tide line is never ruled: it scallops and frays at the scale of a few hand spans)
+  const rg = 0.5 * Math.sin(x * 1.31 + Math.sin(z * 0.9) * 1.2) + 0.28 * Math.sin(x * 3.7 + 1.7) + 0.16 * Math.sin(x * 7.9 + z * 2.3);
+  const l1 = sst(2.4, 0.3, Math.abs(z + wa - 12.5 + rg));
+  const l2 = sst(1.5, 0.2, Math.abs(z + wb - 27 + rg * 0.8)) * 0.85;
+  const l3 = sst(1.3, 0.2, Math.abs(z + wb * 0.6 - 5.5 + rg * 0.6)) * 0.7;
   const pt = sst(0.5, 0.85, Math.sin(x * 0.21 + Math.sin(z * 0.17) * 1.7) * Math.sin(z * 0.19 + 1.0 + Math.sin(x * 0.13) * 1.3));
   return Math.max(l1, l2, l3, pt) * (1 - sst(60, 80, z));
 }
@@ -182,9 +184,11 @@ vec3 sandMasks(vec2 p, float y){
   float wb = 1.6 * sin(p.x * 0.053 + 2.9) + 0.8 * sin(p.x * 0.211 + 0.7);
   float z = p.y + wa;
   // shells gather where tides stopped: the wrack line, an older storm line, the swash edge, stray patches
-  float l1 = smoothstep(2.4, 0.3, abs(z - 12.5));
-  float l2 = smoothstep(1.5, 0.2, abs(p.y + wb - 27.0)) * 0.85;
-  float l3 = smoothstep(1.3, 0.2, abs(p.y + wb * 0.6 - 5.5)) * 0.7;
+  // (a tide line is never ruled: it scallops and frays at the scale of a few hand spans)
+  float rg = 0.5 * sin(p.x * 1.31 + sin(p.y * 0.9) * 1.2) + 0.28 * sin(p.x * 3.7 + 1.7) + 0.16 * sin(p.x * 7.9 + p.y * 2.3);
+  float l1 = smoothstep(2.4, 0.3, abs(z - 12.5 + rg));
+  float l2 = smoothstep(1.5, 0.2, abs(p.y + wb - 27.0 + rg * 0.8)) * 0.85;
+  float l3 = smoothstep(1.3, 0.2, abs(p.y + wb * 0.6 - 5.5 + rg * 0.6)) * 0.7;
   float pt = smoothstep(0.5, 0.85, sin(p.x * 0.21 + sin(p.y * 0.17) * 1.7) * sin(p.y * 0.19 + 1.0 + sin(p.x * 0.13) * 1.3));
   float sh = max(max(l1, l2), max(l3, pt)) * smoothstep(-1.5, 0.3, y) * (1.0 - smoothstep(60.0, 80.0, p.y));
   // damp where the tide reaches, and in any low ground the swash floods
