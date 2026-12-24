@@ -329,7 +329,7 @@ const FRAG = /* glsl */ `
     // strands as it ages (R = distance from each bubble's center)
     // (far away the cells are smaller than a pixel: there the lace is just its average cover, never a solid white sheet)
     float laceFar = smoothstep(12.0, 55.0, dist);
-    #define LACE(a) mix(smoothstep(mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.16, mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.05, laceRaw), (a) * (a) * 0.36 * clamp(raft, 0.0, 1.0), laceFar)
+    #define LACE(a) mix(smoothstep(mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.16, mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.05, laceRaw), (a) * (a) * 0.18 * clamp(raft, 0.0, 1.0), laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;
@@ -377,6 +377,8 @@ const FRAG = /* glsl */ `
       // each bubble is a little dome: brighter toward its crown, a dark seam where two meet
       float dome = max((1.0 - f3.r / r3) * b3, (1.0 - f4.r / r4) * b4);
       foamShade = mix(1.0, 0.72 + 0.34 * dome, nearF);
+      // (and the rafts themselves are ragged: gaps where there are no bubbles at all)
+      bub *= smoothstep(0.22, 0.5, vnoise(q * 5.3 + fw * 2.0) * 0.6 + vnoise(q * 13.0 - fw.yx * 3.0) * 0.4 + foam * 0.35);
       foam = mix(foam, bub * smoothstep(0.0, 0.2, foam), nearF);
     }
     vec3 skyIrr = sky(vec3(0.0, 1.0, 0.0), uSkyLod) * 0.85 + sky(normalize(vec3(V.x, 0.25, V.z)), uSkyLod - 1.0) * 0.15;
@@ -404,10 +406,12 @@ const FRAG = /* glsl */ `
       // without this its edge drags a smeared band of sand along with it)
       float film = distance(worldAt(suv, texture(uOpaqueDepth, suv).r), vW);
       along *= smoothstep(0.0, 0.14, film);
-      vec2 ruv = uvOf(vW + Tr * along);
-      // rays that leave the screen ease back to the straight-through view (no smeared edge texels)
-      vec2 edge = smoothstep(vec2(0.0), vec2(0.04), ruv) * smoothstep(vec2(1.0), vec2(0.96), ruv);
-      ruv = mix(suv, ruv, edge.x * edge.y);
+      // toward the edges of the screen the bending eases to nothing (there is no scene beyond the frame to bend
+      // into view). Eased by where the pixel is, not by where its ray lands, so the mapping never folds back on
+      // itself: that fold was a band of vertically smeared sand along the bottom of the frame.
+      vec2 es = smoothstep(vec2(0.0), vec2(0.14), suv) * smoothstep(vec2(1.0), vec2(0.86), suv);
+      along *= es.x * es.y;
+      vec2 ruv = clamp(uvOf(vW + Tr * along), vec2(0.002), vec2(0.998));
       float rd = texture(uOpaqueDepth, ruv).r;
       float wz = viewAt(suv, gl_FragCoord.z).z;
       // anything in front of the water (above the surface) must not leak into the refraction
@@ -427,8 +431,8 @@ const FRAG = /* glsl */ `
       vec2 hv = normalize(-V.xz + 1e-4), hl = normalize(L.xz + 1e-4);
       float back = pow(max(dot(hv, hl), 0.0), 3.0) * (1.0 - L.y * 0.55) * step(0.0, L.y);
       // (only the thin water of a crest lets the low sun through: the flat sea between them does not glow)
-      float lift = clamp(vCrest * 4.0 + vSurf * 0.9 + 0.03, 0.0, 1.6);
-      under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.11 * keyLit;
+      float lift = clamp(vCrest * 4.0 + max(vSurf - 0.14, 0.0) * 0.9 + 0.02, 0.0, 1.6);
+      under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.075 * keyLit;
       // thin water at the shore reflects less of the sky
       float thin = smoothstep(0.0, 0.08, path);
       col = mix(under, refl, F * mix(0.45, 1.0, thin));
@@ -485,6 +489,11 @@ const FRAG = /* glsl */ `
       col = win * T + mirror * (1.0 - T);
       vec3 foamBelow = skyIrr * 0.5 + uUnderColor * 0.3;
       col = mix(col, foamBelow, foam * 0.75);
+    }
+    // the far sea melts into the air above it: no knife edge at the horizon
+    if (gl_FrontFacing) {
+      vec3 hz = sky(normalize(vec3(-V.x, 0.035, -V.z)), 2.0);
+      col = mix(col, hz, smoothstep(180.0, 850.0, dist) * 0.55);
     }
     gl_FragColor = vec4(col, 1.0);
     #include <fog_fragment>
@@ -553,7 +562,7 @@ export function createWater(scene) {
     uSky: { value: null }, uSkyLod: { value: 7 }, uSunE: { value: 1 },
     uZoneCol: { value: ZONE.map(() => new THREE.Color()) },
     uSigma: { value: new THREE.Vector3(0.32, 0.075, 0.07) },
-    uSssCol: { value: new THREE.Color(0.1, 0.62, 0.5) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
+    uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 },

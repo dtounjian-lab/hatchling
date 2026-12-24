@@ -3,6 +3,8 @@
 const P = game.player; const M = (await import('/src/world/ephemeris.js')).MOMENT;
 const base = await import('/src/chapters/base.js');
 P.invuln = 999; game.skyClock.hold = true; game.ui.showHUD(false);
+// (keep the run from ending when a capture takes her into the water: the next chapter would reset the clock)
+if (game.chapter) game.chapter.caughtLock = true;
 const land = async (name, ms, x, z, yaw, pitch, sky, sibs = 10, sec = 2.2) => {
   game.setTime(ms); game.skyfx.setSkyType(window.SKY_TYPE || sky); game.skyfx.cutCube && game.skyfx.cutCube();
   const at = game.landmarks.freeNear(x, z, 1.0);
@@ -17,8 +19,9 @@ const land = async (name, ms, x, z, yaw, pitch, sky, sibs = 10, sec = 2.2) => {
   game.input.keys.add('KeyW');
   for (let i = 0; i < sec * 10; i++) { H.step(0.1); P.aimPitch = pitch; await H.sleep(6); }
   // (many frames at the real rate: the clouds and the sky cube settle)
-  for (let i = 0; i < 70; i++) { H.step(1 / 60); P.aimPitch = pitch; await H.sleep(4); }
+  // (then she pauses mid-stride while the clouds and the sky cube settle: many frames at the real rate)
   game.input.keys.delete('KeyW');
+  for (let i = 0; i < 130; i++) { H.step(1 / 60); P.aimPitch = pitch; if (i % 2) await H.sleep(3); }
   await H.shot(name, 1440);
 };
 const sea = async (name, spot, ms, sky) => {
@@ -30,20 +33,22 @@ const set = window.SKY_SET || 'both';
 if (set !== 'sunset') {
   await land('s-1', M.runStart + 4 * 60e3, 2, 40, Math.PI, 0.1, 'veil');
   await land('s-2', M.firstLight + 10 * 60e3, -5, 26, Math.PI * 0.94, 0.1, 'veil');
-  await land('s-3', M.sunrise + 7 * 60e3, 3, 14, 0.12, 0.12, 'veil', 0, 1.2);
+  await land('s-3', M.sunrise + 42 * 60e3, 3, 14, 0.12, 0.12, 'veil', 0, 1.2);
   // from the first waves, looking back at the island as the sun clears the dunes
   {
-    game.setTime(M.sunrise + 27 * 60e3); game.skyfx.setSkyType(window.SKY_TYPE || 'veil'); game.crowd.clear();
+    game.setTime(M.sunrise + 44 * 60e3); game.skyfx.setSkyType(window.SKY_TYPE || 'veil'); game.crowd.clear();
     const W = await import('/src/world/water.js');
-    P.placeAt(P.pos.clone().set(3, 0, -13), 0.2, 'swim'); P.aimPitch = 0.05; game.rig.snap(P);
-    for (let i = 0; i < 100; i++) { game.setTime(M.sunrise + 27 * 60e3); P.pos.z = -13; P.pos.x = 3; P.pos.y = W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.02; P.vel.set(0, 0, 0); P.aimPitch = 0.05; P.aimYaw = 0.2; H.step(1 / 60); await H.sleep(4); }
+    P.placeAt(P.pos.clone().set(3, W.surfaceHeight(3, -15, game.time) - 0.05, -15), 0.2, 'swim'); P.aimPitch = 0.05; P.aimYaw = 0.2; game.rig.snap(P);
+    // she floats at the surface, paddling gently toward the camera's view of the beach
+    for (let i = 0; i < 150; i++) { game.setTime(M.sunrise + 44 * 60e3); P.aimPitch = 0.04; P.aimYaw = 0.2; if (P.pos.y < W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.12) game.input.keys.add('Space'); else game.input.keys.delete('Space'); H.step(1 / 60); if (i % 2) await H.sleep(3); }
+    game.input.keys.delete('Space');
     await H.shot('s-4', 1440);
   }
 }
 if (set !== 'sunrise') {
-  await land('t-1', M.golden + 20 * 60e3, 2, 30, Math.PI, 0.08, 'towering', 6);
+  await land('t-1', M.golden + 20 * 60e3, 2, 30, Math.PI, 0.08, 'fair', 6);
   await land('t-2', M.sunset - 7 * 60e3, -4, 9.6, Math.PI * 1.03, 0.1, 'veil', 4, 1.2);
-  await sea('t-3', 'seaSunset', M.sunset - 12 * 60e3, 'towering');
+  await sea('t-3', 'seaSunset', M.sunset - 12 * 60e3, 'veil');
   P.wet = 0;
   await land('t-4', M.moonrise + 55 * 60e3, 0, 40, -0.5, 0.24, 'veil', 0, 1.2);
 }

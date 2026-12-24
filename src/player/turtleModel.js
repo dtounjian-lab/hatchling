@@ -92,6 +92,16 @@ const UV_VERT_HEAD = /* glsl */ `
   varying vec2 vTUv; varying vec2 vTUv1;
 `;
 const UV_VERT = 'vTUv = uv; vTUv1 = uv1;';
+// Backlight: with the sun (or the moon) low behind her, light wraps the edge of her shell and skin, the fine
+// roughness of scute and scale scattering it toward the lens. Without it she is a black cut-out against the sand.
+const RIM_BACK = /* glsl */ `
+  {
+    vec3 Vr = normalize(cameraPosition - vWPos), Lr = normalize(uSunDir), Nr = normalize(vWNrm);
+    float edge = pow(1.0 - max(dot(Nr, Vr), 0.0), 3.0);
+    float behind = pow(max(dot(-Vr, Lr), 0.0), 2.0) * smoothstep(-0.05, 0.02, Lr.y);
+    totalEmissiveRadiance += uSunColor * edge * behind * 0.085 * csT * max(dot(Nr, Lr) * 0.5 + 0.5, 0.0);
+  }
+`;
 // grains of sand stuck to her while she is dry (x: how sandy this part gets)
 const GLSL_SANDY = /* glsl */ `
   float sandStuck(vec3 p, float bias, float wet){
@@ -163,8 +173,9 @@ function shellMaterial(id, instanced, wet) {
           diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
         }
       `,
-      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.22, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
+      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.4, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
       fragEmissive: `
+        ${RIM_BACK}
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6));
       `,
     }
@@ -218,8 +229,9 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
         }
       `,
-      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.22, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
+      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.4, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
       fragEmissive: `
+        ${RIM_BACK}
         {
           vec3 Ls = normalize(uSunDir), nS = normalize(vWNrm);
           float wrap = max(0.0, dot(nS, Ls) * 0.5 + 0.5) - max(0.0, dot(nS, Ls));

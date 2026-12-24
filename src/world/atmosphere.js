@@ -216,11 +216,11 @@ export class Atmosphere {
         this.hemi.color.copy(this.hemi.groundColor).multiplyScalar(0.3);
         this.hemi.intensity = under ? 0 : (0.15 + 0.85 * onBeach) / 0.4;
         // nights stay darker than days even after the eye adapts
-        this.grade.exp = lerp(1, 0.74, this.night);
+        this.grade.exp = lerp(1, 0.92, this.night);
         // with the sun low a camera exposes for the sky, not the sand: the land goes to rich shadow and
         // silhouette, the horizon keeps its color
         const lowSun = smoothstep(15, 0.5, fx.info.sunEl) * (1 - smoothstep(-2, -9, fx.info.sunEl));
-        this.grade.exp *= lerp(1, 0.5, lowSun);
+        this.grade.exp *= lerp(1, 0.58, lowSun);
         this.grade.gold = smoothstep(18, 3, fx.info.sunEl) * (1 - smoothstep(-0.8, -3.2, fx.info.sunEl));
         this.grade.sat *= 1 + 0.1 * lowSun;
         this.grade.con *= 1 + 0.1 * lowSun;
@@ -238,7 +238,11 @@ export class Atmosphere {
         const twi = blueHour * (1 - smoothstep(-6, -9, el));
         this.grade.exp *= 1 - 0.18 * twi;
         // (the camera's meter follows the bright sky closely: land in front of a low sun falls toward silhouette)
-        this.grade.meter = Math.max(lowSun, twi * 0.6);
+        this.grade.meter = Math.max(lowSun * 0.6, twi * 0.4);
+        this.grade.discs = Math.max(this.grade.gold, this.night, twi);
+        // moonlight: the eye sees little color in it, and the land goes nearly to grey-blue
+        this.grade.sat *= 1 - 0.3 * this.night;
+        this.grade.gain.x *= 1 - 0.08 * this.night; this.grade.gain.z *= 1 + 0.03 * this.night;
       }
     }
     // image-based light from the sky (or the underwater light field) now carries most of the ambient
@@ -248,7 +252,7 @@ export class Atmosphere {
     const open = 1 - 0.985 * (this.interior || 0);
     this.sun.intensity *= open; this.hemi.intensity *= open;
     // (the baked sky cube runs dark against the measured sun: lifted so shade on bright sand reads as open shade)
-    this.scene.environmentIntensity = (under ? 0.45 : real ? lerp(1.6, 1.0, this.night || 0) : lerp(0.6, 0.34, this.sunW)) * ibl * open;
+    this.scene.environmentIntensity = (under ? 0.45 : real ? lerp(1.6, 1.0, Math.max(this.night || 0, (this.grade.meter || 0) * 0.7)) : lerp(0.6, 0.34, this.sunW)) * ibl * open;
     if ((this.interior || 0) > 0.5) {
       // underground there is no moonlit blue: warm, dim and close
       this.grade.sat = 0.95; this.grade.con = 1.04; this.grade.gain.set(1.06, 1.0, 0.94); this.grade.lift.set(0.004, 0.003, 0.002); this.grade.exp = 1;

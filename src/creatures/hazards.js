@@ -112,7 +112,7 @@ export class Boats {
       const w = new THREE.Group();
       w.add(src.clone());
       w.scale.setScalar(S);
-      w.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+      w.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; if (/cutout/.test(o.material.name)) o.visible = false; } });
       b.g.add(w);
       // the spinning propeller sits where the model's own is
       b.prop.position.set(0, -1.22 * S, -6.33 * S - 0.25);

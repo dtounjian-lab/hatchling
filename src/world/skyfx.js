@@ -151,8 +151,14 @@ function blueNoise2D(n, seed = 1) {
 function makeBlueNoiseVolume(n = 64, depth = 64) {
   const rank = blueNoise2D(n), N = n * n, data = new Uint8Array(N * depth);
   for (let z = 0; z < depth; z++) {
+    // each slice is the same blue pattern slid to a new place (and its values rotated): over a few frames
+    // no pixel keeps its neighbors, so the temporal resolve averages the pattern out instead of freezing it
     const shift = (z * 0.6180339887498949) % 1;
-    for (let i = 0; i < N; i++) data[z * N + i] = Math.floor((((rank[i] + 0.5) / N + shift) % 1) * 256);
+    const ox = Math.floor(((z * 0.7548776662466927) % 1) * n), oy = Math.floor(((z * 0.5698402909980532) % 1) * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const src = ((y + oy) % n) * n + ((x + ox) % n);
+      data[z * N + y * n + x] = Math.floor((((rank[src] + 0.5) / N + shift) % 1) * 256);
+    }
   }
   const tex = new THREE.Data3DTexture(data, n, n, depth);
   tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType;
@@ -183,7 +189,7 @@ export class SkyFX {
     this.cloudsOn = true;
     this.skyType = '';
     this.exposureCfg = { key: 1.2, adapt: 0.82, min: 0.2, max: 4e6 };
-    this.moonCfg = { below: -8.5, boost: 26, disc: 3.5 };
+    this.moonCfg = { below: -8.5, boost: 38, disc: 3.5 };
     this.info = { sunEl: 0, moonEl: 0, useMoon: false, E: 1, exposure: 1 };
     // what the rest of the game reads (world space, pre-exposed units)
     this.sunW = new THREE.Vector3(0, 1, 0); this.moonW = new THREE.Vector3(0, 1, 0); this.keyW = new THREE.Vector3(0, 1, 0);
@@ -427,7 +433,7 @@ export class SkyFX {
     this.scale(ATMOS.sunRadianceToRelativeLuminance, ATMOS.skyRadianceToRelativeLuminance, exposure);
     this.scale(this.primSun, this.primSky, exposure * lightGain);
     // (the air around the moon glows a little; it is not a second sun)
-    this.scale(this.glowSun, this.glowSky, exposure * moonGain * 0.4);
+    this.scale(this.glowSun, this.glowSky, exposure * moonGain * 0.22);
 
     // light colors for the scene, in the same pre-exposed units (soften the cut at the horizon)
     this.sunIrr.copy(sunUnit).multiplyScalar(exposure * smooth(-0.3, 0.6, sEl));
@@ -445,7 +451,7 @@ export class SkyFX {
     this.moonGlow.visible = vis && this.live && mEl > -3 && sEl < 2;
     this.starsMat.sunDirection.copy(sunE);
     // (under a full moon only the brighter stars show: enough of them to read as a night sky)
-    this.starsMat.intensity = 9e-5 * exposure;
+    this.starsMat.intensity = 2.2e-4 * exposure;
     if (this.stars) this.stars.visible = vis && this.live && sEl < -3;
     for (const fx of [this.aerial, this.aerialOnly]) { fx.sunDirection.copy(lightE); fx.moonDirection.copy(moonE); }
     this.clouds.sunDirection.copy(lightE);

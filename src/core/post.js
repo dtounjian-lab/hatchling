@@ -131,7 +131,8 @@ export function createPost(renderer, scene, camera, skyfx) {
       G.get('uWobble').value += (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);
       G.get('uT').value = time;
       // a little less bloom underwater, where the shafts already glow
-      bloom.intensity += (1.05 - 0.22 * g.wobble - bloom.intensity) * Math.min(1, dt * 2);
+      // (with the sun on the horizon or the moon up, less bloom: they should read as discs, not as lamps in fog)
+      bloom.intensity += ((1.05 - 0.22 * g.wobble) * (1 - 0.55 * (g.discs ?? 0)) - bloom.intensity) * Math.min(1, dt * 2);
       const eu = exposure.uniforms.uComp;
       eu.value += ((g.exp ?? 1) - eu.value) * Math.min(1, dt * 1.5);
       dof.target.copy(focusPos);
