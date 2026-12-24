@@ -164,7 +164,7 @@ Status of this list is kept here: update the line when an item is done.
 ## Phases
 
 - [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
-- [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water (built; 8 judge rounds each, gate not passed: see status. Two rounds left before the 10 round limit)
+- [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water (built; 10 judge rounds each, gate not passed and logged as stuck at the limit: see status)
 - [ ] 3. Hatching and the beach run, playable and fun (lantern egg, climb toward a growing circle of sky, clutch of 44, slower crawl, breather after an escape; choices that carry into the next life are in: see "Lineage")
 - [ ] 4. Sunset return, dusk, nesting (playable start to finish; judge gate for sunset not passed. Basics in: body pit and egg chamber pressed into the sand, closer camera, readable night; polish list in Known problems)
 - [x] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows). Live on staging and tested there: see "Phase 4b status"
@@ -393,6 +393,16 @@ the reference game's four daytime beach frames, with four real sunrise, dusk and
   front-lit cut-outs against a sunrise); the patch of water beyond a thing standing in it reads as its shade, not
   a pale ghost; old foam never closes into a solid sheet; the grade and the meter cut when the lens crosses the sea
   surface.
+- **Round 10 (after the turtle resculpt, the darker night, the driftwood and shell changes): sunrise lost (ours 30,
+  reference 42), sunset lost (ours 36, reference 40; the judge called it within noise and said ours would lead at
+  about 43 without the night frame). Ten rounds each: the limit. Logged as stuck, no more gate rounds.** Named in
+  ours this time: the turtle now as a smooth plastic dome with tidy regular scutes and no visible head from behind
+  (no longer a cone or a cutout), night sand still blue-white like snow with a hard shadow wedge and a tiny hard
+  moon, blotchy low-resolution clouds with stepping, the driftwood as an inflated tube with a stretched stripe
+  texture, oversized repeated orange scallops on tiled gravel with a hard edge, foam as flat hard-edged patches on
+  a ripple-free mirror with a ruler-straight shoreline, a razor horizon with a dark outline, a hard little sun disc
+  dimmer than its own reflection, a row of red dots on the sea horizon, houses and palms as smeared cut-outs. Named
+  as better than the reference: light and atmosphere (the sea strip, long shadows and tracks, the glow).
 - Round 8 and 9 judges still named: the turtle models (hatchling reads as a dark cutout with wire-like scale lines, the
   adult as a faceted shell with paper-thin flippers), cloud resolution and banding, driftwood texture, shells too
   large and evenly scattered, a ruled line between dark and pale sand, the swash band's ripple moire at sunset, the
