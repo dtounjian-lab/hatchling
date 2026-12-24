@@ -149,7 +149,8 @@ export class UI {
     h.classList.remove('hidden');
     $('holdArc').style.strokeDashoffset = `${252 * (1 - progress)}`;
   }
-  toast(text, kind = 'good') {
+  toast(text, kind = 'good', always = false) {
+    if (this.hush && !always) return; // [play] (a game for two has words of its own; the line to the other one is always spoken of)
     const t = document.createElement('div');
     t.className = `toast ${kind}`;
     t.textContent = text;

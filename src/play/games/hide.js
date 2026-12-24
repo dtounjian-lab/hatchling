@@ -45,6 +45,7 @@ export class HideSeek {
     line: 'Become a coral. Hold still. Do not giggle',
     solo: 'Three octopuses are pretending to be coral. Find them',
     keys: '<b>E</b> become a thing, or tap one',
+    soloKeys: '<b>E</b> tap the one you suspect. Six taps',
     icon: '', hold: 0.7,
   };
   constructor(play) {

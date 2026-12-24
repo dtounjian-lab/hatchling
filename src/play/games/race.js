@@ -32,6 +32,7 @@ export class RiverRace {
     line: 'Stay in the river. Tuck in behind to be pulled along',
     solo: 'Stay in the river. Beat your own ghost',
     keys: '<b>Shift</b> sidestep, or shove <b>E</b> fling past',
+    soloKeys: '<b>Shift</b> sidestep <b>E</b> fling past, when the ring is full',
     icon: '', hold: 2.4,
   };
 

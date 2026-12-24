@@ -284,7 +284,7 @@ class Game {
       rp.name = info.name || 'Your partner';
       rp.visible = false; // until her first snapshot arrives
       this.players.push(rp);
-      this.ui.toast(`${rp.name} is here`, 'good');
+      this.ui.toast(`${rp.name} is here`, 'good', true);
       this.audio.chirp();
     };
     N.on.leave = (slot, lost) => {
@@ -293,11 +293,11 @@ class Game {
       const rp = this.players[i];
       rp.dispose();
       this.players.splice(i, 1);
-      this.ui.toast(lost ? 'Connection lost. Trying to rejoin' : `${rp.name} swam off. Her seat is kept`, 'meh');
+      this.ui.toast(lost ? 'Connection lost. Trying to rejoin' : `${rp.name} swam off. Her seat is kept`, 'meh', true);
     };
     N.on.state = (slot, st) => { const p = this.players.find((q) => q.slot === slot); if (p) p.push(st); };
     N.on.status = (st) => {
-      if (st === 'open') this.ui.toast(this.net.peers.size ? 'Together again' : 'Room open. Share the link to play together', 'good');
+      if (st === 'open') this.ui.toast(this.net.peers.size ? 'Together again' : 'Room open. Share the link to play together', 'good', true);
     };
   }
 
@@ -1074,7 +1074,7 @@ class Game {
     if (dd < 70) {
       this.dolphinT = (this.dolphinT ?? 0) - dt;
       if (this.dolphinT <= 0) { this.dolphinT = rand(3, 6); this.audio.dolphin(clamp(1.3 - dd / 70, 0.3, 1)); }
-      if (!this.sawDolphins && dd < 50) { this.sawDolphins = true; this.ui.toast('Bottlenose dolphins, like the resident pod of Sarasota Bay', 'gold'); }
+      if (!this.sawDolphins && dd < 50 && !this.ui.hush) { this.sawDolphins = true; this.ui.toast('Bottlenose dolphins, like the resident pod of Sarasota Bay', 'gold'); }
     }
     const active = this.state === 'play' && P.alive && P.control;
     // food

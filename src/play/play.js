@@ -213,7 +213,7 @@ export class Play {
     this.foe = o ? o.name : ''; this.goneT = 0;
     this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false;
     if (this.readyFor !== `${R.n}|${R.seed}`) { this.ready = [false, false]; this.readyFor = `${R.n}|${R.seed}`; }
-    if (first) { this.sys = { ...G.sys }; G.today.quietly(true); }
+    if (first) { this.sys = { ...G.sys }; G.today.quietly(true); G.ui.hush = true; }
     Object.assign(G.sys, { food: false, shells: false, sharks: false, currents: false });
     G.hud({ meters: true });
     document.body.classList.add('playing');
@@ -230,7 +230,7 @@ export class Play {
     this.bar.classList.remove('hidden');
     this.intro.children[0].textContent = m.name;
     this.intro.children[1].textContent = this.pair ? m.line : m.solo;
-    this.intro.children[2].innerHTML = m.keys || '';
+    this.intro.children[2].innerHTML = (!this.pair && m.soloKeys) || m.keys || '';
     this.intro.classList.add('show');
     this.ready[this.me] = true;
     this.quitBtn.classList.remove('hidden');
@@ -368,7 +368,7 @@ export class Play {
     if (tell && this.pair && mid) G.net.event('pl', { k: 'bye', n: this.n });
     this.hideCard(); this.showPick(false);
     this.putAway();
-    this.phase = 'off'; this.pair = false; this.again = null;
+    this.phase = 'off'; this.pair = false; this.again = null; G.ui.hush = false;
     document.body.classList.remove('playing'); delete document.body.dataset.game;
     this.bar.classList.add('hidden');
     this.quitBtn.classList.add('hidden');

@@ -416,6 +416,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .together-row .together { flex: 1 1 0; width: auto; padding-left: 8px; padding-right: 8px; }
 .today-pause { margin-top: 8px; }
 /* the checklist: top right, under the name of the water she is in */
+body:not(.playing) #hud:has(.today-list:not(.hidden)) .toasts { top: 222px; } /* (under the list, not across it) */
 .today-list { position: absolute; top: 70px; right: 30px; width: 300px; padding: 10px 13px 9px 15px; border-radius: 14px; background: rgba(6,20,28,0.34); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .tl-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-faint); }
 .tl-head em { font-style: normal; letter-spacing: 0.05em; text-transform: none; font-size: 11px; }
@@ -539,4 +540,5 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 @media (max-width: 900px) { .pp-row { flex-wrap: wrap; max-width: 330px; } .play-end { flex-direction: column; gap: 18px; } .pb-side { width: 190px; } .pb-side i { width: 50px; } }
 .lens-splat { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .lens-splat canvas { position: absolute; inset: -4% 0 0; width: 100%; height: 108%; opacity: 0; }
+.play-end h2, .play-end .pe-sub { text-wrap: balance; } /* (never one word alone on the last line) */
 /* ---- [/play] */
