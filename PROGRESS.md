@@ -1,0 +1,81 @@
+# Hatchling "next": progress log
+
+Branch `next`. Deploy only with `npm run build && npx wrangler deploy --name hatchling-next`.
+Never touch `main`, never deploy without `--name hatchling-next`. Tests stay silent (`?nolock`).
+Reference shots live in `.ref/` (gitignored, never commit or ship).
+
+If context was reset: read this file top to bottom, then `git log --oneline | head -30`, then continue
+with the first unchecked item under "Next".
+
+## How to run and capture
+
+- Dev server: Browser pane `preview_start {name: "hatchling"}` (port 5173), or `npx vite --port 5173`.
+- Headless real-GPU captures (Chrome + ANGLE Metal, silent): `node tools/shot.mjs --url "/?ch=1&q=high" --eval "await H.spot('beachDay'); await H.shot('name')" --out .shots/dir`
+  (`--run file.js` for longer scripts; helpers `H.shot/png/page/spot/step/sleep`).
+- `window.bench` (src/core/bench.js): `setupSpot`, `capture`, `spot` (timing), `play` (scripted playthrough).
+- "Before" set: `docs/before/*.jpg` (22 shots, all 8 chapters, High, 1440x900 viewport).
+
+## The 10 things that hurt realism most (before)
+
+1. Sand is untextured blurred noise; at hatchling height it reads as fog or snow. No grains, pebbles, shells, debris.
+2. The turtle is glossy plastic: sphere parts, noisy Voronoi scales, cartoon yellow-ringed eyes, no sand on her.
+3. No clouds at all; the sky is an empty gradient, so sunrise and sunset have nothing to light.
+4. Gulls, crabs, people, houses and boats are primitive shapes (stick people, box houses with grid windows).
+5. Nothing is grounded: no contact shadows or ambient occlusion, objects float on the sand.
+6. Camera sits high above and behind her; the beach is a flat empty plane instead of a landscape seen from 3 cm up.
+7. Eggs are perfect spheres with a painted streak texture; the torn shell is a noisy cutout; no view from inside.
+8. Surf and shallows: no real breaking wave shape, rainbow blotches from caustic dispersion, blurry swash.
+9. Reef and seabed: flat green boulders, primitive coral, hard polygon silhouettes through the refraction.
+10. Post: heavy vignette, smeary depth of field and moon bloom give a toy look; night scenes are one flat blue.
+
+## Decisions
+
+- World axes: +x north, +y up, +z east (land). The Gulf is west (-z). Sunrise over the dunes (+z), sunset over the Gulf (-z).
+- Scale is not physical: a hatchling is ~0.34 units long, an adult ~2 units. Sand texel density and debris size follow
+  the player's size per chapter, so grains read correctly for a 5 cm hatchling and for a 1 m adult.
+- Turtle stays a rigid-part rig (shell, body, head, eyes, 4 flippers, tail) so the instanced crowd keeps working;
+  parts come from Blender with baked normal/AO/mask maps, species color is applied in the shader. Fallback: improve the procedural one.
+- Sky and clouds: @takram/three-atmosphere + @takram/three-clouds as postprocessing effects (three stays < 0.188).
+  Sky cube for water reflections is re-rendered with clouds (amortized). Fallback: own raymarcher.
+- People on the beach at dawn are removed as a hazard (crude and not believable before sunrise); hazards are ghost crabs,
+  gulls at first light, holes, furniture, and lights.
+- Asset pipeline: raw downloads in `assets_src/` (gitignored), shipped files in `public/assets/` (WebP textures, meshopt GLB).
+  KTX2 tools are not installable without a pkg installer, so textures are WebP. Every asset is logged in CREDITS.md.
+- Headless Chrome via puppeteer-core is the capture tool; the visible Browser pane is used for pacing checks.
+
+## Phases
+
+- [ ] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows)
+- [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water
+- [ ] 3. Hatching and the beach run, playable and fun
+- [ ] 4. Sunset return, dusk, nesting
+- [ ] 5. Underwater chapters
+- [ ] 6. Fun pass, audio, photo mode
+- [ ] 7. Performance, all species, final polish
+
+## Done
+
+- Branch `next` created and pushed; `.ref/` saved and gitignored.
+- Before set captured (docs/before).
+- tools/shot.mjs headless capture tool.
+
+## In flight (parallel agents, started in phase 1)
+
+- CC0 asset fetch (Poly Haven, ambientCG, Smithsonian): sand, rocks, driftwood, shells, coral.
+- Blender: turtle parts with baked maps.
+- Blender: gull and ghost crab, rigged with animations.
+- Blender: beach props kit (eggs, torn eggshells, shells, pebbles, wrack, sea oats, nest stakes).
+- Spike: takram atmosphere + clouds in plain three.js with our postprocessing version (tools/demos).
+
+## Next
+
+- Phase 1 engine work: hatchling-height camera, scanned triplanar sand with near-field displacement, debris scatter,
+  SSAO/contact shadows, lighting for the judging rounds.
+
+## Numbers
+
+(frame times per tier go here)
+
+## Known problems
+
+(none logged yet)

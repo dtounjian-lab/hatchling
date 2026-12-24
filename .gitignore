@@ -4,3 +4,5 @@ dist
 .DS_Store
 .shots
 .ref
+assets_src
+tools/blender/out
