@@ -304,6 +304,13 @@ export class Atmosphere {
         // moonlight: the eye sees little color in it, and the land goes nearly to grey-blue
         this.grade.sat *= 1 - 0.3 * this.night;
         this.grade.gain.x *= 1 - 0.08 * this.night; this.grade.gain.z *= 1 + 0.03 * this.night;
+        // deep night: a low-light camera, not day through a blue filter. Darker, softer, quieter
+        // (still readable: she has a nest to dig)
+        const deep = this.night * smoothstep(-8, -14, el);
+        this.grade.exp *= 1 - 0.3 * deep;
+        this.grade.con *= 1 - 0.1 * deep;
+        this.grade.sat *= 1 - 0.14 * deep;
+        this.grade.lift.z += 0.012 * deep; this.grade.lift.y += 0.006 * deep;
       }
     }
     // image-based light from the sky (or the underwater light field) now carries most of the ambient

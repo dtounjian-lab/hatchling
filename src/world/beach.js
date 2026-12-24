@@ -6,6 +6,7 @@ import { Assets } from '../core/assets.js';
 import { setSkyline } from './skyfx.js';
 import { groundHeight, WORLD } from './terrain.js';
 import { rand, fbm2, mulberry32 } from '../core/util.js';
+import { simplified, simplifierReady } from '../core/simplify.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
@@ -296,6 +297,7 @@ export function createBeach(scene) {
     return g;
   }
   async function loadBackdrop(tier) {
+    await simplifierReady;
     if (!(await Assets.exists('models/backdrop_houses.glb')) || !(await Assets.exists('models/backdrop_plants.glb'))) return false;
     const [HG, PG] = await Promise.all([Assets.model('backdrop_houses'), Assets.model('backdrop_plants')]);
     const R = mulberry32(90417);
@@ -328,19 +330,24 @@ export function createBeach(scene) {
     const placed = [];
     if (kinds.length) {
       houses.visible = false; roofs.visible = false;
-      homes.forEach(([x, z], i) => {
+      homes.forEach(([x, z0], i) => {
+        // (not a row of models on a shelf: some lots are empty and overgrown, the houses stand at different
+        // depths behind the dune, each turned its own way)
+        if (rr(0, 1) < 0.22) return;
+        const z = z0 + rr(-3, 12);
+        homes[i][1] = z;
         // (the model keeps its own scale node: place it through a parent)
         const h = new THREE.Group();
-        h.add(kinds[i % kinds.length].clone());
-        const sc = rr(0.95, 1.12);
+        h.add(kinds[Math.floor(rr(0, kinds.length - 0.001))].clone());
+        const sc = rr(0.86, 1.14);
         h.position.set(x, groundHeight(x, z) + 0.1, z);
-        h.rotation.y = Math.PI + rr(-0.09, 0.09);
+        h.rotation.y = Math.PI + rr(-0.32, 0.32);
         h.scale.setScalar(sc);
         // (the houses and the dune plants shade the beach through the skyline strip, not the shadow map:
         // drawn into it they cost half a million triangles a frame for shadows that fall outside its box)
         h.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; o.userData.shadowDone = true; } });
         group.add(h);
-        placed.push([x, z, sc, kinds[i % kinds.length].name]);
+        placed.push([x, z, sc, h.children[0].name]);
       });
       // a dune walkover from one of the houses down to the open beach
       const bw = HG.scene.getObjectByName('boardwalk_section');
@@ -399,15 +406,17 @@ export function createBeach(scene) {
       const free = (x, z, pad) => homes.every(([hx, hz]) => Math.abs(x - hx) > 9 + pad || Math.abs(z - hz) > 8 + pad);
       // [node, count, z range, scale range, keep clear of houses by]
       const PLANTS = [
-        ['palm_sabal_a', 12, [106, 152], [0.9, 1.25], 1], ['palm_sabal_b', 14, [100, 150], [0.85, 1.2], 1], ['palm_coconut', 6, [112, 150], [0.9, 1.15], 2],
-        ['sea_grape_a', 22, [92, 124], [0.8, 1.3], 0], ['sea_grape_b', 26, [90, 128], [0.8, 1.3], 0],
-        ['saw_palmetto', 46, [94, 138], [0.8, 1.4], 0], ['dune_grass_clump', 1100, [79, 150], [1.3, 2.6], -6],
+        // (a barrier island is mostly green from the beach: the houses show through gaps in sea grape and palm)
+        ['palm_sabal_a', 26, [104, 152], [0.85, 1.4], 0], ['palm_sabal_b', 30, [100, 150], [0.8, 1.35], 0], ['palm_coconut', 12, [110, 150], [0.9, 1.3], 1],
+        ['sea_grape_a', 60, [92, 128], [0.8, 1.7], -2], ['sea_grape_b', 70, [90, 130], [0.8, 1.8], -2],
+        ['saw_palmetto', 100, [92, 138], [0.8, 1.5], -2], ['dune_grass_clump', 1100, [79, 150], [1.3, 2.6], -6],
       ];
       for (const [name, count0, zr, sr, pad] of PLANTS) {
         const src = PG.scene.getObjectByName(name);
         if (!src || !src.isMesh) continue;
         const count = Math.round(count0 * (low ? 0.4 : med ? 0.7 : 1));
-        const im = new THREE.InstancedMesh(bakeNode(src), plantMat, count);
+        // (seen from the beach these are a long way off: under half their triangles hold the shapes)
+        const im = new THREE.InstancedMesh(name === 'dune_grass_clump' ? bakeNode(src) : simplified(bakeNode(src), 0.42, 0.05), plantMat, count);
         let k = 0;
         for (let i = 0; i < count * 30 && k < count; i++) {
           const x = rr(-170, 170), z = rr(zr[0], zr[1]);

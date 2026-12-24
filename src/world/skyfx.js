@@ -456,7 +456,9 @@ export class SkyFX {
 
     this.skyMat.sunDirection.copy(sunE);
     this.skyMat.moonDirection.copy(moonE);
-    this.skyMat.lunarRadianceScale = M.disc;
+    // (deep in the night the exposure is so long that the moon would burn into a ball of light: hold its
+    // disc down so it stays a disc, small and sharp, with only a thin halo from the lens)
+    this.skyMat.lunarRadianceScale = M.disc * Math.min(1, Math.pow(1500 / Math.max(1, exposure), 0.85));
     this.moonGlow.material.sunDirection.copy(moonE);
     const vis = !under;
     this.sky.visible = vis && this.live;

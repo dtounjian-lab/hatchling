@@ -324,12 +324,15 @@ const FRAG = /* glsl */ `
     // one irregular field from both scales, so no two holes are the same oval
     float laceRaw = f1.r * 0.6 + f2.r * 0.4 + fw.x * 0.22;
     // ... and the foam itself comes in rafts: thick here, nearly gone there
-    float raft = 0.2 + 1.15 * vnoise(q * 0.31 + vec2(uTime * 0.02, -uTime * 0.05));
+    // (two sizes of raft, and real gaps between them: spent foam gathers in islands and long streaks with
+    // open water around them, it does not lie on the sea like a net)
+    float raft = 0.08 + 1.4 * smoothstep(0.3, 0.82, vnoise(q * 0.31 + vec2(uTime * 0.02, -uTime * 0.05)) * 0.62 + vnoise(q * vec2(0.07, 0.16) + vec2(3.1, -uTime * 0.03)) * 0.55);
     // foam is white water full of round holes: tiny when it is fresh, opening into a lace of
     // strands as it ages (R = distance from each bubble's center)
     // (far away the cells are smaller than a pixel: there the lace is just its average cover, never a solid white sheet)
     float laceFar = smoothstep(12.0, 55.0, dist);
-    #define LACE(a) mix(smoothstep(mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.16, mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.05, laceRaw), (a) * (a) * 0.18 * clamp(raft, 0.0, 1.0), laceFar)
+    // (where there is little foam the walls of the cells go too: thin cover leaves scattered flecks, not the whole lattice)
+    #define LACE(a) mix(smoothstep(mix(1.0, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.16, mix(1.0, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.05, laceRaw), (a) * (a) * 0.18 * clamp(raft, 0.0, 1.0), laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;
