@@ -779,7 +779,7 @@ class Game {
     }
     this.godrays.update(cam, sh.active ? 0 : rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size);
     const onLand = P.mode === 'land' || P.mode === 'locked';
-    this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : lerp(0.72, 1.15, this.day));
+    this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : lerp(0.72, 1.15, this.day), !under && this.atmos.real ? this.skyfx.wb : null);
     // on the sand the lens is a macro lens at a hatchling's eye level: the far beach falls softly out of focus
     const small = clamp(1 - (P.size - 0.34) / 1.2, 0, 1);
     this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? 1.2 + 3.0 * small : 1.0;

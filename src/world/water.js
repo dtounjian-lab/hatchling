@@ -192,7 +192,7 @@ const FRAG = /* glsl */ `
   uniform sampler2D uOpaque; uniform sampler2D uOpaqueDepth;
   uniform mat4 uProj; uniform mat4 uInvProj; uniform mat4 uInvViewProj; uniform vec2 uInvRes;
   uniform samplerCube uSky; uniform float uSkyLod;
-  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol;
+  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio;
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1;
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
   uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn;
@@ -436,7 +436,8 @@ const FRAG = /* glsl */ `
       // ---- foam, lit like any rough white surface
       // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
       vec3 foamCol = 0.9 * (uSunColor * uSunE * (0.3 + 0.7 * max(dot(Nm, L), 0.0)) * sunUp / PI + skyIrr);
-      foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0);
+      // (sea sparkle in the breaking foam: a rare night, not every night)
+      foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0) * uBio;
       // (a thin raft of bubbles lets the water and the sand show through)
       // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
       col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));
@@ -534,7 +535,7 @@ export function createWater(scene) {
     uSky: { value: null }, uSkyLod: { value: 7 }, uSunE: { value: 1 },
     uZoneCol: { value: ZONE.map(() => new THREE.Color()) },
     uSigma: { value: new THREE.Vector3(0.32, 0.075, 0.07) },
-    uSssCol: { value: new THREE.Color(0.1, 0.62, 0.5) },
+    uSssCol: { value: new THREE.Color(0.1, 0.62, 0.5) }, uBio: { value: 0 },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 },
@@ -604,7 +605,14 @@ export function createWater(scene) {
       const lightK = fx ? Math.min(1.4, (fx.skyIrr + (0.2126 * fx.keyIrr.r + 0.7152 * fx.keyIrr.g + 0.0722 * fx.keyIrr.b) * Math.max(fx.keyW.y, 0)) / 5.2) : -1;
       // color of optically deep water seen from above, per zone
       ZONE.forEach((Z, i) => {
-        if (lightK >= 0) tmp.copy(Z.day).multiplyScalar(0.17 * lightK).lerp(new THREE.Color(0.06, 0.05, 0.08).multiplyScalar(lightK), warm * 0.25);
+        if (lightK >= 0) {
+          // the sea's own color is the light it scatters back: it takes the color of that light, and with the
+          // sun low little of it gets in at all (the surface is then mostly a mirror of the sky)
+          const I = fx.illum, im = Math.max(I.r, I.g, I.b, 1e-12), low = 0.3 + 0.7 * smoothstep(0.0, 0.42, fx.keyW.y);
+          tmp.copy(Z.day).multiplyScalar(0.17 * lightK * low);
+          tmp.r *= I.r / im; tmp.g *= I.g / im; tmp.b *= I.b / im;
+          tmp.lerp(new THREE.Color(0.06, 0.05, 0.08).multiplyScalar(lightK), warm * 0.25);
+        }
         else { tmp.copy(Z.night).lerp(Z.day, day).multiplyScalar(lerp(0.2, 0.16, day)); tmp.lerp(new THREE.Color(0.06, 0.05, 0.08), warm * 0.25); }
         uniforms.uZoneCol.value[i].copy(tmp);
       });

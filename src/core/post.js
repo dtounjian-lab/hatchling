@@ -37,6 +37,26 @@ class ClampEffect extends Effect {
   }
 }
 
+// Film curve that keeps hue. Per-channel curves (ACES, AgX) bend colors on their way to white: the bright blue sky
+// near the sun went purple under one, sunset orange went salmon pink under the other. Here one curve is applied to a
+// brightness norm and the color rides along with it; only the very brightest tones give up their color, as on film.
+const FILM_FRAG = /* glsl */ `
+void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+  vec3 c = max(inputColor.rgb, 0.0);
+  float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float peak = max(c.r, max(c.g, c.b));
+  float m = max(mix(L, peak, 0.7), 1e-5);
+  float y = clamp((m * (2.51 * m + 0.03)) / (m * (2.43 * m + 0.59) + 0.14), 0.0, 1.0);
+  vec3 o = c * (y / m);
+  float w = smoothstep(0.6, 1.0, y);
+  o = mix(o, vec3(y), w * w * 0.85);
+  outputColor = vec4(min(o, 1.0), inputColor.a);
+}
+`;
+class FilmEffect extends Effect {
+  constructor() { super('FilmEffect', FILM_FRAG); }
+}
+
 class GradeEffect extends Effect {
   constructor() {
     super('GradeEffect', GRADE_FRAG, {
@@ -49,6 +69,7 @@ class GradeEffect extends Effect {
   }
 }
 
+const ONE3 = new THREE.Vector3(1, 1, 1);
 export function createPost(renderer, scene, camera, skyfx) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   const scenePass = new ScenePass(scene, camera);
@@ -68,8 +89,7 @@ export function createPost(renderer, scene, camera, skyfx) {
   const dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 4, worldFocusRange: 30, bokehScale: 1.0, resolutionScale: 0.5 });
   dof.target = new THREE.Vector3();
   const bloom = new BloomEffect({ intensity: 1.05, luminanceThreshold: 0.72, luminanceSmoothing: 0.28, mipmapBlur: true, radius: 0.72 });
-  // AgX: highlights roll off to white the way a camera's do (ACES turned the bright sky near the sun purple)
-  const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+  const tone = new FilmEffect();
   const grade = new GradeEffect();
   const vignette = new VignetteEffect({ offset: 0.34, darkness: 0.42 });
   const dofPass = new EffectPass(camera, dof);
@@ -94,12 +114,13 @@ export function createPost(renderer, scene, camera, skyfx) {
       smaaPass.renderToScreen = !!t.smaa;
       finalPass.renderToScreen = !t.smaa;
     },
-    update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72) {
+    update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72, wb = null) {
+      const wu = exposure.uniforms.uWB.value;
+      if (wb) wu.lerp(wb, Math.min(1, dt * 4)); else wu.lerp(ONE3, Math.min(1, dt * 4));
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
-      // (AgX is flatter and paler than the old curve: the grade gives back a little color and contrast)
-      G.get('uSat').value += (g.sat * 1.16 - G.get('uSat').value) * Math.min(1, dt * 2);
-      G.get('uCon').value += (g.con * 1.1 - G.get('uCon').value) * Math.min(1, dt * 2);
+      G.get('uSat').value += (g.sat - G.get('uSat').value) * Math.min(1, dt * 2);
+      G.get('uCon').value += (g.con - G.get('uCon').value) * Math.min(1, dt * 2);
       G.get('uGain').value.lerp(g.gain, Math.min(1, dt * 2));
       G.get('uLift').value.lerp(g.lift, Math.min(1, dt * 2));
       G.get('uWobble').value += (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);

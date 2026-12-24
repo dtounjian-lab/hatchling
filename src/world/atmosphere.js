@@ -217,6 +217,12 @@ export class Atmosphere {
         this.hemi.intensity = under ? 0 : (0.15 + 0.85 * onBeach) / 0.4;
         // nights stay darker than days even after the eye adapts
         this.grade.exp = lerp(1, 0.62, this.night);
+        // with the sun low a camera exposes for the sky, not the sand: the land goes to rich shadow and
+        // silhouette, the horizon keeps its color
+        const lowSun = smoothstep(15, 0.5, fx.info.sunEl) * (1 - smoothstep(-2, -9, fx.info.sunEl));
+        this.grade.exp *= lerp(1, 0.6, lowSun);
+        this.grade.sat *= 1 + 0.22 * lowSun;
+        this.grade.con *= 1 + 0.06 * lowSun;
         // the model's twilight runs to purple: pull the blue hour back toward blue
         const el = fx.info.sunEl;
         const blueHour = smoothstep(-1.5, -5, el) * (1 - 0.35 * smoothstep(-9, -14, el));

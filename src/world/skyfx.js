@@ -166,6 +166,7 @@ export class SkyFX {
     // what the rest of the game reads (world space, pre-exposed units)
     this.sunW = new THREE.Vector3(0, 1, 0); this.moonW = new THREE.Vector3(0, 1, 0); this.keyW = new THREE.Vector3(0, 1, 0);
     this.sunIrr = new THREE.Color(); this.moonIrr = new THREE.Color(); this.keyIrr = new THREE.Color();
+    this.wb = new THREE.Vector3(1, 1, 1); this.wbCfg = { tint: 0.85, temp: 0.12 };
     this.skyIrr = 0;
     this.version = 0; // bumps when the cube finishes a round (for the PMREM refresh)
     this.cubeEvery = 2;
@@ -345,6 +346,23 @@ export class SkyFX {
     if (useMoon) { Pb.sunDirection.copy(sunE); Pb.update(); eTwilight = (0.2126 * c0.x + 0.7152 * c0.y + 0.0722 * c0.z) * Math.sqrt(Math.PI); }
     const keyUnit = useMoon ? moonUnit : sunUnit, keyEl = useMoon ? mEl : sEl;
     const eKey = lum(keyUnit) * Math.max(0, Math.sin(radians(keyEl)));
+    // the color of all the light falling on level ground (key light plus sky): what a camera would balance for
+    {
+      const sk = Math.sqrt(Math.PI), sinK = Math.max(0, Math.sin(radians(keyEl)));
+      Pb.sunDirection.copy(lightE); Pb.update();
+      const I = (this.illum ||= new THREE.Color());
+      I.setRGB((keyUnit.r * sinK + c0.x * sk) * lightGain, (keyUnit.g * sinK + c0.y * sk) * lightGain, (keyUnit.b * sinK + c0.z * sk) * lightGain);
+      if (useMoon) { Pb.sunDirection.copy(sunE); Pb.update(); I.r += c0.x * sk; I.g += c0.y * sk; I.b += c0.z * sk; }
+      // White balance. The three-wavelength sky model runs short of green: left alone, daylight is pinkish, sunset
+      // is rose where it should be gold and twilight is magenta where it should be blue. The tint (green against
+      // magenta) is corrected almost fully; the warm-cool axis is left nearly alone, so golden hour stays golden
+      // and the blue hour stays blue.
+      const m = Math.max(I.r, I.g, I.b, 1e-12), r = I.r / m, g = Math.max(I.g / m, 0.05), b = Math.max(I.b / m, 0.05);
+      const W = this.wbCfg, gG = Math.min(Math.pow(((r + b) * 0.5) / g, W.tint), 2.4);
+      const gR = Math.pow(b / Math.max(r, 0.05), W.temp), gB = Math.pow(r / b, W.temp);
+      const k = (0.2126 * r + 0.7152 * g + 0.0722 * b) / (0.2126 * r * gR + 0.7152 * g * gG + 0.0722 * b * gB);
+      this.wb.set(gR * k, gG * k, gB * k);
+    }
     const E = (eKey + eSky) * lightGain + eTwilight;
     const X = this.exposureCfg;
     const exposure = Math.min(X.max, Math.max(X.min, X.key * Math.pow(1.8 / Math.max(E, 1e-12), X.adapt)));

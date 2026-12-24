@@ -39,7 +39,7 @@ const ADAPT = /* glsl */ `
 `;
 
 const APPLY = /* glsl */ `
-  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp;
+  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp; uniform vec3 uWB;
   in vec2 vUv;
   layout(location = 0) out vec4 o;
   void main(){
@@ -50,7 +50,8 @@ const APPLY = /* glsl */ `
     vec4 c = texture(tInput, vUv);
     // every frame passes through here before the blurs (focus, bloom): keep it finite, so a
     // single NaN or infinite pixel can never be smeared into a black frame
-    vec3 rgb = clamp(c.rgb * e, 0.0, 380.0);
+    // white balance (see SkyFX.wb): the camera's, not the light's
+    vec3 rgb = clamp(c.rgb * e * uWB, 0.0, 380.0);
     o = vec4(mix(rgb, vec3(0.0), isnan(rgb)), c.a);
   }
 `;
@@ -76,7 +77,7 @@ export class ExposurePass extends Pass {
     this.adaptMat = mk(ADAPT, { tLum: { value: this.lum.texture }, tPrev: { value: null }, uDt: { value: 0 }, uLod: { value: 6 }, uReset: { value: 1 } });
     this.applyMat = mk(APPLY, {
       tInput: { value: null }, tAdapted: { value: null },
-      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 },
+      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     });
     this.uniforms = this.applyMat.uniforms;
   }
