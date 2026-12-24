@@ -90,16 +90,25 @@ Co-op design notes to honor while building phases 1 to 4:
 - World clock (time of day, tide/swash phase, cloud seed and wind offset) comes from shared state, never from
   local wall time, so both players see the same sky and the same wave.
 
+## Where this stands (2026-12-24, end of the overnight run)
+
+Done and on staging: phases 1, 3 (with lineage), 4 basics, 4b (co-op), 5 (the sea, the wreck, the trench), 6.1
+(treasure hunt) and 6.2 (jellyfish music), photo mode, performance pass, all five species through all eight
+chapters, before and after shots (`docs/before`, `docs/after`).
+Open: the phase 2 judge gate (stuck after nine rounds each: logged), phase 6 items 3 to 6 (not started), the
+surfacing wash in chapter III, the turtle models. Not verified by a person: everything was driven by scripts in
+headless Chrome; nobody has played it with hands, and no sound was ever played in testing.
+
 ## Phases
 
 - [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
 - [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water (built; 8 judge rounds each, gate not passed: see status. Two rounds left before the 10 round limit)
 - [ ] 3. Hatching and the beach run, playable and fun (lantern egg, climb toward a growing circle of sky, clutch of 44, slower crawl, breather after an escape; choices that carry into the next life are in: see "Lineage")
-- [ ] 4. Sunset return, dusk, nesting (basics in: body pit and egg chamber pressed into the sand, closer camera, readable night; polish list in Known problems)
+- [ ] 4. Sunset return, dusk, nesting (playable start to finish; judge gate for sunset not passed. Basics in: body pit and egg chamber pressed into the sand, closer camera, readable night; polish list in Known problems)
 - [x] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows). Live on staging and tested there: see "Phase 4b status"
 - [x] 5. Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, growth, tight spaces) and the dark jellyfish trench leading to it. Built and on staging: see "Phase 5 status" for what is still fake
 - [ ] 6. In order: (1) two-player treasure hunt: built, tested in two windows and solo; (2) jellyfish music: built (the trench rings, the choir's tune opens the captain's door); (3) daily missions, (4) shared reef, (5) follower hatchlings, (6) field guide / scrapbook / accessories: not started (kept in IDEAS.md)
-- [ ] 7. Performance, all species, final polish (plus fun pass, audio, photo mode where not already done)
+- [ ] 7. Performance (measured, see Numbers), all species (pass), photo mode (in). Not done: a fun pass by a human hand, audio check (tests are silent by rule), moving-frame judging
 
 ## Done
 
@@ -143,19 +152,19 @@ Loading gotchas learned the hard way:
 
 ## Deploys
 
-- Staging: https://hatchling-next.my-labs.workers.dev (first deploy 2026-12-23 22:05, pipeline check only; phase 1 deploy verified:
-  root and assets 200, private paths 404, live `hatchling` still on its old bundle).
-  **Since 2026-12-24 staging is deployed with the room server config, always:**
+- **Staging: https://hatchling-next.my-labs.workers.dev** (worker `hatchling-next`, with the room server).
+  Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
-  (the plain `--name hatchling-next` deploy would drop the co-op server). Last deploy: commit 5d43e15, bundle `index-CPn22qSG.js`;
-  `/` and `/room/health` 200; `/.wrangler/...`, `/wrangler.jsonc`, `/wrangler.next.jsonc`, `/worker/index.js`, `/.ref/1.webp`, `/PROGRESS.md` 404;
-  live `hatchling` still `index-fZxJQt2t.js`.
-- Co-op plumbing exists and passes `node tools/coop-test.mjs` against `npx wrangler dev -c wrangler.next.jsonc --port 8787`
-  (worker/index.js Durable Object `Room`, src/net/net.js, src/net/remotePlayer.js, `?room=<code>` in the URL). Chapter, world and
-  rescue syncing are phase 4b work.
-  `npm run build && npx --yes wrangler@latest deploy --name hatchling-next`, then curl `/`, an asset, and confirm
-  `/.wrangler/...`, `/wrangler.jsonc`, `/.ref/1.webp` return 404. The live `hatchling` worker must keep its old bundle
-  (`assets/index-fZxJQt2t.js` as of 2026-12-23).
+  (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- Last deploy 2026-12-24, commit 3f28fee, bundle `index-BJ3yMmid.js`. Verified by curl: `/`, `/room/health` and
+  `/assets/models/wreck.glb` 200; `/.wrangler/cache/wrangler-account.json`, `/wrangler.jsonc`, `/wrangler.next.jsonc`,
+  `/worker/index.js`, `/.ref/1.webp`, `/PROGRESS.md`, `/src/main.js`, `/docs/after/...` 404.
+- The live game https://hatchling.my-labs.workers.dev still serves its old bundle `index-fZxJQt2t.js` (checked after
+  every staging deploy). `main` was never touched.
+- On staging after the last deploy: all 28 two-window checks pass (`node tools/coop-test.mjs <staging>`: 13 features,
+  6 full playthrough in two windows, 9 treasure hunt); first visit 32.3 MB and 159 requests to the title, 52.9 MB
+  with the sea, no errors or warnings (`node tools/loadsize.mjs <staging>`).
+- Local room server for tests: `npx wrangler dev -c wrangler.next.jsonc --port 8787` on a fresh build (stop it after).
 
 ## Phase 4b status: co-op slice (done, on staging)
 
