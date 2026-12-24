@@ -354,7 +354,7 @@ export class Garden {
     const S = this.site, dCam = Math.hypot(cam.position.x - S.x, cam.position.z - S.z);
     // (in a life it is only there once something grows in it: an empty ring of stones on the reef means nothing to anyone)
     const show = dCam < 150 && cam.position.z < -60 && (G.chapterIndex === 8 || this.planted > 0);
-    if (show !== this.shown) { this.shown = show; this.group.visible = show; }
+    if (show !== this.shown || this.group.visible !== show) { this.shown = show; this.group.visible = show; }
     // (things a hand across are not drawn from across the reef)
     if (show) {
       this.relics.visible = dCam < 55;
