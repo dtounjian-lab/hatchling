@@ -17,7 +17,7 @@ const nestY = () => groundHeight(NEST.x, NEST.z);
 // sand gives way and there is sky.
 const CH_R = 0.86; // chamber radius
 export class Hatching extends Chapter {
-  static meta = { num: 'Chapter I', title: 'Hatching', sub: 'Before dawn on Casey Key, under half a meter of sand, something stirs.', mood: 'night' };
+  static meta = { num: 'Chapter I', title: 'Hatching', sub: 'Before dawn on Casey Key, under half a meter of sand, something stirs', mood: 'night' };
 
   enter() {
     const G = this.game, P = G.player, N = G.nestInterior;
@@ -263,7 +263,7 @@ export class Hatching extends Chapter {
 
 // ============================================================== II The Run to the Sea
 export class Run extends Chapter {
-  static meta = { num: 'Chapter II', title: 'The Run to the Sea', sub: 'The moon is going down over the Gulf. Follow it to the water before the gulls wake.', mood: 'night' };
+  static meta = { num: 'Chapter II', title: 'The Run to the Sea', sub: 'The full moon is going down over the Gulf. Follow it to the water before the gulls wake', mood: 'night' };
 
   enter() {
     const G = this.game, P = G.player;
@@ -501,7 +501,7 @@ export class Run extends Chapter {
 
 // ============================================================== VIII Nesting
 export class Nesting extends Chapter {
-  static meta = { num: 'Chapter VIII', title: 'Nesting', sub: 'Back to the sand of Casey Key, where it all began.', mood: 'nest' };
+  static meta = { num: 'Chapter VIII', title: 'Nesting', sub: 'Back to the sand of Casey Key, where it all began', mood: 'nest' };
 
   enter() {
     const G = this.game, P = G.player;

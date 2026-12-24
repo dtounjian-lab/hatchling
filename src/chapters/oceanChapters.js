@@ -13,7 +13,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
 // ============================================================== III Breaking the Surf
 export class Surf extends Chapter {
-  static meta = { num: 'Chapter III', title: 'Breaking the Surf', sub: 'Sunrise. The ocean pushes back. Push harder.', mood: 'night' };
+  static meta = { num: 'Chapter III', title: 'Breaking the Surf', sub: 'First light breaks over the dunes behind you. The sea pushes back. Push harder', mood: 'night' };
 
   enter() {
     const G = this.game, P = G.player;
@@ -150,7 +150,7 @@ const MULTS = [1, 1, 1.15, 1.3, 1.45];
 const ZONE_START = [-80, -80, -420, -720, -1050];
 
 export class Growing extends Chapter {
-  static meta = { num: 'Chapter IV', title: 'Growing Up', sub: 'Eat. Grow. Go deeper.', mood: 'reef' };
+  static meta = { num: 'Chapter IV', title: 'Growing Up', sub: 'Eat. Grow. Go deeper', mood: 'reef' };
 
   enter() {
     const G = this.game, P = G.player;
@@ -346,7 +346,7 @@ export class Growing extends Chapter {
 
 // ============================================================== V The Gathering
 export class Gathering extends Chapter {
-  static meta = { num: 'Chapter V', title: 'The Gathering', sub: 'You are not alone out here.', mood: 'gathering' };
+  static meta = { num: 'Chapter V', title: 'The Gathering', sub: 'You are not alone out here', mood: 'gathering' };
 
   enter() {
     const G = this.game, P = G.player;
@@ -482,7 +482,7 @@ export class Gathering extends Chapter {
 
 // ============================================================== VI Finding a Mate
 export class Mate extends Chapter {
-  static meta = { num: 'Chapter VI', title: 'Finding a Mate', sub: 'One turns from the gathering toward you.', mood: 'gathering' };
+  static meta = { num: 'Chapter VI', title: 'Finding a Mate', sub: 'One turns from the gathering toward you', mood: 'gathering' };
 
   enter() {
     const G = this.game, P = G.player;
@@ -600,7 +600,7 @@ export const LANES = [{ z: -600, count: 2 }, { z: -470, count: 2 }, { z: -340, c
 export const NETS = [{ x: 0, z: -535, w: 110, h: 13 }, { x: 40, z: -405, w: 90, h: 15 }, { x: -30, z: -275, w: 100, h: 12 }];
 
 export class Journey extends Chapter {
-  static meta = { num: 'Chapter VII', title: 'The Journey Home', sub: 'The earth itself remembers the way back to Casey Key.', mood: 'journey' };
+  static meta = { num: 'Chapter VII', title: 'The Journey Home', sub: 'The earth itself remembers the way back to Casey Key', mood: 'journey' };
 
   enter() {
     const G = this.game, P = G.player;
