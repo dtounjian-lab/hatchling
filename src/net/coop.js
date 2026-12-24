@@ -87,7 +87,8 @@ export class Coop {
       try { localStorage.setItem('hatchling.room', N.code); } catch (e) { /* storage unavailable */ }
       this.refreshPanel();
       // a late joiner (or a rejoin) goes to the chapter the room is in
-      if (m.shared && m.shared.ch !== undefined && G.state === 'play') this.follow(m.shared.ch);
+      // (only if somebody is there: a chapter left over from another evening must not carry her off)
+      if (m.shared && m.shared.ch !== undefined && G.state === 'play') { if (m.peers.length) this.follow(m.shared.ch); else if (G.chapterIndex < TODAY && m.shared.ch !== G.chapterIndex) N.setShared({ ch: G.chapterIndex }); }
     };
     const st = N.on.status;
     N.on.status = (s) => { if (st) st(s); if (G.garden) G.garden.onStatus(); this.home.onStatus(); this.refreshPanel(); };
@@ -112,11 +113,17 @@ export class Coop {
     const $ = (id) => document.getElementById(id);
     this.el = { btn: $('togetherBtn'), panel: $('coopPanel'), link: $('coopLink'), copy: $('coopCopy'), status: $('coopStatus') };
     if (!this.el.btn) return;
-    const room = new URLSearchParams(location.search).get('room');
+    const params = new URLSearchParams(location.search), room = params.get('room');
     this.el.btn.onclick = () => this.host();
     // the last room she was in keeps their garden: one more button beside the first takes her back to it
     let last = '';
     try { last = localStorage.getItem('hatchling.room') || ''; } catch (e) { /* storage unavailable */ }
+    // (the leave button on the panel: the room is kept, and one press goes back to it)
+    const apart = document.createElement('button');
+    apart.className = 'coop-apart'; apart.textContent = 'Swim apart';
+    apart.title = 'Your own sea, on your own. The room is kept';
+    apart.onclick = () => this.apart();
+    this.el.panel.appendChild(apart);
     if (/^[a-z0-9]{6,16}$/.test(last) && !room) {
       const row = document.createElement('div'), reef = document.createElement('button');
       row.className = 'together-row';
@@ -126,6 +133,11 @@ export class Coop {
       row.append(this.el.btn, reef);
       reef.onclick = () => this.host(last);
       this.el.row = row;
+      // once they have a room the game opens in it, alone or not: that is where the garden and everything else they made
+      // is kept, and where a bottle would be waiting (unless she chose to swim apart, or a test wants the plain game)
+      let own = false;
+      try { own = localStorage.getItem('hatchling.apart') === '1'; } catch (e) { /* storage unavailable */ }
+      if (!own && !params.has('ch') && !params.has('apart')) this.host(last);
     }
     this.el.copy.onclick = async () => {
       try { await navigator.clipboard.writeText(this.el.link.value); this.el.copy.textContent = 'Copied'; } catch (e) { this.el.link.select(); }
@@ -143,10 +155,18 @@ export class Coop {
   // (with a code: go back to that room, where the garden is)
   host(back) {
     const code = back || Net.newCode(8);
+    try { localStorage.removeItem('hatchling.apart'); } catch (e) { /* storage unavailable */ }
     const u = new URL(location.href);
     u.searchParams.set('room', code);
     try { history.replaceState(null, '', u.toString()); } catch (e) { /* file: or sandboxed */ }
     this.join(code);
+  }
+
+  // out of the room, to her own sea (from the title screen)
+  apart() {
+    try { localStorage.setItem('hatchling.apart', '1'); } catch (e) { /* storage unavailable */ }
+    window.onbeforeunload = null;
+    location.href = location.pathname;
   }
 
   join(code) {
@@ -178,7 +198,7 @@ export class Coop {
   // the chapter the game should start in: the room's, if her partner is already out there
   startChapter(ch) {
     const s = this.net.shared && this.net.shared.ch;
-    return this.on && s !== undefined && s > ch ? s : ch;
+    return this.on && this.partner && s !== undefined && s > ch ? s : ch;
   }
 
   // called by the game whenever a chapter begins here

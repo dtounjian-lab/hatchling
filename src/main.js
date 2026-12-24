@@ -432,7 +432,12 @@ class Game {
     this.player.trait = { speed: sire ? sire.speed : 1, grit: sire ? sire.grit : 1 };
     this.stats.clutch = this.heritage ? this.heritage.siblings : 44;
     // which skies this life gets
-    if (this.net.active && this.net.seed !== null) this.skySeed = this.net.seed >>> 0;
+    if (this.net.active && this.net.seed !== null) {
+      // (the first of them to set out draws the sky and the teeth on the sand; whoever comes after finds the same)
+      const N = this.net, o = this.coop.partner;
+      if (!(o && o.visible) || N.shared.ss === undefined) N.setShared({ ss: (Math.random() * 0x7fffffff) | 0 });
+      this.skySeed = (N.seed ^ N.shared.ss) >>> 0;
+    }
     else if (!params.has('nolock') && ch !== TODAY) { // [today] (an outing is not a life: it is not counted as one)
       let lives = 0;
       try { lives = (parseInt(localStorage.getItem('hatchling.lives') || '0', 10) || 0) + 1; localStorage.setItem('hatchling.lives', String(lives)); } catch (e) { /* storage unavailable */ }

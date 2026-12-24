@@ -137,8 +137,8 @@ export class Net {
     this.acc += dt;
     this.timeT += dt;
     if (this.timeT > 10) { this.timeT = 0; this.sendJSON({ t: 'time', c: Date.now() }); if (this.ws) this.ws.send('ping'); }
-    if (this.acc < RATE) return;
-    this.acc %= RATE;
+    if (this.acc < (this.peers.size ? RATE : 1)) return; // (nobody there to see her: once a second is enough for a rejoin)
+    this.acc = this.peers.size ? this.acc % RATE : 0;
     const P = player, r = (v) => Math.round(v * 1000) / 1000;
     // (the last two say whether a hunter in the other window may take her: she just escaped, or she is not in her own hands)
     const flags = (P.visible ? 1 : 0) | (P.alive ? 2 : 0) | (P.entangled ? 4 : 0) | (P.grabbed ? 8 : 0) | (P.digging ? 16 : 0) | (P.eggs ? 32 : 0) | (P.atSurface ? 64 : 0) | (P.reach ? 128 : 0)
