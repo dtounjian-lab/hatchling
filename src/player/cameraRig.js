@@ -24,6 +24,7 @@ export class CameraRig {
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
     this.tight = false;
     this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
+    this.props = null; // [{x, z, r, h}]: things standing on the sand that the lens should clear
   }
 
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
@@ -142,7 +143,19 @@ export class CameraRig {
       else if (this.tight && !pulled) { this.tightT = (this.tightT || 0) + dt; if (this.tightT > 0.4) { this.tight = false; this.tightT = 0; } } else this.tightT = 0;
     }
     // hard constraints: never inside the ground; stay on the player's side of the surface
-    const gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
+    let gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
+    // driftwood and stones on the sand: the lens rides up over one rather than sit behind or inside it
+    if (this.props && !this.noClip && (player.mode === 'land' || player.mode === 'locked')) {
+      let lift = 0;
+      for (const o of this.props) {
+        if (!o.h) continue;
+        const dx = o.x - this.pos.x, dz = o.z - this.pos.z, reach = o.r + 0.7;
+        if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+        const d = Math.hypot(dx, dz);
+        if (d < reach) lift = Math.max(lift, (o.h + 0.14) * Math.min(1, (reach - d) / 0.55));
+      }
+      if (lift > 0) gh = Math.max(gh, beachY(this.pos.x, this.pos.z) + lift);
+    }
     if (this.pos.y < gh) this.pos.y = gh;
     const sy = surfaceHeight(this.pos.x, this.pos.z, time);
     const pSurf = surfaceHeight(player.pos.x, player.pos.z, time);

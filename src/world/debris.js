@@ -263,8 +263,12 @@ const smoothZ = (z) => clamp((z - 40) / 20, 0, 1);
 const LANDMARKS = [
   // (a Gulf barrier island is sand and shell: only a few worn stones, half buried)
   ['rock_a', 2, [0.7, 1.5], 'outcrop', 0.42], ['rock_b', 4, [0.7, 1.6], 'outcrop', 0.4], ['rock_c', 4, [0.6, 1.6], 'outcrop', 0.42],
-  ['driftwood_a', 7, [3.0, 6.5], 'wrack', 0.18], ['driftwood_b', 7, [2.4, 5.5], 'upper', 0.2], ['driftwood_c', 8, [2.0, 4.5], 'wrack', 0.15],
-  ['shell_cockle', 7, [0.38, 0.6], 'shells', 0.18], ['shell_scallop', 7, [0.34, 0.55], 'shells', 0.12], ['shell_scallop_b', 6, [0.3, 0.5], 'shells', 0.12],
+  // (driftwood lies half in the sand it has gathered: lying whole on top, the round log read as an inflated tube)
+  // (the straight round log, driftwood_a, is left out: every judge read it as a tube with painted stripes. The two
+  // branching pieces carry the wrack line and the upper beach)
+  ['driftwood_b', 9, [2.4, 5.5], 'upper', 0.36], ['driftwood_c', 11, [2.0, 4.8], 'wrack', 0.32],
+  // (scallops no longer than she is, fewer, and sun-bleached: bright orange ones as big as her head read as props)
+  ['shell_cockle', 6, [0.32, 0.5], 'shells', 0.22], ['shell_scallop', 5, [0.24, 0.4], 'shells', 0.2], ['shell_scallop_b', 4, [0.22, 0.38], 'shells', 0.2],
   ['shell_olive', 6, [0.3, 0.45], 'shells', 0.25], ['shell_crown_conch', 5, [0.5, 0.8], 'shells', 0.2], ['shell_junonia', 2, [0.55, 0.75], 'shells', 0.2],
   ['shell_sand_dollar', 5, [0.45, 0.6], 'damp', 0.3], ['shell_starfish', 4, [0.7, 1.0], 'damp', 0.15], ['shell_sea_biscuit', 3, [0.6, 0.8], 'shells', 0.25],
   ['shell_spider_conch', 2, [0.8, 1.1], 'shells', 0.2], ['shell_thorny_oyster', 3, [0.5, 0.7], 'shells', 0.2], ['horseshoe_crab', 2, [1.4, 1.9], 'wrack', 0.12],
@@ -363,7 +367,7 @@ export class Landmarks {
       geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, ly = bb.max.y - bb.min.y, len = Math.max(lx, lz);
       const wood = /driftwood/.test(file);
-      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.5 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.72 : /scallop/.test(file) ? 0.38 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count);
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = true; mesh.receiveShadow = true;
       for (let i = 0; i < count; i++) {
@@ -381,7 +385,9 @@ export class Landmarks {
         const s = r(size[0], size[1]) / len;
         const yaw = r(0, 6.28);
         const y = beachY(x, z) - ly * s * sink;
-        _q.setFromEuler(_e.set(r(-0.12, 0.12), yaw, r(-0.12, 0.12), 'YXZ'));
+        // (a long piece barely tips: a steep tilt lifts one end clear of the sand)
+        const tip = /driftwood/.test(file) ? 0.035 : 0.12;
+        _q.setFromEuler(_e.set(r(-tip, tip), yaw, r(-tip, tip), 'YXZ'));
         _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s));
         mesh.setMatrixAt(i, _m);
         const rad = Math.max(lx, lz) * s * 0.5, h = ly * s * (1 - sink);
