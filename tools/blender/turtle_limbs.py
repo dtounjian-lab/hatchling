@@ -24,13 +24,13 @@ class Flipper:
             self.hw_t = [0.0, 0.08, 0.2, 0.35, 0.5, 0.65, 0.78, 0.9, 0.96, 0.99, 1.0]
             self.hw_v = [0.088, 0.10, 0.132, 0.185, 0.228, 0.24, 0.212, 0.148, 0.092, 0.046, 0.0]
             self.th_t = [0.0, 0.12, 0.3, 0.5, 0.75, 0.95, 1.0]
-            self.th_v = [0.070, 0.074, 0.058, 0.042, 0.027, 0.014, 0.006]
+            self.th_v = [0.088, 0.090, 0.068, 0.046, 0.026, 0.012, 0.006]
             self.claws = [(0.565, 0.030), (0.735, 0.024)]
         else:
             self.hw_t = [0.0, 0.15, 0.4, 0.6, 0.8, 0.92, 0.975, 0.995, 1.0]
             self.hw_v = [0.20, 0.30, 0.455, 0.50, 0.43, 0.29, 0.16, 0.07, 0.0]
             self.th_t = [0.0, 0.15, 0.4, 0.7, 0.95, 1.0]
-            self.th_v = [0.085, 0.08, 0.05, 0.03, 0.016, 0.006]
+            self.th_v = [0.100, 0.092, 0.056, 0.032, 0.015, 0.006]
             self.claws = [(0.50, 0.035)]
         self._seeds = None
 
@@ -53,11 +53,14 @@ class Flipper:
         return -0.03 * t * t + 0.015 * np.sin(np.pi * t) * (1 - c * c)
 
     def foil(self, t, c):
-        """Half thickness profile across the chord: blunt thick leading edge, thin trailing edge."""
-        a = (1 - c * c).clip(0, 1) ** 0.6 * (0.62 + 0.38 * c) / 0.69
+        """Half thickness profile across the chord. The bones run along the leading edge, so that is where the
+        flesh is: a round, thick front that thins to a membrane at the trailing edge (a wing section). At the
+        root the arm is simply round."""
+        u = (0.5 * (1.0 - np.clip(c, -1, 1))) ** 0.85            # 0 at the leading edge, 1 at the trailing edge
+        a = (0.2969 * np.sqrt(u) - 0.1260 * u - 0.3516 * u ** 2 + 0.2843 * u ** 3 - 0.1036 * u ** 4) / 0.1
         e = np.sqrt((1 - c * c).clip(0, 1))
         k = smoothstep(0.05, 0.3, t)
-        return lerp(e, a, k)
+        return lerp(e, np.clip(a, 0, 1.01), k)
 
     def claw(self, t, c):
         """Forward push of the leading edge at the claw nubs."""
@@ -208,22 +211,24 @@ class Flipper:
         e = np.maximum(e + (fbm(P, 14.0, 2, seed=2) - 0.5) * 0.006, 0)
         r1 = rad[np.maximum(id1, 0)]
         big = id1 < n_rows
-        hpl = np.where(big, 0.0105, np.minimum(0.0085, 0.22 * r1))
-        tt = np.clip(e / np.maximum(0.30 * r1, 1e-4), 0, 1)
-        plate = hpl * (1.0 - (1.0 - tt) ** 2.2)
-        groove = -0.45 * hpl * np.exp(-(e / 0.0065) ** 2)
+        # (scales are low and soft edged: at a metre they read as a mosaic of tones, not as a net of lines)
+        hpl = np.where(big, 0.0040, np.minimum(0.0034, 0.11 * r1))
+        tt = np.clip(e / np.maximum(0.36 * r1, 1e-4), 0, 1)
+        plate = hpl * (1.0 - (1.0 - tt) ** 2.0)
+        groove = -0.28 * hpl * np.exp(-(e / 0.0055) ** 2)
         # the fleshy arm: wrinkles instead of clean plates
         arm = 1.0 - smoothstep(0.03, 0.22 if self.front else 0.16, t)
         warp = (fbm(P, 5.0, 3, seed=6) - 0.5) * 1.3
         fold = np.abs(np.sin(np.pi * (t * (17.0 if self.front else 12.0) + warp))) ** 0.65
-        h = (plate + groove) * (1.0 - 0.55 * arm) + arm * 0.016 * (fold - 0.6)
-        seam = np.exp(-(e / 0.0085) ** 2) * (1.0 - 0.5 * arm)
-        seam = np.maximum(seam, arm * (1.0 - smoothstep(0.0, 0.3, fold)) * 0.7)
+        crease = (fbm(P, 38.0, 3, seed=16) - 0.5) * 0.0018 + (fbm(P, 9.0, 3, seed=17) - 0.5) * 0.0030
+        h = (plate + groove) * (1.0 - 0.6 * arm) + arm * 0.011 * (fold - 0.6) + crease
+        seam = (0.72 * np.exp(-(e / 0.0052) ** 2) + 0.28 * np.exp(-e / 0.013)) * (1.0 - 0.5 * arm)
+        seam = np.maximum(seam, arm * (1.0 - smoothstep(0.0, 0.3, fold)) * 0.5)
         # claws: smooth horn nubs
         claw = 0.0
         for tc, amp in self.claws:
             claw = np.maximum(claw, np.exp(-((t - tc + 0.004) / 0.022) ** 2) * smoothstep(0.80, 0.97, c))
-        h = h * (1.0 - claw) + claw * 0.006
+        h = h * (1.0 - claw) + claw * 0.004
         seam = seam * (1.0 - claw)
         shade = hash1(id1.astype(np.int64) + 11, seed=61 + int(self.front))
         G = np.clip(0.15 + 0.7 * shade, 0, 1)
@@ -257,10 +262,10 @@ def tail_pattern(ctx):
     P = ctx['P']
     Pw = P * TAIL_SCALE
     e, hid, f1 = worley(Pw, 0.0072, seed=21)
-    plate = 0.0011 * (1.0 - np.exp(-(e / 0.0016) ** 2))
+    plate = 0.0007 * (1.0 - np.exp(-(e / 0.0018) ** 2))
     ring = np.abs(np.sin(np.pi * (P[:, 2] * 7.0 + 0.6 * (fbm(P, 3.0, 2, seed=5) - 0.5)))) ** 0.7
     h = plate + 0.0012 * (ring - 0.6)
-    R = np.maximum(np.exp(-(e / 0.0012) ** 2), (1.0 - smoothstep(0.0, 0.3, ring)) * 0.6)
+    R = np.maximum(0.6 * np.exp(-(e / 0.0012) ** 2), (1.0 - smoothstep(0.0, 0.3, ring)) * 0.5)
     return dict(h=h, R=R, G=np.clip(0.2 + 0.6 * hid, 0, 1), A=np.zeros(len(P)))
 
 
@@ -393,13 +398,13 @@ class Body:
         Pw = P * SHELL_SCALE
         n = len(P)
         e, hid, f1 = worley(Pw, 0.019, seed=33)
-        plate = 0.0016 * (1.0 - np.exp(-(e / 0.0038) ** 2))
+        plate = 0.0010 * (1.0 - np.exp(-(e / 0.0040) ** 2))
         # folds wrap around each limb root and around the neck; loose creases elsewhere
         Pa = np.abs(P * np.array([1.0, 1, 1]))
         Pa[:, 0] = np.abs(P[:, 0])
         warp = (fbm(Pw, 9.0, 3, seed=7) - 0.5)
         h = plate.copy()
-        seam = np.exp(-(e / 0.0028) ** 2) * 0.55
+        seam = np.exp(-(e / 0.0028) ** 2) * 0.40
         tot = 0.0
         for key, freq, rad, amp in (('front', 30.0, 0.26, 0.0050), ('rear', 34.0, 0.20, 0.0042),
                                     ('tail', 40.0, 0.12, 0.0032), ('neck', 26.0, 0.36, 0.0055)):

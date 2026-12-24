@@ -1,13 +1,14 @@
-# Shells: outlines, explicit scute layouts (polygons per species), game meshes and height/mask patterns.
+# Shells: outlines, explicit scute layouts (polygons per species), the dome, game meshes whose edges follow the
+# seams, and the relief and mask patterns (one height function feeds both the mesh and the normal map).
 # Unit space: half-width 1 on X, half-length 1 on Z (head end +Z), carapace top y ~0.95, plastron y -0.35.
 import numpy as np
 
-from turtle_mesh import MeshBuilder, concentric_ring_param
+from turtle_mesh import MeshBuilder
 from turtle_util import (ClosedCurve, catmull_closed, fbm, gauss, hash1, lerp, normalize, pchip,
                          pchip_periodic_half, poly_gauge, poly_sdf, smoothstep, vnoise, voronoi, voronoi_edge)
 
 # typical game scale of the shell (unit space -> turtle 1 unit long); used as the bake metric
-SHELL_SCALE = np.array([0.4, 0.22, 0.5])
+SHELL_SCALE = np.array([0.4, 0.19, 0.5])
 WX, WZ = SHELL_SCALE[0], SHELL_SCALE[2]
 
 # UV rectangles
@@ -29,8 +30,8 @@ SPECIES = {
         apex={1: (0.245, 0.61), 2: (0.295, 0.36), 3: (0.285, 0.03), 4: (0.24, -0.31)},
         costal_seams=[(1, 0.53), (2, 0.25), (3, -0.07), (4, -0.42)],   # (vertebral with the apex, z where it meets the marginals)
         serr=0.022, serr_from=0.30, keel_v=1.0, keel_c=0.85, imbricate=0.0,
-        profile=[(0, 1), (0.12, 0.965), (0.3, 0.83), (0.55, 0.52), (0.8, 0.185), (0.9, 0.09), (1, 0)],
-        plateau=0.55, rings=7, streak=0.14,
+        # dome: k is how steeply the flank meets the rim, front and rear how long the back stays high that way
+        dome=dict(k=0.935, front=1.5, rear=0.32), ridge=0.7, rings=7, streak=0.14,
     ),
     'green': dict(
         # smooth broad oval
@@ -41,8 +42,7 @@ SPECIES = {
         apex={2: (0.315, 0.32), 3: (0.315, -0.02), 4: (0.27, -0.36)},
         costal_seams=[(2, 0.24), (3, -0.10), (4, -0.44)],
         serr=0.0, serr_from=0.5, keel_v=0.0, keel_c=0.0, imbricate=0.0,
-        profile=[(0, 1), (0.2, 0.965), (0.4, 0.86), (0.6, 0.67), (0.8, 0.37), (0.9, 0.19), (1, 0)],
-        plateau=0.5, rings=8, streak=0.30,
+        dome=dict(k=0.915, front=1.3, rear=0.25), ridge=0.0, rings=8, streak=0.30,
     ),
     'hawksbill': dict(
         # narrower shield, strongly serrated rear, thick overlapping scutes, central keel
@@ -53,8 +53,7 @@ SPECIES = {
         apex={2: (0.30, 0.33), 3: (0.30, -0.01), 4: (0.255, -0.35)},
         costal_seams=[(2, 0.24), (3, -0.10), (4, -0.43)],
         serr=0.085, serr_from=0.22, keel_v=0.8, keel_c=0.0, imbricate=1.0,
-        profile=[(0, 1), (0.12, 0.96), (0.3, 0.83), (0.55, 0.54), (0.8, 0.20), (0.9, 0.10), (1, 0)],
-        plateau=0.55, rings=7, streak=0.38,
+        dome=dict(k=0.93, front=1.4, rear=0.30), ridge=1.0, rings=7, streak=0.38,
     ),
     'kemps': dict(
         # nearly circular
@@ -65,8 +64,7 @@ SPECIES = {
         apex={1: (0.25, 0.60), 2: (0.30, 0.35), 3: (0.29, 0.03), 4: (0.245, -0.30)},
         costal_seams=[(1, 0.52), (2, 0.25), (3, -0.06), (4, -0.40)],
         serr=0.014, serr_from=0.30, keel_v=0.9, keel_c=0.6, imbricate=0.0,
-        profile=[(0, 1), (0.15, 0.975), (0.35, 0.87), (0.58, 0.60), (0.8, 0.26), (0.9, 0.12), (1, 0)],
-        plateau=0.4, rings=6, streak=0.10,
+        dome=dict(k=0.94, front=1.2, rear=0.35), ridge=0.8, rings=6, streak=0.10,
     ),
 }
 
@@ -78,12 +76,79 @@ RIM_Y = [0.37, 0.34, 0.17, 0.035, -0.05, -0.06, -0.02, 0.03, 0.05]
 PL_S = [0.0, 0.06, 0.11, 0.155, 0.20, 0.30, 0.345, 0.40, 0.46, 0.5]
 PL_F = [0.74, 0.76, 0.72, 0.75, 0.905, 0.905, 0.73, 0.64, 0.60, 0.66]
 
+# Carapace vertices per level (world units, turtle 1 long): spacing along the seams, the distances of the
+# rows that follow each seam inside a scute (they carry the rounded scute edge), their spacing, the fill
+# spacing in the middle of a scute and the spacing along the keel lines.
+MESH = {
+    0: dict(seam=0.0110, rings=(0.0080, 0.022), ring_sp=(0.0120, 0.0160), fill=0.023, keel=0.011),
+    1: dict(seam=0.026, rings=(0.017,), ring_sp=(0.046,), fill=0.055, keel=0.028),
+}
+
 
 def open_ness(s):
     """1 in the front and rear limb openings, 0 along the bridge."""
     s = np.mod(s, 1.0)
     s = np.where(s > 0.5, 1.0 - s, s)
     return 1.0 - smoothstep(0.155, 0.20, s) * (1.0 - smoothstep(0.30, 0.345, s))
+
+
+class PointSet:
+    """Points kept at least a given distance apart (a hash grid; a few thousand points)."""
+
+    def __init__(self, cell):
+        self.cell = cell
+        self.pts = []
+        self.grid = {}
+
+    def near(self, p, tol):
+        r = int(np.ceil(tol / self.cell))
+        cx, cy = int(np.floor(p[0] / self.cell)), int(np.floor(p[1] / self.cell))
+        t2 = tol * tol
+        for ix in range(cx - r, cx + r + 1):
+            for iy in range(cy - r, cy + r + 1):
+                for k in self.grid.get((ix, iy), ()):
+                    q = self.pts[k]
+                    if (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < t2:
+                        return True
+        return False
+
+    def add(self, p, tol=0.0):
+        if tol > 0 and self.near(p, tol):
+            return False
+        self.grid.setdefault((int(np.floor(p[0] / self.cell)), int(np.floor(p[1] / self.cell))), []).append(len(self.pts))
+        self.pts.append((float(p[0]), float(p[1])))
+        return True
+
+
+def _resample(poly, sp):
+    """Points along an open polyline at about sp apart (both ends kept)."""
+    poly = np.asarray(poly, dtype=np.float64)
+    seg = np.sqrt(((poly[1:] - poly[:-1]) ** 2).sum(-1))
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    n = max(1, int(round(cum[-1] / sp)))
+    t = np.linspace(0.0, cum[-1], n + 1)
+    return np.stack([np.interp(t, cum, poly[:, 0]), np.interp(t, cum, poly[:, 1])], -1)
+
+
+def _chains(poly, seam, corner_deg=22.0):
+    """Split a closed polygon into its corners and the runs of seam edges between them."""
+    poly = np.asarray(poly, dtype=np.float64)
+    K = len(poly)
+    seam = [True] * K if seam is None else list(seam)
+    e = np.roll(poly, -1, axis=0) - poly
+    ang = np.arctan2(e[:, 1], e[:, 0])
+    turn = np.abs(np.mod(ang - np.roll(ang, 1) + np.pi, 2 * np.pi) - np.pi)
+    corner = (turn > np.radians(corner_deg)) | (np.array(seam) != np.roll(np.array(seam), 1))
+    idx = np.flatnonzero(corner)
+    if not len(idx):
+        idx = np.array([0])
+    out = []
+    for a, b in zip(idx, np.roll(idx, -1)):
+        n = (b - a) % K or K
+        run = [(a + j) % K for j in range(n + 1)]
+        if all(seam[k] for k in run[:-1]):
+            out.append(poly[run])
+    return poly[idx], out
 
 
 class Shell:
@@ -99,9 +164,8 @@ class Shell:
         # marginal seams on the +X half: slightly longer scutes toward the rear
         k = np.arange(K + 1) / K
         self.seams = n0 + (0.5 - n0) * (0.92 * k + 0.08 * k * k)
-        self.prof_x = [a for a, _ in p['profile']]
-        self.prof_y = [b for _, b in p['profile']]
         self._layout = None
+        self._radial_tables()
 
     # ---------------- outline
     def serration(self, s):
@@ -131,19 +195,58 @@ class Shell:
     def y_rim(self, s):
         return pchip_periodic_half(RIM_S, RIM_Y, s)
 
-    def profile(self, rho):
-        return pchip(self.prof_x, self.prof_y, rho)
+    # ---------------- the dome
+    def _radial_tables(self):
+        """Angle around the middle -> outline fraction and rim distance (with and without the saw teeth)."""
+        s = np.linspace(0.0, 1.0, 7200, endpoint=False)
+        s = np.unique(np.concatenate([s, self.seams, 1.0 - self.seams, np.mod(self.seams + 1e-6, 1.0),
+                                      np.mod(1.0 - self.seams + 1e-6, 1.0)]))
+        s = s[(s >= 0) & (s < 1.0)]
+        tabs = []
+        for serr in (True, False):
+            c = self.outline(s, serr=serr)
+            a = np.mod(np.arctan2(c[:, 0], c[:, 1]), 2 * np.pi)
+            a[0] = 0.0
+            a = np.maximum.accumulate(a)
+            r = np.hypot(c[:, 0], c[:, 1])
+            tabs.append((np.concatenate([a, [2 * np.pi]]), np.concatenate([r, r[:1]])))
+        self._ang, self._rs = tabs[0]
+        self._ang0, self._r0 = tabs[1]
+        self._stab = np.concatenate([s, [1.0]])
 
-    def top(self, rho, s):
-        """Carapace surface point for radial coordinate rho (0 centre .. 1 rim) and outline fraction s."""
-        C = self.outline(s)
-        d = C - C0
-        xz = C0 + rho[..., None] * d
-        az = np.abs(d[..., 1]) / np.maximum(np.hypot(d[..., 0], d[..., 1]), 1e-9)
-        e = 1.0 + self.p['plateau'] * az ** 2
+    def radial(self, x, z):
+        """(x, z) -> rho (0 in the middle, 1 on the rim) and the outline fraction s the ray points at."""
+        x = np.asarray(x, dtype=np.float64)
+        z = np.asarray(z, dtype=np.float64)
+        a = np.mod(np.arctan2(x, z), 2 * np.pi)
+        r = np.hypot(x, z)
+        s = np.interp(a, self._ang, self._stab)
+        r1 = np.interp(a, self._ang, self._rs)
+        r0 = np.interp(a, self._ang0, self._r0)
+        # the saw teeth of the margin shape only the outer part of the back
+        R = lerp(r0, r1, smoothstep(0.80, 1.0, r / r0))
+        return r / R, s
+
+    def dome_y(self, x, z):
+        d = self.p['dome']
+        rho, s = self.radial(x, z)
         yr = self.y_rim(s)
-        y = yr + (Y_TOP - yr) * self.profile(rho ** e)
-        return np.stack([xz[..., 0], y, xz[..., 1]], axis=-1)
+        dz = z / np.maximum(np.hypot(x, z), 1e-9)
+        # the back stays high toward the neck and falls away slowly toward the tail
+        e = 1.0 + d['front'] * np.maximum(dz, 0.0) ** 2 + d['rear'] * np.maximum(-dz, 0.0) ** 2
+        rr = np.clip(rho, 0.0, 1.04) ** e
+        k = d['k']
+        prof = 1.0 - (1.0 - np.sqrt(np.maximum(1.0 - (k * rr) ** 2, 1e-6))) / (1.0 - np.sqrt(1.0 - k * k))
+        return yr + (Y_TOP - yr) * prof
+
+    def dome_frame(self, q, eps=2e-3):
+        """Base surface point (unit space) and its unit normal in scaled space, for points q (n,2) = (x, z)."""
+        x, z = q[:, 0], q[:, 1]
+        y = self.dome_y(x, z)
+        dx = (self.dome_y(x + eps, z) - self.dome_y(x - eps, z)) / (2 * eps)
+        dz = (self.dome_y(x, z + eps) - self.dome_y(x, z - eps)) / (2 * eps)
+        n = np.stack([-dx / SHELL_SCALE[0] * SHELL_SCALE[1], np.ones_like(dx), -dz / SHELL_SCALE[2] * SHELL_SCALE[1]], -1)
+        return np.stack([x, y, z], -1), normalize(n)
 
     def plastron_xz(self, s, k=1.0):
         f = pchip_periodic_half(PL_S, PL_F, s) * k
@@ -170,20 +273,35 @@ class Shell:
         return W
 
     # ---------------- game mesh
-    def build(self, n=25, name=None):
+    def build(self, n=25, name=None, level=0):
+        from mathutils import Vector
+        from mathutils.geometry import delaunay_2d_cdt
         mb = MeshBuilder(name or ('shell_' + self.name))
         W = self.warp(n)
-        i, j, rho, tau = concentric_ring_param(n)
-        s = W(tau)
-        P = self.top(rho, s)
-        ext = self._extent()
-        mb.add_grid(P, self._uv_top(P, ext), region=0,
-                    attrs={'prm': np.stack([rho, s], -1)}, flip=None, ref=(0, -5.0, 0))
-        # boundary ring
         nb = 8 * n
         sb = W(np.arange(nb + 1) / nb)
         sb[-1] = 1.0
         rings = self._under_rings(sb)
+        # the carapace: vertices follow the seams, so the scutes are modelled and not only drawn
+        Cb = self.outline(sb[:-1])
+        q = self._mesh_points(Cb, level)
+        res = delaunay_2d_cdt([Vector(p) for p in q], [], [list(range(nb))], 1, 1e-7)
+        qv = np.array([tuple(v) for v in res[0]])
+        tris = np.array([tuple(f) for f in res[2] if len(f) == 3], dtype=np.int64)
+        orig = res[3]
+        f = self.top_fields(qv)
+        S0, N0 = self.dome_frame(qv)
+        rho, s = self.radial(qv[:, 0], qv[:, 1])
+        P = S0 + N0 * f['hm'][:, None] / SHELL_SCALE
+        for i, o in enumerate(orig):
+            b = [k for k in o if k < nb]
+            if b:                       # a rim vertex: exactly where the underside starts
+                k = b[0]
+                P[i] = rings[0][k]
+                rho[i], s[i] = 1.0, sb[k]
+        ext = self._extent()
+        mb.add_tris(P, self._uv_top(S0, ext), tris, region=0,
+                    attrs={'prm': np.stack([np.clip(rho, 0, 1), s], -1)}, ref=(0, -5.0, 0))
         half = nb // 2
         for side, sl, rect in (('R', slice(0, half + 1), UV_RIM_R), ('L', slice(half, nb + 1), UV_RIM_L)):
             ss = sb[sl]
@@ -199,17 +317,79 @@ class Shell:
             prm = np.stack([np.broadcast_to(np.array(RING_ATTR)[:, None], G.shape[:2]),
                             np.broadcast_to(ss[None, :], G.shape[:2])], axis=-1)
             mb.add_grid(G, UV, region=1, attrs={'prm': prm}, ref=(0, 0.3, 0))
-        # plastron: edge top (R3), bevel (R4), inner ring, centre
+        # plastron: edge top (R3), a rounded shoulder (R3b, R4), inner ring, centre
         cz = 0.04
         inner = rings[4].copy()
         inner[:, 0] *= 0.45
         inner[:, 2] = cz + (inner[:, 2] - cz) * 0.45
         cen = np.broadcast_to(np.array([0.0, Y_PLASTRON, cz]), inner.shape)
-        G = np.stack([rings[3], rings[4], inner, cen], axis=0)
-        prm = np.stack([np.broadcast_to(np.array([2.0, 2.1, 2.55, 3.0])[:, None], G.shape[:2]),
+        G = np.stack([rings[3], rings[5], rings[4], inner, cen], axis=0)
+        prm = np.stack([np.broadcast_to(np.array([2.0, 2.05, 2.12, 2.55, 3.0])[:, None], G.shape[:2]),
                         np.broadcast_to(sb[None, :], G.shape[:2])], axis=-1)
         mb.add_grid(G, self._uv_plastron(G), region=2, attrs={'prm': prm}, ref=(0, 0.3, 0))
         return mb.finish()
+
+    def _mesh_points(self, Cb, level):
+        """Carapace vertices in the top-down plane (unit x, z). The rim ring comes first, in order."""
+        cfg = MESH[level]
+        Wv = np.array([WX, WZ])
+        ps = PointSet(0.004)
+        for c in Cb * Wv:
+            ps.add(c)
+        sp = cfg['seam']
+
+        def inside(pw, margin):
+            rho, _ = self.radial(pw[:, 0] / WX, pw[:, 1] / WZ)
+            return rho < 1.0 - margin
+
+        scutes = self.layout()
+        # marginals first: their seams end on rim vertices and their inner corners are where three scutes meet
+        order = sorted(range(len(scutes)), key=lambda k: {'M': 0, 'V': 1, 'C': 2}[scutes[k]['kind']])
+        polys = {k: np.array(scutes[k]['poly']) * Wv for k in order}
+        split = {k: _chains(polys[k], scutes[k]['seam']) for k in order}
+        for k in order:
+            c = split[k][0]
+            for pw in c[inside(c, 0.02)]:
+                ps.add(pw, 0.5 * sp)
+        for k in order:
+            for ch in split[k][1]:
+                r = _resample(ch, sp)
+                for pw in r[inside(r, 0.022)]:
+                    ps.add(pw, 0.55 * sp)
+        # rows that follow each seam inside the scute
+        for d, rsp in zip(cfg['rings'], cfg['ring_sp']):
+            for k in order:
+                poly = polys[k]
+                closed = np.concatenate([poly, poly[:1]], 0)
+                r = _resample(closed, rsp)[:-1]
+                e = np.roll(r, -1, axis=0) - np.roll(r, 1, axis=0)
+                nrm = normalize(np.stack([-e[:, 1], e[:, 0]], -1))
+                area = 0.5 * np.sum(poly[:, 0] * np.roll(poly[:, 1], -1) - np.roll(poly[:, 0], -1) * poly[:, 1])
+                cand = r + nrm * d * (1.0 if area > 0 else -1.0)
+                ins, dist = poly_sdf(cand, poly, scutes[k]['seam'])
+                ok = ins & (dist > 0.9 * d) & inside(cand, 0.03)
+                for pw in cand[ok]:
+                    ps.add(pw, 0.62 * rsp)
+        # the keel lines (hatchling knobs are pushed out of these vertices by the game)
+        ks = cfg['keel']
+        for sc in scutes:
+            if sc['kind'] == 'M':
+                continue
+            a = np.array(sc['areola']) * Wv
+            lf, lr = (0.085, 0.03) if sc['kind'] == 'V' else (0.07, 0.03)
+            for dzw in np.arange(-lr, lf + 1e-6, ks):
+                pw = np.array([[a[0], a[1] + dzw]])
+                if poly_sdf(pw, np.array(sc['poly']) * Wv)[0][0] and inside(pw, 0.03)[0]:
+                    ps.add(pw[0], 0.6 * ks)
+        # fill what is left
+        fs = cfg['fill']
+        xs = np.arange(-WX, WX + fs, fs)
+        zs = np.arange(-WZ, WZ + fs, fs * 0.866)
+        for j, zz in enumerate(zs):
+            row = np.stack([xs + (0.5 * fs if j % 2 else 0.0), np.full(len(xs), zz)], -1)
+            for pw in row[inside(row, 0.035)]:
+                ps.add(pw, 0.8 * fs)
+        return np.array(ps.pts) / Wv
 
     def _under_rings(self, sb):
         C = self.outline(sb)
@@ -223,11 +403,14 @@ class Shell:
         c2 = C0 + rho2[:, None] * (self.outline(sb, serr=False) - C0)
         y2 = lerp(yr - 0.17, yr - 0.045, o)
         r2 = np.stack([c2[:, 0], y2, c2[:, 1]], -1)
+        # the plastron's edge is a rounded shoulder, not the corner of a slab
         c3 = self.plastron_xz(sb)
-        r3 = np.stack([c3[:, 0], np.full(len(sb), Y_PLASTRON + 0.04), c3[:, 1]], -1)
-        c4 = self.plastron_xz(sb, 0.955)
+        r3 = np.stack([c3[:, 0], np.full(len(sb), Y_PLASTRON + 0.05), c3[:, 1]], -1)
+        c3b = self.plastron_xz(sb, 0.972)
+        r3b = np.stack([c3b[:, 0], np.full(len(sb), Y_PLASTRON + 0.016), c3b[:, 1]], -1)
+        c4 = self.plastron_xz(sb, 0.915)
         r4 = np.stack([c4[:, 0], np.full(len(sb), Y_PLASTRON), c4[:, 1]], -1)
-        return [r0, r1, r2, r3, r4]
+        return [r0, r1, r2, r3, r4, r3b]
 
     def _extent(self):
         s = np.linspace(0, 1, 2000, endpoint=False)
@@ -240,6 +423,14 @@ class Shell:
         u = (u0 + u1) / 2 - P[..., 0] / xm * (u1 - u0) / 2
         v = v0 + (P[..., 2] - z0) / (z1 - z0) * (v1 - v0)
         return np.stack([u, v], -1)
+
+    def _uv_top_inv(self, uv, ext):
+        """The carapace island is a plain top-down view: texel -> (x, z)."""
+        xm, z0, z1 = ext
+        u0, v0, u1, v1 = UV_CARA
+        x = ((u0 + u1) / 2 - uv[:, 0]) / ((u1 - u0) / 2) * xm
+        z = z0 + (uv[:, 1] - v0) / (v1 - v0) * (z1 - z0)
+        return np.stack([x, z], -1)
 
     def _uv_plastron(self, G):
         s = np.linspace(0, 1, 800, endpoint=False)
@@ -262,6 +453,18 @@ class Shell:
         zz = self.mb_point(s)[:, 1]
         i = np.argmin(np.abs(zz - z))
         return float(s[i])
+
+    def _unsym(self, pts):
+        """No living shell is a mirror image of itself: a small smooth drift of the seams, different on the two
+        sides, fading to nothing at the rim (where the seams must meet the underside's)."""
+        pts = np.asarray(pts, dtype=np.float64)
+        x, z = pts[:, 0], pts[:, 1]
+        rho, _ = self.radial(x, z)
+        a = 0.017 * (1.0 - np.clip(rho, 0, 1) ** 3)
+        sd = 0.37 * len(self.name)
+        dx = a * (0.6 * np.sin(2.1 * z + 0.5 + sd) + 0.4 * np.sin(5.3 * z + 3.0 * x + 1.7 + sd))
+        dz = a * (0.7 * np.sin(3.1 * x + 1.3 * z + 0.8 + sd) + 0.3 * np.sin(6.7 * x - 2.2 + sd))
+        return np.stack([x + dx, z + dz], -1)
 
     def layout(self):
         if self._layout is not None:
@@ -291,11 +494,7 @@ class Shell:
         for k in range(1, K + 1):
             a, b = sm[k - 1], sm[k]
             inner = mb_run(a, b)
-            if k == K:
-                # supracaudal: its rear edge is the midline
-                poly = [ray_out(a)] + inner + [ray_out(b)]
-            else:
-                poly = [ray_out(a)] + inner + [ray_out(b)]
+            poly = [ray_out(a)] + inner + [ray_out(b)]
             seam = [True] * (len(poly) - 1) + [False]
             mid = self.outline(np.array([a + (b - a) * 0.7]))[0]
             inn = self.mb_point(np.array([a + (b - a) * 0.7]))[0]
@@ -316,7 +515,6 @@ class Shell:
             """Right side chain of vertebral kv (1..5), front to back, without the end points."""
             return [apex[kv]] if kv in apex else []
 
-        chains = {}
         for kv in range(1, 6):
             if kv == 1:
                 right = front_r + side(1) + [(wv[0], zv[0])]
@@ -324,9 +522,8 @@ class Shell:
                 right = [(wv[3], zv[3])] + side(5) + rear_r
             else:
                 right = [(wv[kv - 2], zv[kv - 2])] + side(kv) + [(wv[kv - 1], zv[kv - 1])]
-            chains[kv] = right
             left = [(-x, z) for x, z in right][::-1]
-            poly = right + [q for q in left if abs(q[0]) > 1e-9 or True]
+            poly = right + left
             # drop duplicated midline points
             cl = []
             for q in poly:
@@ -369,41 +566,27 @@ class Shell:
             ar = (cx + (medx - cx) * 0.25, cz - 0.03)
             sc.append(dict(name=f'costal_{c + 1}_R', kind='C', poly=cl, seam=None, areola=ar))
             sc.append(dict(name=f'costal_{c + 1}_L', kind='C', poly=mirror(cl), seam=None, areola=(-ar[0], ar[1])))
+        for s_ in sc:
+            s_['poly'] = [tuple(q) for q in self._unsym(np.array(s_['poly']))]
+            s_['areola'] = tuple(self._unsym(np.array([s_['areola']]))[0])
         self._layout = sc
         return sc
 
-    # ---------------- patterns
-    def pattern(self, ctx):
-        P = ctx['P']
-        reg = ctx['region']
-        prm = ctx['attrs']['prm']
-        n = len(P)
-        h = np.zeros(n)
-        R = np.zeros(n)
-        G = np.full(n, 0.5)
-        A = np.zeros(n)
-        top = reg == 0
-        if top.any():
-            self._pattern_top(P[top], prm[top], h, R, G, A, np.flatnonzero(top))
-        rim = reg == 1
-        if rim.any():
-            self._pattern_rim(P[rim], prm[rim], h, R, G, np.flatnonzero(rim))
-        pl = reg == 2
-        if pl.any():
-            self._pattern_plastron(P[pl], h, R, G, np.flatnonzero(pl))
-        return dict(h=h, R=R, G=G, A=A)
-
-    def _pattern_top(self, P, prm, h, R, G, A, idx):
+    # ---------------- relief and masks of the carapace, at any points of the top-down plane
+    def top_fields(self, q):
+        """q (n,2) unit (x, z). Returns h (full relief, world units along the normal), hm (the part of it the
+        game mesh carries), R, G, A."""
         p = self.p
         W = np.array([WX, WZ])
-        pts = P[:, [0, 2]] * W
+        pts = np.asarray(q, dtype=np.float64) * W
         n = len(pts)
+        P3 = np.stack([pts[:, 0], np.zeros(n), pts[:, 1]], -1)
         sid = np.full(n, -1, np.int32)
         dseam = np.full(n, 1e3)
         gauge = np.zeros(n)
         ang = np.zeros(n)        # direction and distance from the scute's areola (for radiating streaks)
         rad = np.zeros(n)
-        zrel = np.zeros(n)       # 0 at a scute's front edge .. 1 at its rear edge (for imbricate plates)
+        zrel = np.zeros(n)       # 0 at a scute's front edge .. 1 at its rear edge
         scutes = self.layout()
         for k, sc in enumerate(scutes):
             poly = np.array(sc['poly']) * W
@@ -427,32 +610,46 @@ class Shell:
         dseam[miss] = 0.0
         kinds = np.array([{'V': 0, 'C': 1, 'M': 2}[s['kind']] for s in scutes] + [2])
         kind = kinds[sid]
-        # relief (world units, turtle 1 long)
-        wob = (fbm(P * SHELL_SCALE, 60.0, 3, seed=11) - 0.5) * 0.0016
+        rho, _ = self.radial(pts[:, 0] / WX, pts[:, 1] / WZ)
+        # ---- relief
+        wob = (fbm(P3, 60.0, 3, seed=11) - 0.5) * 0.0014
         d = np.maximum(dseam + wob * (dseam > 0.002), 0.0)
-        groove = -0.0042 * np.exp(-(d / 0.0060) ** 2)
-        pillow = 0.0040 * (1.0 - np.exp(-d / 0.028))
-        nr = p['rings']
-        gg = np.clip(gauge + (fbm(P * SHELL_SCALE, 9.0, 3, seed=15) - 0.5) * 0.10, 0, 1.2)
-        ring_sig = 0.5 - 0.5 * np.cos(2 * np.pi * nr * gg ** 0.85 + 4.0 * (fbm(P * SHELL_SCALE, 14.0, 2, seed=5) - 0.5))
-        ring_fade = smoothstep(0.16, 0.42, gg) * smoothstep(0.0, 0.012, d)
-        rings = 0.00042 * ring_sig * ring_fade
-        micro = 0.0
-        hh = groove + pillow + rings + micro
+        # a shallow seam between rounded scute edges: the scute falls away over a couple of centimetres on a
+        # metre-long turtle, and only the last few millimetres are the groove itself
+        groove = -0.0020 * np.exp(-(d / 0.0042) ** 2)
+        pillow = 0.0036 * (1.0 - np.exp(-d / 0.017))
+        g1 = np.clip(gauge, 0.0, 1.0)
+        dome = np.where(kind == 1, 0.0022, np.where(kind == 0, 0.0015, 0.0008)) * (1.0 - g1 * g1)
+        # the low ridge down the middle of the back, a hump on each vertebral toward its rear edge
+        hump = smoothstep(0.0, 0.55, zrel) * (1.0 - smoothstep(0.82, 1.0, zrel))
+        ridge = p['ridge'] * 0.0034 * np.exp(-(pts[:, 0] / 0.034) ** 2) * (0.35 + 0.65 * hump) * (kind == 0)
+        form = pillow + dome + ridge
         if p['imbricate'] > 0:
             # shingles: each plate thickens toward its free rear edge and steps down onto the next
-            lift = 0.0065 * zrel ** 1.5 * (kind != 2) + 0.004 * zrel ** 1.5 * (kind == 2)
-            hh = hh + lift * p['imbricate']
-        h[idx] = hh
-        R[idx] = np.exp(-(d / 0.0058) ** 2)
+            form = form + (0.0065 * zrel ** 1.5 * (kind != 2) + 0.004 * zrel ** 1.5 * (kind == 2)) * p['imbricate']
+        # wear: a worn, slightly uneven horn surface with faint growth lines (not a corrugated roof)
+        nr = p['rings']
+        gg = np.clip(gauge + (fbm(P3, 9.0, 3, seed=15) - 0.5) * 0.14, 0, 1.2)
+        ring_sig = 0.5 - 0.5 * np.cos(2 * np.pi * nr * gg ** 0.85 + 5.0 * (fbm(P3, 14.0, 2, seed=5) - 0.5))
+        ring_fade = smoothstep(0.30, 0.65, gg) * smoothstep(0.0, 0.016, d)
+        rings = 0.00013 * ring_sig * ring_fade
+        wear = (fbm(P3, 26.0, 4, seed=71) - 0.5) * 0.0007 + (fbm(P3, 110.0, 2, seed=72) - 0.5) * 0.00022
+        pit = -0.00022 * smoothstep(0.80, 0.90, vnoise(P3, 75.0, seed=73)) * smoothstep(0.004, 0.012, d)
+        h = groove + form + rings + wear + pit
+        # the mesh carries the form and a softened groove; it ends flush with the rim
+        rim_fade = 1.0 - smoothstep(0.90, 0.985, rho)
+        hm = (form + 0.6 * groove) * rim_fade
+        # ---- masks
+        R = 0.72 * np.exp(-(d / 0.0040) ** 2) + 0.28 * np.exp(-d / 0.011)
         shade = hash1(sid.astype(np.int64) + 7, seed=31 + len(self.name))
         # streaks radiating from each areola (the sunburst of greens and hawksbills, faint on the others)
         sc_ = np.stack([ang * 2.4, rad * 16.0, sid * 3.17], -1)
         streak = smoothstep(0.34, 0.66, fbm(sc_, 1.0, 3, seed=41)) - 0.5
         streak = streak * smoothstep(0.012, 0.05, rad) * (kind != 2)
-        G[idx] = np.clip(0.5 + (0.76 - 0.5 * p['streak']) * (shade - 0.5) + p['streak'] * 1.3 * streak
-                         + 0.08 * (ring_sig - 0.5) * ring_fade, 0, 1)
-        # keel knobs (hatchling): one ridge-like knob per vertebral and per costal
+        mott = fbm(P3, 17.0, 3, seed=83) - 0.5
+        G = np.clip(0.5 + (0.70 - 0.5 * p['streak']) * (shade - 0.5) + p['streak'] * 1.3 * streak
+                    + 0.05 * (ring_sig - 0.5) * ring_fade + 0.22 * mott, 0, 1)
+        # keel knobs (hatchling): a ridge on each vertebral and each costal, highest toward the scute's rear
         a = np.zeros(n)
         for k, sc in enumerate(scutes):
             amp = p['keel_v'] if sc['kind'] == 'V' else (p['keel_c'] if sc['kind'] == 'C' else 0.0)
@@ -462,12 +659,39 @@ class Shell:
             dx = pts[:, 0] - c[0]
             dz = pts[:, 1] - c[1]
             if sc['kind'] == 'V':
-                wx, wf, wr = 0.036, 0.072, 0.034
+                wx, wf, wr = 0.024, 0.055, 0.042
             else:
-                wx, wf, wr = 0.036, 0.058, 0.034
+                wx, wf, wr = 0.022, 0.046, 0.036
             wz = np.where(dz > 0, wf, wr)
             a = np.maximum(a, amp * np.exp(-(dx / wx) ** 2 - (dz / wz) ** 2))
-        A[idx] = np.clip(a, 0, 1)
+        return dict(h=h, hm=hm, R=np.clip(R, 0, 1), G=G, A=np.clip(a, 0, 1))
+
+    # ---------------- patterns
+    def pattern(self, ctx):
+        P = ctx['P']
+        reg = ctx['region']
+        prm = ctx['attrs']['prm']
+        n = len(P)
+        h = np.zeros(n)
+        R = np.zeros(n)
+        G = np.full(n, 0.5)
+        A = np.zeros(n)
+        Phi = np.full((n, 3), np.nan)
+        top = reg == 0
+        if top.any():
+            idx = np.flatnonzero(top)
+            q = self._uv_top_inv(ctx['uv'][idx], self._extent())
+            f = self.top_fields(q)
+            h[idx], R[idx], G[idx], A[idx] = f['h'], f['R'], f['G'], f['A']
+            S0, N0 = self.dome_frame(q)
+            Phi[idx] = S0 * SHELL_SCALE + N0 * f['h'][:, None]
+        rim = reg == 1
+        if rim.any():
+            self._pattern_rim(P[rim], prm[rim], h, R, G, np.flatnonzero(rim))
+        pl = reg == 2
+        if pl.any():
+            self._pattern_plastron(P[pl], h, R, G, np.flatnonzero(pl))
+        return dict(h=h, R=R, G=G, A=A, Phi=Phi)
 
     def _pattern_rim(self, P, prm, h, R, G, idx):
         # underside of the marginals (ring 1..1.6) and the bridge inframarginals (ring 1.6..2 on the bridge)
@@ -490,12 +714,11 @@ class Shell:
         d = np.where(marg, np.minimum(dm, np.where(bridge, d_ring, 1e3)),
                      np.where(bridge, np.minimum(di, d_ring), 1e3))
         hidden = (~marg) & (~bridge)
-        groove = -0.0030 * np.exp(-(d / 0.0052) ** 2)
-        pillow = 0.0014 * (1.0 - np.exp(-d / 0.02))
-        micro = 0.0
-        hh = np.where(hidden, 0.0, groove + pillow) + micro
+        groove = -0.0020 * np.exp(-(d / 0.0048) ** 2)
+        pillow = 0.0016 * (1.0 - np.exp(-d / 0.02))
+        hh = np.where(hidden, 0.0, groove + pillow)
         h[idx] = hh
-        R[idx] = np.where(hidden, 0.0, np.exp(-(d / 0.0075) ** 2))
+        R[idx] = np.where(hidden, 0.0, 0.72 * np.exp(-(d / 0.0050) ** 2) + 0.28 * np.exp(-d / 0.012))
         side = (s > 0.5).astype(np.int64)
         pid = np.where(marg, k + 2 + 40 * side, 100 + ki + 10 * side).astype(np.int64)
         G[idx] = np.where(hidden, 0.5, 0.15 + 0.7 * hash1(pid, seed=77))
@@ -517,8 +740,8 @@ class Shell:
         d = np.minimum(np.min(np.abs(dz), axis=1), ax)
         wob = (fbm(P * SHELL_SCALE, 50.0, 3, seed=21) - 0.5) * 0.0018
         d = np.maximum(d + wob * (d > 0.002), 0)
-        groove = -0.0030 * np.exp(-(d / 0.0055) ** 2)
-        pillow = 0.0016 * (1.0 - np.exp(-d / 0.03))
+        groove = -0.0022 * np.exp(-(d / 0.0050) ** 2)
+        pillow = 0.0018 * (1.0 - np.exp(-d / 0.03))
         # growth rings around each scute's outer rear corner
         zf = z1 - np.concatenate([[0.0], cuts])[band] * L
         zr = z1 - np.concatenate([cuts, [1.0]])[band] * L
@@ -527,17 +750,17 @@ class Shell:
         g = np.maximum(gx, 1 - gz)
         ring_sig = 0.5 - 0.5 * np.cos(2 * np.pi * 6 * g)
         ring_fade = smoothstep(0.25, 0.5, g) * smoothstep(0.0, 0.012, d)
-        micro = 0.0
-        h[idx] = groove + pillow + 0.00035 * ring_sig * ring_fade + micro
-        R[idx] = np.exp(-(d / 0.0075) ** 2)
+        h[idx] = groove + pillow + 0.00018 * ring_sig * ring_fade
+        R[idx] = 0.72 * np.exp(-(d / 0.0052) ** 2) + 0.28 * np.exp(-d / 0.012)
         pid = (band * 2 + (x > 0)).astype(np.int64)
-        G[idx] = np.clip(0.2 + 0.6 * hash1(pid, seed=91) + 0.14 * (ring_sig - 0.5) * ring_fade, 0, 1)
+        G[idx] = np.clip(0.2 + 0.6 * hash1(pid, seed=91) + 0.10 * (ring_sig - 0.5) * ring_fade, 0, 1)
 
 
 # ============================================================ leatherback
 LB_OUTLINE = [(0, 0.955), (0.34, 0.965), (0.70, 0.84), (0.94, 0.56), (1.0, 0.24), (0.92, -0.10),
               (0.72, -0.44), (0.45, -0.74), (0.20, -0.925), (0, -1.0)]
 LB_RIDGES = [-1.0, -0.70, -0.36, 0.0, 0.36, 0.70, 1.0]
+LB_RIDGE_H = 0.13        # the seven keels stand well clear of the back (unit height)
 
 
 class Leatherback:
@@ -571,8 +794,8 @@ class Leatherback:
         if ridges:
             b = 0.0
             for r in LB_RIDGES:
-                b = np.maximum(b, np.exp(-np.abs((u - r) / 0.055) ** 1.5))
-            amp = 0.085 * smoothstep(-1.0, -0.8, z) * (1.0 - 0.5 * smoothstep(0.75, 0.97, z))
+                b = np.maximum(b, np.exp(-np.abs((u - r) / 0.05) ** 1.3))
+            amp = LB_RIDGE_H * smoothstep(-1.0, -0.8, z) * (1.0 - 0.5 * smoothstep(0.75, 0.97, z))
             y = y + amp * b * (0.55 + 0.45 * (1 - np.abs(u)))
             # the lateral ridges also push outward
             w = w * (1.0 + 0.0 * b)
@@ -586,8 +809,8 @@ class Leatherback:
         prof = (1.0 - np.abs(u) ** 3.6) ** 0.4
         y = ys + (yb - ys) * prof
         # meet the lateral ridge of the top surface exactly (same crest height at |u| = 1)
-        amp = 0.085 * smoothstep(-1.0, -0.8, z) * (1.0 - 0.5 * smoothstep(0.75, 0.97, z))
-        y = y + amp * 0.55 * np.exp(-np.abs((1.0 - np.abs(u)) / 0.055) ** 1.5)
+        amp = LB_RIDGE_H * smoothstep(-1.0, -0.8, z) * (1.0 - 0.5 * smoothstep(0.75, 0.97, z))
+        y = y + amp * 0.55 * np.exp(-np.abs((1.0 - np.abs(u)) / 0.05) ** 1.3)
         return np.stack([u * w, y, np.broadcast_to(z, np.shape(u * w)).copy()], axis=-1)
 
     def build(self, rows=60, sub=4, nb=14, name=None):

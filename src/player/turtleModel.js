@@ -15,6 +15,10 @@ import { lerp, smoothstep, TAU } from '../core/util.js';
 const SHELL_IDS = ['loggerhead', 'green', 'leatherback', 'hawksbill', 'kemps'];
 const SKIN_PARTS = ['body', 'head_normal', 'head_hooked', 'flipper_front', 'flipper_rear'];
 const T = { geo: null, tex: {}, loading: {} };
+// The maps are baked with green pointing up the image (the usual OpenGL sense). The tangent frame three.js builds
+// from screen derivatives (the vertex tangents are dropped below) has it pointing down, along glTF's v, so the
+// relief only reads the right way up with y flipped. Without this every groove is lit as a ridge along one axis.
+const NSCALE = () => new THREE.Vector2(1, -1);
 // eye sockets of the sculpted heads, in head unit space: [center x, y, z, radius]
 export const EYE = { normal: [0.3497, 0.3551, 0.3071, 0.3], hooked: [0.3278, 0.3799, 0.2453, 0.28] };
 
@@ -102,16 +106,138 @@ const RIM_BACK = /* glsl */ `
     totalEmissiveRadiance += uSunColor * edge * behind * 0.085 * csT * max(dot(Nr, Lr) * 0.5 + 0.5, 0.0);
   }
 `;
-// grains of sand stuck to her while she is dry (x: how sandy this part gets)
+// Skylight on her curves. In poor light (before sunrise, under the moon) the sand around her is lit by
+// the whole sky and she is nearly black against it: what still shows of a real hatchling then is the sheen of the
+// sky along every surface that turns away from the eye. Uses the bumped normal, so scutes and keels catch it.
+const SKY_RIM = /* glsl */ `
+  {
+    vec3 Vk = normalize(cameraPosition - vWPos), Nk = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+    float skyRim = pow(1.0 - max(dot(Nk, Vk), 0.0), 3.0) * smoothstep(-0.3, 0.4, Nk.y);
+    totalEmissiveRadiance += uRimColor * skyRim * 0.11 * (1.0 - 0.6 * gSandy) * gTurtleAO;
+    // On the beach by day the sunlit sand throws warm light back up at her: it is what fills the shadow side of
+    // a real hatchling, and without it her face is a black mass whenever the sun is behind her
+    vec3 Nb = normalize(vWNrm);
+    float beach = (1.0 - uWet) * step(-0.02, vWPos.y) * smoothstep(0.0, 0.22, normalize(uSunDir).y) * uDay;
+    totalEmissiveRadiance += diffuseColor.rgb * uSunColor * vec3(0.95, 0.8, 0.6) * (0.3 + 0.7 * (0.5 - 0.5 * Nb.y)) * 0.24 * beach * csT;
+  }
+`;
+// grains of sand stuck to her while she is dry (bias: how sandy this part gets)
 const GLSL_SANDY = /* glsl */ `
   // (three rotated octaves: value noise alone shows its grid as blocky patches when it is this close to the lens)
   float sdn(vec2 p){ return vnoise(p) * 0.5 + vnoise(mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 3.1) * 0.3 + vnoise(mat2(0.6, 0.8, -0.8, 0.6) * p * 4.1 + 7.7) * 0.2; }
+  // (noise in three dimensions: the same pattern projected from three sides and added up draws a plaid of
+  // streaks wherever the surface lies flat to one of them, which is what read as a woven cloth on her flippers)
+  float vn3(vec3 p){
+    vec3 i = floor(p), f = fract(p); vec3 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x), mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x), u.y),
+               mix(mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x), mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x), u.y), u.z);
+  }
+  const mat3 SR = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+  float sd3(vec3 p){ return vn3(p) * 0.5 + vn3(SR * p * 2.03 + 3.1) * 0.3 + vn3(SR * SR * p * 4.1 + 7.7) * 0.2; }
   float sandStuck(vec3 p, float bias, float wet){
-    // dry sand clings as a soft dusting, heaviest in the seams, on the low flanks and on the flippers
-    float clump = (sdn(p.xz * 5.0 + 1.7) + sdn(p.xy * 6.0 + 5.1) + sdn(p.zy * 7.0)) / 3.0;
-    float grain = (sdn(p.xz * 44.0) + sdn(p.xy * 39.0 + 3.3) + sdn(p.zy * 47.0 + 7.7)) / 3.0;
-    float m = smoothstep(0.46 - bias, 0.7 - bias * 0.6, clump);
-    return (1.0 - wet) * m * (0.3 + 0.7 * smoothstep(0.42, 0.6, grain));
+    // dry sand clings as a veil of dust with grains in it, thicker here and thinner there. Never patches with
+    // edges: hard-edged blotches read as camouflage paint
+    float clump = sd3(p * 4.6 + 1.7), fine = sd3(p * 19.0 + 5.1);
+    float grain = vn3(SR * p * 70.0) * 0.6 + vn3(p * 131.0 + 9.0) * 0.4;
+    float m = smoothstep(0.25 - bias, 0.9 - bias * 0.6, clump * 0.7 + fine * 0.3);
+    return (1.0 - wet) * m * (0.5 + 0.5 * smoothstep(0.38, 0.62, grain));
+  }
+`;
+
+// Shell color. The seam mask is a narrow groove inside a soft skirt (the rounded edge of each scute), and the two
+// are told apart here: the groove takes shade, the skirt a hatchling's pale margin.
+const SHELL_DIFFUSE = /* glsl */ `
+  {
+    vec4 mk = texture2D(uMsk, vTUv);
+    float ring = vTUv1.x * 3.0; // 0 at the crown, 1 at the margin, above 1 underneath
+    float pat = vPat.x, young = 1.0 - smoothstep(0.08, 0.55, vPat.y);
+    bool leather = pat > 1.5 && pat < 2.5;
+    float kPlate = pat < 0.5 ? 0.55 : pat < 1.5 ? 0.5 : pat < 2.5 ? 0.6 : pat < 3.5 ? 0.9 : 0.3;
+    float core = smoothstep(0.38, 0.95, mk.r), skirt = smoothstep(0.03, 0.35, mk.r);
+    // (a hatchling's scutes are nearly one dark tone: the pattern comes in with age. The sunburst of a green and
+    // the tortoiseshell of a hawksbill are bold; a leatherback is dark all over, flecked with pale spots when grown)
+    float gp = mix(mk.g, smoothstep(0.12, 0.88, mk.g), pat < 0.5 ? 0.4 : (pat > 2.5 && pat < 3.5) ? 0.65 : 0.0);
+    vec3 col = leather ? mix(vColA, vColB, smoothstep(0.5, 0.8, mk.g) * 0.4 * (1.0 - young))
+                       : mix(vColA, vColB, gp * kPlate * (1.0 - 0.45 * young));
+    // grown: the groove holds shade and dirt, a little darker than the horn beside it (paler on a green or a
+    // hawksbill). It is a groove, not an outline
+    vec3 seamCol = (pat < 0.5 || (pat > 2.5 && pat < 3.5)) ? mix(col, vColB * 1.1, 0.6) : leather ? vColA * 0.8 : col * 0.5;
+    // (and never the same strength all the way along: a seam fades and returns like any crack in horn)
+    col = mix(col, seamCol, core * (leather ? 0.3 : 0.6) * (1.0 - young) * (0.4 + 0.9 * sdn(vObj.xz * 9.0 + 2.0)));
+    // a hatchling: new horn is thin and pale at the edge of every scute, and paler still around the margin
+    vec3 pale = mix(vColB, vColC, 0.4);
+    if (!leather) {
+      col = mix(col, vColB * 1.2, (skirt * 0.22 + core * 0.08) * young);
+      col = mix(col, pale, smoothstep(0.86, 0.99, ring) * (1.0 - smoothstep(0.995, 1.08, ring)) * young * 0.35);
+    }
+    // leatherback hatchlings: pale stripes along the seven ridges
+    // (on the hatchling they are thin white lines, as if drawn with chalk)
+    if (leather) col = mix(col, vColB, mix(mk.a * 0.25, smoothstep(0.5, 0.95, mk.a) * 0.8, young));
+    // years at sea: the color is uneven from scute to scute, a film of algae settles toward the seams
+    // and the rear, and a few barnacles take hold (none of it on a hatchling)
+    {
+      float mature = 1.0 - young;
+      float an = sdn(vObj.xz * 2.3 + 4.0), an2 = sdn(vObj.xz * 8.0 + vObj.y * 5.0 + 9.0);
+      col *= mix(1.0, 0.7 + 0.52 * an, mature * 0.85);
+      // (algae grows in patches where the shell is least scoured, not along the seams: that would outline every scute)
+      float algae = smoothstep(0.5, 0.78, an2 * 0.55 + an * 0.3 + 0.05) * (leather ? 0.25 : 1.0);
+      col = mix(col, vec3(0.17, 0.2, 0.11), mature * algae * 0.45);
+      // (an old shell does not shine evenly: scuffed here, filmed with algae there)
+      gRough = mature * (algae * 0.3 + (0.5 - an) * 0.3);
+      float barn = smoothstep(0.8, 0.86, sdn(vObj.xz * 15.0 + 11.0)) * smoothstep(0.5, 0.72, sdn(vObj.xz * 1.6 + 2.0));
+      col = mix(col, vec3(0.6, 0.58, 0.52), barn * mature * 0.75 * (leather ? 0.0 : 1.0));
+    }
+    // underneath: the marginals keep the tone of the back at their edge and pale toward the bridge and the
+    // plastron (a hard pale line under the rim reads as a seam in the model)
+    vec3 under = mix(vColC, vColC * 0.6, core * 0.5) * (1.0 - 0.3 * young);
+    under = mix(under, vColC * 0.8, clamp((mk.g - 0.5) * 0.3, 0.0, 1.0));
+    col = mix(col, under, smoothstep(1.03, 1.7, ring));
+    // (the underside of the rim sits in its own shade)
+    col *= 1.0 - 0.3 * smoothstep(1.0, 1.1, ring) * (1.0 - smoothstep(1.2, 1.6, ring));
+    // dry on the beach: sand settles in the seams and on the low flanks
+    // (her back stays mostly its own dark self: the sand gathers toward the margin and in the seams)
+    float sandy = sandStuck(vObj, -0.12 + 0.07 * core + 0.2 * smoothstep(0.7, 1.0, ring), uWet);
+    col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.42);
+    gSandy = sandy; gSeam = core;
+    gTurtleAO = mk.b;
+    diffuseColor.rgb = col * mix(1.0, mk.b, 0.5);
+  }
+`;
+// Skin color (the same split of the seam mask as on the shell)
+const SAND_SCALE = { head_normal: 0.45, head_hooked: 0.45, flipper_front: 1.25, flipper_rear: 0.5, body: 1.0 }; // so the dust has one grain size all over her
+const skinDiffuse = (kind, part) => /* glsl */ `
+  {
+    vec4 mk = texture2D(uMsk, vTUv);
+    float mature = smoothstep(0.08, 0.55, vSkinPat.y), young = 1.0 - mature;
+    vec3 A = vSkinA, B = vSkinB;
+    float core = smoothstep(0.38, 0.95, mk.r), skirt = smoothstep(0.03, 0.35, mk.r);
+    // every scale has its own shade. Grown, each has a paler margin, soft and uneven: a mosaic, not a net
+    vec3 col = A * mix(0.8 - 0.08 * mature, 1.2 + 0.08 * mature, mk.g);
+    col = mix(col, mix(A, B, 0.5), (skirt * 0.24 + core * 0.1) * mature * (0.6 + 0.8 * mk.g));
+    col = mix(col, A * 0.75, core * 0.16 * young);
+    // leatherback: smooth dark skin flecked with pale spots
+    if (vSkinPat.x > 0.5) col = mix(A, B * 0.85, smoothstep(0.8, 0.86, mk.g) * 0.55);
+    float under = 1.0 - smoothstep(${kind === 0 ? '-0.62, -0.24' : '-0.4, 0.02'}, vObj.y);
+    vec3 pale = mix(B * 0.96, mix(B, A, 0.45), core * 0.4);
+    // (a hatchling is dark underneath too, only a shade paler: a cream belly under a dark shell reads as a
+    // bright line along her rim from behind)
+    col = mix(col, pale, under * (0.92 - 0.3 * young));
+    ${kind === 2 ? 'col = mix(col, pale, 0.45 - 0.2 * young);' : ''}
+    ${kind === 0 ? 'col = mix(col, mix(A, vec3(0.42, 0.36, 0.27), 0.14 + 0.31 * mature) * 1.1, mk.a * 0.85);' : ''}
+    ${kind === 0 ? `{
+      // the lids are paler than the scales around them: a dark eye needs that ring to read as an eye
+      vec4 ey = vec4(${EYE[part === 'head_hooked' ? 'hooked' : 'normal'].map((v) => v.toFixed(4)).join(', ')});
+      float de = length(vec3(abs(vObj.x), vObj.y, vObj.z) - ey.xyz) / ey.w;
+      col = mix(col, mix(A, B, 0.6), smoothstep(1.45, 1.05, de) * 0.34);
+    }` : ''}
+    // (a hatchling's flippers are edged with a pale band along the trailing edge: it is what shows of her in poor light)
+    ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.9), 0.08 + 0.3 * mature), mk.a * (0.2 + 0.3 * young));' : ''}
+    // dry on the beach she is dusted with sand, most of all on the flippers that throw it
+    float sandy = sandStuck(vObj * ${(SAND_SCALE[part] || 1).toFixed(2)}, ${kind === 1 ? '-0.03' : kind === 0 ? '-0.1' : '0.06'} + 0.06 * core, uWet);
+    col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.45);
+    gSandy = sandy;
+    gTurtleAO = mk.b; gSeam = core;
+    diffuseColor.rgb = col * mix(1.0, mk.b, 0.5);
   }
 `;
 
@@ -131,65 +257,54 @@ function shellMaterial(id, instanced, wet) {
     : 'vColA = uColA; vColB = uColB; vColC = uColC; vPat = uPat;';
   // keratin scutes: matte and dusty when dry, glossy under a film of seawater
   return tx.mats[tx.mats.push(phys(
-    { roughness: 0.7, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.32, normalMap: tx.nor, specularIntensity: 0.45 },
+    { roughness: 0.7, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.32, normalMap: tx.nor, normalScale: NSCALE(), specularIntensity: 0.45 },
     {
       key: 'shell2' + (instanced ? 'I' : 'S'),
       uniforms: u,
       rim: 0.05,
       caustics: 1.0,
-      vertexHead: vHead + UV_VERT_HEAD + 'uniform sampler2D uMsk; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat;',
+      vertexHead: vHead + UV_VERT_HEAD + 'uniform sampler2D uMsk; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; varying float vKnob;',
       // a hatchling's scutes are keeled: small knobs down the spine and the flanks, worn smooth with age
       vertexTransform: vAssign + UV_VERT + `
+        vKnob = 0.0;
         if (!(vPat.x > 1.5 && vPat.x < 2.5)) {
-          float knob = texture2D(uMsk, uv).a * (1.0 - smoothstep(0.08, 0.55, vPat.y));
-          transformed += normalize(objectNormal) * knob * 0.075;
+          float knobK = (1.0 - smoothstep(0.08, 0.55, vPat.y)) * 0.04;
+          transformed += normalize(objectNormal) * texture2D(uMsk, uv).a * knobK;
+          // (how long that push is in view space: the fragment shader shades the knobs with it)
+          vec4 kn = vec4(normalize(objectNormal), 0.0);
+          #ifdef USE_INSTANCING
+            kn = instanceMatrix * kn;
+          #endif
+          vKnob = knobK * length((modelViewMatrix * kn).xyz);
         }`,
-      fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; float gTurtleAO = 1.0; float gSandy = 0.0;' + GLSL_SANDY,
+      // the knobs are pushed out of the mesh, so the light has to be told about their slopes too
+      fragNormal: /* glsl */ `
+        if (vKnob > 1e-6) {
+          float kh0 = texture2D(uMsk, vTUv).a;
+          vec2 kdx = dFdx(vTUv), kdy = dFdy(vTUv);
+          float khx = (texture2D(uMsk, vTUv + kdx).a - kh0) * vKnob, khy = (texture2D(uMsk, vTUv + kdy).a - kh0) * vKnob;
+          vec3 ksx = dFdx(-vViewPosition), ksy = dFdy(-vViewPosition);
+          vec3 kr1 = cross(ksy, normal), kr2 = cross(normal, ksx);
+          float kdet = dot(ksx, kr1);
+          normal = normalize(abs(kdet) * normal - sign(kdet) * (khx * kr1 + khy * kr2));
+        }`,
+      fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; varying float vKnob; float gTurtleAO = 1.0; float gSandy = 0.0; float gSeam = 0.0; float gRough = 0.0;' + GLSL_SANDY,
       // (wet, the film of water gives the sheen: the scute itself stays fairly rough, or every groove draws a bright line)
-      fragRoughness: 'roughnessFactor = mix(0.97, mix(0.6, 0.8, smoothstep(0.08, 0.55, vPat.y)), uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
-      fragDiffuse: /* glsl */ `
-        {
-          vec4 mk = texture2D(uMsk, vTUv);
-          float ring = vTUv1.x * 3.0; // 0 at the crown, 1 at the margin, above 1 underneath
-          float pat = vPat.x, young = 1.0 - smoothstep(0.08, 0.55, vPat.y);
-          bool leather = pat > 1.5 && pat < 2.5;
-          float kPlate = pat < 0.5 ? 0.55 : pat < 1.5 ? 0.5 : pat < 2.5 ? 0.6 : pat < 3.5 ? 0.9 : 0.3;
-          // (a hatchling's scutes are nearly one dark tone: the pattern and the pale seams come in with age)
-          vec3 col = mix(vColA, vColB, mk.g * kPlate * (1.0 - 0.45 * young));
-          vec3 seamCol = (pat < 0.5 || (pat > 2.5 && pat < 3.5)) ? vColB * 1.15 : leather ? vColA * 0.8 : vColA * 0.45;
-          seamCol = mix(seamCol, vColA * 0.62, young * (leather ? 0.0 : 1.0));
-          col = mix(col, seamCol, mk.r * (pat < 0.5 ? 0.5 : leather ? 0.3 : 0.8) * (1.0 - 0.35 * young));
-          // hatchlings: a slightly paler trim around the margin
-          col = mix(col, mix(vColB, vColC, 0.3), smoothstep(0.965, 1.0, ring) * young * 0.5);
-          // leatherback hatchlings: pale stripes along the seven ridges
-          if (leather) col = mix(col, vColB, mk.a * (0.25 + 0.6 * young));
-          // years at sea: the color is uneven from scute to scute, a film of algae settles toward the seams
-          // and the rear, and a few barnacles take hold (none of it on a hatchling)
-          {
-            float mature = 1.0 - young;
-            float an = sdn(vObj.xz * 2.3 + 4.0), an2 = sdn(vObj.xz * 8.0 + vObj.y * 5.0 + 9.0);
-            col *= mix(1.0, 0.66 + 0.6 * an, mature * 0.85);
-            float algae = smoothstep(0.5, 0.78, an2 * 0.55 + an * 0.3 + mk.r * 0.35) * (leather ? 0.25 : 1.0);
-            col = mix(col, vec3(0.17, 0.2, 0.11), mature * algae * 0.5);
-            float barn = smoothstep(0.8, 0.86, sdn(vObj.xz * 15.0 + 11.0)) * smoothstep(0.5, 0.72, sdn(vObj.xz * 1.6 + 2.0));
-            col = mix(col, vec3(0.6, 0.58, 0.52), barn * mature * 0.75 * (leather ? 0.0 : 1.0));
-          }
-          // the plastron
-          vec3 under = mix(vColC, vColC * 0.55, mk.r * 0.55);
-          under = mix(under, vColC * 0.8, clamp((mk.g - 0.5) * 0.3, 0.0, 1.0));
-          col = mix(col, under, smoothstep(1.0, 1.04, ring));
-          // dry on the beach: sand settles in the seams and on the low flanks
-          // (her back stays mostly its own dark self: the sand gathers toward the margin and in the seams)
-          float sandy = sandStuck(vObj, -0.1 + 0.2 * mk.r + 0.34 * smoothstep(0.55, 1.0, ring), uWet);
-          col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.5);
-          gSandy = sandy;
-          gTurtleAO = mk.b;
-          diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
-        }
-      `,
-      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.4, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
+      // (dry horn is not chalk: new scutes have a waxy sheen, old ones a dull one, and that soft light off the
+      // sky is what gives her back its form before sunrise. The grooves and the sand stay matte)
+      // (under water there is no film of water to shine: only in air does a wet shell gleam)
+      fragRoughness: 'roughnessFactor = mix(mix(0.7, 0.82, smoothstep(0.08, 0.55, vPat.y)), mix(0.5, 0.64, smoothstep(0.08, 0.55, vPat.y)), uWet * smoothstep(-0.3, 0.0, vWPos.y)) + gSeam * 0.15 + gRough; roughnessFactor = mix(clamp(roughnessFactor, 0.3, 1.0), 1.0, gSandy);',
+      fragDiffuse: SHELL_DIFFUSE,
+      // (the baked occlusion shades the sky's light, not all of it away; dry, sandy or under water she reflects less)
+      fragAO: /* glsl */ `
+        reflectedLight.indirectDiffuse *= mix(1.0, gTurtleAO, 0.6); reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO;
+        { float dryK = mix(0.8, 1.0, uWet) * (1.0 - gSandy) * mix(0.35, 1.0, smoothstep(-0.3, 0.0, vWPos.y)); reflectedLight.directSpecular *= dryK * mix(0.5, 1.0, uWet); reflectedLight.indirectSpecular *= dryK; }
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= smoothstep(-0.3, 0.0, vWPos.y);
+        #endif`,
       fragEmissive: `
         ${RIM_BACK}
+        ${SKY_RIM}
         // (the warmth of the eggs she carries: a hint under the shell, scaled to the light she is in)
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6)) * (0.1 + 0.9 * uDay);
       `,
@@ -208,7 +323,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
   // a flipper is not a board: the blade trails its own stroke (the player's own flippers only)
   const bend = kind === 1 && !instanced;
   return tx.mats[tx.mats.push(std(
-    { roughness: 0.7, metalness: 0.0, normalMap: tx.nor },
+    { roughness: 0.7, metalness: 0.0, normalMap: tx.nor, normalScale: NSCALE() },
     {
       key: 'skin2_' + kind + (instanced ? 'I' : 'S'),
       uniforms: u,
@@ -221,35 +336,12 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
         { float t = clamp(abs(position.x), 0.0, 1.0); float k = t * t; transformed.y += uBend * k * 0.34; transformed.z -= abs(uBend) * k * 0.05; }` : ''),
       fragHead: 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0; float gSandy = 0.0;' + GLSL_SANDY,
       // (a hatchling's wet skin is satin, not glass: at her size a mirror finish turns every scale edge into a bright wire)
-      fragRoughness: 'roughnessFactor = min(mix(0.96, mix(0.6, 0.4, smoothstep(0.08, 0.55, vSkinPat.y)), uWet) + gSeam * 0.08 + gSandy * 0.2, 1.0);',
-      fragDiffuse: /* glsl */ `
-        {
-          vec4 mk = texture2D(uMsk, vTUv);
-          float mature = smoothstep(0.08, 0.55, vSkinPat.y), young = 1.0 - mature;
-          vec3 A = vSkinA, B = vSkinB;
-          // (hatchling scales are nearly one tone; the pale seams come in with age)
-          // (on a grown turtle the seams are paler than the scales, but not a net drawn over her: each scale
-          // has its own shade and the seams are only a little lighter)
-          vec3 col = mix(A * mix(0.84 - 0.12 * mature, 1.16 + 0.1 * mature, mk.g), mix(A, B, 0.35 + 0.3 * mature), mk.r * (0.07 + 0.43 * mature));
-          // leatherback: smooth dark skin flecked with pale spots
-          if (vSkinPat.x > 0.5) col = mix(A, B * 0.85, smoothstep(0.8, 0.86, mk.g) * 0.55);
-          float under = 1.0 - smoothstep(${kind === 0 ? '-0.62, -0.24' : '-0.4, 0.02'}, vObj.y);
-          vec3 pale = mix(B * 0.96, mix(B, A, 0.45), mk.r * 0.4);
-          col = mix(col, pale, under * 0.92);
-          ${kind === 2 ? 'col = mix(col, pale, 0.45);' : ''}
-          ${kind === 0 ? 'col = mix(col, mix(A, vec3(0.42, 0.36, 0.27), 0.14 + 0.31 * mature) * 1.1, mk.a * 0.85);' : ''}
-          ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4 * mature), mk.a * (0.15 + 0.1 * young));' : ''}
-          // dry on the beach she is dusted with sand, most of all on the flippers that throw it
-          float sandy = sandStuck(vObj * ${kind === 1 ? '2.2' : '1.0'}, ${kind === 1 ? '0.06' : kind === 0 ? '-0.08' : '0.1'} + 0.2 * mk.r, uWet);
-          col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.55);
-          gSandy = sandy;
-          gTurtleAO = mk.b; gSeam = mk.r;
-          diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
-        }
-      `,
-      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.4, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
+      fragRoughness: 'roughnessFactor = min(mix(mix(0.68, 0.78, smoothstep(0.08, 0.55, vSkinPat.y)), mix(0.56, 0.46, smoothstep(0.08, 0.55, vSkinPat.y)), uWet * smoothstep(-0.3, 0.0, vWPos.y)) + gSeam * 0.1 + gSandy * 0.3, 1.0);',
+      fragDiffuse: skinDiffuse(kind, part),
+      fragAO: 'reflectedLight.indirectDiffuse *= mix(1.0, gTurtleAO, 0.6); reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.8, 1.0, uWet) * (1.0 - gSandy) * mix(0.35, 1.0, smoothstep(-0.3, 0.0, vWPos.y)); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
       fragEmissive: `
         ${RIM_BACK}
+        ${SKY_RIM}
         {
           vec3 Ls = normalize(uSunDir), nS = normalize(vWNrm);
           float wrap = max(0.0, dot(nS, Ls) * 0.5 + 0.5) - max(0.0, dot(nS, Ls));
@@ -263,12 +355,56 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
 // Eyes: deep, dark and wet. They mirror the sky, which is what makes her look alive.
 function eyeMaterial(instanced) {
   return phys(
-    { color: 0x0a0705, roughness: 0.1, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.6 },
-    { key: 'eye2' + (instanced ? 'I' : 'S'), caustics: 0.2 }
+    { color: 0x0a0705, roughness: 0.18, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 2.6 },
+    {
+      key: 'eye3' + (instanced ? 'I' : 'S'),
+      caustics: 0.2,
+      // a dark brown iris around a black pupil, inside a matte dark rim where the lids meet the eye (without it the
+      // whole opening is one black bead, far too big). The eyeball is a unit sphere in the head's frame, looking out
+      // to her side and a little forward (the same on both sides, hence the abs)
+      fragHead: 'float gLid = 0.0;',
+      fragDiffuse: /* glsl */ `
+        {
+          vec3 pe = normalize(vec3(abs(vObj.x), vObj.y, vObj.z));
+          float ce = dot(pe, normalize(vec3(0.89, 0.1, 0.44)));
+          float iris = smoothstep(0.835, 0.875, ce) * (1.0 - smoothstep(0.952, 0.972, ce));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.09, 0.04), iris);
+          gLid = 1.0 - smoothstep(0.80, 0.85, ce);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.045, 0.034), gLid);
+        }
+      `,
+      fragRoughness: 'roughnessFactor = mix(roughnessFactor, 0.62, gLid);',
+      fragAO: /* glsl */ `
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= 1.0 - 0.85 * gLid;
+        #endif
+      `,
+      // the catchlight: the sun or the moon mirrored in the wet surface, drawn wider than the true glint (which
+      // is smaller than a pixel at any distance she is seen from), and the brightness of the sky above
+      fragEmissive: /* glsl */ `
+        {
+          vec3 Ve = normalize(cameraPosition - vWPos), Ne = normalize(vWNrm), Le = normalize(uSunDir);
+          vec3 Re = reflect(-Ve, Ne);
+          float gl = pow(max(dot(Re, Le), 0.0), 70.0);
+          totalEmissiveRadiance += uSunColor * gl * 0.5 * csT * smoothstep(-0.06, 0.04, Le.y) * (1.0 - gLid);
+          totalEmissiveRadiance += uRimColor * pow(max(Re.y, 0.0), 1.5) * 0.12 * (1.0 - gLid);
+        }
+      `,
+    }
   );
 }
 
 export const TURTLE_WET = { value: 1 }; // shared by the crowd (the player has its own)
+
+// How much a shell shines: v = 1 just out of the water, 0 dry; age 0 hatchling .. 1 old adult.
+// (only a properly wet shell has a film of water on it, and an old shell, scuffed and filmed with algae,
+// shines far less than a hatchling's)
+export function shellGloss(mats, v, age = 0) {
+  for (const id in mats.shells) {
+    const m = mats.shells[id];
+    m.clearcoat = 0.26 * v * v * (1 - 0.8 * age); m.specularIntensity = (0.42 + 0.43 * v) * (1 - 0.5 * age);
+  }
+}
 
 export function makeTurtleMaterials(instanced) {
   const wet = instanced ? TURTLE_WET : { value: 1 };
@@ -310,8 +446,8 @@ export function computeRig(m, shape) {
     eye: { p: [headR * 0.5 * (shape.headW ?? 1), headR * 0.3, headR * 0.46], r: eyeR },
     hi: { p: [headR * 0.5 * (shape.headW ?? 1) + eyeR * 0.42, headR * 0.3 + eyeR * 0.5, headR * 0.46 + eyeR * 0.68], r: eyeR * 0.17 },
     // (thick: a hatchling's flippers are soft, fleshy paddles, an adult's are thin blades)
-    ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl, thick: lerp(2.1, 1.0, smoothstep(0.0, 0.5, m)) },
-    rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m), thick: lerp(2.4, 1.0, smoothstep(0.0, 0.5, m)) },
+    ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl, thick: lerp(1.15, 1.0, smoothstep(0.0, 0.5, m)) },
+    rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m), thick: lerp(1.2, 1.0, smoothstep(0.0, 0.5, m)) },
     tail: { p: [0, -0.012, -0.44 * sl], s: [lerp(0.02, 0.035, m), lerp(0.016, 0.028, m), lerp(0.05, 0.11, m)] },
   };
   return r;
@@ -414,6 +550,8 @@ export class TurtleModel {
     // the leatherback's shell is one closed skin: no separate soft body shows
     this.flesh.visible = sp.id !== 'leatherback';
     this.mats.shells[sid].userData.uniforms.uPat.value.x = sp.pattern;
+    // a leatherback has no scales: her skin keeps only a trace of the relief the others have
+    { const ns = sp.skinPattern > 0.5 ? 0.35 : 1; for (const m of this.mats.skins) m.normalScale.set(ns, -ns); }
     for (const m of this.mats.skins) m.userData.uniforms.uSkinPat.value.x = sp.skinPattern;
     const m = this.maturity;
     this.maturity = -1;
@@ -450,10 +588,7 @@ export class TurtleModel {
   // 1 = just out of the water (glossy), 0 = dry and sandy
   setWet(v) {
     this.mats.wet.value = v;
-    // (only a properly wet shell shines: a dry, sandy one has no gloss at all)
-    // (and an old shell, scuffed and filmed with algae, shines far less than a hatchling's)
-    const age = this.maturity || 0;
-    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v * (1 - 0.75 * age); m.specularIntensity = (0.1 + 0.26 * v) * (1 - 0.45 * age); }
+    shellGloss(this.mats, v, this.maturity || 0);
   }
 
   // a: { mode, phase, amp, glide, turn, headYaw, headPitch }

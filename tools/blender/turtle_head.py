@@ -370,12 +370,13 @@ class Head:
         lid = (1.0 - smoothstep(a0 + 0.30, a0 + 0.62, alpha)) * near
         skin = np.clip(1.0 - beak, 0, 1) * (1.0 - lid)
         # plates: flat tops, rounded shoulders, grooves between
-        hpl = np.minimum(0.016, 0.16 * r1)
-        t = np.clip(e / np.maximum(0.26 * r1, 1e-4), 0, 1)
-        plate = hpl * (1.0 - (1.0 - t) ** 2.2)
-        groove = -0.5 * hpl * np.exp(-(e / 0.012) ** 2)
-        h = (plate + groove) * skin
-        seam = np.exp(-(e / 0.016) ** 2) * skin
+        # (low plates with soft shoulders: the seams are shallow folds between them, not engraved lines)
+        hpl = np.minimum(0.0080, 0.09 * r1)
+        t = np.clip(e / np.maximum(0.32 * r1, 1e-4), 0, 1)
+        plate = hpl * (1.0 - (1.0 - t) ** 2.0)
+        groove = -0.32 * hpl * np.exp(-(e / 0.010) ** 2)
+        h = (plate + groove) * skin + (fbm(P, 15.0, 2, seed=18) - 0.5) * 0.0040
+        seam = (0.72 * np.exp(-(e / 0.011) ** 2) + 0.28 * np.exp(-e / 0.028)) * skin
         # neck: transverse folds of loose skin, deeper under the throat
         z = P[:, 2]
         neck = smoothstep(-0.42, -0.72, z)

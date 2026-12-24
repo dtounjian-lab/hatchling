@@ -1,6 +1,12 @@
-# Texture-space bake: the high-detail surface is the game mesh displaced by an analytic height field
-# (world units, turtle 1 unit long). Its normal is expressed in the game mesh's MikkTSpace frame, after the
-# part's typical game scale, exactly as three.js rebuilds the frame (T = M*t, N = normalMatrix*n, B = cross(N,T)*w).
+# Texture-space bake: the high-detail surface is either the game mesh displaced by an analytic height field
+# (world units, turtle 1 unit long), or, where a part gives one, an analytic surface of its own (the scuted
+# carapace, whose game mesh already carries part of the relief).
+#
+# The normal is written for the frame the game really uses. turtleModel.js drops the vertex tangents, so
+# three.js builds the frame from screen derivatives: T and B are the gradients of u and v in the plane
+# across the interpolated normal, both divided by the longer of the two (getTangentFrame in
+# normalmap_pars_fragment). Green is kept in the usual OpenGL sense (+Y is toward the top of the image, the
+# way Blender's v runs); the game's v runs the other way, so its materials use normalScale.y = -1.
 import os
 
 import numpy as np
@@ -23,8 +29,28 @@ def texel_context(md, res, margin):
                 region=md.region[t], attrs=attrs, uv=uv, res=res)
 
 
+def _diff(img, ok, axis):
+    """Derivative of an image along an axis using only texels flagged ok (central where both sides exist)."""
+    fwd = np.roll(img, -1, axis) - img
+    bwd = img - np.roll(img, 1, axis)
+    cf = np.roll(ok, -1, axis) & ok
+    cb = np.roll(ok, 1, axis) & ok
+    # the image does not wrap around
+    idx = [slice(None)] * ok.ndim
+    idx[axis] = -1
+    cf[tuple(idx)] = False
+    idx[axis] = 0
+    cb[tuple(idx)] = False
+    w = cf.astype(np.float64) + cb.astype(np.float64)
+    if img.ndim == 3:
+        cf, cb, w = cf[..., None], cb[..., None], w[..., None]
+    return (fwd * cf + bwd * cb) / np.maximum(w, 1.0)
+
+
 def bake(md, scale, res, pattern, out_dir, margin=None, cav_strength=1.0):
-    """Returns dict with images (row 0 = v 0): nor (res,res,3) uint8, R, G, A, cav (float), cov."""
+    """Returns dict with images (row 0 = v 0): nor (res,res,3) uint8, R, G, A, cav (float), cov.
+    pattern(ctx) returns h, R, G, A per covered texel and optionally Phi (n,3): the high-detail surface point
+    in scaled space for texels that have an analytic surface (rows of NaN elsewhere)."""
     S = np.asarray(scale, dtype=np.float64)
     margin = margin if margin is not None else max(4, res // 128)
     ctx = texel_context(md, res, margin)
@@ -34,16 +60,8 @@ def bake(md, scale, res, pattern, out_dir, margin=None, cav_strength=1.0):
     t = ctx['t']
     H = np.zeros((res, res))
     H[cov] = out['h']
-    # height derivatives in texels, one-sided at coverage borders
-    def deriv(axis):
-        fwd = np.roll(H, -1, axis) - H
-        bwd = H - np.roll(H, 1, axis)
-        cf = np.roll(cov, -1, axis) & cov
-        cb = np.roll(cov, 1, axis) & cov
-        w = cf.astype(np.float64) + cb.astype(np.float64)
-        return (fwd * cf + bwd * cb) / np.maximum(w, 1.0)
-    hu = deriv(1)[cov]
-    hv = deriv(0)[cov]
+    hu = _diff(H, cov, 1)[cov]
+    hv = _diff(H, cov, 0)[cov]
     cps = md.corner_pos() * S
     uvpx = md.uv * res
     e1 = cps[:, 1] - cps[:, 0]
@@ -63,14 +81,34 @@ def bake(md, scale, res, pattern, out_dir, margin=None, cav_strength=1.0):
     bb = cb / np.where(np.abs(db) < 1e-18, 1e-18, db)
     grad = hu[:, None] * a[t] + hv[:, None] * bb[t]
     Ns = normalize(ctx['N'] / S)
-    Ts = normalize(ctx['T'] * S)
-    Bs = normalize(np.cross(Ns, Ts)) * ctx['sign'][:, None]
     grad = grad - Ns * (grad * Ns).sum(-1, keepdims=True)
     n2 = normalize(Ns - grad)
-    bxn = np.cross(Bs, Ns)
-    nxt = np.cross(Ns, Ts)
-    txb = np.cross(Ts, Bs)
-    det3 = (Ts * bxn).sum(-1)
+    if out.get('Phi') is not None:
+        # an analytic surface: its normal comes from the surface itself, not from the game mesh
+        ph = np.full((res, res, 3), np.nan)
+        ph[cov] = out['Phi']
+        ok = np.isfinite(ph[..., 0])
+        ph[~ok] = 0.0
+        du = _diff(ph, ok, 1)
+        dv = _diff(ph, ok, 0)
+        na = np.cross(du, dv)[cov]
+        ln = np.sqrt((na * na).sum(-1))
+        good = ok[cov] & (ln > 1e-14)
+        na = na / np.maximum(ln, 1e-14)[:, None]
+        na = na * np.sign((na * Ns).sum(-1))[:, None]
+        n2 = np.where(good[:, None], na, n2)
+    # the game's frame (see the header): T, B across the interpolated normal, co-scaled
+    Put, Pvt = Pu[t], Pv[t]
+    sg = np.sign((Ns * np.cross(Put, Pvt)).sum(-1))
+    sg = np.where(sg == 0, 1.0, sg)[:, None]
+    Tg = sg * np.cross(Pvt, Ns)
+    Bg = sg * np.cross(Ns, Put)
+    k = 1.0 / np.sqrt(np.maximum(np.maximum((Tg * Tg).sum(-1), (Bg * Bg).sum(-1)), 1e-30))[:, None]
+    Tg, Bg = Tg * k, Bg * k
+    bxn = np.cross(Bg, Ns)
+    nxt = np.cross(Ns, Tg)
+    txb = np.cross(Tg, Bg)
+    det3 = (Tg * bxn).sum(-1)
     det3 = np.where(np.abs(det3) < 1e-9, 1e-9, det3)
     c = np.stack([(n2 * bxn).sum(-1) / det3, (n2 * nxt).sum(-1) / det3, (n2 * txb).sum(-1) / det3], -1)
     c = normalize(c)

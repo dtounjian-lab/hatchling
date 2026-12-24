@@ -3,8 +3,8 @@ import math
 
 SPECIES = {
     'loggerhead': dict(
-        colors=dict(shellA='#7c3d1c', shellB='#c47a3a', plastron='#f2d6a0', skinA='#6e3f20', skinB='#e8bc7a'),
-        hatch=dict(shellA='#3a2a1f', shellB='#5b4433', plastron='#cdb89c', skinA='#3b2b20', skinB='#a8957c'),
+        colors=dict(shellA='#5a2f19', shellB='#a3622e', plastron='#ead2a2', skinA='#5f3a21', skinB='#d8b47c'),
+        hatch=dict(shellA='#443c35', shellB='#5c5146', plastron='#b7a58c', skinA='#453d37', skinB='#8f8271'),
         pattern=1, skinPattern=0, shell='loggerhead', head='normal', gaitSync=False,
         shape=dict(head=1.34, headW=1.14, flipper=0.95, shellW=1.02, shellL=1.0, shellH=1.0, snout=0.0)),
     'green': dict(
@@ -19,15 +19,19 @@ SPECIES = {
         shape=dict(head=1.05, flipper=1.4, shellW=0.94, shellL=1.12, shellH=1.05, snout=0.0)),
     'hawksbill': dict(
         colors=dict(shellA='#3b1d0c', shellB='#df922e', plastron='#f0d89e', skinA='#4a2d16', skinB='#ecc37c'),
-        hatch=dict(shellA='#352214', shellB='#5e3f25', plastron='#d9c5a4', skinA='#352316', skinB='#ab9070'),
+        hatch=dict(shellA='#2e2118', shellB='#4a3524', plastron='#c2ae90', skinA='#2f2219', skinB='#96806a'),
         pattern=3, skinPattern=0, shell='hawksbill', head='hooked', gaitSync=False,
-        shape=dict(head=0.95, flipper=1.02, shellW=0.96, shellL=1.04, shellH=1.05, snout=0.45)),
+        shape=dict(head=0.95, flipper=1.02, shellW=0.96, shellL=1.04, shellH=1.05, snout=0.1)),
     'kemps': dict(
         colors=dict(shellA='#646a5c', shellB='#a3a88f', plastron='#f1eee0', skinA='#676d5f', skinB='#cdd1bd'),
         hatch=dict(shellA='#272a2a', shellB='#3f4446', plastron='#dcddd8', skinA='#292c2c', skinB='#aeb1ad'),
         pattern=4, skinPattern=0, shell='kemps', head='normal', gaitSync=False,
         shape=dict(head=1.08, flipper=0.95, shellW=1.14, shellL=0.92, shellH=0.78, snout=0.0)),
 }
+
+
+# how much thicker a hatchling's flippers are than an adult's (computeRig's `thick`)
+FF_THICK, RF_THICK = 1.15, 1.2
 
 
 def lerp(a, b, t):
@@ -40,7 +44,8 @@ def smoothstep(a, b, x):
 
 
 def compute_rig(m, shape):
-    hs = lerp(1.32, 1.0, m) * shape['head']
+    """Mirrors computeRig in src/player/turtleModel.js (keep the two in step)."""
+    hs = lerp(1.42, 1.0, m) * shape['head']
     es = lerp(1.8, 1.0, m)
     fl = lerp(1.1, 1.0, m) * shape['flipper']
     sw, sl = shape['shellW'], shape['shellL']
@@ -49,14 +54,15 @@ def compute_rig(m, shape):
     eyeR = 0.03 * es * math.sqrt(shape['head'])
     return dict(
         headR=headR,
-        shell=dict(p=[0, 0.04, 0], s=[0.4 * sw, lerp(0.25, 0.19, m) * shape.get('shellH', 1), 0.5 * sl]),
+        shell=dict(p=[0, 0.04, 0], s=[0.4 * sw, lerp(0.21, 0.158, m) * shape.get('shellH', 1), 0.5 * sl]),
         head=dict(p=[0, 0.03 + 0.03 * (hs - 1), 0.5 * sl + headR * 1.05],
                   s=[headR * 0.95 * hw, headR * 0.88, headR * (1.1 + shape['snout'])]),
         neck=dict(p=[0, 0.02 + 0.02 * (hs - 1), 0.5 * sl - headR * 0.15]),
         eye=dict(p=[headR * 0.5 * hw, headR * 0.3, headR * 0.46], r=eyeR),
-        ff=dict(p=[0.31 * sw, -0.005, 0.25 * sl], s=0.52 * fl),
-        rf=dict(p=[0.21 * sw, -0.015, -0.37 * sl], s=0.2 * lerp(1.1, 1.0, m)),
-        tail=dict(p=[0, -0.01, -0.44 * sl], s=[0.035, 0.028, 0.11 * lerp(0.7, 1.0, m)]),
+        ff=dict(p=[0.31 * sw, -0.005, 0.25 * sl], s=0.52 * fl, thick=lerp(FF_THICK, 1.0, smoothstep(0.0, 0.5, m))),
+        rf=dict(p=[0.21 * sw, -0.015, -0.37 * sl], s=0.2 * lerp(1.1, 1.0, m),
+                thick=lerp(RF_THICK, 1.0, smoothstep(0.0, 0.5, m))),
+        tail=dict(p=[0, -0.012, -0.44 * sl], s=[lerp(0.02, 0.035, m), lerp(0.016, 0.028, m), lerp(0.05, 0.11, m)]),
     )
 
 
@@ -66,7 +72,8 @@ def flipper_pose(mode, phase, amp, glide=0.0, turn=0.0, sync=False):
     if mode == 'land':
         pr, pl = ph, (ph if sync else ph + math.pi)
         for k, p in (('R', pr), ('L', pl)):
-            out['f' + k] = (0.25, -0.05 + 0.6 * math.sin(p) * amp, -0.14 + 0.3 * max(0, math.cos(p)) * amp)
+            out['f' + k] = (0.5 + 0.2 * math.cos(p) * amp, 0.32 + 0.62 * math.sin(p) * amp,
+                            -0.2 + 0.34 * max(0, math.cos(p)) * amp)
             out['r' + k] = (0.0, 1.05 + 0.35 * math.sin(p + math.pi) * amp,
                             -0.12 + 0.12 * max(0, math.cos(p + math.pi)) * amp)
         return out

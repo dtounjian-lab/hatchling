@@ -1,7 +1,7 @@
 // Instanced crowd of turtles: sibling hatchlings on the beach, the great school,
 // and the final wave of hatchlings. One draw call per body part.
 import * as THREE from 'three';
-import { turtleGeos, makeTurtleMaterials, computeRig, flipperPose, newPose, loadTurtleSpecies, EYE } from '../player/turtleModel.js';
+import { turtleGeos, makeTurtleMaterials, computeRig, flipperPose, newPose, loadTurtleSpecies, shellGloss, EYE } from '../player/turtleModel.js';
 import { speciesColors } from '../species.js';
 
 const _m = new THREE.Matrix4();
@@ -108,7 +108,7 @@ export class TurtleCrowd {
   setWet(v) {
     if (Math.abs(v - (this._wet ?? -1)) < 0.01) return;
     this._wet = v;
-    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v; m.specularIntensity = 0.1 + 0.26 * v; }
+    shellGloss(this.mats, v, 0);
   }
 
   setPart(mesh, idx, body, p, rot, s) {

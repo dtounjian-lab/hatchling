@@ -221,10 +221,14 @@ def sand_dust(nt, col, amount):
 
 
 def shell_material(name, tex_dir, part, cols, young, pattern=1, dust=0.0, wet=0.0):
-    """cols: dict shellA, shellB, plastron (linear rgb). Mimics the game's shell shader using the baked maps."""
+    """cols: dict shellA, shellB, plastron (linear rgb). Follows the game's shell shader (turtleModel.js) closely
+    enough to judge shape and pattern: seam mask split into groove and skirt, pale hatchling margins, the shaded
+    underside of the rim. Weathering, algae and barnacles are left out."""
     mat = bpy.data.materials.new(name)
     nt = NT(mat)
     A, B, C = cols['shellA'], cols['shellB'], cols['plastron']
+    mature = 1.0 - young
+    leather = pattern == 2
     nor = nt.tex(os.path.join(tex_dir, part + '_nor.webp'))
     msk = nt.tex(os.path.join(tex_dir, part + '_msk.webp'))
     r, g, b = nt.sep(msk.outputs['Color'])[:3]
@@ -232,25 +236,36 @@ def shell_material(name, tex_dir, part, cols, young, pattern=1, dust=0.0, wet=0.
     sp = nt.node('ShaderNodeSeparateXYZ')
     nt.link(uvp.outputs[0], sp.inputs[0])
     ring = nt.math('MULTIPLY', sp.outputs[0], 3.0)        # TEXCOORD_1.x stores ring / 3
+    core = nt.smooth(0.38, 0.95, r)
+    skirt = nt.smooth(0.03, 0.35, r)
     k_plate = {0: 0.55, 1: 0.5, 2: 0.6, 3: 0.9, 4: 0.3}.get(pattern, 0.5)
-    col = nt.mix(nt.math('MULTIPLY', g, k_plate), nt.rgb(A), nt.rgb(B))
-    seam_col = tuple(v * 1.15 for v in B) if pattern in (0, 3) else tuple(v * 0.45 for v in A)
-    if pattern == 2:
-        seam_col = tuple(v * 0.8 for v in A)
-    col = nt.mix(nt.math('MULTIPLY', r, {0: 0.5, 2: 0.3}.get(pattern, 0.8)), col, seam_col)
-    # hatchling: pale trim around the margin
-    rim = nt.math('MULTIPLY', nt.smooth(0.955, 1.0, ring), young * 0.6)
-    col = nt.mix(rim, col, tuple(v * 0.8 for v in C))
-    if pattern == 2:
-        # leatherback hatchling: pale stripes along the ridges (A channel)
+    if leather:
+        col = nt.mix(nt.math('MULTIPLY', nt.smooth(0.5, 0.8, g), 0.5 * mature), nt.rgb(A), nt.rgb(B))
+    else:
+        gp = nt.smooth(0.12, 0.88, g) if pattern in (0, 3) else g
+        col = nt.mix(nt.math('MULTIPLY', gp, k_plate * (1.0 - 0.45 * young)), nt.rgb(A), nt.rgb(B))
+    if pattern in (0, 3):
+        seam_col = nt.mix(0.6, col, tuple(v * 1.1 for v in B))
+    elif leather:
+        seam_col = nt.rgb(tuple(v * 0.8 for v in A))
+    else:
+        seam_col = nt.mul(col, (0.5, 0.5, 0.5))
+    col = nt.mix(nt.math('MULTIPLY', core, (0.3 if leather else 0.6) * mature), col, seam_col)
+    pale = lerp3(B, C, 0.4)
+    if not leather:
+        col = nt.mix(nt.math('MULTIPLY', nt.math('ADD', nt.math('MULTIPLY', skirt, 0.22), nt.math('MULTIPLY', core, 0.08)),
+                             young), col, tuple(min(1.0, v * 1.2) for v in B))
+        trim = nt.math('MULTIPLY', nt.smooth(0.86, 0.99, ring), nt.math('SUBTRACT', 1.0, nt.smooth(0.995, 1.08, ring)))
+        col = nt.mix(nt.math('MULTIPLY', trim, young * 0.35), col, pale)
+    else:
         col = nt.mix(nt.math('MULTIPLY', msk.outputs['Alpha'], 0.25 + 0.6 * young), col, B)
-    # underside
-    under = nt.mix(nt.math('MULTIPLY', r, 0.55), nt.rgb(C), tuple(v * 0.55 for v in C))
-    under = nt.mix(nt.math('MULTIPLY', nt.math('SUBTRACT', g, 0.5), 0.3), under, tuple(v * 0.8 for v in C))
-    col = nt.mix(nt.smooth(1.0, 1.04, ring), col, under)
-    col = sand_dust(nt, col, dust)
-    col = nt.mul(col, nt.mix(1.0, (1, 1, 1), b))
-    _finish(nt, col, 0.74 - 0.3 * wet, nor, coat=0.35 * wet)
+    under = nt.mix(nt.math('MULTIPLY', core, 0.5), nt.rgb(C), tuple(v * 0.6 for v in C))
+    col = nt.mix(nt.smooth(1.03, 1.7, ring), col, under)
+    shade = nt.math('MULTIPLY', nt.smooth(1.0, 1.1, ring), nt.math('SUBTRACT', 1.0, nt.smooth(1.2, 1.6, ring)))
+    col = nt.mix(nt.math('MULTIPLY', shade, 0.3), col, (0.0, 0.0, 0.0))
+    col = sand_dust(nt, col, dust * 0.5)
+    col = nt.mul(col, nt.mix(0.5, (1, 1, 1), nt.mix(1.0, (1, 1, 1), b)))
+    _finish(nt, col, 0.68 + 0.14 * mature - 0.15 * wet, nor, coat=0.26 * wet)
     return mat
 
 
@@ -264,29 +279,34 @@ def skin_material(name, tex_dir, part, cols, young, kind='head', dust=0.0, wet=0
     r, g, b = nt.sep(msk.outputs['Color'])[:3]
     a = msk.outputs['Alpha']
     mature = 1.0 - young
-    plate = nt.mul(nt.rgb(A), nt.mix(g, (0.84, 0.84, 0.84), (1.16, 1.16, 1.16)))
-    seam_col = tuple(lerp3(A, B, 0.75))
-    col = nt.mix(nt.math('MULTIPLY', r, 0.30 + 0.55 * mature), plate, seam_col)
+    core = nt.smooth(0.38, 0.95, r)
+    skirt = nt.smooth(0.03, 0.35, r)
+    lo, hi = 0.8 - 0.08 * mature, 1.2 + 0.08 * mature
+    col = nt.mul(nt.rgb(A), nt.mix(g, (lo, lo, lo), (hi, hi, hi)))
+    margin = nt.math('ADD', nt.math('MULTIPLY', skirt, 0.24 * mature), nt.math('MULTIPLY', core, 0.1 * mature))
+    col = nt.mix(margin, col, tuple(lerp3(A, B, 0.5)))
+    col = nt.mix(nt.math('MULTIPLY', core, 0.16 * young), col, tuple(v * 0.75 for v in A))
     if leather:
         col = nt.mix(nt.math('MULTIPLY', nt.smooth(0.80, 0.86, g), 0.55), nt.rgb(A), tuple(v * 0.85 for v in B))
     # pale underside (object space: Blender Z is up)
     tc = nt.node('ShaderNodeTexCoord')
     sp = nt.node('ShaderNodeSeparateXYZ')
     nt.link(tc.outputs['Object'], sp.inputs[0])
-    # the game uses smoothstep(0.02, -0.4, vObj.y); the new head is shallower, so its pale throat starts lower
     lo, hi = (-0.62, -0.24) if kind == 'head' else (-0.4, 0.02)
     under = nt.math('SUBTRACT', 1.0, nt.smooth(lo, hi, sp.outputs[2]))
-    pale = nt.mix(nt.math('MULTIPLY', r, 0.4), tuple(v * 0.96 for v in B), tuple(lerp3(B, A, 0.45)))
+    pale = nt.mix(nt.math('MULTIPLY', core, 0.4), tuple(v * 0.96 for v in B), tuple(lerp3(B, A, 0.45)))
     col = nt.mix(nt.math('MULTIPLY', under, 0.92), col, pale)
+    if kind == 'body':
+        col = nt.mix(0.45, col, pale)
     if kind == 'head':
         horn = tuple(v * 1.1 for v in lerp3(A, (0.42, 0.36, 0.27), 0.14 + 0.31 * mature))
         col = nt.mix(nt.math('MULTIPLY', a, 0.85), col, horn)
     if kind == 'flipper':
-        edge = tuple(lerp3(B, (0.92, 0.92, 0.92), 0.4))
-        col = nt.mix(nt.math('MULTIPLY', a, 0.15 + 0.75 * young), col, edge)
-    col = sand_dust(nt, col, dust)
-    col = nt.mul(col, nt.mix(1.0, (1, 1, 1), b))
-    _finish(nt, col, 0.78 - 0.36 * wet, nor, coat=0.25 * wet)
+        edge = tuple(lerp3(B, (0.9, 0.9, 0.9), 0.25 + 0.15 * mature))
+        col = nt.mix(nt.math('MULTIPLY', a, 0.2 + 0.42 * young), col, edge)
+    col = sand_dust(nt, col, dust * 0.5)
+    col = nt.mul(col, nt.mix(0.5, (1, 1, 1), nt.mix(1.0, (1, 1, 1), b)))
+    _finish(nt, col, 0.68 + 0.1 * mature - 0.2 * wet, nor, strength=0.35 if leather else 1.0, coat=0.2 * wet)
     return mat
 
 
@@ -299,7 +319,12 @@ def eye_material(name='eye'):
     nt = NT(mat)
     b = nt.node('ShaderNodeBsdfPrincipled')
     b.inputs['Base Color'].default_value = (0.010, 0.007, 0.005, 1)
-    b.inputs['Roughness'].default_value = 0.16
+    b.inputs['Roughness'].default_value = 0.12
+    try:
+        b.inputs['Coat Weight'].default_value = 1.0
+        b.inputs['Coat Roughness'].default_value = 0.04
+    except Exception:
+        pass
     o = nt.node('ShaderNodeOutputMaterial')
     nt.link(b.outputs[0], o.inputs[0])
     return mat
