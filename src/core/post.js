@@ -10,6 +10,7 @@ import {
 import { ScenePass } from './scenepass.js';
 import { ShaftsPass } from './shafts.js';
 import { ExposurePass } from './exposure.js';
+import { AOPass } from './ao.js';
 
 const GRADE_FRAG = /* glsl */ `
 uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT;
@@ -43,6 +44,8 @@ class GradeEffect extends Effect {
 export function createPost(renderer, scene, camera) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   const scenePass = new ScenePass(scene, camera);
+  const ao = new AOPass();
+  scenePass.ao = ao;
   composer.addPass(scenePass);
   const shafts = new ShaftsPass();
   composer.addPass(shafts);
@@ -64,10 +67,11 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(smaaPass);
   const G = grade.uniforms;
   return {
-    composer, scenePass, shafts, exposure, dof, dofPass, bloom, grade, smaa,
+    composer, scenePass, shafts, exposure, dof, dofPass, bloom, grade, smaa, ao,
     setTier(t) {
       dofPass.enabled = t.dof;
       shafts.setTier(t);
+      ao.setTier(t);
       smaa.applyPreset(t.id === 'high' ? SMAAPreset.HIGH : SMAAPreset.MEDIUM);
       smaaPass.enabled = !!t.smaa;
       smaaPass.renderToScreen = !!t.smaa;

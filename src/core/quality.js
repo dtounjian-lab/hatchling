@@ -7,17 +7,17 @@ export const TIERS = {
   high: {
     id: 'high', label: 'High',
     cascades: 3, fftN: 128, ssr: true, shadow: 2048, shafts: 0.5, shaftSteps: 28,
-    caustics: 2, causticRes: 512, causticGrid: 224, dof: true, smaa: true, maxPR: 1.5, detail: true,
+    caustics: 2, causticRes: 512, causticGrid: 224, dof: true, smaa: true, maxPR: 1.5, detail: true, ao: 14, aoScale: 0.5, sandRes: 2048, sandPatch: 320, trackRes: 4096, aniso: 16,
   },
   medium: {
     id: 'medium', label: 'Medium',
     cascades: 2, fftN: 128, ssr: false, shadow: 1024, shafts: 0.34, shaftSteps: 16,
-    caustics: 1, causticRes: 384, causticGrid: 160, dof: true, smaa: true, maxPR: 1.25, detail: true,
+    caustics: 1, causticRes: 384, causticGrid: 160, dof: true, smaa: true, maxPR: 1.25, detail: true, ao: 8, aoScale: 0.5, sandRes: 1024, sandPatch: 200, trackRes: 2048, aniso: 8,
   },
   low: {
     id: 'low', label: 'Low',
     cascades: 1, fftN: 64, ssr: false, shadow: 0, shafts: 0, shaftSteps: 0,
-    caustics: 0, causticRes: 0, causticGrid: 0, dof: false, smaa: false, maxPR: 1.0, detail: false,
+    caustics: 0, causticRes: 0, causticGrid: 0, dof: false, smaa: false, maxPR: 1.0, detail: false, ao: 0, aoScale: 0.5, sandRes: 512, sandPatch: 0, trackRes: 1024, aniso: 4,
   },
 };
 const ORDER = ['low', 'medium', 'high'];

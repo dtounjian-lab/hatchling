@@ -137,7 +137,9 @@ varying vec3 vWPos; varying vec3 vWNrm; varying vec3 vObj;
  *       fragHead, fragDiffuse (modify diffuseColor), fragRoughness (modify roughnessFactor),
  *       fragNormal, fragEmissive, caustics (strength, default 1), rim (strength, default 0),
  *       detail ({ scale, strength, far }: triplanar micro-detail normals),
- *       translucency (strength: sunlight glowing through thin, backlit parts)
+ *       translucency (strength: sunlight glowing through thin, backlit parts),
+ *       vertexNormal (runs after beginnormal_vertex: may set objectNormal),
+ *       fragAO (runs after aomap_fragment: may scale reflectedLight), defines
  */
 export function patchMaterial(mat, opts = {}) {
   const key = opts.key || 'm' + Math.random().toString(36).slice(2);
@@ -146,6 +148,7 @@ export function patchMaterial(mat, opts = {}) {
   const det = opts.detail;
   const tl = opts.translucency ?? 0.0;
   mat.userData.uniforms = opts.uniforms || {};
+  if (opts.defines) mat.defines = Object.assign(mat.defines || {}, opts.defines);
   const clipped = () => mat.transparent && !mat.userData.decal;
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
@@ -153,6 +156,7 @@ export function patchMaterial(mat, opts = {}) {
     Object.assign(sh.uniforms, mat.userData.uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON_HEAD}\n${GLSL_NOISE}\n${opts.vertexHead || ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${opts.vertexNormal || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvObj = position;\n${opts.vertexTransform || ''}`)
       .replace(
         '#include <project_vertex>',
@@ -183,6 +187,7 @@ export function patchMaterial(mat, opts = {}) {
             normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz);
           }
         }` : ''}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${opts.fragAO || ''}`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>

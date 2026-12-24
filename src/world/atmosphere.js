@@ -145,13 +145,14 @@ export class Atmosphere {
       this.fog.color.copy(fogCol);
       this.fog.density = lerp(0.0045, 0.0016, day) * (1 + this.fogBoost) * (1 - warm * 0.45);
       this.sun.color.copy(sunCol);
-      this.sun.intensity = lerp(0.9, 2.8, day);
+      // direct sun carries the scene; the sky only fills (about 5:1 at noon, 1.5:1 at a low sun)
+      this.sun.intensity = lerp(0.9, 2.8, day) * lerp(1, 1.9, this.sunW);
       this.hemi.color.setRGB(0.3, 0.42, 0.7).lerp(C('#bfe2ff'), day);
       this.hemi.groundColor.setRGB(0.12, 0.1, 0.1).lerp(C('#c7b28a'), day);
-      this.hemi.intensity = lerp(0.55, 1.3, day);
+      this.hemi.intensity = lerp(0.55, 1.3, day) * lerp(1, 0.4, this.sunW);
       U.uCaustic.value = 0.4;
       U.uRimColor.value.setRGB(0.32, 0.42, 0.68).lerp(C('#fff0d0'), day * 0.6);
-      this.fillK = lerp(0.75, 0.15, day);
+      this.fillK = 0; // above water the sky does the filling
       const g0 = day > 0.5 ? ABOVE_DAY : BEACH_NIGHT;
       const w = Math.min(1, warm * 1.3);
       const mixv = (a, b) => a + (b - a) * w;
@@ -164,7 +165,7 @@ export class Atmosphere {
     // image-based light from the sky (or the underwater light field) now carries most of the ambient
     const ibl = this.scene.environment ? 1 : 0;
     this.hemi.intensity *= 1 - 0.6 * ibl;
-    this.scene.environmentIntensity = (under ? 0.45 : 0.6) * ibl;
+    this.scene.environmentIntensity = (under ? 0.45 : lerp(0.6, 0.34, this.sunW)) * ibl;
     const camD = playerSize * 3.3 + 1.0;
     this.fill.intensity = this.fillK * Math.pow(camD, 1.5) * 1.6;
     this.fill.distance = camD * 4 + 10;

@@ -6,7 +6,7 @@ import { resolve as resolveColliders } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, dampV3, smoothstep, noise2 } from '../core/util.js';
 
-const _d = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _l = new THREE.Vector3();
+const _d = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _l = new THREE.Vector3(), _p2 = new THREE.Vector3();
 
 export class CameraRig {
   constructor(camera) {
@@ -20,6 +20,7 @@ export class CameraRig {
     this.blend = 0;
     this.roll = 0;
     this.distScale = 1;
+    this.view = 'third'; // 'third' | 'first'
   }
 
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
@@ -36,14 +37,28 @@ export class CameraRig {
     const des = (this.desired ||= new THREE.Vector3());
     const dl = (this.desiredLook ||= new THREE.Vector3());
     if (player.mode === 'land' || player.mode === 'locked') {
-      const dist = lerp(2.4, 6.2, g) * this.distScale;
-      const el = clamp(0.32 - player.aimPitch * 0.75, -0.02, 0.95);
+      // on the sand the lens rides at hatchling height: low behind her shoulder, looking
+      // along the beach, so pebbles are boulders and the dunes are a mountain range
       const yaw = player.aimYaw;
-      _t.copy(player.pos); _t.y += size * 0.35;
-      des.set(_t.x - Math.sin(yaw) * Math.cos(el) * dist, _t.y + Math.sin(el) * dist + size * 0.3, _t.z - Math.cos(yaw) * Math.cos(el) * dist);
-      dl.set(_t.x + Math.sin(yaw) * size * 1.6, _t.y + Math.max(0, player.aimPitch) * dist * 1.3, _t.z + Math.cos(yaw) * size * 1.6);
-      this.lambda = 7;
-      this.baseFov = 58;
+      const sy = Math.sin(yaw), cy = Math.cos(yaw);
+      if (this.view === 'first') {
+        // her own eyes: just above and behind the head, flippers working at the frame edges
+        const hy = player.yaw;
+        des.set(player.pos.x + Math.sin(hy) * size * 0.34, player.pos.y + size * 0.3, player.pos.z + Math.cos(hy) * size * 0.34);
+        const cp = Math.cos(player.aimPitch);
+        dl.set(des.x + sy * cp * 4, des.y + Math.sin(player.aimPitch) * 4 + 0.02, des.z + cy * cp * 4);
+        this.lambda = 14;
+        this.baseFov = 72;
+      } else {
+        const dist = size * lerp(2.7, 3.0, g) * this.distScale;
+        const el = clamp(0.2 - player.aimPitch * 0.85, 0.03, 1.0);
+        _t.copy(player.pos); _t.y += size * 0.22;
+        des.set(_t.x - sy * Math.cos(el) * dist, _t.y + Math.sin(el) * dist, _t.z - cy * Math.cos(el) * dist);
+        // look past her toward where she is heading; the horizon sits in the upper third
+        dl.set(_t.x + sy * size * 2.4, _t.y + size * 0.15 + Math.max(0, player.aimPitch) * dist * 1.6, _t.z + cy * size * 2.4);
+        this.lambda = 7;
+        this.baseFov = 56;
+      }
     } else {
       const sp = player.vel.length();
       const dir = player.mode === 'air' ? _d.copy(player.vel).normalize().lerp(player.aimDir(_p), 0.5).normalize() : player.aimDir(_d);
@@ -62,15 +77,16 @@ export class CameraRig {
       this.baseFov = 60 + clamp(sp / player.maxSpeed, 0, 1.5) * 5 + (player.inCurrent ? 9 : 0) + clamp(-player.vel.y / player.maxSpeed, 0, 1) * 6;
     }
     // terrain: pull in if the line to the camera dips into the ground
-    const tgt = player.pos;
+    const land = player.mode === 'land' || player.mode === 'locked';
+    const tgt = _p2.copy(player.pos); tgt.y += size * (land ? 0.3 : 0);
     let clip = 1;
     for (let k = 1; k <= 6; k++) {
       const f = k / 6;
       _p.lerpVectors(tgt, des, f);
-      const gh = groundHeight(_p.x, _p.z) + 0.25 + size * 0.15;
+      const gh = groundHeight(_p.x, _p.z) + (land ? size * 0.1 : 0.25 + size * 0.15);
       if (_p.y < gh) { clip = Math.min(clip, Math.max(0.25, (k - 1) / 6)); break; }
     }
-    if (clip < 1) des.lerpVectors(tgt, des, clip).y += size * 0.5;
+    if (clip < 1) des.lerpVectors(tgt, des, clip).y += size * (land ? 0.25 : 0.5);
   }
 
   update(dt, player, time) {
@@ -91,14 +107,14 @@ export class CameraRig {
     dampV3(this.look, this.desiredLook, lambda * 1.6, dt);
 
     // hard constraints: never inside the ground; stay on the player's side of the surface
-    const gh = groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
+    const gh = groundHeight(this.pos.x, this.pos.z) + (player.mode === 'land' || player.mode === 'locked' ? player.size * 0.16 + 0.012 : 0.2 + player.size * 0.12);
     if (this.pos.y < gh) this.pos.y = gh;
     const sy = surfaceHeight(this.pos.x, this.pos.z, time);
     const pSurf = surfaceHeight(player.pos.x, player.pos.z, time);
     const playerUnder = player.mode === 'swim' && player.pos.y < pSurf - player.size * 0.6;
     if (!this.override || this.blend < 0.5) {
       if (playerUnder && this.pos.y > sy - 0.3) this.pos.y = sy - 0.3;
-      if (player.mode === 'land' && this.pos.y < sy + 0.3 && this.pos.z < 6) this.pos.y = sy + 0.3;
+      if (player.mode === 'land' && this.pos.y < sy + 0.05 + player.size * 0.15 && this.pos.z < 6) this.pos.y = sy + 0.05 + player.size * 0.15;
     }
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);
@@ -119,7 +135,8 @@ export class CameraRig {
     _l.copy(this.look);
     cam.lookAt(_l);
     cam.rotateZ(this.roll + noise2(this.shakeT * 20, 3.3) * s * 0.08);
-    if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+    const near = player.mode === 'land' || player.mode === 'locked' ? clamp(player.size * 0.06, 0.015, 0.1) : 0.05;
+    if (Math.abs(cam.fov - this.fov) > 0.01 || Math.abs(cam.near - near) > 1e-4) { cam.fov = this.fov; cam.near = near; cam.updateProjectionMatrix(); }
   }
 }
 

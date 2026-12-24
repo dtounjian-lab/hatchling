@@ -1,6 +1,7 @@
 // One continuous seabed: moonlit beach -> surf -> reef -> kelp -> open ocean -> the deep.
 import * as THREE from 'three';
-import { std, GLSL_SWASH } from '../core/shared.js';
+import { std, GLSL_SWASH, GLSL_NOISE } from '../core/shared.js';
+import { SAND, GLSL_SAND, sandMeso } from './sand.js';
 import { fbm2, ridged2, smoothstep, clamp } from '../core/util.js';
 
 export const WORLD = {
@@ -113,100 +114,213 @@ function buildGrid(x0, x1, z0, z1, nx, nz, sink) {
   return g;
 }
 
-export function createTerrain(scene) {
-  const mat = std(
+// Height of the sand surface for things that walk on the beach: the terrain plus its meso relief.
+export function beachY(x, z) {
+  return groundHeight(x, z) + (z > 1.5 ? sandMeso(x, z) : 0);
+}
+
+// ---------------------------------------------------------------- material
+const FX0 = -72, FX1 = 72, FZ0 = -64, FZ1 = 112, FCELL = 0.5;
+
+const FRAG_HEAD = /* glsl */ `
+  #define SAND_TEX(t, uvw, dx, dy) textureGrad(t, uvw, dx, dy)
+  ${GLSL_SAND}
+  ${GLSL_SWASH}
+  uniform sampler2D uGrain; uniform float uGrainS; uniform vec4 uHole; uniform float uDetail;
+  vec2 gWet = vec2(0.0); vec2 gSandN = vec2(0.0); float gSandAO = 1.0; float gSandR = 0.9; float gGrain = 0.0; float gSpark = 0.0;
+  // Sand the swash has run over: x = wetness (dries over ~15 s), y = the thin
+  // mirror film right after the water leaves. Follows the same swash cycles as the water.
+  vec2 swashWet(vec2 p, float t){
+    vec3 sf = swashFront(p.x, t);
+    if (p.y < sf.x) return vec2(1.0, sf.z > 0.5 ? 1.0 : 0.8);
+    float cyc = (5.2 * t + 2.0) / 30.0;
+    float n = floor(cyc);
+    float since = 1e3;
+    for (int k = 0; k < 6; k++) {
+      float nk = n - float(k);
+      float R = 6.5 + 2.2 * sin(p.x * 0.07 + nk * 1.7) + 1.2 * sin(p.x * 0.19);
+      float u = (p.y + 1.0) / R;
+      if (u < 1.0) {
+        // the backwash uncovers this spot partway down its retreat
+        float sBack = 0.32 + 0.63 * (1.0 - u);
+        float dt = t - ((nk + sBack) * 30.0 - 2.0) / 5.2;
+        if (dt >= 0.0) since = min(since, dt);
+      }
+    }
+    return vec2(exp(-since / 15.0), exp(-since / 1.8));
+  }
+`;
+
+const FRAG_DIFFUSE = /* glsl */ `
+  vec3 wp = vWPos;
+  float z = wp.z;
+  vec2 sp = wp.xz;
+  // the near-field patch draws this ground instead
+  { vec2 dq = abs(sp - uHole.xy) - uHole.zw; if (max(dq.x, dq.y) < 0.0) discard; }
+  vec3 nW = normalize(vWNrm);
+  float slope = 1.0 - clamp(nW.y, 0.0, 1.0);
+  float camD = length(cameraPosition - wp);
+  SandS sd = sandEval(sp, wp.y, dFdx(sp), dFdy(sp));
+  float n1 = fbm2(sp * 0.08);
+  vec3 c = sd.col * (0.93 + 0.14 * n1);
+  gSandN = sd.n; gSandAO = sd.ao; gSandR = sd.rough;
+  #ifndef SAND_PATCH
+  {
+    // meso relief shades the ground beyond the patch (the patch has it as real geometry)
+    float e = uMesoS.x / 256.0;
+    float h0 = sandMesoH(sp), hx = sandMesoH(sp + vec2(e, 0.0)), hz = sandMesoH(sp + vec2(0.0, e));
+    gSandN -= vec2(hx - h0, hz - h0) / e;
+  }
+  #endif
+  {
+    // tracks and pits pressed into the sand: relief, and the darker damp sand they turn up
+    float e = uTrackAmp.z;
+    vec2 t0 = sandTrack(sp), tx = sandTrack(sp + vec2(e, 0.0)), tz = sandTrack(sp + vec2(0.0, e));
+    float h0 = t0.y - t0.x, hx = tx.y - tx.x, hz = tz.y - tz.x;
+    gSandN -= vec2(hx - h0, hz - h0) / e;
+    c *= 1.0 - 0.2 * smoothstep(0.0, 0.025, t0.x);
+    gSandAO *= 1.0 - 0.35 * smoothstep(0.01, 0.12, t0.x);
+  }
+  {
+    // the closest centimeters: single grains
+    float gk = smoothstep(3.2, 0.5, camD / uSandK) * uDetail;
+    if (gk > 0.01) {
+      vec4 g = texture(uGrain, sp / uGrainS);
+      c *= mix(1.0, 0.7 + 0.42 * g.b, gk);
+      gSandN += (g.rg * 2.0 - 1.0) * 0.5 * gk;
+      gGrain = gk; gSpark = g.a;
+    }
+  }
+  // zones under the sea
+  float reef = smoothstep(-70.0, -100.0, z) * (1.0 - smoothstep(-400.0, -440.0, z));
+  float kelp = smoothstep(-400.0, -440.0, z) * (1.0 - smoothstep(-700.0, -740.0, z));
+  float open = smoothstep(-700.0, -760.0, z);
+  float deep = smoothstep(-1030.0, -1100.0, z);
+  float rockMask = smoothstep(0.18, 0.42, slope + (n1 - 0.5) * 0.5);
+  vec3 reefRock = mix(vec3(0.52, 0.45, 0.40), vec3(0.72, 0.42, 0.48), smoothstep(0.5, 0.75, vnoise(wp.xz * 0.35)));
+  vec3 reefC = mix(c * vec3(0.93, 0.95, 0.9), reefRock, max(rockMask, smoothstep(0.55, 0.7, n1)));
+  c = mix(c, reefC, reef);
+  vec3 kelpC = mix(c * vec3(0.78, 0.8, 0.72), vec3(0.24, 0.27, 0.22), max(rockMask, smoothstep(0.45, 0.6, n1)));
+  c = mix(c, kelpC, kelp);
+  vec3 openC = mix(c * vec3(0.6, 0.62, 0.7), vec3(0.2, 0.22, 0.26), rockMask);
+  c = mix(c, openC, open);
+  vec3 deepC = mix(vec3(0.16, 0.16, 0.2), vec3(0.08, 0.08, 0.11), rockMask);
+  c = mix(c, deepC, deep);
+  c *= mix(1.0, 0.86, smoothstep(-0.5, -3.0, wp.y));
+  if (z > -3.0 && z < 12.0 && wp.y > -0.6) {
+    gWet = swashWet(wp.xz, uTime);
+    c = mix(c, c * vec3(0.6, 0.57, 0.52), gWet.x);
+  }
+  diffuseColor.rgb = c;
+`;
+
+const FRAG_ROUGH = /* glsl */ `
+  // scanned roughness; wet sand is glossier and a fresh film of water is nearly a mirror
+  roughnessFactor = gSandR;
+  roughnessFactor = mix(roughnessFactor, 0.3, gWet.x * 0.75);
+  roughnessFactor = mix(roughnessFactor, 0.05, gWet.y);
+`;
+
+const FRAG_NORMAL = /* glsl */ `
+  {
+    vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+    // a film of water hides the relief under it
+    vec2 d = gSandN * (1.0 - 0.85 * gWet.y);
+    nWd = normalize(vec3(nWd.x + d.x * nWd.y, nWd.y, nWd.z + d.y * nWd.y));
+    normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz);
+  }
+`;
+
+const FRAG_AO = /* glsl */ `
+  reflectedLight.indirectDiffuse *= gSandAO;
+  reflectedLight.indirectSpecular *= gSandAO;
+  reflectedLight.directDiffuse *= mix(1.0, gSandAO, 0.55);
+`;
+
+// near-field patch: real displacement in the vertex stage
+const PATCH_VERT_HEAD = /* glsl */ `
+  #define SAND_TEX(t, uvw, dx, dy) textureLod(t, uvw, uDispLod)
+  uniform float uDispLod; uniform vec4 uPatch; uniform sampler2D uHMacro; uniform vec4 uHM; uniform vec2 uHMInv;
+  ${GLSL_SAND}
+  vec3 gPP;
+  // smooth (B-spline) fetch of the terrain heights, whose texel centers sit on the terrain vertices
+  float macroH(vec2 p){
+    vec2 t = (p - uHM.xy) * uHM.z;
+    vec2 f = fract(t); vec2 tc = t - f;
+    vec2 f2 = f * f, f3 = f2 * f;
+    vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0, w3 = f3 / 6.0;
+    vec2 g0 = w0 + w1, g1 = w2 + w3;
+    vec2 p0 = (tc + w1 / g0 - 1.0 + 0.5) * uHMInv, p1 = (tc + w3 / g1 + 1.0 + 0.5) * uHMInv;
+    return g0.y * (g0.x * textureLod(uHMacro, vec2(p0.x, p0.y), 0.0).r + g1.x * textureLod(uHMacro, vec2(p1.x, p0.y), 0.0).r)
+         + g1.y * (g0.x * textureLod(uHMacro, vec2(p0.x, p1.y), 0.0).r + g1.x * textureLod(uHMacro, vec2(p1.x, p1.y), 0.0).r);
+  }
+  float patchH(vec2 p){ return macroH(p) + sandMesoH(p); }
+  void patchVertex(vec3 pos, out vec3 nrm){
+    vec2 pp = uPatch.xy + pos.xz * uPatch.z;
+    float e = max(uPatch.z, 0.03);
+    float h0 = patchH(pp), hx = patchH(pp + vec2(e, 0.0)), hz = patchH(pp + vec2(0.0, e));
+    nrm = normalize(vec3(h0 - hx, e, h0 - hz));
+    // fine relief and pressed tracks fade out toward the patch edge, where the plain terrain takes over
+    vec2 dq = abs(pos.xz * uPatch.z) / uPatch.w;
+    float edge = 1.0 - smoothstep(0.8, 0.97, max(dq.x, dq.y));
+    SandS sd = sandEval(pp, h0, vec2(0.0), vec2(0.0));
+    vec2 tr = sandTrack(pp);
+    gPP = vec3(pp.x, h0 + ((sd.h - 0.5) * sd.amp + tr.y - tr.x) * edge, pp.y);
+  }
+`;
+
+function terrainMaterial(variant, uniforms) {
+  const patch = variant === 'patch';
+  return std(
     { roughness: 0.95, metalness: 0.0, color: 0xffffff },
     {
-      key: 'terrain',
+      key: 'terrain' + (patch ? 'Patch' : ''),
       caustics: 0.95,
-      detail: { scale: 7.0, strength: 0.16, far: 26 },
-      fragHead: /* glsl */ `
-        ${GLSL_SWASH}
-        // Sand the swash has run over: x = wetness (dries over ~15 s), y = the thin
-        // mirror film right after the water leaves. Follows the same swash cycles as the water.
-        vec2 gWet = vec2(0.0);
-        vec2 swashWet(vec2 p, float t){
-          vec3 sf = swashFront(p.x, t);
-          if (p.y < sf.x) return vec2(1.0, sf.z > 0.5 ? 1.0 : 0.8);
-          float cyc = (5.2 * t + 2.0) / 30.0;
-          float n = floor(cyc);
-          float since = 1e3;
-          for (int k = 0; k < 6; k++) {
-            float nk = n - float(k);
-            float R = 6.5 + 2.2 * sin(p.x * 0.07 + nk * 1.7) + 1.2 * sin(p.x * 0.19);
-            float u = (p.y + 1.0) / R;
-            if (u < 1.0) {
-              // the backwash uncovers this spot partway down its retreat
-              float sBack = 0.32 + 0.63 * (1.0 - u);
-              float dt = t - ((nk + sBack) * 30.0 - 2.0) / 5.2;
-              if (dt >= 0.0) since = min(since, dt);
-            }
-          }
-          return vec2(exp(-since / 15.0), exp(-since / 1.8));
-        }
-      `,
-      fragRoughness: /* glsl */ `
-        // wet sand is darker and glossier; a fresh film of water is nearly a mirror
-        roughnessFactor = mix(roughnessFactor, 0.32, gWet.x * 0.75);
-        roughnessFactor = mix(roughnessFactor, 0.05, gWet.y);
-      `,
-      fragDiffuse: /* glsl */ `
-        vec3 wp = vWPos;
-        float z = wp.z;
-        vec3 nW = normalize(vWNrm);
-        float slope = 1.0 - clamp(nW.y, 0.0, 1.0);
-        float n1 = fbm2(wp.xz * 0.08);
-        float n2 = vnoise(wp.xz * 0.9);
-        vec3 dry = vec3(0.84, 0.78, 0.64);
-        vec3 wet = vec3(0.50, 0.46, 0.38);
-        vec3 under = vec3(0.7, 0.65, 0.53);
-        vec3 c = mix(wet, dry, smoothstep(0.1, 2.0, wp.y + n1 * 0.6));
-        c = mix(c, under, smoothstep(-0.6, -2.5, wp.y));
-        c *= 0.93 + 0.1 * n2;
-        float fine = vnoise(wp.xz * 7.0) * 0.6 + vnoise(wp.xz * 29.0) * 0.4;
-        c *= 0.9 + 0.16 * fine;
-        float grain = step(0.975, hash12(floor(wp.xz * 60.0))) * smoothstep(0.42, 0.15, length(fract(wp.xz * 60.0) - 0.5));
-        c += grain * 0.22 * smoothstep(0.0, 1.0, wp.y) * smoothstep(9.0, 1.5, length(cameraPosition - wp));
-        // wrack line of dark seaweed
-        c = mix(c, vec3(0.2, 0.18, 0.12), smoothstep(0.72, 0.8, vnoise(wp.xz * vec2(0.6, 2.2))) * smoothstep(8.0, 11.0, z) * (1.0 - smoothstep(13.0, 16.0, z)) * 0.8);
-        // zones
-        float reef = smoothstep(-70.0, -100.0, z) * (1.0 - smoothstep(-400.0, -440.0, z));
-        float kelp = smoothstep(-400.0, -440.0, z) * (1.0 - smoothstep(-700.0, -740.0, z));
-        float open = smoothstep(-700.0, -760.0, z);
-        float deep = smoothstep(-1030.0, -1100.0, z);
-        float rockMask = smoothstep(0.18, 0.42, slope + (n1 - 0.5) * 0.5);
-        vec3 reefRock = mix(vec3(0.52, 0.45, 0.40), vec3(0.72, 0.42, 0.48), smoothstep(0.5, 0.75, vnoise(wp.xz * 0.35)));
-        vec3 reefSand = vec3(0.68, 0.63, 0.51);
-        vec3 reefC = mix(reefSand, reefRock, max(rockMask, smoothstep(0.55, 0.7, n1)));
-        c = mix(c, reefC, reef);
-        vec3 kelpC = mix(vec3(0.55, 0.52, 0.42), vec3(0.24, 0.27, 0.22), max(rockMask, smoothstep(0.45, 0.6, n1)));
-        c = mix(c, kelpC, kelp);
-        vec3 openC = mix(vec3(0.42, 0.42, 0.44), vec3(0.2, 0.22, 0.26), rockMask);
-        c = mix(c, openC, open);
-        vec3 deepC = mix(vec3(0.16, 0.16, 0.2), vec3(0.08, 0.08, 0.11), rockMask);
-        c = mix(c, deepC, deep);
-        c *= mix(1.0, 0.82, smoothstep(-0.5, -3.0, wp.y));
-        if (z > -3.0 && z < 12.0 && wp.y > -0.6) {
-          gWet = swashWet(wp.xz, uTime);
-          c = mix(c, c * vec3(0.66, 0.6, 0.53), gWet.x);
-        }
-        diffuseColor.rgb = c;
-      `,
-      fragNormal: /* glsl */ `
-        {
-          float sandy = 1.0 - smoothstep(-400.0, -500.0, vWPos.z);
-          float rp = vWPos.x * 0.35 + vWPos.z * 1.6 + fbm2(vWPos.xz * 0.12) * 6.0;
-          float rip = (cos(rp * 2.2) * 0.12 + cos(rp * 9.0 + vWPos.x * 0.8) * 0.05) * sandy * smoothstep(0.35, 0.0, 1.0 - normalize(vWNrm).y);
-          vec3 pn = vec3(rip * 0.35, 0.0, rip * 1.6);
-          normal = normalize(normal + (viewMatrix * vec4(pn, 0.0)).xyz * 0.5);
-        }
-      `,
+      uniforms: { ...SAND, ...uniforms },
+      defines: patch ? { SAND_PATCH: 1, SAND_HQ: 1 } : { SAND_HQ: 1 },
+      vertexHead: patch ? PATCH_VERT_HEAD : '',
+      vertexNormal: patch ? 'patchVertex(position, objectNormal);' : '',
+      vertexTransform: patch ? 'transformed = gPP;' : '',
+      fragHead: FRAG_HEAD, fragDiffuse: FRAG_DIFFUSE, fragRoughness: FRAG_ROUGH, fragNormal: FRAG_NORMAL, fragAO: FRAG_AO,
     }
   );
+}
+
+// Depth-only twin of the patch, so its relief casts real shadows at low sun.
+function patchDepthMaterial(uniforms) {
+  const m = new THREE.MeshDepthMaterial();
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, SAND, uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${GLSL_NOISE}\n${PATCH_VERT_HEAD}\nvarying vec2 vHoleP;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n{ vec3 nn; patchVertex(position, nn); transformed = gPP; vHoleP = gPP.xz; }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 uHole; varying vec2 vHoleP;')
+      .replace('void main() {', 'void main() {\n{ vec2 dq = abs(vHoleP - uHole.xy) - uHole.zw; if (max(dq.x, dq.y) < 0.0) discard; }');
+  };
+  m.customProgramCacheKey = () => 'terrainPatchDepth';
+  return m;
+}
+
+// Terrain heights with texel centers on the fine mesh's vertices.
+function macroTexture() {
+  const w = Math.round((FX1 - FX0) / FCELL) + 1, h = Math.round((FZ1 - FZ0) / FCELL) + 1;
+  const data = new Uint16Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[j * w + i] = THREE.DataUtils.toHalfFloat(groundHeight(FX0 + i * FCELL, FZ0 + j * FCELL));
+  const t = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.needsUpdate = true;
+  return { tex: t, w, h };
+}
+
+export function createTerrain(scene) {
+  const hole = { value: new THREE.Vector4(0, 0, -1, -1) };
+  const mat = terrainMaterial('base', { uHole: hole });
 
   const group = new THREE.Group();
   // Coarse whole-world mesh, sunk slightly under the fine beach mesh.
-  const FX0 = -72, FX1 = 72, FZ0 = -64, FZ1 = 112;
   const sink = (x, z) => {
     const inX = smoothstep(FX1, FX1 - 6, Math.abs(x));
     const inZ = smoothstep(FZ0, FZ0 + 6, z) * smoothstep(FZ1, FZ1 - 6, z);
@@ -216,6 +330,61 @@ export function createTerrain(scene) {
   const fine = new THREE.Mesh(buildGrid(FX0, FX1, FZ0, FZ1, 288, 352), mat);
   coarse.matrixAutoUpdate = fine.matrixAutoUpdate = false;
   group.add(coarse, fine);
+
+  // ---- the near-field patch: two nested displaced grids that follow her
+  const macro = macroTexture();
+  const shared = {
+    uHMacro: { value: macro.tex }, uHM: { value: new THREE.Vector4(FX0, FZ0, 1 / FCELL, 0) }, uHMInv: { value: new THREE.Vector2(1 / macro.w, 1 / macro.h) },
+  };
+  const rings = [];
+  let ringN = 0;
+  const makeRings = (N) => {
+    for (const r of rings) { group.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh.material.dispose(); r.mesh.customDepthMaterial.dispose(); }
+    rings.length = 0;
+    ringN = N;
+    if (!N) return;
+    const g = new THREE.PlaneGeometry(N, N, N, N);
+    g.rotateX(-Math.PI / 2);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    for (let i = 0; i < 2; i++) {
+      const u = { uPatch: { value: new THREE.Vector4(0, 0, 0.01, 1) }, uDispLod: { value: 3 }, uHole: { value: new THREE.Vector4(0, 0, -1, -1) }, ...shared };
+      const m = new THREE.Mesh(g, terrainMaterial('patch', u));
+      m.customDepthMaterial = patchDepthMaterial(u);
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      m.userData.shadowDone = true;
+      m.receiveShadow = true; m.castShadow = true;
+      m.visible = false;
+      group.add(m);
+      rings.push({ mesh: m, u });
+    }
+  };
   scene.add(group);
-  return { group, mat };
+
+  return {
+    group, mat, rings,
+    setTier(t) { if ((t.sandPatch || 0) !== ringN) makeRings(t.sandPatch || 0); },
+    // Center the patch on a point; size (her body length) sets the grid density.
+    updatePatch(on, focus, size) {
+      if (!on || !rings.length) {
+        for (const r of rings) r.mesh.visible = false;
+        hole.value.set(0, 0, -1, -1);
+        return;
+      }
+      const k = clamp(size / 0.34, 1, 3);
+      const texel = SAND.uSandS.value / 2048;
+      const cells = [0.0105 * k, 0.042 * k];
+      rings.forEach((r, i) => {
+        const c = cells[i], half = c * ringN * 0.5;
+        const cx = Math.round(focus.x / c) * c, cz = Math.round(focus.z / c) * c;
+        r.u.uPatch.value.set(cx, cz, c, half);
+        r.u.uDispLod.value = Math.max(0, Math.log2(c / texel) - 0.5);
+        r.mesh.visible = true;
+      });
+      const p0 = rings[0].u.uPatch.value, p1 = rings[1].u.uPatch.value;
+      // each ring yields to the finer one inside it; the plain terrain yields to the outer ring
+      rings[1].u.uHole.value.set(p0.x, p0.y, p0.w * 0.9, p0.w * 0.9);
+      hole.value.set(p1.x, p1.y, p1.w * 0.93, p1.w * 0.93);
+    },
+  };
 }

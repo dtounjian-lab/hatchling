@@ -1,0 +1,364 @@
+// Sand: scanned PBR layers (fine dry sand, shell hash, damp sand, ripples) blended by
+// where the tides leave them, with a rotated second lobe to break the repeat, a
+// tiling meso relief (hummocks and pocks), a grain layer for the closest centimeters,
+// and a persistent deformation map that flippers, feet and tires press into. The same
+// GLSL evaluates in the vertex stage (true displacement on the near-field patch) and
+// the fragment stage (shading), so relief, shadows and silhouettes agree.
+import * as THREE from 'three';
+import { Assets } from '../core/assets.js';
+import { mulberry32, clamp } from '../core/util.js';
+
+export const SAND_LAYERS = ['sand_fine', 'sand_shelly', 'sand_wet', 'sand_ripple'];
+export const TRACK_RECT = { x0: -52, z0: -8, w: 104, h: 104 };
+
+// Shared uniforms (one object, referenced by every sand material).
+export const SAND = {
+  uSandCH: { value: null }, uSandNA: { value: null },
+  uSandS: { value: 2.6 }, // world meters per tile of the scans
+  uSandK: { value: 1 }, // relief scale: 1 for a hatchling's beach, larger when she is grown
+  uSandAmp: { value: new THREE.Vector4(0.022, 0.05, 0.012, 0.03) }, // displacement per layer (m at K = 1)
+  uMeso: { value: null }, uMesoS: { value: new THREE.Vector2(7, 0.05) }, // period (m), amplitude (m)
+  uGrain: { value: null }, uGrainS: { value: 0.12 },
+  uTrack: { value: null },
+  uTrackRect: { value: new THREE.Vector4(TRACK_RECT.x0, TRACK_RECT.z0, 1 / TRACK_RECT.w, 1 / TRACK_RECT.h) },
+  uTrackAmp: { value: new THREE.Vector3(0.24, 0.07, TRACK_RECT.w / 4096) }, // depth (m), lip (m), texel (m)
+};
+
+// ---------------------------------------------------------------- CPU side
+let mesoData = null; // Float32Array N*N, values 0..1
+const MESO_N = 256;
+
+function tileNoise(n, cells, rnd) {
+  // tileable value noise on an n x n grid with `cells` lattice cells per side
+  const g = new Float32Array(cells * cells);
+  for (let i = 0; i < g.length; i++) g[i] = rnd();
+  const out = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const fx = (x / n) * cells, fy = (y / n) * cells;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    let tx = fx - x0, ty = fy - y0;
+    tx = tx * tx * tx * (tx * (tx * 6 - 15) + 10); ty = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
+    const x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+    const a = g[y0 * cells + x0], b = g[y0 * cells + x1], c = g[y1 * cells + x0], d = g[y1 * cells + x1];
+    out[y * n + x] = a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+  }
+  return out;
+}
+
+function buildMeso() {
+  const n = MESO_N, rnd = mulberry32(4242);
+  const o = [tileNoise(n, 3, rnd), tileNoise(n, 7, rnd), tileNoise(n, 16, rnd), tileNoise(n, 37, rnd)];
+  const d = new Float32Array(n * n);
+  let mn = 1e9, mx = -1e9;
+  for (let i = 0; i < n * n; i++) {
+    // soft hummocks, plus shallow pocks (old rain and wind scour) from the finer octaves
+    const pock = Math.max(0, o[2][i] - 0.55) * 1.4 + Math.max(0, o[3][i] - 0.6) * 0.5;
+    const v = o[0][i] * 0.55 + o[1][i] * 0.3 + o[2][i] * 0.1 - pock * 0.35;
+    d[i] = v; mn = Math.min(mn, v); mx = Math.max(mx, v);
+  }
+  for (let i = 0; i < n * n; i++) d[i] = (d[i] - mn) / (mx - mn);
+  mesoData = d;
+  const half = new Uint16Array(n * n);
+  for (let i = 0; i < n * n; i++) half[i] = THREE.DataUtils.toHalfFloat(d[i]);
+  const t = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+// Meso relief height (meters, signed) at a world point: matches the shader's bilinear fetch.
+export function sandMeso(x, z) {
+  if (!mesoData) return 0;
+  const P = SAND.uMesoS.value;
+  const n = MESO_N;
+  let u = (x / P.x) * n - 0.5, v = (z / P.x) * n - 0.5;
+  const x0 = Math.floor(u), y0 = Math.floor(v);
+  const tx = u - x0, ty = v - y0;
+  const w = (i) => ((i % n) + n) % n;
+  const a = mesoData[w(y0) * n + w(x0)], b = mesoData[w(y0) * n + w(x0 + 1)];
+  const c = mesoData[w(y0 + 1) * n + w(x0)], d = mesoData[w(y0 + 1) * n + w(x0 + 1)];
+  const h = a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+  return (h - 0.5) * P.y * beachFade(z);
+}
+// the meso relief flattens where the swash smooths the sand
+export const beachFade = (z) => clamp((z - 1.5) / 6, 0, 1);
+
+// A tiling close-up grain layer: rg = grain normal, b = albedo variation, a = sparkle seed.
+function buildGrain() {
+  const n = 256, cell = 4, cells = n / cell, rnd = mulberry32(777);
+  const pts = [];
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+    const kind = rnd();
+    pts.push({
+      x: (i + 0.15 + rnd() * 0.7) * cell, y: (j + 0.15 + rnd() * 0.7) * cell,
+      // mostly pale quartz, some tan shell, a few dark heavy-mineral grains
+      alb: kind < 0.06 ? 0.25 + rnd() * 0.2 : kind < 0.3 ? 0.62 + rnd() * 0.15 : 0.8 + rnd() * 0.2,
+      tx: (rnd() - 0.5) * 0.9, ty: (rnd() - 0.5) * 0.9, r: (0.42 + rnd() * 0.3) * cell, sp: rnd(),
+    });
+  }
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const ci = Math.floor(x / cell), cj = Math.floor(y / cell);
+    let best = 1e9, bp = null, bdx = 0, bdy = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const p = pts[((cj + dj + cells) % cells) * cells + ((ci + di + cells) % cells)];
+      let dx = x + 0.5 - p.x, dy = y + 0.5 - p.y;
+      if (dx > n / 2) dx -= n; if (dx < -n / 2) dx += n;
+      if (dy > n / 2) dy -= n; if (dy < -n / 2) dy += n;
+      const d = Math.hypot(dx, dy) / p.r;
+      if (d < best) { best = d; bp = p; bdx = dx / p.r; bdy = dy / p.r; }
+    }
+    const dome = Math.min(1, best);
+    const nx = bdx * 0.75 * dome + bp.tx * (1 - dome), ny = bdy * 0.75 * dome + bp.ty * (1 - dome);
+    const o = (y * n + x) * 4;
+    data[o] = clamp(128 + nx * 110, 0, 255);
+    data[o + 1] = clamp(128 + ny * 110, 0, 255);
+    data[o + 2] = clamp(bp.alb * (1 - 0.35 * dome * dome) * 255, 0, 255);
+    data[o + 3] = bp.sp * 255;
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+export async function loadSand(tier) {
+  const size = tier.sandRes || 2048;
+  const set = await Assets.pbrArray(SAND_LAYERS, size, tier.aniso ?? 16);
+  SAND.uSandCH.value = set.colH;
+  SAND.uSandNA.value = set.norAR;
+  SAND.uMeso.value = buildMeso();
+  SAND.uGrain.value = buildGrain();
+  return set;
+}
+
+// Scale everything to the turtle on the sand: k = 1 for a hatchling, about 2.6 for a nesting adult.
+export function setSandScale(k) {
+  SAND.uSandK.value = k;
+  SAND.uSandS.value = 2.6 * (k > 1.5 ? 0.62 : 1);
+  SAND.uMesoS.value.set(7 * (k > 1.5 ? 2.2 : 1), 0.05 * (k > 1.5 ? 2.0 : 1));
+  SAND.uGrainS.value = 0.12 * (k > 1.5 ? 0.6 : 1);
+}
+
+// ---------------------------------------------------------------- GLSL
+// Compiles in both stages. Before including, define SAND_TEX(tex, uvw, dx, dy):
+// textureGrad in the fragment stage, textureLod in the vertex stage.
+export const GLSL_SAND = /* glsl */ `
+uniform mediump sampler2DArray uSandCH; uniform mediump sampler2DArray uSandNA;
+uniform float uSandS; uniform float uSandK; uniform vec4 uSandAmp;
+uniform sampler2D uMeso; uniform vec2 uMesoS;
+uniform sampler2D uTrack; uniform vec4 uTrackRect; uniform vec3 uTrackAmp;
+const mat2 SAND_R = mat2(0.7986, 0.6018, -0.6018, 0.7986);
+// where each sand lies: x = shell hash, y = damp intertidal sand, z = rippled seabed
+vec3 sandMasks(vec2 p, float y){
+  float n1 = vnoise(p * 0.21 + 3.1), n2 = vnoise(p * 0.057 + 9.7);
+  float z = p.y + (n2 - 0.5) * 6.0 + (n1 - 0.5) * 1.8;
+  // shells gather where tides stopped: the wrack line, an older storm line, the swash edge, stray patches
+  float l1 = smoothstep(2.4, 0.3, abs(z - 12.5));
+  float l2 = smoothstep(1.5, 0.2, abs(z - 27.0)) * 0.85;
+  float l3 = smoothstep(1.3, 0.2, abs(z - 5.5)) * 0.7;
+  float pt = smoothstep(0.66, 0.82, n2 * 0.55 + n1 * 0.45);
+  float sh = max(max(l1, l2), max(l3, pt)) * smoothstep(-1.5, 0.3, y) * (1.0 - smoothstep(60.0, 80.0, p.y));
+  float damp = smoothstep(9.5, 4.5, p.y + (n1 - 0.5) * 2.6);
+  float rip = smoothstep(-0.25, -1.1, y);
+  return vec3(sh, damp * (1.0 - rip), rip);
+}
+struct SandS { vec3 col; float h; vec2 n; float ao; float rough; float amp; };
+void sandLobes(float L, vec2 p, vec2 gx, vec2 gy, float w, out vec4 c, out vec4 na){
+  float s = 1.0 / uSandS;
+  vec4 cA = SAND_TEX(uSandCH, vec3(p * s, L), gx * s, gy * s);
+  vec4 nA = SAND_TEX(uSandNA, vec3(p * s, L), gx * s, gy * s);
+  nA.xy = (nA.xy * 2.0 - 1.0) * vec2(1.0, -1.0);
+  c = cA; na = nA;
+  #ifdef SAND_HQ
+  if (w > 0.02) {
+    float s2 = s / 1.31;
+    vec2 q = SAND_R * p * s2 + vec2(0.37, 0.61);
+    vec4 cB = SAND_TEX(uSandCH, vec3(q, L), SAND_R * gx * s2, SAND_R * gy * s2);
+    vec4 nB = SAND_TEX(uSandNA, vec3(q, L), SAND_R * gx * s2, SAND_R * gy * s2);
+    nB.xy = ((nB.xy * 2.0 - 1.0) * vec2(1.0, -1.0)) * SAND_R;
+    // the taller grain wins through the middle of the blend, so contrast survives
+    float k = clamp((w - 0.5) * 2.6 + (cB.a - cA.a) * 1.1 + 0.5, 0.0, 1.0);
+    c = mix(cA, cB, k); na = mix(nA, nB, k);
+  }
+  #endif
+}
+SandS sandEval(vec2 p, float y, vec2 gx, vec2 gy){
+  vec3 m = sandMasks(p, y);
+  float w = smoothstep(0.3, 0.7, vnoise(p * (0.83 / uSandS) + 5.0));
+  vec4 c, n; sandLobes(0.0, p, gx, gy, w, c, n);
+  float amp = uSandAmp.x;
+  if (m.x > 0.01) {
+    vec4 c1, n1; sandLobes(1.0, p, gx, gy, w, c1, n1);
+    float b = clamp((m.x * 2.0 - 1.0) * 1.6 + (c1.a - c.a) * 0.9 + 0.5, 0.0, 1.0);
+    c = mix(c, c1, b); n = mix(n, n1, b); amp = mix(amp, uSandAmp.y, b);
+  }
+  if (m.y > 0.01) {
+    vec4 c2, n2; sandLobes(2.0, p, gx, gy, w, c2, n2);
+    float b = clamp((m.y * 2.0 - 1.0) * 1.3 + (c2.a - c.a) * 0.5 + 0.5, 0.0, 1.0);
+    // damp sand keeps the shells lying on it
+    b *= 1.0 - 0.55 * smoothstep(0.3, 0.8, m.x);
+    c = mix(c, c2, b); n = mix(n, n2, b); amp = mix(amp, uSandAmp.z, b);
+  }
+  if (m.z > 0.01) {
+    vec4 c3, n3; sandLobes(3.0, p, gx, gy, w, c3, n3);
+    c = mix(c, c3, m.z); n = mix(n, n3, m.z); amp = mix(amp, uSandAmp.w, m.z);
+  }
+  SandS s; s.col = c.rgb; s.h = c.a; s.n = n.xy; s.ao = n.b; s.rough = n.a; s.amp = amp * uSandK;
+  return s;
+}
+// pressed-in tracks and pits: x = depth (m), y = raised lip (m)
+vec2 sandTrack(vec2 p){
+  vec2 uv = (p - uTrackRect.xy) * uTrackRect.zw;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec2(0.0);
+  vec2 t = textureLod(uTrack, uv, 0.0).rg;
+  // the sea smooths them away below the swash line
+  return t * uTrackAmp.xy * smoothstep(1.0, 4.5, p.y);
+}
+float sandMesoH(vec2 p){
+  return (textureLod(uMeso, p / uMesoS.x, 0.0).r - 0.5) * uMesoS.y * clamp((p.y - 1.5) / 6.0, 0.0, 1.0);
+}
+`;
+
+// ---------------------------------------------------------------- deformation map
+// One persistent texture over the whole beach: R = how deep the sand is pressed,
+// G = how high it is pushed up. Stamps blend with MAX so crossing tracks never dig forever.
+const STAMP_FRAG = /* glsl */ `
+  precision highp float;
+  varying vec2 vQ; varying vec4 vS;
+  void main(){
+    vec2 q = vQ; float kind = vS.z;
+    float d = 0.0, l = 0.0;
+    float r = length(q);
+    if (kind < 0.5) {
+      // a soft pit with a faint rim: the drag of a plastron, a resting hollow
+      d = smoothstep(1.0, 0.25, r);
+      l = smoothstep(0.55, 0.82, r) * smoothstep(1.0, 0.85, r);
+    } else if (kind < 1.5) {
+      // a flipper stroke: a scooped comma, deepest at the back, sand heaped up behind it
+      float e = length(q * vec2(1.0, 0.8) + vec2(0.0, 0.1));
+      d = smoothstep(0.9, 0.3, e) * (0.65 + 0.35 * smoothstep(0.6, -0.6, q.y));
+      l = exp(-dot(q - vec2(0.0, -0.78), q - vec2(0.0, -0.78)) * 14.0) * 1.0 + smoothstep(0.7, 0.95, e) * smoothstep(1.1, 0.95, e) * 0.35;
+    } else if (kind < 2.5) {
+      // a bare human footprint: heel, arch, ball and toes
+      vec2 a = q * vec2(1.0, 1.0);
+      float heel = length((a - vec2(0.0, -0.62)) * vec2(1.9, 1.5));
+      float ball = length((a - vec2(-0.06, 0.32)) * vec2(1.45, 1.6));
+      float arch = length((a - vec2(0.14, -0.12)) * vec2(2.6, 1.3));
+      float f = min(min(heel, ball), arch + 0.25);
+      d = smoothstep(1.0, 0.45, f);
+      for (int i = 0; i < 5; i++) {
+        float fi = float(i);
+        vec2 tp = vec2(-0.46 + fi * 0.21, 0.82 - abs(fi - 1.2) * 0.07 - fi * 0.035);
+        d = max(d, smoothstep(0.16 - fi * 0.012, 0.03, length(a - tp)) * 0.8);
+      }
+      l = smoothstep(0.75, 1.05, f) * smoothstep(1.5, 1.05, f) * 0.5;
+    } else if (kind < 3.5) {
+      // a tire track: lugs in a chevron pattern along the strip
+      float lug = step(0.5, fract(q.y * vS.w + abs(q.x) * 0.9));
+      float band = smoothstep(1.0, 0.82, abs(q.x));
+      d = band * (0.45 + 0.55 * lug);
+      l = smoothstep(0.86, 0.96, abs(q.x)) * smoothstep(1.0, 0.96, abs(q.x)) * 0.6;
+    } else {
+      // a ghost crab burrow: a clean round hole with a fan of thrown sand on one side
+      d = smoothstep(0.34, 0.2, r);
+      l = exp(-dot(q - vec2(0.0, -0.55), q - vec2(0.0, -0.55)) * 6.0) * 0.9 + smoothstep(0.28, 0.4, r) * smoothstep(0.6, 0.4, r) * 0.35;
+    }
+    gl_FragColor = vec4(d * vS.x, l * vS.y, 0.0, 1.0);
+  }
+`;
+
+export class TrackMap {
+  constructor(renderer, size = 4096) {
+    this.renderer = renderer;
+    this.size = size;
+    this.rt = new THREE.WebGLRenderTarget(size, size, {
+      format: THREE.RGFormat, type: THREE.UnsignedByteType, depthBuffer: false,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false,
+      wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
+    });
+    SAND.uTrack.value = this.rt.texture;
+    SAND.uTrackAmp.value.z = TRACK_RECT.w / size;
+    this.max = 1024;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.aA = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); // x, z, yaw, kind
+    this.aB = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); // half width, half length, depth, lip
+    this.aC = new THREE.InstancedBufferAttribute(new Float32Array(this.max), 1); // pattern frequency
+    g.setAttribute('aA', this.aA); g.setAttribute('aB', this.aB); g.setAttribute('aC', this.aC);
+    this.geo = g;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uRect: { value: new THREE.Vector4(TRACK_RECT.x0, TRACK_RECT.z0, 1 / TRACK_RECT.w, 1 / TRACK_RECT.h) } },
+      vertexShader: /* glsl */ `
+        attribute vec4 aA; attribute vec4 aB; attribute float aC;
+        uniform vec4 uRect; varying vec2 vQ; varying vec4 vS;
+        void main(){
+          vQ = position.xy; vS = vec4(aB.z, aB.w, aA.w, aC);
+          float c = cos(aA.z), s = sin(aA.z);
+          // local +y of the stamp points along the heading (yaw measured from +z toward +x)
+          vec2 l = position.xy * aB.xy;
+          vec2 w = aA.xy + vec2(l.x * c + l.y * s, -l.x * s + l.y * c);
+          vec2 uv = (w - uRect.xy) * uRect.zw;
+          gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+        }`,
+      fragmentShader: STAMP_FRAG,
+      depthTest: false, depthWrite: false,
+      blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+    });
+    this.mesh = new THREE.Mesh(g, this.mat);
+    this.mesh.frustumCulled = false;
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.n = 0;
+    this.statics = [];
+    this.pits = []; // analytic copies of the big static stamps, for gameplay heights
+    this.needClear = true;
+  }
+
+  // depth and lip are 0..1 of uTrackAmp (0.24 m and 0.07 m)
+  stamp(x, z, yaw, halfW, halfL, depth, lip = 0, kind = 0, freq = 1) {
+    if (this.n >= this.max) return;
+    const i = this.n++;
+    this.aA.setXYZW(i, x, z, yaw, kind);
+    this.aB.setXYZW(i, halfW, halfL, depth, lip);
+    this.aC.setX(i, freq);
+  }
+  addStatic(...a) { this.statics.push(a); }
+  clear() { this.needClear = true; this.n = 0; }
+
+  flush() {
+    if (!this.n && !this.needClear) return;
+    const R = this.renderer;
+    const prev = R.getRenderTarget(), ac = R.autoClear;
+    R.setRenderTarget(this.rt);
+    R.autoClear = false;
+    if (this.needClear) {
+      R.setClearColor(0x000000, 0); R.clear(true, false, false);
+      this.needClear = false;
+      const pend = [];
+      for (let i = 0; i < this.n; i++) pend.push([this.aA.getX(i), this.aA.getY(i), this.aA.getZ(i), this.aB.getX(i), this.aB.getY(i), this.aB.getZ(i), this.aB.getW(i), this.aA.getW(i), this.aC.getX(i)]);
+      this.n = 0;
+      const all = this.statics.concat(pend);
+      for (let k = 0; k < all.length; k += this.max) {
+        this.n = 0;
+        for (const s of all.slice(k, k + this.max)) this.stamp(...s);
+        this.draw();
+      }
+      this.n = 0;
+    } else this.draw();
+    R.setRenderTarget(prev);
+    R.autoClear = ac;
+  }
+  draw() {
+    if (!this.n) return;
+    this.geo.instanceCount = this.n;
+    this.aA.needsUpdate = this.aB.needsUpdate = this.aC.needsUpdate = true;
+    this.renderer.render(this.mesh, this.cam);
+    this.n = 0;
+  }
+}

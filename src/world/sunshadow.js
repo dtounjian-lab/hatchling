@@ -78,6 +78,9 @@ export class SunShadow {
     this.basis.lookAt(fwd, new THREE.Vector3(0, 0, 0), up);
     this.inv.copy(this.basis).invert();
     const texel = (radius * 2) / this.size;
+    // biases follow the texel size, so a 5 cm hatchling and a pebble keep their shadows
+    s.normalBias = texel * 1.2;
+    s.bias = -Math.min(0.0005, texel * 0.03);
     const c = focus.clone().applyMatrix4(this.inv);
     c.x = Math.round(c.x / texel) * texel;
     c.y = Math.round(c.y / texel) * texel;

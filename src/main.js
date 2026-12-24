@@ -10,6 +10,8 @@ import { UI, wait } from './ui/ui.js';
 import { AudioEngine } from './audio/audio.js';
 import { SPECIES, speciesById, FOODS, dietGuide } from './species.js';
 import { createTerrain, groundHeight, WORLD, ZONES, zoneIndexAt } from './world/terrain.js';
+import { loadSand, setSandScale, TrackMap } from './world/sand.js';
+import { Assets } from './core/assets.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
@@ -89,6 +91,11 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 1800);
     this.input = new Input(canvas);
     const S = this.scene;
+    // scanned assets first: the world is built from them
+    Assets.onProgress((p) => this.ui.setLoading(p * 0.5));
+    this.sandSet = await loadSand(this.quality.tier);
+    this.trackMap = new TrackMap(R, this.quality.tier.trackRes || 4096);
+    setSandScale(1);
     const steps = [
       () => { this.atmos = new Atmosphere(S, R); this.sky = createSky(S); this.water = createWater(S); },
       () => { this.terrain = createTerrain(S); },
@@ -148,7 +155,7 @@ class Game {
     ];
     for (let i = 0; i < steps.length; i++) {
       steps[i]();
-      this.ui.setLoading((i + 1) / (steps.length + 1));
+      this.ui.setLoading(0.5 + 0.5 * (i + 1) / (steps.length + 1));
       await nextFrame();
     }
     classifyLayers(S, this.water.mesh);
@@ -525,6 +532,7 @@ class Game {
   // Runs inside the scene pass, right before the world renders: GPU simulations
   // and everything the water shader reads.
   renderPrepare(r, dt) {
+    this.trackMap.flush();
     this.ocean.update(r, this.time, dt);
     // caustics only matter when the camera can see underwater surfaces
     const L = U.uSunDir.value;
@@ -555,6 +563,7 @@ class Game {
     this.ocean.configure(t.cascades, t.fftN);
     this.caustics.configure(t);
     this.sunShadow.setTier(t, this.scene);
+    this.terrain.setTier(t);
     U.uDetail.value = t.detail ? 1 : 0;
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
@@ -638,9 +647,12 @@ class Game {
     // the shadow box follows her, a little ahead toward where the camera looks
     const fwd = this._fwd || (this._fwd = new THREE.Vector3());
     cam.getWorldDirection(fwd);
-    const rad = clamp(4 + P.size * 16, 5, 28);
+    const rad = P.mode === 'swim' || P.mode === 'air' ? clamp(4 + P.size * 16, 5, 28) : clamp(P.size * 14, 4.5, 24);
     this.sunShadow.update(fwd.multiplyScalar(rad * 0.35).add(P.pos), rad, this.atmos.lightDir, under, Math.max(0, -camPos.y));
     this.sky.mesh.visible = !under;
+    // the displaced sand patch follows whoever the camera is with, while they are on the beach
+    const onBeach = (P.mode === 'land' || P.mode === 'locked' || this.state === 'title') && camPos.y > -0.5 && camPos.z > -6;
+    this.terrain.updatePatch(onBeach, onBeach ? this.rig.look : camPos, P.size);
     const snowCol = this.atmos.fog.color.clone().multiplyScalar(2.2).addScalar(0.12);
     this.snow.update(cam, under, snowCol, zi === 4 ? 1 : (1 - this.day) * 0.6, P.size);
     const depth = Math.max(0, -camPos.y);
@@ -661,6 +673,7 @@ class Game {
     }
     this.godrays.update(cam, sh.active ? 0 : rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size);
     this.post.update(dt, time, this.atmos.grade, P.pos, P.size * 6 + 5, under ? 0.72 : lerp(0.72, 1.15, this.day));
+    this.post.ao.radius = clamp(P.size * 0.55, 0.14, 1.4);
 
     const underPlayer = P.mode === 'swim';
     // creatures

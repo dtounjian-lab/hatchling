@@ -66,12 +66,14 @@ export class ScenePass extends Pass {
     this.prepare = null; // (renderer) => void, runs before the world render (sims, shadow flags)
     this.beforeWorld = null; // (renderer) => void, right before the world render (shadow map flag)
     this.afterWorld = null; // (renderer, target) => void, runs after the copy
+    this.ao = null; // AOPass: contact shadows on the world, applied before the water draws
   }
 
   setDepthTexture() { /* the composer's stable depth is not needed here */ }
 
   setSize(w, h) {
     this.opaque.setSize(w, h);
+    if (this.ao) this.ao.setSize(w, h);
     U.uInvRes.value.set(1 / w, 1 / h);
   }
 
@@ -90,6 +92,10 @@ export class ScenePass extends Pass {
     renderer.render(scene, camera);
     // 2. what the water sees
     blitTarget(renderer, inputBuffer, this.opaque);
+    if (this.ao && this.ao.enabled) {
+      // occlusion from the copied depth, multiplied onto both the frame and what the water refracts
+      this.ao.render(renderer, this.opaque, camera, inputBuffer);
+    }
     if (this.afterWorld) this.afterWorld(renderer, inputBuffer);
     // 3. water, then the overlays on top
     scene.background = null;
