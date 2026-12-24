@@ -61,6 +61,8 @@ if (part !== 'solo') {
   await Promise.all([a.p.keyboard.press('KeyR'), b.p.keyboard.press('KeyR')]);
   await Promise.all([phase(a, 'run', 30000), phase(b, 'run', 30000)]); sa = await st(a); sb = await st(b);
   check('R in both at once is one new round', sa.phase === 'run' && sb.phase === 'run' && sa.seed === sb.seed && sa.n === sb.n, JSON.stringify([sa.phase, sb.phase, sa.n, sb.n]));
+  const stale = (x) => x.p.evaluate(() => game.play.endCard.classList.contains('show') || game.play.cardUp);
+  check('the last round\'s card is gone in both', !(await stale(a)) && !(await stale(b)));
   // one of them goes
   await wait(1500); await b.p.evaluate(() => game.play.quit()); await wait(900); sa = await st(a);
   check('one leaves, the other plays on alone', sa.phase === 'run' && !sa.pair && sa.lead, sa.phase);

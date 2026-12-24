@@ -596,6 +596,7 @@ class SkyCubeBaker {
     const fx = this.fx, R = fx.renderer, main = fx.clouds;
     const cam = this.cam.children[i];
     this.cam.position.copy(camPos);
+    if (camPos.y < 0.5) this.cam.position.y = 0.5; // (never from under the water: the sky came out white there, and whatever surfaced next shone with it)
     this.cam.updateMatrixWorld(true);
     const ac = R.autoClear, prev = R.getRenderTarget();
     R.autoClear = false;

@@ -165,6 +165,7 @@ export class Play {
   }
   drawPins() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
+    this.pinBox.style.opacity = this.intro.classList.contains('show') ? 0 : 1; // (they would lie across the words that say what to do)
     for (const p of this.pins) {
       if (!p || !p.on) continue;
       const d = _v.copy(p.pos).sub(cam.position).length();
@@ -287,7 +288,8 @@ export class Play {
       this.streamT += dt;
       if (this.streamT >= RATE) { this.streamT %= RATE; const d = this.cur.pack(); if (d) G.net.event('pl', { k: 'w', n: this.n, d }); }
     }
-    if (this.phase === 'end' && !this.cardUp && (this.endT += dt) > (this.cur.constructor.meta.hold ?? 1.8)) this.showCard();
+    // (not while the next round is on its way: the old card came back up during the fade and stayed over the new one)
+    if (this.phase === 'end' && !this.cardUp && !this.going && (this.endT += dt) > (this.cur.constructor.meta.hold ?? 1.8)) this.showCard();
   }
   // after the lens has moved
   late() { if (this.on) this.drawPins(); }

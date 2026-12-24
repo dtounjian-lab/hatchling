@@ -154,7 +154,6 @@ export class BreachContest {
     this.F = null; this.started = false; this.replayT = -1;
     if (!G.stats.breaches) G.stats.breaches = 1; // (the first breach of a day has a word of its own; not in here)
     this.ownKeys = true;
-    play.hideCard(); // (the last round's card, which comes up once more while the screen goes dark)
     this.set.show(true);
     this.ui.style.display = '';
     this.clearUI();

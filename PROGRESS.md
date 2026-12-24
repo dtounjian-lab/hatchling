@@ -56,6 +56,9 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 - One graphics test at a time, for everybody: `node tools/turn.mjs node tools/<test>.mjs ...` waits its turn and closes the browsers the test leaves open (from any worktree; without arguments it lists who is waiting).
 - `node tools/pace.mjs --ch 8 --q high --extra "&play=race"` measures the frames of a game, played by its own test swimmer.
 - **River race, merged** (`play/games/race.js`, `play/race-*.js`, numbers in `RACE`): two laps, 70 to 77 s. Test swimmers of equal skill end about 1 s apart with 6 to 7 changes of the lead; 0.7 against 0.4 wins 12 of 20. No person has played it: every feel number is a guess.
+- **Keep-away, merged** (`play/games/keepaway.js`, `play/keepaway-*.js`, numbers in `KEEP`; `Dolphins.lend` hands the pod to a game): 200 robot rounds: median 60 s, kelp changes hands about 8 times, a typical hold is 5.8 s, a roll beats a dash half the time. On probation until two people have played it.
+- **Breach contest, merged** (`play/games/breach.js`, `play/breachSet.js`, numbers in `BREACH`): 67 s for two, about 37 s alone with robots (people will be slower).
+- High draws at pixel ratio 1.5 of the screen's 2 (`maxPR` in `core/quality.js`, as in the repair job). Races and keep-away measured there on a 1728 x 1000 window: 60.0 fps, p99 16.8 ms, longest frame 17 ms.
 
 ## How to run and capture
 
