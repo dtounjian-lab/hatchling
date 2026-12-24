@@ -4,8 +4,17 @@
 import * as THREE from 'three';
 import { groundHeight } from '../world/terrain.js';
 import { GpuTimer } from './gputimer.js';
+import { MOMENT } from '../world/ephemeris.js';
 
 export const SPOTS = {
+  // the judged views: hatchling height on the real beach under the real sky
+  dawnWest: { ch: 1, time: 'runEnd', sky: 'cirrus', pos: [1.5, null, 20], yaw: Math.PI, pitch: 0.12, mode: 'land', growth: 0 },
+  dawnEast: { ch: 1, time: 'sunrise', min: 5, sky: 'cirrus', pos: [1.5, null, 14], yaw: 0.15, pitch: 0.14, mode: 'land', growth: 0 },
+  morningBeach: { ch: 1, time: 'morning', sky: 'fair', pos: [2, null, 30], yaw: Math.PI, pitch: 0.08, mode: 'land', growth: 0 },
+  morningShells: { ch: 1, time: 'morning', sky: 'fair', pos: [-4, null, 13.5], yaw: Math.PI * 0.8, pitch: 0.02, mode: 'land', growth: 0 },
+  noonBeach: { ch: 1, time: 'noon', sky: 'fair', pos: [2, null, 30], yaw: Math.PI, pitch: 0.08, mode: 'land', growth: 0 },
+  sunsetWest: { ch: 7, time: 'sunset', min: -6, sky: 'towering', pos: [1.5, null, 9], yaw: Math.PI * 1.1, pitch: 0.14, mode: 'land', growth: 1 },
+  duskNest: { ch: 7, time: 'moonrise', min: 25, sky: 'cirrus', pos: [0.5, null, 50], yaw: 0.3, pitch: 0.16, mode: 'land', growth: 1 },
   beach: { ch: 1, day: 0, pos: [2, null, 6], yaw: Math.PI, pitch: 0.05, mode: 'land', growth: 0 },
   breach: { ch: 3, day: 1, pos: [10, -0.35, -120], yaw: Math.PI * 0.9, pitch: 0.18, mode: 'swim', growth: 0.5 },
   reefBelow: { ch: 3, day: 1, pos: [4, -5, -140], yaw: Math.PI, pitch: 0.55, mode: 'swim', growth: 0.3 },
@@ -34,17 +43,21 @@ export async function setupSpot(game, name) {
     // let the chapter's async enter() finish (fades run on wall time, sleeps on game time)
     for (let i = 0; i < 120 && !(G.chapter && G.chapter.ready); i++) { G.step(0.1); await new Promise((r) => setTimeout(r, 40)); }
   }
-  G.setDay(S.day);
+  // a spot is lit either by a real moment (preferred) or by the old 0..1 day value
+  if (S.time) { G.skyClock.hold = false; G.setTime(MOMENT[S.time] + (S.min || 0) * 60e3); G.skyClock.hold = true; if (S.sky) G.skyfx.setSkyType(S.sky); }
+  else G.setDay(S.day);
   if (G.atmos) G.atmos.sunset = S.ch === 6;
   P.growth = S.growth;
-  const y = S.pos[1] === null ? groundHeight(S.pos[0], S.pos[2]) + 0.05 : S.pos[1];
-  P.placeAt(new THREE.Vector3(S.pos[0], y, S.pos[2]), S.yaw, S.mode);
+  // land spots step aside if a rock or a pile of seaweed happens to sit there
+  const at = S.mode === 'land' && G.landmarks ? G.landmarks.freeNear(S.pos[0], S.pos[2], 1.2) : { x: S.pos[0], z: S.pos[2] };
+  const y = S.pos[1] === null ? groundHeight(at.x, at.z) + 0.05 : S.pos[1];
+  P.placeAt(new THREE.Vector3(at.x, y, at.z), S.yaw, S.mode);
   P.aimPitch = S.pitch;
   P.control = false;
   P.invuln = 999;
   G.rig.override = null;
   G.rig.snap(P);
-  for (let i = 0; i < 6; i++) { G.step(0.1); P.aimPitch = S.pitch; G.setDay(S.day); }
+  for (let i = 0; i < 6; i++) { G.step(0.1); P.aimPitch = S.pitch; if (!S.time) G.setDay(S.day); }
 }
 
 let timer = null;

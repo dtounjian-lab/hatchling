@@ -193,7 +193,8 @@ export class Atmosphere {
       U.uRimColor.value.setRGB(0.32, 0.42, 0.68).lerp(C('#fff0d0'), day * 0.6);
       this.fillK = 0; // above water the sky does the filling
       const g0 = day > 0.5 ? ABOVE_DAY : BEACH_NIGHT;
-      const w = Math.min(1, warm * 1.3);
+      // (with the real sky the light itself turns gold and red: the grade only nudges)
+      const w = Math.min(1, warm * 1.3) * (real ? 0.25 : 1);
       const mixv = (a, b) => a + (b - a) * w;
       this.grade.sat = mixv(g0.sat, SUNSET.sat); this.grade.con = mixv(g0.con, SUNSET.con);
       this.grade.gain.set(mixv(g0.gain[0], SUNSET.gain[0]), mixv(g0.gain[1], SUNSET.gain[1]), mixv(g0.gain[2], SUNSET.gain[2]));

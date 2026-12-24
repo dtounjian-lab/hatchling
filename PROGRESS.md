@@ -139,9 +139,29 @@ If context was lost and agents are no longer running, check which notes exist an
 ## Deploys
 
 - Staging: https://hatchling-next.my-labs.workers.dev (first deploy 2026-12-23 22:05, pipeline check only).
+  Once co-op ships, deploy with the room server config instead: `npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`.
+- Co-op plumbing exists and passes `node tools/coop-test.mjs` against `npx wrangler dev -c wrangler.next.jsonc --port 8787`
+  (worker/index.js Durable Object `Room`, src/net/net.js, src/net/remotePlayer.js, `?room=<code>` in the URL). Chapter, world and
+  rescue syncing are phase 4b work.
   `npm run build && npx --yes wrangler@latest deploy --name hatchling-next`, then curl `/`, an asset, and confirm
   `/.wrangler/...`, `/wrangler.jsonc`, `/.ref/1.webp` return 404. The live `hatchling` worker must keep its old bundle
   (`assets/index-fZxJQt2t.js` as of 2026-12-23).
+
+## Phase 2 status: live sky integrated (commit "Phase 2: takram atmosphere...")
+
+- `src/world/skyfx.js` (`SkyFX`): takram atmosphere tables generated at startup (half float), SkyMaterial quad + moon glow quad + stars,
+  `CloudsEffect` + `AerialPerspectiveEffect` in one EffectPass right after ScenePass (`post.skyPass`; Low tier uses `post.aerialPass`
+  and the old dome showing the baked cube), JS blue noise instead of NVIDIA STBN, cloud shadow range patch, moon as key light below
+  sun -8.5 degrees, pre-exposure from measured illuminance (`exposureCfg.key`), `SkyCubeBaker` (sky + clouds into the reflection cube,
+  one face every `tier.cubeEvery` frames; `cutCube()` after a jump in time), `CS` uniforms + `GLSL_CLOUD_SHADOW` used by every
+  patched material (shared.js) so clouds shade the key light and caustics.
+- `Atmosphere.update(..., sky, fx)`: with the real sky the three.js sun light takes `fx.keyIrr`, hemisphere light is off, IBL is 1,
+  fog is off above water (aerial perspective does haze), blue-hour grade pulls purple twilight toward blue.
+- `game.setSky('dawn' | 'day' | 'dusk' | typeName)`: seeded pick from good sky types (SKY_TYPES: clear, fair, cirrus, broken, towering).
+- Bench spots with real time: `dawnWest, dawnEast, morningBeach, morningShells, noonBeach, sunsetWest, duskNest` (bench.js SPOTS, `time:` key).
+  Old spots still use the legacy `day` value and the old sky.
+- Still to do in phase 2: water tuning under the new light (foam, body color at dusk), green flash, twilight color rounds,
+  cloud ghosting check in video, Low tier sun/moon discs, judge rounds for sunrise and sunset (5+ each).
 
 ## Sky clock (done, ahead of phase 2)
 

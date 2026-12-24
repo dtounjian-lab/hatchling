@@ -213,6 +213,17 @@ export class Landmarks {
     this.items = []; // { x, z, r, h, cover }
   }
 
+  // The nearest point to (x, z) that is clear of landmarks by `pad` (for spawns, respawns and test shots).
+  freeNear(x, z, pad = 0.6) {
+    for (let ring = 0; ring < 14; ring++) {
+      for (let k = 0; k < (ring ? 10 : 1); k++) {
+        const a = (k / 10) * 6.2832 + ring, px = x + Math.cos(a) * ring * 0.7, pz = z + Math.sin(a) * ring * 0.7;
+        if (!this.items.some((it) => Math.hypot(it.x - px, it.z - pz) < it.r + pad)) return { x: px, z: pz };
+      }
+    }
+    return { x, z };
+  }
+
   // Static dressing from the modeled kit: the wrack line's seaweed piles (cover a hatchling can
   // hide in), the dune's sea oats and fence, the marked nest, things people left.
   buildKit(kit, obstacles, cover, nest) {
