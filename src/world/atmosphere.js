@@ -169,7 +169,8 @@ export class Atmosphere {
       this.hemi.color.lerp(C('#24346e'), abyss * 0.6);
       this.hemi.groundColor.lerp(C('#141a3a'), abyss * 0.6);
       this.hemi.intensity = lerp(0.5, 0.95, day) * lerp(0.35, 1, lightK) + 0.15;
-      U.uCaustic.value = lerp(0.3, 1.0, day);
+      // caustics are focused sunlight: as strong as the light that makes them
+      U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1);
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(0.4, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
       this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);

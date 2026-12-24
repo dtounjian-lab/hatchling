@@ -145,14 +145,19 @@ class Actor {
     if (!a) return 0;
     a.timeScale = speed;
     if (this.cur === a && !restart) return a.getClip().duration;
+    // the gull has separate folded and spread wings: never blend a ground pose with a flight pose
+    const ground = (n) => n === 'stand' || n === 'walk' || n === 'peck';
+    if (this.name && ground(this.name) !== ground(name) && this.name !== 'takeoff') fade = 0;
     a.reset();
     a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     a.clampWhenFinished = once;
-    if (this.cur) a.crossFadeFrom(this.cur, fade, false);
+    if (this.cur) { if (fade > 0) a.crossFadeFrom(this.cur, fade, false); else this.cur.stop(); }
     a.play();
-    this.cur = a;
+    this.cur = a; this.name = name;
     return a.getClip().duration;
   }
+  // world position of a named bone or attach point
+  point(name, out) { const o = (this._pts ||= {})[name] ||= this.root.getObjectByName(name); return o ? o.getWorldPosition(out) : out.copy(this.root.position); }
   update(dt) { this.mixer.update(dt); }
 }
 
@@ -221,7 +226,8 @@ export class BeachLife {
         // a ghost crab is about as wide as a hatchling is long
         actor = new Actor(this.models.crab, this.scale * 1.0);
         node = actor.root;
-        actor.play('idle');
+        actor.play('burrow', { once: true });
+        actor.update(1);
       } else {
         mat = std({ color: 0xdccfb2, roughness: 0.55 }, {
           key: 'ghostcrab', caustics: 0, rim: 0.2,
@@ -291,8 +297,10 @@ export class BeachLife {
         if (!this.gullsOn && this.gullsOn !== null) { /* stay */ }
         for (const t of live) if (t.pos.distanceToSquared(g.pos) < 9) { g.state = 'flush'; g.t = 0; ev.onGullCry && ev.onGullCry(g.pos); break; }
       } else if (g.state === 'flush') {
-        clip = 'fly'; speed = 1.3; flapAmp = 0.9;
-        g.pos.x += Math.sin(g.yaw) * dt * 6; g.pos.z -= dt * 5; g.pos.y += dt * 3.5;
+        // the takeoff clip drops the body to its flight origin while the game lifts the root
+        clip = g.t < 0.6 ? 'takeoff' : 'fly'; speed = 1.3; flapAmp = 0.9;
+        const k = smoothstep(0.1, 0.6, g.t);
+        g.pos.x += Math.sin(g.yaw) * dt * 6 * k; g.pos.z -= dt * 5 * k; g.pos.y += dt * (g.t < 0.6 ? 1.2 : 3.5);
         if (g.t > 6) { g.state = 'loaf'; g.home.x += (R() - 0.5) * 30; g.home.x = clamp(g.home.x, -45, 45); }
       } else if (g.state === 'patrol') {
         g.ang += dt * 0.33;
@@ -348,7 +356,7 @@ export class BeachLife {
       } else if (g.state === 'rise') {
         clip = 'fly'; flapAmp = 1; speed = 1.25;
         g.pos.y += dt * 6.5; g.pos.z += dt * 3; g.pos.x += Math.sin(g.yaw) * dt * 2;
-        if (g.carry && g.carry.agent) g.carry.agent.pos.copy(g.pos).add(_v2.set(0, -0.35, 0.2));
+        if (g.carry && g.carry.agent) { if (g.actor) g.actor.point('attach_bill', g.carry.agent.pos); else g.carry.agent.pos.copy(g.pos).add(_v2.set(0, -0.35, 0.2)); g.carry.agent.pos.y -= g.carry.agent.size * 0.15; }
         if (g.t > 2.4) {
           if (g.carry && g.carry.agent) g.carry.agent.active = false;
           g.carry = null; g.state = 'patrol'; g.cool = 4 + R() * 4;
@@ -367,7 +375,7 @@ export class BeachLife {
       }
       g.node.position.copy(g.pos);
       g.node.rotation.set(g.pitch, g.yaw, g.roll, 'YXZ');
-      if (g.actor) { g.actor.play(clip, { speed, once: clip === 'dive' }); g.actor.update(dt); }
+      if (g.actor) { g.actor.play(clip, { speed, once: clip === 'dive' || clip === 'takeoff' }); g.actor.update(dt); }
       else {
         const fl = Math.sin(g.flap * (clip === 'hover' ? 11 : 6)) * flapAmp + 0.1;
         g.wings.wgL.rotation.z = clip === 'dive' ? 0.9 : fl; g.wings.wgR.rotation.z = clip === 'dive' ? -0.9 : -fl;
@@ -420,7 +428,7 @@ export class BeachLife {
       } else if (c.state === 'charge') {
         const tp = c.target.pos;
         const dx = tp.x - c.pos.x, dz = tp.z - c.pos.z, d = Math.hypot(dx, dz);
-        mv = c.target.isPlayer ? 3.3 : 3.6; clip = 'scuttle'; speed = 1.4; amp = 1;
+        mv = c.target.isPlayer ? 3.3 : 3.6; clip = 'scuttle'; speed = 2.0; amp = 1;
         // crabs run sideways: the body is turned a quarter from the way it goes
         c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 8, dt);
         if (d > 0.01) { c.pos.x += (dx / d) * mv * dt; c.pos.z += (dz / d) * mv * dt; }
@@ -435,8 +443,8 @@ export class BeachLife {
         if (!c.carry) { c.state = 'retreat'; c.t = 0; c.tired = 6; }
       } else if (c.state === 'drag' || c.state === 'retreat') {
         const dx = c.home.x - c.pos.x, dz = c.home.z - c.pos.z, d = Math.hypot(dx, dz);
-        mv = c.state === 'drag' ? 1.9 : 2.6; clip = 'scuttle'; amp = 0.8;
-        c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) + Math.PI / 2, 6, dt);
+        mv = c.state === 'drag' ? 1.9 : 2.6; clip = 'scuttle'; amp = 0.8; speed = c.state === 'drag' ? 1.1 : 1.5;
+        c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 6, dt);
         if (d > 0.08) { c.pos.x += (dx / d) * mv * dt; c.pos.z += (dz / d) * mv * dt; }
         if (c.carry && c.carry.agent) c.carry.agent.pos.copy(c.pos).add(_v2.set(0, 0.06, 0));
         if (d < 0.15) {
@@ -445,12 +453,20 @@ export class BeachLife {
         }
       }
       c.ph += dt * (mv * 5 + 1);
-      c.pos.y = beachY(c.pos.x, c.pos.z) - (1 - c.out) * 0.3;
+      if (c.actor) {
+        // the clips do the sinking into and rising out of the burrow
+        if (c.state === 'hidden') clip = 'burrow'; else if (c.state === 'peek' && c.t < 0.7) clip = 'emerge';
+        c.pos.y = beachY(c.pos.x, c.pos.z);
+        c.node.visible = !(c.state === 'hidden' && c.t > 0.75);
+        c.actor.play(clip, { speed, once: clip === 'threat' || clip === 'pinch' || clip === 'burrow' || clip === 'emerge', fade: clip === 'burrow' || clip === 'emerge' ? 0.05 : 0.15 });
+        c.actor.update(dt);
+      } else {
+        c.pos.y = beachY(c.pos.x, c.pos.z) - (1 - c.out) * 0.3;
+        c.node.visible = c.out > 0.03;
+        c.mat.userData.uniforms.uPh.value = c.ph; c.mat.userData.uniforms.uAmp.value = amp;
+      }
       c.node.position.copy(c.pos);
       c.node.rotation.set(0, c.yaw, 0);
-      c.node.visible = c.out > 0.03;
-      if (c.actor) { c.actor.play(clip, { speed, once: clip === 'threat' || clip === 'pinch' }); c.actor.update(dt); }
-      else { c.mat.userData.uniforms.uPh.value = c.ph; c.mat.userData.uniforms.uAmp.value = amp; }
     }
   }
 }
