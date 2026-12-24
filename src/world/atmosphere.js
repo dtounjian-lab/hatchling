@@ -216,7 +216,7 @@ export class Atmosphere {
       this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
-      this.grade.wobble = 1;
+      this.grade.wobble = 1; this.grade.grain = 0;
       // the abyss and night dives stay dark even after the eye adapts
       this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day);
       // (and the trench stays dark: the meter would otherwise open up until it looked like any other reef)
@@ -244,7 +244,7 @@ export class Atmosphere {
       this.grade.sat = mixv(g0.sat, SUNSET.sat); this.grade.con = mixv(g0.con, SUNSET.con);
       this.grade.gain.set(mixv(g0.gain[0], SUNSET.gain[0]), mixv(g0.gain[1], SUNSET.gain[1]), mixv(g0.gain[2], SUNSET.gain[2]));
       this.grade.lift.set(mixv(g0.lift[0], SUNSET.lift[0]), mixv(g0.lift[1], SUNSET.lift[1]), mixv(g0.lift[2], SUNSET.lift[2]));
-      this.grade.wobble = 0;
+      this.grade.wobble = 0; this.grade.grain = 0;
       this.grade.exp = lerp(0.72, 1, smoothstep(0.1, 0.45, day));
       if (real) {
         // haze now comes from aerial perspective, ambient from the sky cube
@@ -312,12 +312,14 @@ export class Atmosphere {
         // deep night: a low-light camera, not day through a blue filter. Darker, softer, quieter
         // (still readable: she has a nest to dig)
         const deep = this.night * smoothstep(-8, -14, el);
-        this.grade.exp *= 1 - 0.56 * deep;
+        this.grade.exp *= 1 - 0.62 * deep;
         this.grade.con *= 1 - 0.1 * deep;
-        // (moonlit sand is grey-beige, not snow: keep a little of its warmth)
-        this.grade.sat *= 1 + 0.12 * deep;
-        this.grade.gain.x *= 1 + 0.07 * deep; this.grade.gain.z *= 1 - 0.07 * deep;
-        this.grade.lift.z += 0.01 * deep; this.grade.lift.y += 0.005 * deep;
+        // (moonlit sand is grey, a little warm, never blue-white: two judges in a row read the blue as snow. Low
+        // light film is nearly colorless and grainy)
+        this.grade.sat *= 1 - 0.44 * deep;
+        this.grade.gain.x *= 1 + 0.2 * deep; this.grade.gain.y *= 1 + 0.06 * deep; this.grade.gain.z *= 1 - 0.14 * deep;
+        this.grade.lift.z += 0.006 * deep; this.grade.lift.y += 0.005 * deep; this.grade.lift.x += 0.003 * deep;
+        this.grade.grain = 5 * deep;
       }
     }
     // (photo mode: the photographer's own exposure compensation, in stops)

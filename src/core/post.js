@@ -13,7 +13,7 @@ import { ExposurePass } from './exposure.js';
 import { AOPass } from './ao.js';
 
 const GRADE_FRAG = /* glsl */ `
-uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT;
+uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT; uniform float uGrain;
 void mainUv(inout vec2 uv) {
   uv += vec2(sin(uv.y * 16.0 + uT * 1.3), cos(uv.x * 12.0 + uT * 1.1)) * 0.0011 * uWobble;
 }
@@ -24,7 +24,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   c = mix(vec3(l), c, uSat);
   c = (c - 0.2) * uCon + 0.2;
   float n = fract(sin(dot(uv * 1000.0 + uT, vec2(12.9898, 78.233))) * 43758.5453);
-  c += (n - 0.5) * 0.006;
+  // (a camera pushed to see by moonlight shows its grain, most in the shadows)
+  c += (n - 0.5) * 0.006 * (1.0 + uGrain * (1.0 - 0.6 * smoothstep(0.1, 0.6, l)));
   outputColor = vec4(max(c, 0.0), inputColor.a);
 }
 `;
@@ -63,7 +64,7 @@ class GradeEffect extends Effect {
       uniforms: new Map([
         ['uSat', new THREE.Uniform(1)], ['uCon', new THREE.Uniform(1)],
         ['uGain', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['uLift', new THREE.Uniform(new THREE.Vector3())],
-        ['uWobble', new THREE.Uniform(0)], ['uT', new THREE.Uniform(0)],
+        ['uWobble', new THREE.Uniform(0)], ['uT', new THREE.Uniform(0)], ['uGrain', new THREE.Uniform(0)],
       ]),
     });
   }
@@ -132,6 +133,7 @@ export function createPost(renderer, scene, camera, skyfx) {
       G.get('uGain').value.lerp(g.gain, Math.min(1, dt * 2));
       G.get('uLift').value.lerp(g.lift, Math.min(1, dt * 2));
       G.get('uWobble').value += (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);
+      G.get('uGrain').value += ((g.grain || 0) - G.get('uGrain').value) * Math.min(1, dt * 2);
       G.get('uT').value = time;
       // a little less bloom underwater, where the shafts already glow
       // (with the sun on the horizon or the moon up, less bloom: they should read as discs, not as lamps in fog)
