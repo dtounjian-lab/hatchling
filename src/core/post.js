@@ -68,7 +68,8 @@ export function createPost(renderer, scene, camera, skyfx) {
   const dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 4, worldFocusRange: 30, bokehScale: 1.0, resolutionScale: 0.5 });
   dof.target = new THREE.Vector3();
   const bloom = new BloomEffect({ intensity: 1.05, luminanceThreshold: 0.72, luminanceSmoothing: 0.28, mipmapBlur: true, radius: 0.72 });
-  const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+  // AgX: highlights roll off to white the way a camera's do (ACES turned the bright sky near the sun purple)
+  const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
   const grade = new GradeEffect();
   const vignette = new VignetteEffect({ offset: 0.34, darkness: 0.42 });
   const dofPass = new EffectPass(camera, dof);
@@ -96,8 +97,9 @@ export function createPost(renderer, scene, camera, skyfx) {
     update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72) {
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
-      G.get('uSat').value += (g.sat - G.get('uSat').value) * Math.min(1, dt * 2);
-      G.get('uCon').value += (g.con - G.get('uCon').value) * Math.min(1, dt * 2);
+      // (AgX is flatter and paler than the old curve: the grade gives back a little color and contrast)
+      G.get('uSat').value += (g.sat * 1.16 - G.get('uSat').value) * Math.min(1, dt * 2);
+      G.get('uCon').value += (g.con * 1.1 - G.get('uCon').value) * Math.min(1, dt * 2);
       G.get('uGain').value.lerp(g.gain, Math.min(1, dt * 2));
       G.get('uLift').value.lerp(g.lift, Math.min(1, dt * 2));
       G.get('uWobble').value += (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);

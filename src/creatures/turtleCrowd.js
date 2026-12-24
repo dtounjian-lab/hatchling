@@ -104,6 +104,13 @@ export class TurtleCrowd {
   clear() { for (const a of this.agents) a.active = false; }
   get activeCount() { let n = 0; for (const a of this.agents) if (a.active) n++; return n; }
 
+  // dry siblings on the sand have no gloss; out of the sea they shine
+  setWet(v) {
+    if (Math.abs(v - (this._wet ?? -1)) < 0.01) return;
+    this._wet = v;
+    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.42 * v * v; m.specularIntensity = 0.1 + 0.5 * v; }
+  }
+
   setPart(mesh, idx, body, p, rot, s) {
     _p.set(p[0], p[1], p[2]);
     if (rot) _q.setFromEuler(_e.set(rot.x, rot.y, rot.z, 'YZX')); else _q.identity();

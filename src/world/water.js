@@ -316,13 +316,18 @@ const FRAG = /* glsl */ `
     // two scales of bubble cells drifting past each other; G is the distance to a cell wall
     // (a slow, large copy of the same cells bends the lookups, so the lace never reads as a grid)
     vec2 fw = texture(uFoam, q * 0.027 + vec2(0.0, -uTime * 0.008)).rg - vec2(0.35, 0.2);
-    vec4 f1 = texture(uFoam, q * 0.105 + fw * 0.22 + vec2(uTime * 0.006, -uTime * 0.03));
-    vec4 f2 = texture(uFoam, q * 0.29 + fw.yx * 0.3 + vec2(-uTime * 0.01, -uTime * 0.045));
+    // (the cells are stretched alongshore: a spent wave leaves its foam in lines parallel to its crest)
+    vec4 f1 = texture(uFoam, q * vec2(0.06, 0.13) + fw * 0.3 + vec2(uTime * 0.006, -uTime * 0.03));
+    vec4 f2 = texture(uFoam, q * vec2(0.2, 0.36) + fw.yx * 0.42 + vec2(-uTime * 0.01, -uTime * 0.045));
+    // one irregular field from both scales, so no two holes are the same oval
+    float laceRaw = f1.r * 0.6 + f2.r * 0.4 + fw.x * 0.22;
+    // ... and the foam itself comes in rafts: thick here, nearly gone there
+    float raft = 0.2 + 1.15 * vnoise(q * 0.31 + vec2(uTime * 0.02, -uTime * 0.05));
     // foam is white water full of round holes: tiny when it is fresh, opening into a lace of
     // strands as it ages (R = distance from each bubble's center)
     // (far away the cells are smaller than a pixel: there the lace is just its average cover, never a solid white sheet)
     float laceFar = smoothstep(12.0, 55.0, dist);
-    #define LACE(a) mix(smoothstep(mix(0.66, 0.1, a) - 0.08, mix(0.66, 0.1, a), f1.r) * smoothstep(mix(0.74, 0.06, a) - 0.1, mix(0.74, 0.06, a), f2.r), (a) * (a) * 0.75, laceFar)
+    #define LACE(a) mix(smoothstep(mix(0.62, 0.2, clamp((a) * raft, 0.0, 1.0)) - 0.1, mix(0.62, 0.2, clamp((a) * raft, 0.0, 1.0)) + 0.03, laceRaw), (a) * (a) * 0.75, laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;
@@ -341,7 +346,8 @@ const FRAG = /* glsl */ `
       vec3 sf = swashFront(q.x, uTime);
       float dF = sf.x - q.y;
       float swFront = smoothstep(0.7, 0.05, dF) * smoothstep(-0.12, 0.04, dF);
-      float sheet = smoothstep(3.4, 0.4, dF) * step(0.0, dF) * (0.25 + 0.45 * sf.z);
+      // (behind its foamy front the sheet is mostly clear water, with streaks of foam riding on it)
+      float sheet = smoothstep(3.4, 0.4, dF) * step(0.0, dF) * (0.16 + 0.4 * sf.z);
       float inSwash = smoothstep(-6.0, -1.0, q.y) * (1.0 - smoothstep(11.0, 13.0, q.y));
       float white = max(face, cap);
       float amt = max(max(trail, residual), max(shoreLine * (1.0 - vSheet), sheet * inSwash));
@@ -362,10 +368,12 @@ const FRAG = /* glsl */ `
       vec4 f3 = texture(uFoam, q * 0.93 + fw * 0.5 + vec2(uTime * 0.004, -uTime * 0.02));
       vec4 f4 = texture(uFoam, q * 3.1 + fw.yx * 0.8 + vec2(-uTime * 0.006, -uTime * 0.012));
       float rad = mix(0.2, 0.86, foam);
-      float b3 = smoothstep(rad, rad - 0.1, f3.r), b4 = smoothstep(rad * 0.85, rad * 0.85 - 0.14, f4.r);
+      // (no two bubbles the same size)
+      float r3 = rad * (0.4 + 0.95 * f3.b), r4 = rad * (0.35 + 0.9 * f4.b);
+      float b3 = smoothstep(r3, r3 - 0.1, f3.r), b4 = smoothstep(r4, r4 - 0.14, f4.r);
       float bub = max(b3, b4 * 0.9);
       // each bubble is a little dome: brighter toward its crown, a dark seam where two meet
-      float dome = max((1.0 - f3.r / rad) * b3, (1.0 - f4.r / (rad * 0.85)) * b4);
+      float dome = max((1.0 - f3.r / r3) * b3, (1.0 - f4.r / r4) * b4);
       foamShade = mix(1.0, 0.72 + 0.34 * dome, nearF);
       foam = mix(foam, bub * smoothstep(0.0, 0.2, foam), nearF);
     }
@@ -415,13 +423,19 @@ const FRAG = /* glsl */ `
       float thin = smoothstep(0.0, 0.08, path);
       col = mix(under, refl, F * mix(0.45, 1.0, thin));
       // ---- the sun and the moon: sharp GGX glints with soft halos
-      col += (glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) + glint(N, V, NdV, a2, uGlintDir1, uGlintCol1)) * thin;
+      // far off, the sun's path is not a bar of light but a field of separate flashes: each one a facet
+      // that happens to face the sun for an instant
+      float spk = vnoise(q * vec2(0.55, 1.6) + vec2(uTime * 0.9, uTime * 1.7)) * vnoise(q * vec2(1.9, 4.3) - vec2(uTime * 1.3, uTime * 0.6));
+      float twinkle = mix(1.0, smoothstep(0.16, 0.42, spk) * 1.5, smoothstep(8.0, 34.0, dist));
+      col += (glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) + glint(N, V, NdV, a2, uGlintDir1, uGlintCol1)) * thin * twinkle;
       float sunUp = smoothstep(-0.02, 0.06, L.y);
       // ---- foam, lit like any rough white surface
-      vec3 foamCol = 0.9 * (uSunColor * uSunE * max(dot(Nm, L), 0.0) * sunUp / PI + skyIrr);
+      // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
+      vec3 foamCol = 0.9 * (uSunColor * uSunE * (0.3 + 0.7 * max(dot(Nm, L), 0.0)) * sunUp / PI + skyIrr);
       foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0);
       // (a thin raft of bubbles lets the water and the sand show through)
-      col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam));
+      // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
+      col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));
     } else {
       // ---- from below: Snell's window, total internal reflection outside it
       vec3 Dv = -V;
@@ -454,25 +468,26 @@ const FRAG = /* glsl */ `
   }
 `;
 
-// Tileable bubble cells (Worley): R = distance to the nearest bubble center, G = distance to the cell wall.
+// Tileable bubble cells (Worley): R = distance to the nearest bubble center, G = distance to the cell wall, B = a random number per cell.
 function foamTexture(n = 512, cells = 20, seed = 5) {
   let a = seed >>> 0;
   const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const px = new Float32Array(cells * cells), py = new Float32Array(cells * cells);
-  for (let i = 0; i < cells * cells; i++) { px[i] = rnd(); py[i] = rnd(); }
+  const px = new Float32Array(cells * cells), py = new Float32Array(cells * cells), pr = new Float32Array(cells * cells);
+  for (let i = 0; i < cells * cells; i++) { px[i] = rnd(); py[i] = rnd(); pr[i] = rnd(); }
   const data = new Uint8Array(n * n * 4);
   const cs = n / cells;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const cx = Math.floor(x / cs), cy = Math.floor(y / cs);
-    let d1 = 9, d2 = 9;
+    let d1 = 9, d2 = 9, who = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const gx = (cx + i + cells) % cells, gy = (cy + j + cells) % cells;
       const dx = cx + i + px[gy * cells + gx] - x / cs, dy = cy + j + py[gy * cells + gx] - y / cs;
       const d = Math.hypot(dx, dy);
-      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+      if (d < d1) { d2 = d1; d1 = d; who = gy * cells + gx; } else if (d < d2) d2 = d;
     }
     const o = (y * n + x) * 4;
-    data[o] = Math.min(255, d1 * 255); data[o + 1] = Math.min(255, (d2 - d1) * 255); data[o + 2] = 0; data[o + 3] = 255;
+    // B: a random number per bubble (its size)
+    data[o] = Math.min(255, d1 * 255); data[o + 1] = Math.min(255, (d2 - d1) * 255); data[o + 2] = pr[who] * 255; data[o + 3] = 255;
   }
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

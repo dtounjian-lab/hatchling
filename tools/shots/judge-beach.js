@@ -27,5 +27,5 @@ const tag = window.JUDGE_TAG || 'j';
 await go(tag + '-1', 2, 44, Math.PI, 0.05);
 await go(tag + '-2', -5, 30, Math.PI * 0.92, 0.04);
 await go(tag + '-3', 4, 27, Math.PI * 1.06, 0.06, 2.6);
-await go(tag + '-4', -2, 15.5, Math.PI, 0.08, 1.2, 12);
+await go(tag + '-4', -2, 10.4, Math.PI, 0.05, 1.3, 12);
 return { sibs: game.crowd.activeCount };

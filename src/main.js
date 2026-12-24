@@ -882,7 +882,8 @@ class Game {
     const surfAt = (x, z) => surfaceHeight(x, z, time);
     for (const k in this.particles) this.particles[k].update(dt, surfAt);
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
-    TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.2 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
+    TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
+    this.crowd.setWet(TURTLE_WET.value);
     this.crowd.update();
     // flipper tracks in the sand
     if (P.mode === 'land' && P.landSpeed > 0.15) {

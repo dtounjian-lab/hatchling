@@ -36,7 +36,7 @@ export function zoneIndexAt(z, y = 0) {
 
 // Depth profile keypoints (z, height), sorted by descending z.
 const KEYS = [
-  [160, 9.0], [118, 6.8], [98, 4.4], [84, 3.4], [58, 2.3], [20, 0.75], [0, 0.0],
+  [160, 9.0], [118, 6.8], [98, 4.4], [84, 3.4], [58, 2.3], [20, 0.75], [7, 0.27], [0, 0.0],
   [-12, -0.9], [-25, -1.9], [-45, -3.3], [-62, -5.0], [-80, -7.2], [-200, -10.5],
   [-420, -15], [-560, -21], [-720, -27], [-790, -86], [-1050, -106], [-1140, -162], [-1500, -182],
 ];
@@ -71,10 +71,14 @@ function zoneAmp(z) {
 
 export function groundHeight(x, z) {
   let h = profile(z);
-  const [aLow, aMid] = zoneAmp(z);
+  let [aLow, aMid] = zoneAmp(z);
+  // the swash planes the foreshore smooth: the sea must meet the sand along one clean line at z = 0,
+  // not pool in hollows up the beach
+  const calm = 1 - 0.85 * Math.exp(-Math.pow((z - 3) / 7, 2));
+  aLow *= calm;
   h += fbm2(x * 0.012, z * 0.012, 3) * aLow;
   if (aMid > 0.2) h += (ridged2(x * 0.045, z * 0.045, 3) - 0.55) * aMid;
-  else h += fbm2(x * 0.08, z * 0.08, 2) * aMid;
+  else h += fbm2(x * 0.08, z * 0.08, 2) * aMid * calm;
   // sandbar in the surf
   h += 0.55 * Math.exp(-Math.pow((z + 32 + 4 * Math.sin(x * 0.05)) / 6, 2));
   // the beach face: a berm crest above the wrack line with a shallow runnel behind it,
@@ -242,8 +246,8 @@ const FRAG_DIFFUSE = /* glsl */ `
 const FRAG_ROUGH = /* glsl */ `
   // scanned roughness; wet sand is glossier and a fresh film of water is nearly a mirror
   roughnessFactor = gSandR;
-  roughnessFactor = mix(roughnessFactor, 0.3, gWet.x * 0.75);
-  roughnessFactor = mix(roughnessFactor, 0.05, gWet.y);
+  roughnessFactor = mix(roughnessFactor, 0.16, gWet.x * 0.85);
+  roughnessFactor = mix(roughnessFactor, 0.04, gWet.y);
 `;
 
 const FRAG_NORMAL = /* glsl */ `
@@ -271,10 +275,10 @@ const FRAG_AO = /* glsl */ `
     vec2 cell = floor(vWPos.xz / cs);
     float h1 = hash12(cell + lvl * 17.0), h2 = hash12(cell * 1.7 + 9.1 + lvl);
     vec3 fn = normalize(vec3((h1 - 0.5) * 1.3, 1.0, (h2 - 0.5) * 1.3));
-    float sp = pow(max(dot(fn, Hg), 0.0), 900.0) * step(0.8, hash12(cell + 3.3 + lvl * 5.0));
+    float sp = pow(max(dot(fn, Hg), 0.0), 900.0) * step(0.88, hash12(cell + 3.3 + lvl * 5.0));
     // only where the sun actually reaches (direct light already carries the shadow)
     float lit = dot(reflectedLight.directDiffuse, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.05);
-    reflectedLight.directSpecular += uSunColor * sp * lit * 9.0 * (1.0 - gWet.x) * smoothstep(0.02, 0.2, Lg.y);
+    reflectedLight.directSpecular += uSunColor * sp * lit * 4.0 * (1.0 - gWet.x) * smoothstep(0.02, 0.2, Lg.y);
   }
 `;
 

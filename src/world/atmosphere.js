@@ -205,7 +205,16 @@ export class Atmosphere {
       if (real) {
         // haze now comes from aerial perspective, ambient from the sky cube
         this.fog.density = 1e-6;
-        this.hemi.intensity = 0;
+        // the sky itself comes from the cube; what the hemisphere light carries is the light the sunlit sand
+        // throws back up: it fills the undersides and the shaded faces of everything on the beach
+        const kEl = Math.max(0, fx.keyW ? fx.keyW.y : 0);
+        const onBeach = smoothstep(-30, 2, cam.position.z);
+        this.hemi.groundColor.copy(fx.keyIrr).multiplyScalar(kEl).addScalar(fx.skyIrr * 0.8);
+        this.hemi.groundColor.r *= 0.5; this.hemi.groundColor.g *= 0.44; this.hemi.groundColor.b *= 0.35;
+        // (a little of it reaches upward faces too, off the dunes and everything standing on the beach:
+        // shade on pale sand is open and warm, never ink)
+        this.hemi.color.copy(this.hemi.groundColor).multiplyScalar(0.3);
+        this.hemi.intensity = under ? 0 : (0.15 + 0.85 * onBeach) / 0.4;
         // nights stay darker than days even after the eye adapts
         this.grade.exp = lerp(1, 0.62, this.night);
         // the model's twilight runs to purple: pull the blue hour back toward blue
@@ -221,7 +230,8 @@ export class Atmosphere {
     // buried in the nest: the sky cannot reach her
     const open = 1 - 0.985 * (this.interior || 0);
     this.sun.intensity *= open; this.hemi.intensity *= open;
-    this.scene.environmentIntensity = (under ? 0.45 : real ? 1 : lerp(0.6, 0.34, this.sunW)) * ibl * open;
+    // (the baked sky cube runs dark against the measured sun: lifted so shade on bright sand reads as open shade)
+    this.scene.environmentIntensity = (under ? 0.45 : real ? 1.6 : lerp(0.6, 0.34, this.sunW)) * ibl * open;
     if ((this.interior || 0) > 0.5) {
       // underground there is no moonlit blue: warm, dim and close
       this.grade.sat = 0.95; this.grade.con = 1.04; this.grade.gain.set(1.06, 1.0, 0.94); this.grade.lift.set(0.004, 0.003, 0.002); this.grade.exp = 1;

@@ -133,7 +133,7 @@ function shellMaterial(id, instanced, wet) {
           transformed += normalize(objectNormal) * knob * 0.075;
         }`,
       fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; float gTurtleAO = 1.0; float gSandy = 0.0;' + GLSL_SANDY,
-      fragRoughness: 'roughnessFactor = mix(0.93, 0.42, uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
+      fragRoughness: 'roughnessFactor = mix(0.97, 0.42, uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
       fragDiffuse: /* glsl */ `
         {
           vec4 mk = texture2D(uMsk, vTUv);
@@ -157,13 +157,13 @@ function shellMaterial(id, instanced, wet) {
           // dry on the beach: sand settles in the seams and on the low flanks
           // (her back stays mostly its own dark self: the sand gathers toward the margin and in the seams)
           float sandy = sandStuck(vObj, -0.1 + 0.2 * mk.r + 0.34 * smoothstep(0.55, 1.0, ring), uWet);
-          col = mix(col, vec3(0.6, 0.55, 0.45), sandy * 0.6);
+          col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.5);
           gSandy = sandy;
           gTurtleAO = mk.b;
           diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
         }
       `,
-      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO;',
+      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.22, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
       fragEmissive: `
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6));
       `,
@@ -193,8 +193,8 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
       vertexHead: vHead + UV_VERT_HEAD + (bend ? 'uniform float uBend;' : '') + 'varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat;',
       vertexTransform: vAssign + UV_VERT + (bend ? `
         { float t = clamp(abs(position.x), 0.0, 1.0); float k = t * t; transformed.y += uBend * k * 0.34; transformed.z -= abs(uBend) * k * 0.05; }` : ''),
-      fragHead: 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0;' + GLSL_SANDY,
-      fragRoughness: 'roughnessFactor = mix(0.9, 0.4, uWet) + gSeam * 0.08;',
+      fragHead: 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0; float gSandy = 0.0;' + GLSL_SANDY,
+      fragRoughness: 'roughnessFactor = min(mix(0.96, 0.4, uWet) + gSeam * 0.08 + gSandy * 0.2, 1.0);',
       fragDiffuse: /* glsl */ `
         {
           vec4 mk = texture2D(uMsk, vTUv);
@@ -207,16 +207,18 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           float under = 1.0 - smoothstep(${kind === 0 ? '-0.62, -0.24' : '-0.4, 0.02'}, vObj.y);
           vec3 pale = mix(B * 0.96, mix(B, A, 0.45), mk.r * 0.4);
           col = mix(col, pale, under * 0.92);
+          ${kind === 2 ? 'col = mix(col, pale, 0.45);' : ''}
           ${kind === 0 ? 'col = mix(col, mix(A, vec3(0.42, 0.36, 0.27), 0.14 + 0.31 * mature) * 1.1, mk.a * 0.85);' : ''}
           ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4 * mature), mk.a * (0.15 + 0.5 * young));' : ''}
           // dry on the beach she is dusted with sand, most of all on the flippers that throw it
-          float sandy = sandStuck(vObj * ${kind === 1 ? '2.2' : '1.0'}, ${kind === 1 ? '0.2' : kind === 0 ? '0.0' : '0.14'} + 0.2 * mk.r, uWet);
-          col = mix(col, vec3(0.6, 0.55, 0.45), sandy * 0.8);
+          float sandy = sandStuck(vObj * ${kind === 1 ? '2.2' : '1.0'}, ${kind === 1 ? '0.06' : kind === 0 ? '-0.08' : '0.1'} + 0.2 * mk.r, uWet);
+          col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.55);
+          gSandy = sandy;
           gTurtleAO = mk.b; gSeam = mk.r;
           diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
         }
       `,
-      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO;',
+      fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.22, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
       fragEmissive: `
         {
           vec3 Ls = normalize(uSunDir), nS = normalize(vWNrm);
@@ -418,7 +420,7 @@ export class TurtleModel {
   setWet(v) {
     this.mats.wet.value = v;
     // (only a properly wet shell shines: a dry, sandy one has no gloss at all)
-    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.42 * v * v; m.specularIntensity = 0.2 + 0.4 * v; }
+    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.42 * v * v; m.specularIntensity = 0.1 + 0.5 * v; }
   }
 
   // a: { mode, phase, amp, glide, turn, headYaw, headPitch }

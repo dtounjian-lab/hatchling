@@ -50,6 +50,7 @@ function propMaterial(src, key, opts = {}) {
     key: 'prop_' + key, caustics: 0.6,
     uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 }, uTint: { value: new THREE.Color(opts.tint ?? 0xffffff) } },
     fragHead: 'uniform float uDust; uniform float uH; uniform vec3 uTint;',
+    fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.72);',
     fragDiffuse: /* glsl */ `
       {
         vec3 nP = normalize(vWNrm);
@@ -66,10 +67,10 @@ function propMaterial(src, key, opts = {}) {
 const SCATTER = [
   // name, weight, where, sink (fraction of height buried), tilt (rad), size factor
   // shell hash: chips a few millimeters across, by far the most common thing on a Gulf beach
-  ['chip_a', 30, 'any', 0.3, 0.5], ['chip_b', 26, 'shell', 0.3, 0.5], ['chip_c', 20, 'any', 0.3, 0.6], ['chip_d', 12, 'shell', 0.3, 0.6],
+  ['chip_a', 30, 'any', 0.3, 0.14], ['chip_b', 26, 'shell', 0.3, 0.14], ['chip_c', 20, 'any', 0.3, 0.18], ['chip_d', 12, 'shell', 0.3, 0.16],
   ['shell_coquina_a', 5, 'damp', 0.1, 0.4], ['shell_coquina_b', 6, 'shell', 0.1, 0.4],
-  ['shell_broken_a', 3, 'shell', 0.15, 0.5, 0.6], ['shell_broken_b', 3, 'shell', 0.15, 0.5, 0.6], ['shell_broken_c', 2.5, 'shell', 0.15, 0.5, 0.7],
-  ['pebble_e', 2.0, 'any', 0.35, 0.3, 0.8], ['pebble_f', 1.2, 'any', 0.35, 0.3, 0.8], ['pebble_c', 0.4, 'shell', 0.45, 0.3, 0.5], ['pebble_d', 0.3, 'shell', 0.45, 0.3, 0.5],
+  ['shell_broken_a', 3, 'shell', 0.4, 0.2, 0.55], ['shell_broken_b', 3, 'shell', 0.4, 0.2, 0.55], ['shell_broken_c', 2.5, 'shell', 0.4, 0.25, 0.65],
+  ['pebble_e', 1.0, 'any', 0.45, 0.25, 0.7], ['pebble_f', 1.2, 'any', 0.45, 0.25, 0.8], ['pebble_c', 0.4, 'shell', 0.5, 0.25, 0.5], ['pebble_d', 0.3, 'shell', 0.5, 0.25, 0.5],
   ['shell_jingle', 1.6, 'shell', 0.1, 0.4], ['shell_cockle', 0.5, 'shell', 0.2, 0.6, 0.8], ['shell_scallop', 0.5, 'shell', 0.15, 0.5, 0.8],
   ['shell_auger', 0.8, 'shell', 0.2, 1.2], ['shell_olive', 0.5, 'shell', 0.25, 1.2],
   ['shell_whelk', 0.12, 'wrack', 0.25, 0.8, 0.8], ['shell_conch', 0.08, 'wrack', 0.25, 0.8, 0.8], ['sand_dollar', 0.15, 'damp', 0.3, 0.1, 0.8],
@@ -167,7 +168,7 @@ export class Debris {
       const bb = g.boundingBox, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), h = bb.max.y - bb.min.y;
       const flat = /wrack|sargassum|litter/.test(name);
       // (sun-bleached shell is chalky, not paper white)
-      const tint = /^shell_|sand_dollar/.test(name) ? 0xc9c2b4 : /^pebble_/.test(name) ? 0xd8d2c8 : /sargassum/.test(name) ? 0x7d6a4c : 0xffffff;
+      const tint = /^shell_|sand_dollar/.test(name) ? 0xc9c2b4 : /^pebble_e/.test(name) ? 0xffffff : /^pebble_/.test(name) ? 0xd8d2c8 : /sargassum/.test(name) ? 0x7d6a4c : 0xffffff;
       this.addType({ name, geo: g, mat: propMaterial(m.material, name, { alpha: flat || m.material.transparent, dust: flat ? 0.15 : 0.4, h: h * 0.35, tint }), w, where, sink, tilt, real: len, h, k, vary: flat ? [0.8, 1.3] : [0.7, 1.3], max: flat ? 500 : w >= 4 ? 5000 : 1500 });
     }
     this.key = '';

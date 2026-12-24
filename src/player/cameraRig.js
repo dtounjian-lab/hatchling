@@ -146,6 +146,16 @@ export class CameraRig {
         }
       }
     }
+    // ... but never shoved up against her: if something behind her squeezes the lens, it rises over it instead
+    if ((player.mode === 'land' || player.mode === 'locked') && !this.noClip && this.view !== 'first' && !(this.override && this.blend > 0.5)) {
+      const minD = player.size * 1.9;
+      const dx = this.pos.x - player.pos.x, dz = this.pos.z - player.pos.z, d = Math.hypot(dx, dz);
+      if (d < minD) {
+        const k = d > 1e-4 ? minD / d : 1;
+        if (d > 1e-4) { this.pos.x = player.pos.x + dx * k; this.pos.z = player.pos.z + dz * k; }
+        this.pos.y = Math.max(this.pos.y, player.pos.y + player.size * (0.9 + 1.2 * (1 - d / minD)));
+      }
+    }
     // avoid sitting exactly on the waterline
     if (Math.abs(this.pos.y - sy) < 0.12 && !this.noClip) this.pos.y = sy + (this.pos.y > sy ? 0.12 : -0.12);
 
