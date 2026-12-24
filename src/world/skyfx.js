@@ -349,7 +349,9 @@ export class SkyFX {
       this.clouds.lightShafts = this.shafts;
       this.clouds.shadow.cascadeCount = t.cloudCascades || 3;
       this.clouds.shadow.splitLambda = 0.85;
-      if (t.cloudHalfRes) { this.clouds.temporalUpscale = false; this.clouds.resolutionScale = 0.5; }
+      if (t.cloudRes) { this.clouds.temporalUpscale = false; this.clouds.resolutionScale = t.cloudRes; }
+      else if (t.cloudHalfRes) { this.clouds.temporalUpscale = false; this.clouds.resolutionScale = 0.5; }
+      else { this.clouds.temporalUpscale = true; this.clouds.resolutionScale = 1; }
       this.applyShadowLength();
     }
     this.cubeEvery = t.cubeEvery || 2;

@@ -8,13 +8,16 @@ export const TIERS = {
     id: 'high', label: 'High',
     cascades: 3, fftN: 128, ssr: true, shadow: 2048, shafts: 0.5, shaftSteps: 28,
     caustics: 2, causticRes: 512, causticGrid: 224, dof: true, smaa: true, maxPR: 1.5, detail: true, ao: 14, aoScale: 0.5, sandRes: 2048, sandPatch: 320, trackRes: 4096, aniso: 16,
-    clouds: 'high', cloudShafts: false, cloudCascades: 3, cubeSize: 256, cubeEvery: 2, cubeClouds: 'low',
+    // (cloudRes: the live clouds are marched at this fraction of the frame every frame, with no upscaling over time.
+    // The library's default fills a sixteenth of the pixels a frame and leans on history, which a moving camera
+    // rejects: it showed as a stipple over every cloud whenever she moved, and cost a little more)
+    clouds: 'high', cloudRes: 0.75, cloudShafts: false, cloudCascades: 3, cubeSize: 256, cubeEvery: 2, cubeClouds: 'low',
   },
   medium: {
     id: 'medium', label: 'Medium',
     cascades: 2, fftN: 128, ssr: false, shadow: 1024, shafts: 0.34, shaftSteps: 16,
     caustics: 1, causticRes: 384, causticGrid: 160, dof: true, smaa: true, maxPR: 1.25, detail: true, ao: 8, aoScale: 0.5, sandRes: 1024, sandPatch: 200, trackRes: 2048, aniso: 8,
-    clouds: 'medium', cloudShafts: false, cloudCascades: 2, cubeSize: 128, cubeEvery: 5, cubeClouds: 'low',
+    clouds: 'medium', cloudRes: 0.5, cloudShafts: false, cloudCascades: 2, cubeSize: 128, cubeEvery: 5, cubeClouds: 'low',
   },
   low: {
     id: 'low', label: 'Low',
