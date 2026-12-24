@@ -200,6 +200,7 @@ class Game {
     this.rig.avoid = this.cover;
     await this.beachLife.loadModels();
     await this.beach.loadBackdrop(this.quality.tier);
+    await this.boats.loadModels();
     this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
@@ -782,7 +783,8 @@ class Game {
     this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : lerp(0.72, 1.15, this.day), !under && this.atmos.real ? this.skyfx.wb : null);
     // on the sand the lens is a macro lens at a hatchling's eye level: the far beach falls softly out of focus
     const small = clamp(1 - (P.size - 0.34) / 1.2, 0, 1);
-    this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? 1.2 + 3.0 * small : 1.0;
+    // (at night the lens stops down: the moon stays a disc and the stars stay points)
+    this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? (1.2 + 3.0 * small) * (1 - 0.8 * (this.atmos.night || 0)) : 1.0;
     this.post.ao.radius = clamp(P.size * 0.55, 0.14, 1.4);
 
     const underPlayer = P.mode === 'swim';

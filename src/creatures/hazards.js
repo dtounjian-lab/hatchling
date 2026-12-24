@@ -2,7 +2,8 @@
 // deadly turbulence zone, and gill nets hanging from the surface.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { std, U } from '../core/shared.js';
+import { std, U, patchMaterial } from '../core/shared.js';
+import { Assets } from '../core/assets.js';
 import { rand, pick, clamp, smoothstep } from '../core/util.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
@@ -88,6 +89,36 @@ export class Boats {
     this.tmp = new THREE.Vector3();
     this.local = new THREE.Vector3();
     this.inv = new THREE.Matrix4();
+  }
+
+  // Swap the box hulls for the modeled Gulf shrimp trawler (same footprint, so the danger zones still fit).
+  async loadModels() {
+    if (!(await Assets.exists('models/boats.glb'))) return false;
+    const G = await Assets.model('boats');
+    G.scene.traverse((o) => {
+      if (!o.isMesh || o.material.userData.dressed) return;
+      const m = o.material; m.userData.dressed = true;
+      const cut = /cutout/.test(m.name);
+      if (cut) { m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide; }
+      patchMaterial(m, { key: cut ? 'boat_cut' : 'boat', caustics: 0.4 });
+      m.needsUpdate = true;
+    });
+    const src = G.scene.getObjectByName('boat_shrimper');
+    if (!src) return false;
+    const S = 1.75; // a 15 m trawler drawn at the old hull's 27 unit length (the sea is drawn large around a turtle)
+    for (const b of this.boats) {
+      for (const c of b.g.children) if (c !== b.prop) c.visible = false;
+      // (the model keeps its own scale node: place it through a parent)
+      const w = new THREE.Group();
+      w.add(src.clone());
+      w.scale.setScalar(S);
+      w.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+      b.g.add(w);
+      // the spinning propeller sits where the model's own is
+      b.prop.position.set(0, -1.22 * S, -6.33 * S - 0.25);
+      b.prop.scale.setScalar(0.36);
+    }
+    return true;
   }
 
   setVisible(v) { this.visible = v; this.group.visible = v; }

@@ -161,12 +161,12 @@ export class SkyFX {
     this.cloudsOn = true;
     this.skyType = '';
     this.exposureCfg = { key: 1.2, adapt: 0.82, min: 0.2, max: 4e6 };
-    this.moonCfg = { below: -8.5, boost: 60, disc: 6 };
+    this.moonCfg = { below: -8.5, boost: 60, disc: 3.5 };
     this.info = { sunEl: 0, moonEl: 0, useMoon: false, E: 1, exposure: 1 };
     // what the rest of the game reads (world space, pre-exposed units)
     this.sunW = new THREE.Vector3(0, 1, 0); this.moonW = new THREE.Vector3(0, 1, 0); this.keyW = new THREE.Vector3(0, 1, 0);
     this.sunIrr = new THREE.Color(); this.moonIrr = new THREE.Color(); this.keyIrr = new THREE.Color();
-    this.wb = new THREE.Vector3(1, 1, 1); this.wbCfg = { tint: 0.85, temp: 0.12 };
+    this.wb = new THREE.Vector3(1, 1, 1); this.wbCfg = { tint: 0.85, temp: 0.24 };
     this.skyIrr = 0;
     this.version = 0; // bumps when the cube finishes a round (for the PMREM refresh)
     this.cubeEvery = 2;

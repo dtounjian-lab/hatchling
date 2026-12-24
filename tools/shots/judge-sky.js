@@ -1,0 +1,49 @@
+// Phase 2 judge sets from the gameplay camera: the hatching morning (S1..S4) and the nesting evening (T1..T4).
+// window.SKY_SET = 'sunrise' | 'sunset' | 'both' (default), window.SKY_TYPE to force a sky type.
+const P = game.player; const M = (await import('/src/world/ephemeris.js')).MOMENT;
+const base = await import('/src/chapters/base.js');
+P.invuln = 999; game.skyClock.hold = true; game.ui.showHUD(false);
+const land = async (name, ms, x, z, yaw, pitch, sky, sibs = 10, sec = 2.2) => {
+  game.setTime(ms); game.skyfx.setSkyType(window.SKY_TYPE || sky); game.skyfx.cutCube && game.skyfx.cutCube();
+  const at = game.landmarks.freeNear(x, z, 1.0);
+  P.placeAt(P.pos.clone().set(at.x, 0, at.z), yaw, 'land'); P.aimPitch = pitch; game.rig.snap(P);
+  game.crowd.clear();
+  let sd = 11 + Math.round(x * 13 + z * 7); const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  for (let i = 0; i < sibs; i++) {
+    const side = (i % 2 ? 1 : -1) * (1.1 + rnd() * 3.2), ahead = 1.6 + rnd() * 7;
+    const a = base.spawnSibling(game.crowd, game.species, P.pos.clone().add({ x: fx * ahead + fz * side, y: 0, z: fz * ahead - fx * side }), 0); if (a) a.pos.y = 0;
+  }
+  game.input.keys.add('KeyW');
+  for (let i = 0; i < sec * 10; i++) { H.step(0.1); P.aimPitch = pitch; await H.sleep(6); }
+  // (many frames at the real rate: the clouds and the sky cube settle)
+  for (let i = 0; i < 70; i++) { H.step(1 / 60); P.aimPitch = pitch; await H.sleep(4); }
+  game.input.keys.delete('KeyW');
+  await H.shot(name, 1440);
+};
+const sea = async (name, spot, ms, sky) => {
+  await H.spot(spot); if (ms) game.setTime(ms); game.skyfx.setSkyType(window.SKY_TYPE || sky); game.ui.showHUD(false);
+  for (let i = 0; i < 90; i++) { H.step(1 / 60); await H.sleep(4); }
+  await H.shot(name, 1440);
+};
+const set = window.SKY_SET || 'both';
+if (set !== 'sunset') {
+  await land('s-1', M.runStart + 4 * 60e3, 2, 40, Math.PI, 0.1, 'cirrus');
+  await land('s-2', M.firstLight + 10 * 60e3, -5, 26, Math.PI * 0.94, 0.1, 'cirrus');
+  await land('s-3', M.sunrise + 7 * 60e3, 3, 14, 0.12, 0.12, 'cirrus', 0, 1.2);
+  // from the first waves, looking back at the island as the sun clears the dunes
+  {
+    game.setTime(M.sunrise + 9 * 60e3); game.skyfx.setSkyType(window.SKY_TYPE || 'cirrus'); game.crowd.clear();
+    const W = await import('/src/world/water.js');
+    P.placeAt(P.pos.clone().set(3, 0, -9), 0.06, 'swim'); P.aimPitch = 0.02; game.rig.snap(P);
+    for (let i = 0; i < 100; i++) { P.pos.y = W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.02; P.vel.set(0, 0, 0); P.aimPitch = 0.02; P.aimYaw = 0.06; H.step(1 / 60); await H.sleep(4); }
+    await H.shot('s-4', 1440);
+  }
+}
+if (set !== 'sunrise') {
+  await land('t-1', M.golden + 20 * 60e3, 2, 30, Math.PI, 0.08, 'towering', 6);
+  await land('t-2', M.sunset - 7 * 60e3, -4, 9.6, Math.PI * 1.03, 0.1, 'towering', 4, 1.2);
+  await sea('t-3', 'seaSunset', M.sunset - 12 * 60e3, 'towering');
+  await land('t-4', M.moonrise + 22 * 60e3, 0, 46, 0.3, 0.2, 'cirrus', 0, 1.2);
+}
+return { info: game.skyfx.info, wb: game.skyfx.wb.toArray().map((v) => +v.toFixed(2)) };

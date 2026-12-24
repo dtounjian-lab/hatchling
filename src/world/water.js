@@ -192,7 +192,7 @@ const FRAG = /* glsl */ `
   uniform sampler2D uOpaque; uniform sampler2D uOpaqueDepth;
   uniform mat4 uProj; uniform mat4 uInvProj; uniform mat4 uInvViewProj; uniform vec2 uInvRes;
   uniform samplerCube uSky; uniform float uSkyLod;
-  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio;
+  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio; uniform vec3 uWB;
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1;
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
   uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn;
@@ -327,7 +327,7 @@ const FRAG = /* glsl */ `
     // strands as it ages (R = distance from each bubble's center)
     // (far away the cells are smaller than a pixel: there the lace is just its average cover, never a solid white sheet)
     float laceFar = smoothstep(12.0, 55.0, dist);
-    #define LACE(a) mix(smoothstep(mix(0.62, 0.2, clamp((a) * raft, 0.0, 1.0)) - 0.1, mix(0.62, 0.2, clamp((a) * raft, 0.0, 1.0)) + 0.03, laceRaw), (a) * (a) * 0.75, laceFar)
+    #define LACE(a) mix(smoothstep(mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.1, mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.03, laceRaw), (a) * (a) * 0.6, laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;
@@ -339,7 +339,7 @@ const FRAG = /* glsl */ `
       float face = smoothstep(0.035 + 0.1 * brk, 0.0, u) * brk;
       float cap = smoothstep(0.955, 1.0, u) * brk;
       // foam left on the wave's back thins into lace as it ages
-      float trail = brk * exp(-(1.0 - u) * 3.4) * smoothstep(1.0, 0.94, u);
+      float trail = brk * exp(-(1.0 - u) * 4.6) * smoothstep(1.0, 0.94, u) * 0.85;
       float residual = smoothstep(-22.0, -4.0, q.y) * (1.0 - smoothstep(0.0, 2.0, q.y)) * 0.3;
       float dp = max(depthHere, 0.0);
       float shoreLine = smoothstep(0.16, 0.0, dp) * 0.75;
@@ -421,7 +421,8 @@ const FRAG = /* glsl */ `
       // light scattering through backlit crests
       vec2 hv = normalize(-V.xz + 1e-4), hl = normalize(L.xz + 1e-4);
       float back = pow(max(dot(hv, hl), 0.0), 3.0) * (1.0 - L.y * 0.55) * step(0.0, L.y);
-      float lift = clamp(vCrest * 4.0 + vSurf * 0.9 + 0.15, 0.0, 1.6);
+      // (only the thin water of a crest lets the low sun through: the flat sea between them does not glow)
+      float lift = clamp(vCrest * 4.0 + vSurf * 0.9 + 0.03, 0.0, 1.6);
       under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.11;
       // thin water at the shore reflects less of the sky
       float thin = smoothstep(0.0, 0.08, path);
@@ -439,6 +440,15 @@ const FRAG = /* glsl */ `
       // (sea sparkle in the breaking foam: a rare night, not every night)
       foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0) * uBio;
       // (a thin raft of bubbles lets the water and the sand show through)
+      // foam is white: under a red sun it warms, but it never takes the full color of the light the way paint
+      // would (each bubble mirrors the whole sky). Judged as the camera will show it, after its white balance.
+      {
+        vec3 shown = foamCol * uWB;
+        shown = mix(shown, vec3(dot(shown, vec3(0.2126, 0.7152, 0.0722))), 0.62);
+        foamCol = shown / uWB;
+        // thick rafts are brighter than the thin lace between them
+        foamShade *= mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw));
+      }
       // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
       col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));
     } else {
@@ -535,7 +545,7 @@ export function createWater(scene) {
     uSky: { value: null }, uSkyLod: { value: 7 }, uSunE: { value: 1 },
     uZoneCol: { value: ZONE.map(() => new THREE.Color()) },
     uSigma: { value: new THREE.Vector3(0.32, 0.075, 0.07) },
-    uSssCol: { value: new THREE.Color(0.1, 0.62, 0.5) }, uBio: { value: 0 },
+    uSssCol: { value: new THREE.Color(0.1, 0.62, 0.5) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 },
@@ -596,6 +606,7 @@ export function createWater(scene) {
       if (fx) {
         // the real sky: sun and moon glitter in the same units as everything else
         uniforms.uGlintCol0.value.copy(fx.sunIrr);
+        uniforms.uWB.value.copy(fx.wb);
         uniforms.uGlintCol1.value.copy(fx.moonIrr).multiplyScalar(2.2);
       } else {
         uniforms.uGlintCol0.value.copy(sunTrans).multiplyScalar(2.8 * smoothstep(-0.02, 0.03, U.uSkySun.value.y));

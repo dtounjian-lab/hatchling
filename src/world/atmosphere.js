@@ -221,7 +221,7 @@ export class Atmosphere {
         // silhouette, the horizon keeps its color
         const lowSun = smoothstep(15, 0.5, fx.info.sunEl) * (1 - smoothstep(-2, -9, fx.info.sunEl));
         this.grade.exp *= lerp(1, 0.6, lowSun);
-        this.grade.sat *= 1 + 0.22 * lowSun;
+        this.grade.sat *= 1 + 0.1 * lowSun;
         this.grade.con *= 1 + 0.06 * lowSun;
         // the model's twilight runs to purple: pull the blue hour back toward blue
         const el = fx.info.sunEl;
