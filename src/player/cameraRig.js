@@ -22,6 +22,7 @@ export class CameraRig {
     this.distScale = 1;
     this.view = 'third'; // 'third' | 'first'
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
+    this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
   }
 
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
@@ -89,6 +90,8 @@ export class CameraRig {
       if (_p.y < gh) { clip = Math.min(clip, Math.max(0.25, (k - 1) / 6)); break; }
     }
     if (clip < 1) des.lerpVectors(tgt, des, clip).y += size * (land ? 0.25 : 0.5);
+    // solid things in the water (the wreck's plates): the lens comes in along its line to her rather than pass through
+    if (this.solid && !land && !this.noClip) this.solid(tgt, des, des);
     // on the beach, never let a rock or a log stand between the lens and her: come in closer and rise over it
     if (land && this.obstacles && this.view !== 'first' && !this.noClip) {
       const ax = tgt.x, az = tgt.z, bx = des.x - ax, bz = des.z - az;
@@ -122,6 +125,8 @@ export class CameraRig {
     dampV3(this.pos, this.desired, lambda, dt);
     dampV3(this.look, this.desiredLook, lambda * 1.6, dt);
 
+    // (and after the smoothing too: a lens that lags behind a turn must not be left inside a wall)
+    if (this.solid && !this.noClip && player.mode === 'swim' && !(this.override && this.blend > 0.5)) this.solid(player.pos, this.pos, this.pos);
     // hard constraints: never inside the ground; stay on the player's side of the surface
     const gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
     if (this.pos.y < gh) this.pos.y = gh;

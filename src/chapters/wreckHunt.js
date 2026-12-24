@@ -179,7 +179,7 @@ export class WreckHunt {
     this.choirBase = base;
     this.choir = [0, 1, 2, 3, 4].map((n) => {
       const a = (n / 5) * TAU;
-      return { note: n, home: base.clone().add(new THREE.Vector3(Math.cos(a) * 2.6, Math.sin(a * 2) * 0.5, Math.sin(a) * 2.6)), flash: 0, cool: 0, handle: null };
+      return { note: n, home: base.clone().add(new THREE.Vector3(Math.cos(a) * 2.6, Math.sin(a * 2) * 0.5, Math.sin(a) * 2.6)), pos: base.clone(), flash: 0, cool: 0, k: -1 };
     });
     this.makeChoir();
     if (!quiet) {
@@ -192,14 +192,34 @@ export class WreckHunt {
 
   playSong(delay = 0) {
     const A = this.game.audio;
-    this.song.forEach((n, k) => this.game.later(delay + k * 0.55, () => { A.note && A.note(n, 0.16); const c = this.choir[n]; if (c) c.flash = 1; }));
+    this.song.forEach((n, k) => this.game.later(delay + k * 0.55, () => { A.note && A.note(n, 0.16); const c = this.choir[n]; if (c) { c.flash = 1; if (this.choirSwarm && c.k >= 0 && this.game.jellies.touch) this.game.jellies.touch(this.choirSwarm.index * 1024 + c.k); } }));
   }
 
-  // five jellies, one per note. Drawn by the jellyfish module when it can place single animals, else by a soft glow here.
+  // five jellies, one per note: a small swarm of the jellyfish module's own animals (the biggest sings lowest),
+  // each wreathed in motes of its note's color. Without that module the motes alone stand in.
   makeChoir() {
-    const J = this.game.jellies;
+    const J = this.game.jellies, b = this.choirBase;
+    this.choirSwarm = null;
+    if (!J || !J.addSwarm) return;
+    try {
+      this.choirSwarm = J.addSwarm({ kind: 'moon', count: 5, center: [b.x, b.z], radius: 2.6, depth: [b.y - 0.7, b.y + 0.7], scale: [1.5, 2.6], glow: 1, seed: 4242, speed: 0 });
+    } catch (e) { this.choirSwarm = null; }
+  }
+
+  // where each singer is this frame, and which animal of the swarm she is
+  placeChoir(t) {
+    const sw = this.choirSwarm;
+    if (sw && sw.pos && sw.pos.length >= 15 && !this.choirOrder) {
+      const sc = sw.scale && sw.scale.length >= 5 ? Array.from({ length: 5 }, (_, k) => sw.scale[k]) : null;
+      // (biggest first: note 0 is the lowest)
+      this.choirOrder = [0, 1, 2, 3, 4].sort((a, c) => (sc ? sc[c] - sc[a] : a - c));
+    }
     for (const c of this.choir) {
-      if (J && J.addSolo) c.handle = J.addSolo({ kind: 'jelly_moon', pos: c.home, scale: 1.5 + (4 - c.note) * 0.22, glow: 1, color: NOTE_COLORS[c.note], note: c.note });
+      const k = this.choirOrder ? this.choirOrder[c.note] : -1;
+      const x = k >= 0 ? sw.pos[k * 3] : NaN, y = k >= 0 ? sw.pos[k * 3 + 1] : NaN, z = k >= 0 ? sw.pos[k * 3 + 2] : NaN;
+      c.k = k;
+      if (k >= 0 && isFinite(x + y + z) && (x !== 0 || z !== 0)) c.pos.set(x, y, z);
+      else { c.pos.copy(c.home); c.pos.y += Math.sin(t * 0.7 + c.note * 1.3) * 0.35; }
     }
   }
 
@@ -208,8 +228,8 @@ export class WreckHunt {
     if (!c || this.state !== 'song') return;
     c.flash = 1; c.cool = 0.9;
     G.audio.note && G.audio.note(n, 0.22);
-    if (c.handle && c.handle.flash) c.handle.flash();
-    G.particles.glow.burst(c.home, 10, 1.2, 1.2, 0.1, new THREE.Color(NOTE_COLORS[n]));
+    if (this.choirSwarm && c.k >= 0 && G.jellies.touch) G.jellies.touch(this.choirSwarm.index * 1024 + c.k);
+    G.particles.glow.burst(c.pos, 10, 1.2, 1.2, 0.1, new THREE.Color(NOTE_COLORS[n]));
     if (!fromNet && G.net.active) G.net.event('note', { n });
     if (n === this.song[this.songAt]) {
       this.songAt++;
@@ -293,14 +313,14 @@ export class WreckHunt {
     if (this.state === 'song') {
       this.songT += dt;
       const hint = this.songT > 75; // after a while the next singer shows herself
+      this.placeChoir(t);
       for (const c of this.choir) {
         c.flash = Math.max(0, c.flash - dt * 1.4); c.cool = Math.max(0, c.cool - dt);
         const next = hint && c.note === this.song[this.songAt];
-        const bob = Math.sin(t * 0.7 + c.note * 1.3) * 0.35;
-        _v.copy(c.home); _v.y += bob;
-        if (c.handle && c.handle.set) c.handle.set(_v, c.flash + (next ? 0.5 + 0.5 * Math.sin(t * 5) : 0));
-        else if (Math.random() < dt * (5 + c.flash * 30 + (next ? 12 : 0))) G.particles.glow.spawn(_v.x + (Math.random() - 0.5) * 0.7, _v.y + (Math.random() - 0.5) * 0.7, _v.z + (Math.random() - 0.5) * 0.7, 0, 0.15, 0, 1.1, 0.16 + c.flash * 0.2, _c.set(NOTE_COLORS[c.note]));
-        if (c.cool <= 0 && _v.distanceTo(P.pos) < P.size * 0.5 + 1.0) this.sing(c.note);
+        _v.copy(c.pos);
+        // motes of her note's color: a few always, a burst when she sings, a pulse when she is the next one
+        if (Math.random() < dt * (4 + c.flash * 30 + (next ? 14 * (0.5 + 0.5 * Math.sin(t * 5)) : 0))) G.particles.glow.spawn(_v.x + (Math.random() - 0.5) * 0.9, _v.y + (Math.random() - 0.5) * 0.7, _v.z + (Math.random() - 0.5) * 0.9, 0, 0.15, 0, 1.1, 0.14 + c.flash * 0.2, _c.set(NOTE_COLORS[c.note]));
+        if (c.cool <= 0 && _v.distanceTo(P.pos) < P.size * 0.5 + 1.1) this.sing(c.note);
       }
       if (hint && !this.songHinted) { this.songHinted = true; G.ui.toast('Listen. The brightest one sings next', 'meh'); }
       if (this.songT > 30 && this.songAt === 0 && Math.floor(this.songT / 30) !== this.replayN) { this.replayN = Math.floor(this.songT / 30); if (this.choirBase.distanceTo(P.pos) < 40) this.playSong(); }
@@ -459,7 +479,7 @@ export class WreckHunt {
 
   reset() {
     for (const it of this.items) if (it.mesh) this.group.remove(it.mesh);
-    for (const c of this.choir) if (c.handle && c.handle.remove) c.handle.remove();
+    this.choirSwarm = null; this.choirOrder = null;
     if (this.prize) { this.group.remove(this.prize); this.prize = null; }
     this.items = []; this.choir = []; this.found.clear(); this.state = 'idle'; this.doorK = 0;
     if (this.wreck && this.wreck.setDoor) this.wreck.setDoor(0);
