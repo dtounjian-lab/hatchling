@@ -21,7 +21,9 @@ export default {
   },
 };
 
-const MAX_MSG = 16 * 1024;
+const MAX_MSG = 16 * 1024, MAX_HOME = 48 * 1024; // (a clue in a bottle is a small picture)
+// [home] what a room keeps besides its garden: small named records, each under its own key (src/net/home.js)
+const HOME_KEYS = 400, HOME_KEY = /^[a-z0-9][a-z0-9._:-]{0,63}$/i;
 // [today] the reef garden a room keeps: sixteen plots, up to five relics, cuttings waiting to be planted
 const PLOTS = 16, RELICS = 5, KINDS = 32;
 const newGarden = () => ({ v: 1, plots: new Array(PLOTS).fill(null), relics: [], cut: 0, earned: 0, ids: [] });
@@ -35,6 +37,7 @@ export class Room extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.room = null; // { seed, created, slots: [pid|null, pid|null], shared: {...}, last: [state|null, state|null] }
     this.garden = null; // [today] kept under its own key, so it outlives everything else about the room
+    this.home = null; // [home]
   }
 
   // [today] The garden lives in the room's storage: it is there when both have left and come back another day.
@@ -71,6 +74,42 @@ export class Room extends DurableObject {
     await this.ctx.storage.put('garden', g);
     const s = JSON.stringify({ t: 'g', g, ev });
     for (const o of this.sockets()) { try { o.send(s); } catch (e) { /* closing */ } }
+  }
+
+  // [home] The records live one by one in the room's storage. Changes are made here, in the order they arrive, so two at
+  // once both count and one thing cannot be taken twice.
+  async loadHome() {
+    if (this.home) return this.home;
+    this.home = new Map();
+    for (const [k, v] of await this.ctx.storage.list({ prefix: 'h:' })) this.home.set(k.slice(2), v);
+    return this.home;
+  }
+  homeAll() { const d = {}; for (const [k, v] of this.home) if (!k.startsWith('pic.') && !k.startsWith('once.')) d[k] = v; return { t: 'h', all: 1, d }; }
+  async homeOp(ws, slot, msg) {
+    const H = await this.loadHome(), n = Number.isFinite(msg.n) ? msg.n : 0;
+    if (typeof msg.get === 'string') { this.send(ws, { t: 'h', n, from: slot, v: H.get(msg.get) ?? null }); return; }
+    if (!Array.isArray(msg.ops) || msg.ops.length > 12) return;
+    const put = {}, gone = [], d = {};
+    let got = null;
+    const set = (k, v) => { H.set(k, v); put['h:' + k] = v; if (!k.startsWith('pic.') && !k.startsWith('once.')) d[k] = v; };
+    if (msg.id) { const id = 'once.' + text(msg.id, 60); if (!HOME_KEY.test(id) || H.has(id)) { this.send(ws, { t: 'h', n, from: slot, d: {} }); return; } set(id, Date.now()); }
+    // (what was given once is remembered for the last three hundred things, and takes no room from the records)
+    const ids = [...H.keys()].filter((k) => k.startsWith('once.'));
+    if (ids.length > 300) for (const k of ids.sort((x, y) => H.get(x) - H.get(y)).slice(0, ids.length - 300)) { H.delete(k); gone.push('h:' + k); }
+    let room = HOME_KEYS - (H.size - Math.min(300, ids.length));
+    for (const o of msg.ops) {
+      if (!Array.isArray(o) || typeof o[1] !== 'string' || !HOME_KEY.test(o[1]) || o[1].startsWith('once.')) continue;
+      const [op, k, v] = o;
+      if (op === 'add' && Number.isFinite(v)) set(k, Math.max(-1e9, Math.min(1e9, (Number(H.get(k)) || 0) + v)));
+      else if (op === 'take') { got = H.get(k) ?? null; if (H.delete(k)) { gone.push('h:' + k); d[k] = null; } } else if (op === 'set') {
+        if (v === null || v === undefined) { if (H.delete(k)) { gone.push('h:' + k); d[k] = null; } } else if (JSON.stringify(v).length <= (k.startsWith('pic.') ? 40000 : 2000) && (H.has(k) || room-- > 0)) set(k, v);
+      }
+    }
+    if (Object.keys(put).length) await this.ctx.storage.put(put);
+    if (gone.length) await this.ctx.storage.delete(gone.filter((k) => !(k in put) || !H.has(k.slice(2))));
+    const s = JSON.stringify({ t: 'h', d, from: slot, n });
+    for (const o of this.sockets()) { if (o === ws) continue; try { o.send(s); } catch (e) { /* closing */ } }
+    this.send(ws, { t: 'h', d, from: slot, n, got });
   }
 
   async load() {
@@ -113,7 +152,7 @@ export class Room extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== 'string' || raw.length > MAX_MSG) return;
+    if (typeof raw !== 'string' || raw.length > MAX_HOME || (raw.length > MAX_MSG && !raw.startsWith('{"t":"h"'))) return;
     const room = await this.load();
     const slot = this.slotOf(ws);
     if (slot < 0) return;
@@ -133,6 +172,7 @@ export class Room extends DurableObject {
       const peers = this.sockets().filter((w) => w !== ws).map((w) => { const s = this.slotOf(w); return { slot: s, name: room.names[s], species: room.species[s], last: room.last[s] }; });
       const garden = await this.loadGarden(); // [today]
       this.send(ws, { t: 'welcome', slot, seed: room.seed, now: Date.now(), shared: room.shared, peers, host: this.hostSlot(), garden });
+      await this.loadHome(); this.send(ws, this.homeAll()); // [home]
       this.others(ws, { t: 'join', slot, name: room.names[slot], species: room.species[slot], host: this.hostSlot() });
     } else if (msg.t === 'shared') {
       // room-wide state (chapter, sky clock, progress): last writer wins per key, kept for rejoins
@@ -149,6 +189,8 @@ export class Room extends DurableObject {
       this.send(ws, { t: 'time', c: msg.c, now: Date.now() });
     } else if (msg.t === 'g') {
       await this.gardenOp(ws, slot, msg); // [today]
+    } else if (msg.t === 'h') {
+      await this.homeOp(ws, slot, msg); // [home]
     }
   }
 

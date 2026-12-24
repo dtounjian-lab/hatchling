@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { Net } from './net.js';
 import { World } from './world.js';
+import { Home } from './home.js';
 import { groundHeight, WORLD as LAND } from '../world/terrain.js';
 import { TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
@@ -35,6 +36,7 @@ export class Coop {
     this.partnerCaught = false;
     // everything that is not a turtle of one's own, kept the same in both windows
     this.world = game.world = new World(game);
+    this.home = new Home(game); // [home] what they keep
     this.bind();
   }
 
@@ -75,6 +77,7 @@ export class Coop {
     };
     N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); if (G.today) G.today.onShared(patch); if (G.play) G.play.onShared(patch); };
     // the reef garden the room keeps: as it stands on joining, and after every change
+    N.on.home = (m) => this.home.onMessage(m);
     N.on.garden = (g, ev) => { if (G.garden) G.garden.onRoom(g, ev); };
     N.on.welcome = (m) => {
       if (G.garden) G.garden.onRoom(m.garden || null, null);
@@ -87,7 +90,7 @@ export class Coop {
       if (m.shared && m.shared.ch !== undefined && G.state === 'play') this.follow(m.shared.ch);
     };
     const st = N.on.status;
-    N.on.status = (s) => { if (st) st(s); if (G.garden) G.garden.onStatus(); this.refreshPanel(); };
+    N.on.status = (s) => { if (st) st(s); if (G.garden) G.garden.onStatus(); this.home.onStatus(); this.refreshPanel(); };
     const jn = N.on.join, lv = N.on.leave;
     N.on.join = (slot, info) => {
       if (jn) jn(slot, info);

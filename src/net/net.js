@@ -104,6 +104,7 @@ export class Net {
       case 'w': this.emit('world', m.d, m.from); break;
       case 'ev': this.emit('ev', m.kind, m.data, m.from); break;
       case 'shared': Object.assign(this.shared, m.patch); this.emit('shared', m.patch, m.from); break;
+      case 'h': this.emit('home', m); break; // [home] what the room keeps for the two of them (home.js)
       case 'g': this.gardenState = m.g || null; this.emit('garden', m.g, m.ev || null); break; // [today]
       case 'welcome':
         this.slot = m.slot; this.host = m.host; this.seed = m.seed; this.shared = m.shared || {};
