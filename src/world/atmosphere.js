@@ -134,6 +134,12 @@ export class Atmosphere {
     this.nightK = Math.max(moonUp, glow * 0.55, 0.12); // how much key light the night has
     this.lightDir.copy(night).lerp(sun, this.sunW).normalize();
     U.uSunDir.value.copy(this.lightDir);
+    {
+      // how much of the key light enters the sea, from how high it stands (degrees): none on the horizon, most of it
+      // by twenty degrees up
+      const elKey = fx && fx.ready && fx.info && sky ? (fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : Math.asin(clamp(this.lightDir.y, -1, 1)) * 57.3;
+      U.uSunEnter.value = Math.pow(smoothstep(0.3, 28, elKey), 0.6);
+    }
     const warm = smoothstep(-0.07, 0.04, sun.y) * (1 - smoothstep(0.2, 0.5, sun.y)) * (this.warmScale ?? 1);
     U.uWarm.value = warm;
     // sunlight colored by the air it crossed (white at noon, gold then red near the horizon)
@@ -210,7 +216,10 @@ export class Atmosphere {
       this.hemi.groundColor.lerp(C('#141a3a'), abyss * 0.6);
       this.hemi.intensity = (lerp(0.5, 0.95, day) * lerp(0.35, 1, lightK) + 0.15) * (1 - 0.72 * gloom);
       // caustics are focused sunlight: as strong as the light that makes them
-      U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1);
+      // (and a sun near the horizon barely enters the water at all: at a grazing angle the surface mirrors it. No
+      // bright net of light on the seabed at sunrise)
+      const enter = real && fx && fx.info ? smoothstep(1.5, 16, Math.max(fx.info.sunEl, fx.info.moonEl ?? -90)) : 1;
+      U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(0.4, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
       this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);
@@ -234,7 +243,7 @@ export class Atmosphere {
       this.hemi.color.setRGB(0.3, 0.42, 0.7).lerp(C('#bfe2ff'), day);
       this.hemi.groundColor.setRGB(0.12, 0.1, 0.1).lerp(C('#c7b28a'), day);
       this.hemi.intensity = lerp(0.55, 1.3, day) * lerp(1, 0.4, this.sunW);
-      U.uCaustic.value = 0.4 * (this.causticK ?? 1);
+      U.uCaustic.value = 0.4 * (this.causticK ?? 1) * (real && fx && fx.info ? smoothstep(1.5, 16, Math.max(fx.info.sunEl, fx.info.moonEl ?? -90)) : 1);
       U.uRimColor.value.setRGB(0.32, 0.42, 0.68).lerp(C('#fff0d0'), day * 0.6);
       this.fillK = 0; // above water the sky does the filling
       const g0 = day > 0.5 ? ABOVE_DAY : BEACH_NIGHT;

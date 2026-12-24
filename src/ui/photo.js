@@ -2,7 +2,7 @@
 //   P            in and out
 //   mouse        look            W A S D  move      Q E  down, up     Shift  faster
 //   scroll       zoom (focal length)                [ ]  exposure     , .    time of day (alone only)
-//   H            hide the bar    Enter    save a PNG
+//   H            hide the bar    Enter    save a PNG, and keep a print in the scrapbook (G)
 // The picture is the frame as rendered, without the interface.
 import * as THREE from 'three';
 import { clamp } from '../core/util.js';
@@ -92,6 +92,9 @@ export class PhotoMode {
   save() {
     const G = this.game, canvas = G.renderer.domElement;
     G.post.render(0);
+    // [album] the same frame goes into the scrapbook as a small print with a caption (src/album/scrapbook.js)
+    if (G.album) { try { G.album.keep(canvas); } catch (e) { console.warn('the scrapbook did not take the picture', e); } }
+    // [/album]
     canvas.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement('a'), t = new Date(), p = (n) => String(n).padStart(2, '0');

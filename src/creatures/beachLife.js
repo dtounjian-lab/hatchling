@@ -4,6 +4,11 @@
 // drops. Cover (rocks, driftwood, anything with an overhang) defeats a gull; distance,
 // a sprint, or the crowd of siblings defeats a crab. Targets are any hatchlings:
 // every player (local or remote) and every sibling.
+//
+// Two players share one set of hunters. One window decides what they do (`lead`); the
+// other runs the same motion but takes every change of mind from the first (pack, apply),
+// so both see a hunter in the same place doing the same thing. A grab on the partner's
+// turtle is decided here and told to her window (`say`), which runs its own grab handling.
 import * as THREE from 'three';
 import { patchMaterial } from '../core/shared.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -11,7 +16,7 @@ import { std } from '../core/shared.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Assets } from '../core/assets.js';
 import { groundHeight, beachY } from '../world/terrain.js';
-import { clamp, damp, dampAngle, TAU, lerp, mulberry32, smoothstep } from '../core/util.js';
+import { clamp, damp, dampAngle, wrapAngle, TAU, lerp, mulberry32, smoothstep } from '../core/util.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
 
@@ -197,6 +202,13 @@ class Actor {
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
+// what a hunter can be doing, in the order the two windows number them
+const GULL = ['away', 'loaf', 'flush', 'patrol', 'hover', 'balk', 'dive', 'hold', 'rise'];
+const CRAB = ['hidden', 'peek', 'threat', 'charge', 'hold', 'drag', 'retreat'];
+// the same hatchling, whichever list of targets the object came from
+const same = (a, b) => a === b || (!!a.player && a.player === b.player) || (!!a.agent && a.agent === b.agent);
+const isPartner = (t) => !!(t && t.isPlayer && t.player && t.player.remote);
+
 export class BeachLife {
   // burrows: [{x, z, yaw}] (from the sand's static stamps); cover: [{x, z, r}] things a hatchling can shelter beside
   constructor(scene, opts = {}) {
@@ -211,6 +223,12 @@ export class BeachLife {
     this.crabs = [];
     this.models = { gull: null, crab: null };
     this.gullsOn = false; // gulls arrive with first light
+    // co-op (net/world.js sets these): does this window decide what the hunters do, who to tell about
+    // the partner's turtle, which seat the local turtle has, and how to find a sibling by the leader's number
+    this.lead = true;
+    this.say = null;
+    this.mySlot = 0;
+    this.agentOf = null;
     this.crabGeo = crabGeo();
     this.build(opts.burrows || []);
     this.setVisible(false);
@@ -249,6 +267,7 @@ export class BeachLife {
         center: new THREE.Vector3((R() - 0.5) * 16, 0, 18 + R() * 26), radius: 9 + R() * 5,
         target: null, strike: new THREE.Vector3(), carry: null, yaw: 0, pitch: 0, roll: 0, flap: R() * 10,
         home: new THREE.Vector3((R() - 0.5) * 50, 0, 3.5 + R() * 2.5),
+        fix: new THREE.Vector3(), tid: 0, sent: -1,
       });
     }
     // ---- ghost crabs, each at its burrow
@@ -279,7 +298,7 @@ export class BeachLife {
       }
       this.group.add(node);
       const home = new THREE.Vector3(b.x, beachY(b.x, b.z), b.z);
-      this.crabs.push({ node, actor, mat, home, pos: home.clone(), yaw: b.yaw || 0, state: 'hidden', t: R() * 3, target: null, carry: null, ph: 0, out: 0, tired: 0 });
+      this.crabs.push({ node, actor, mat, home, pos: home.clone(), yaw: b.yaw || 0, state: 'hidden', t: R() * 3, target: null, carry: null, ph: 0, out: 0, tired: 0, fix: new THREE.Vector3(), tid: 0, sent: -1 });
     }
   }
 
@@ -287,13 +306,158 @@ export class BeachLife {
 
   // let go of a player (she wriggled free)
   release(t) {
-    for (const g of this.gulls) if (g.carry && g.carry.isPlayer && (!t || g.carry === t)) { g.carry = null; g.state = 'rise'; g.t = 0; }
-    for (const c of this.crabs) if (c.carry && c.carry.isPlayer && (!t || c.carry === t)) { c.carry = null; c.state = 'retreat'; c.t = 0; c.tired = 6; }
+    // (where the hunters are moved from the other window, that window is told; here it lets go at once)
+    if (!this.lead && this.say) this.say('free');
+    this.letGo((c) => !t || same(c, t));
+  }
+  // (only: just that hunter)
+  letGo(match, only) {
+    // (for a moment after, a follower does not believe an older word that the hunter still holds her)
+    const until = performance.now() + 600;
+    for (const g of this.gulls) if (g.carry && g.carry.isPlayer && (!only || g === only) && match(g.carry)) { g.carry = null; g.state = 'rise'; g.t = 0; g.freed = until; }
+    for (const c of this.crabs) if (c.carry && c.carry.isPlayer && (!only || c === only) && match(c.carry)) { c.carry = null; c.state = 'retreat'; c.t = 0; c.tired = 6; c.freed = until; }
+  }
+  // the partner's window says her turtle is out of a hunter's grip (she wriggled free, was carried off,
+  // or could not be taken by that one hunter at all: then by and i name it)
+  releaseSlot(slot, by, i) {
+    const only = by === 'gull' ? this.gulls[i] : by === 'crab' ? this.crabs[i] : null;
+    if (!by || only) this.letGo((c) => !!c.player && this.slotOf(c.player) === slot, only);
+  }
+  // a player has left the room: nothing goes on holding or stalking a turtle that is not there
+  drop(player) {
+    this.letGo((c) => c.player === player);
+    for (const g of this.gulls) if (g.target && g.target.player === player && (g.state === 'hover' || g.state === 'dive')) { g.state = 'rise'; g.t = 0; g.target = null; }
+    for (const c of this.crabs) if (c.target && c.target.player === player && (c.state === 'threat' || c.state === 'charge')) { c.state = 'retreat'; c.t = 0; c.target = null; }
   }
 
   reset() {
-    for (const g of this.gulls) { g.state = g.hunter ? (this.gullsOn ? 'patrol' : 'away') : 'loaf'; g.cool = 3 + this.rnd() * 4; g.target = null; g.carry = null; }
-    for (const c of this.crabs) { c.state = 'hidden'; c.pos.copy(c.home); c.target = null; c.carry = null; c.out = 0; c.tired = 0; }
+    // (a follower's hunters are not hers to send home: she can only say that the one on her has lost her)
+    if (!this.lead) { if (this.say) this.say('free'); this.letGo((c) => !isPartner(c)); return; }
+    // (one that has the partner's turtle keeps it: her own window decides when she is free)
+    for (const g of this.gulls) { if (isPartner(g.carry)) continue; g.state = g.hunter ? (this.gullsOn ? 'patrol' : 'away') : 'loaf'; g.cool = 3 + this.rnd() * 4; g.target = null; g.carry = null; }
+    for (const c of this.crabs) { if (isPartner(c.carry)) continue; c.state = 'hidden'; c.pos.copy(c.home); c.target = null; c.carry = null; c.out = 0; c.tired = 0; }
+  }
+
+  // ---------------------------------------------------------------- one set of hunters for two windows
+  slotOf(player) { return player.remote ? player.slot : this.mySlot; }
+  // a number for a hatchling that means the same in both windows: 1 and 2 are the players' seats, 3 and up the siblings
+  idOf(t) { return !t ? 0 : t.isPlayer ? 1 + this.slotOf(t.player) : t.agent ? 3 + (t.agent.data.li ?? t.agent.i) : 0; }
+  tidOf(h) {
+    const s = h.state;
+    return this.idOf(s === 'hold' || s === 'rise' || s === 'drag' ? h.carry : s === 'hover' || s === 'dive' || s === 'threat' || s === 'charge' ? h.target : null);
+  }
+  // has any hunter changed its mind since the other window was last told?
+  get changed() {
+    for (const h of this.gulls) if (GULL.indexOf(h.state) !== h.sent) return true;
+    for (const h of this.crabs) if (CRAB.indexOf(h.state) !== h.sent) return true;
+    return false;
+  }
+  forgetSent() { for (const h of this.gulls) h.sent = -1; for (const h of this.crabs) h.sent = -1; this.sentMask = -1; }
+
+  // What the hunters are doing, as plain numbers (hundredths) written into d for the other window.
+  // all: every one of them; due: the regular round (otherwise only those that changed their mind).
+  pack(d, all, due, tick) {
+    const r = (v) => Math.round(v * 100);
+    const g = [], b = [];
+    let mask = 0;
+    this.gulls.forEach((h, i) => {
+      const s = GULL.indexOf(h.state);
+      // the ones on the hunt go out every round; the ones standing at the waterline or far out over the water, once a second
+      const slow = h.state === 'loaf' || h.state === 'away';
+      if (!(all || s !== h.sent || (due && (!slow || (tick + i) % 5 === 0)))) return;
+      h.sent = s;
+      const aim = h.state === 'hover' || h.state === 'dive' || h.state === 'hold';
+      g.push(i, s, r(h.t), r(h.pos.x), r(h.pos.y), r(h.pos.z), r(wrapAngle(h.yaw)), this.tidOf(h), aim ? r(h.strike.x) : r(h.ang % TAU), aim ? r(h.strike.z) : r(h.cool));
+    });
+    this.crabs.forEach((h, i) => {
+      const s = CRAB.indexOf(h.state);
+      if (s) mask |= 1 << i;
+      // (a crab down its hole is the rule: only the ones that are out are spoken of, and the one that just went in)
+      if (!(s !== h.sent || ((all || due) && s))) return;
+      h.sent = s;
+      b.push(i, s, r(h.t), r(h.pos.x), r(h.pos.z), r(wrapAngle(h.yaw)), this.tidOf(h));
+    });
+    if (g.length) d.g = g;
+    if (b.length) d.b = b;
+    if (all || due || mask !== this.sentMask) { d.bm = mask; this.sentMask = mask; }
+  }
+
+  // The other window's word (see pack), age seconds old. What a hunter is doing is taken at once;
+  // where it is, is eased in over the next frames so nothing jumps.
+  apply(d, age) {
+    const now = performance.now(), G = d.g, B = d.b;
+    if (G) for (let k = 0; k + 9 < G.length; k += 10) {
+      const h = this.gulls[G[k]];
+      if (!h) continue;
+      const st = GULL[G[k + 1]] || 'away';
+      const turned = st !== h.state && !(st === 'hold' && h.freed > now);
+      if (turned) { h.cue = h.cue ?? h.state; h.state = st; }
+      if (st !== h.state) continue; // (she just let go here: the other window has not heard yet)
+      // (a change of mind is taken as of when it happened: the gull is then moved on for the time the word took. See updateGulls)
+      h.t = G[k + 2] / 100 + (turned ? 0 : age);
+      if (turned) h.late = age;
+      h.tid = G[k + 7];
+      const x = G[k + 3] / 100, y = G[k + 4] / 100, z = G[k + 5] / 100, e1 = G[k + 8] / 100, e2 = G[k + 9] / 100;
+      if (st === 'hover' || st === 'dive' || st === 'hold') h.strike.set(e1, beachY(e1, e2), e2); else { h.ang = e1; h.cool = e2; }
+      h.yaw += wrapAngle(G[k + 6] / 100 - h.yaw) * 0.5;
+      if (st === 'loaf') { h.home.x = x; h.home.z = z; h.fix.set(0, 0, 0); }
+      else if (st === 'dive') h.fix.set(0, 0, 0); // (a dive is a set path from where it began to where it strikes)
+      else {
+        h.fix.set(x, y, z).addScaledVector(h.vel, turned ? 0 : age).sub(h.pos);
+        if (h.fix.lengthSq() > 36) { h.pos.add(h.fix); h.fix.set(0, 0, 0); }
+      }
+    }
+    if (B) for (let k = 0; k + 6 < B.length; k += 7) {
+      const h = this.crabs[B[k]];
+      if (!h) continue;
+      const st = CRAB[B[k + 1]] || 'hidden';
+      if (st !== h.state && !(st === 'hold' && h.freed > now)) { h.cue = h.cue ?? h.state; h.state = st; if (st !== 'hidden' && st !== 'peek') h.out = 1; }
+      if (st !== h.state) continue;
+      h.t = B[k + 2] / 100 + age;
+      h.tid = B[k + 6];
+      h.yaw += wrapAngle(B[k + 5] / 100 - h.yaw) * 0.5;
+      h.fix.set(B[k + 3] / 100 - h.pos.x, 0, B[k + 4] / 100 - h.pos.z);
+      if (h.fix.lengthSq() > 9) { h.pos.add(h.fix); h.fix.set(0, 0, 0); }
+    }
+    // any crab not named as out is down its hole
+    if (d.bm !== undefined) this.crabs.forEach((h, i) => {
+      if ((d.bm & (1 << i)) || h.state === 'hidden') return;
+      h.state = 'hidden'; h.t = Math.max(h.t, 1); h.pos.copy(h.home); h.target = null; h.carry = null; h.tid = 0; h.fix.set(0, 0, 0); h.cue = undefined;
+    });
+  }
+
+  // A follower's frame: find who each hunter is after (the other window names them by number), and play
+  // what goes with a change of mind: the cry, the warning, a sibling taken.
+  follow(targets, ev) {
+    const find = (id) => {
+      if (!id) return null;
+      for (const t of targets) if (this.idOf(t) === id) return t;
+      const a = id >= 3 && this.agentOf ? this.agentOf(id - 3) : null;
+      return a ? { pos: a.pos, vel: a.vel, agent: a, alive: () => a.active && a.state === 'run' } : null;
+    };
+    for (const h of this.gulls) this.followOne(h, 'gull', find, ev);
+    for (const h of this.crabs) this.followOne(h, 'crab', find, ev);
+  }
+  followOne(h, by, find, ev) {
+    const s = h.state;
+    const chasing = s === 'hover' || s === 'dive' || s === 'threat' || s === 'charge', carrying = s === 'hold' || s === 'rise' || s === 'drag';
+    if (chasing && h.tid && this.idOf(h.target) !== h.tid) h.target = find(h.tid);
+    const want = carrying ? h.tid : 0;
+    if (this.idOf(h.carry) !== want) h.carry = !want ? null : this.idOf(h.target) === want ? h.target : find(want);
+    if (h.cue === undefined) return;
+    const was = h.cue, t = h.target;
+    h.cue = undefined;
+    if (by === 'gull') {
+      if (s === 'flush' || s === 'hover' || was === 'dive' || (was === 'balk' && s === 'patrol')) ev.onGullCry && ev.onGullCry(h.pos);
+      if (s === 'hover' && t) ev.onTelegraph && ev.onTelegraph(t, 'gull', h.pos);
+      if (s === 'dive') h.from = h.pos.clone();
+      if (t && ((was === 'hover' && s === 'balk') || (was === 'dive' && !h.carry))) ev.onMiss && ev.onMiss(t, 'gull');
+      if (was === 'dive' && h.carry && h.carry.agent) ev.onCatch && ev.onCatch(h.carry, 'gull', h.pos);
+    } else {
+      if (s === 'threat') { ev.onCrab && ev.onCrab(h.pos); if (t) ev.onTelegraph && ev.onTelegraph(t, 'crab', h.pos); }
+      if (was === 'charge' && s === 'retreat' && t) ev.onMiss && ev.onMiss(t, 'crab');
+      if (was === 'charge' && s === 'drag' && h.carry && h.carry.agent) ev.onCatch && ev.onCatch(h.carry, 'crab', h.pos);
+    }
   }
 
   // Is this point sheltered from the air?
@@ -308,19 +472,28 @@ export class BeachLife {
     if (!this.group.visible) return;
     const live = targets.filter((t) => t.alive());
     const R = this.rnd;
+    if (!this.lead) this.follow(targets, ev);
     this.updateGulls(dt, time, live, ev, R);
     this.updateCrabs(dt, time, live, ev, R);
   }
 
-  updateGulls(dt, time, live, ev, R) {
+  updateGulls(frame, time, live, ev, R) {
+    // L: this window decides. A follower runs the same motion and waits to be told of every change of mind.
+    const L = this.lead;
     for (const g of this.gulls) {
+      // (a follower hears of a change of mind a moment late: that gull is moved once for the time it missed, then for the frame.
+      // Everywhere else there is the one pass, with the frame's own dt)
+      for (let pass = !L && g.late > 0 ? 0 : 1; pass < 2; pass++) {
+      const dt = pass ? frame : g.late;
+      if (!pass) g.late = 0;
       g.t += dt; g.flap += dt;
       let clip = 'glide', speed = 1, flapAmp = 0.15;
+      if (!L) { const k = Math.min(1, dt * 10); g.pos.addScaledVector(g.fix, k); g.fix.multiplyScalar(1 - k); }
       const prev = _v.copy(g.pos);
       if (g.state === 'away') {
         // not yet light enough to hunt: far out over the water
         g.pos.lerp(_v2.set(g.center.x * 3, 40, -160), 1 - Math.exp(-0.5 * dt));
-        if (this.gullsOn) { g.state = 'patrol'; g.cool = 2 + R() * 5; }
+        if (L && this.gullsOn) { g.state = 'patrol'; g.cool = 2 + R() * 5; }
       } else if (g.state === 'loaf') {
         // standing at the waterline; they lift off if a hatchling comes close
         g.pos.set(g.home.x, beachY(g.home.x, g.home.z), g.home.z);
@@ -329,20 +502,21 @@ export class BeachLife {
         g.yaw += Math.sin(g.t * 0.4 + g.home.x * 3) * dt * 0.5;
         g.pitch = 0; g.roll = 0;
         if (!this.gullsOn && this.gullsOn !== null) { /* stay */ }
-        for (const t of live) if (t.pos.distanceToSquared(g.pos) < 9) { g.state = 'flush'; g.t = 0; ev.onGullCry && ev.onGullCry(g.pos); break; }
+        if (L) for (const t of live) if (t.pos.distanceToSquared(g.pos) < 9) { g.state = 'flush'; g.t = 0; ev.onGullCry && ev.onGullCry(g.pos); break; }
       } else if (g.state === 'flush') {
         // the takeoff clip drops the body to its flight origin while the game lifts the root
         clip = g.t < 0.6 ? 'takeoff' : 'fly'; speed = 1.3; flapAmp = 0.9;
         const k = smoothstep(0.1, 0.6, g.t);
         g.pos.x += Math.sin(g.yaw) * dt * 6 * k; g.pos.z -= dt * 5 * k; g.pos.y += dt * (g.t < 0.6 ? 1.2 : 3.5);
-        if (g.t > 6) { g.state = 'loaf'; g.home.x += (R() - 0.5) * 30; g.home.x = clamp(g.home.x, -45, 45); }
+        if (L && g.t > 6) { g.state = 'loaf'; g.home.x += (R() - 0.5) * 30; g.home.x = clamp(g.home.x, -45, 45); }
       } else if (g.state === 'patrol') {
         g.ang += dt * 0.33;
         const want = _v2.set(g.center.x + Math.cos(g.ang) * g.radius, 13 + Math.sin(g.t * 0.5) * 2.5, g.center.z + Math.sin(g.ang) * g.radius);
         g.pos.lerp(want, 1 - Math.exp(-1.4 * dt));
         clip = Math.sin(g.t * 0.7) > 0.2 ? 'glide' : 'fly'; flapAmp = clip === 'fly' ? 0.6 : 0.12;
         g.cool -= dt;
-        if (!this.gullsOn) g.state = 'away';
+        if (!L) { /* told when to leave the circle */ }
+        else if (!this.gullsOn) g.state = 'away';
         else if (g.cool <= 0 && live.length) {
           // one of the hatchlings near its circle; players are picked now and then, never while they just escaped
           const cand = live.filter((t) => Math.abs(t.pos.z - g.center.z) < 26 && t.pos.z > 3 && !(t.invuln && t.invuln()));
@@ -353,13 +527,16 @@ export class BeachLife {
         }
       } else if (g.state === 'hover') {
         // hanging on the wind above its mark: the warning
-        const tp = g.target.pos;
-        g.strike.copy(tp);
-        if (g.target.vel) g.strike.addScaledVector(g.target.vel, 0.45);
-        g.strike.y = beachY(g.strike.x, g.strike.z);
+        // (a follower that has not found the mark yet keeps the strike point it was given)
+        if (g.target) {
+          const tp = g.target.pos;
+          g.strike.copy(tp);
+          if (g.target.vel) g.strike.addScaledVector(g.target.vel, 0.45);
+          g.strike.y = beachY(g.strike.x, g.strike.z);
+        }
         g.pos.lerp(_v2.set(g.strike.x, g.strike.y + 6.5, g.strike.z + 4.5), 1 - Math.exp(-2.4 * dt));
         clip = 'hover'; flapAmp = 0.9; speed = 1.2;
-        if (g.t > 1.7 || !g.target.alive()) {
+        if (L && (g.t > 1.7 || !g.target.alive())) {
           if (!g.target.alive()) { g.state = 'rise'; g.t = 0; }
           else if (this.covered(g.target.pos)) { g.state = 'balk'; g.t = 0; ev.onMiss && ev.onMiss(g.target, 'gull'); }
           else { g.state = 'dive'; g.t = 0; g.from = g.pos.clone(); }
@@ -368,17 +545,20 @@ export class BeachLife {
         // its mark slipped under cover: it sideslips away, complaining
         clip = 'fly'; flapAmp = 0.8;
         g.pos.y += dt * 3; g.pos.z += dt * 2; g.pos.x += Math.sin(g.t * 2) * dt * 3;
-        if (g.t > 1.6) { g.state = 'patrol'; g.cool = 5 + R() * 4; ev.onGullCry && ev.onGullCry(g.pos); }
+        if (L && g.t > 1.6) { g.state = 'patrol'; g.cool = 5 + R() * 4; ev.onGullCry && ev.onGullCry(g.pos); }
       } else if (g.state === 'dive') {
         const k = Math.min(1, g.t / 0.55);
+        if (!g.from) g.from = g.pos.clone();
         g.pos.lerpVectors(g.from, _v2.copy(g.strike).setY(g.strike.y + 0.45), k * k);
         clip = 'dive'; flapAmp = 0;
-        if (k >= 1) {
+        if (L && k >= 1) {
           const t = g.target, tp = t.pos;
           const dx = tp.x - g.strike.x, dz = tp.z - g.strike.z;
           const lucky = !t.isPlayer && R() < 0.5;
           const hit = t.alive() && !lucky && !this.covered(tp) && dx * dx + dz * dz < (t.isPlayer ? 0.55 : 0.8) ** 2 && !(t.invuln && t.invuln());
           if (hit) { g.carry = t; ev.onCatch && ev.onCatch(t, 'gull', g.pos); } else ev.onMiss && ev.onMiss(t, 'gull');
+          // (it has the partner's turtle: her own window runs the grab)
+          if (hit && isPartner(t) && this.say) this.say('grab', { by: 'gull', i: this.gulls.indexOf(g) });
           ev.onGullCry && ev.onGullCry(g.pos);
           g.state = hit && t.isPlayer ? 'hold' : 'rise'; g.t = 0;
         }
@@ -386,12 +566,14 @@ export class BeachLife {
         // it has a player pinned and is trying to lift: she has a moment to wriggle free
         clip = 'hover'; flapAmp = 1; speed = 1.5;
         g.pos.lerp(_v2.copy(g.carry ? g.carry.pos : g.pos).add({ x: 0, y: 0.5, z: 0 }), 1 - Math.exp(-8 * dt));
-        if (!g.carry) { g.state = 'rise'; g.t = 0; }
+        // (if the partner's window never answers, it does not hold her forever)
+        if (L && isPartner(g.carry) && g.t > 14) g.carry = null;
+        if (L && !g.carry) { g.state = 'rise'; g.t = 0; }
       } else if (g.state === 'rise') {
         clip = 'fly'; flapAmp = 1; speed = 1.25;
         g.pos.y += dt * 6.5; g.pos.z += dt * 3; g.pos.x += Math.sin(g.yaw) * dt * 2;
         if (g.carry && g.carry.agent) { if (g.actor) g.actor.point('attach_bill', g.carry.agent.pos); else g.carry.agent.pos.copy(g.pos).add(_v2.set(0, -0.35, 0.2)); g.carry.agent.pos.y -= g.carry.agent.size * 0.15; }
-        if (g.t > 2.4) {
+        if (L && g.t > 2.4) {
           if (g.carry && g.carry.agent) g.carry.agent.active = false;
           g.carry = null; g.state = 'patrol'; g.cool = 4 + R() * 4;
         }
@@ -427,14 +609,17 @@ export class BeachLife {
         g.shadow.material.uniforms.uA.value = clamp(0.42 - hgt * 0.016, 0.1, 0.42) + warn * 0.35;
         g.shadow.material.uniforms.uRing.value = warn > 0 ? 1 : 0;
       }
+      }
     }
   }
 
   updateCrabs(dt, time, live, ev, R) {
+    const L = this.lead; // (see updateGulls)
     for (const c of this.crabs) {
       c.t += dt;
       c.tired = Math.max(0, c.tired - dt);
       let clip = 'idle', speed = 1, amp = 0, mv = 0;
+      if (!L) { const k = Math.min(1, dt * 10); c.pos.x += c.fix.x * k; c.pos.z += c.fix.z * k; c.fix.multiplyScalar(1 - k); }
       const dHome = Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z);
       // nearest hatchling
       let best = null, bd = 1e9;
@@ -446,42 +631,53 @@ export class BeachLife {
       bd = Math.sqrt(bd);
       if (c.state === 'hidden') {
         c.out = damp(c.out, 0, 6, dt);
-        if (best && bd < 7 && c.tired <= 0) { c.state = 'peek'; c.t = 0; }
+        if (L && best && bd < 7 && c.tired <= 0) { c.state = 'peek'; c.t = 0; }
       } else if (c.state === 'peek') {
         // up out of the hole, eye stalks swiveling
         c.out = damp(c.out, 1, 5, dt);
         if (best) c.yaw = dampAngle(c.yaw, Math.atan2(best.pos.x - c.pos.x, best.pos.z - c.pos.z), 4, dt);
-        if (!best || bd > 9) { if (c.t > 2) { c.state = 'hidden'; c.t = 0; } }
+        if (!L) { /* told when it rears or goes back down */ }
+        else if (!best || bd > 9) { if (c.t > 2) { c.state = 'hidden'; c.t = 0; } }
         else if (bd < (best.isPlayer ? 3.6 : 2.6) && c.t > 0.6) { c.target = best; c.state = 'threat'; c.t = 0; ev.onCrab && ev.onCrab(c.pos); ev.onTelegraph && ev.onTelegraph(best, 'crab', c.pos); }
       } else if (c.state === 'threat') {
         // reared up, claws wide: the warning
         clip = 'threat';
-        const tp = c.target.pos;
-        c.yaw = dampAngle(c.yaw, Math.atan2(tp.x - c.pos.x, tp.z - c.pos.z), 6, dt);
-        if (c.t > 0.75) { c.state = c.target.alive() ? 'charge' : 'retreat'; c.t = 0; c.lucky = !c.target.isPlayer && R() < 0.45; }
+        const tp = c.target ? c.target.pos : c.pos;
+        if (c.target) c.yaw = dampAngle(c.yaw, Math.atan2(tp.x - c.pos.x, tp.z - c.pos.z), 6, dt);
+        if (L && c.t > 0.75) { c.state = c.target.alive() ? 'charge' : 'retreat'; c.t = 0; c.lucky = !c.target.isPlayer && R() < 0.45; }
       } else if (c.state === 'charge') {
-        const tp = c.target.pos;
+        // (a follower that has not found the mark yet stands where it is until it has)
+        const tp = c.target ? c.target.pos : c.pos;
         const dx = tp.x - c.pos.x, dz = tp.z - c.pos.z, d = Math.hypot(dx, dz);
-        mv = c.target.isPlayer ? 3.3 : 3.6; clip = 'scuttle'; speed = 2.0; amp = 1;
+        mv = c.target && c.target.isPlayer ? 3.3 : 3.6; clip = 'scuttle'; speed = 2.0; amp = 1;
         // crabs run sideways: the body is turned a quarter from the way it goes
-        c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 8, dt);
+        if (c.target) c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 8, dt);
         if (d > 0.01) { c.pos.x += (dx / d) * mv * dt; c.pos.z += (dz / d) * mv * dt; }
-        if (d < 0.42 && c.target.alive() && !(c.target.invuln && c.target.invuln()) && !c.lucky) {
+        if (!L) { /* told whether it caught her */ }
+        else if (d < 0.42 && c.target.alive() && !(c.target.invuln && c.target.invuln()) && !c.lucky) {
           c.carry = c.target;
           ev.onCatch && ev.onCatch(c.target, 'crab', c.pos);
+          // (it has the partner's turtle: her own window runs the grab)
+          if (isPartner(c.target) && this.say) this.say('grab', { by: 'crab', i: this.crabs.indexOf(c) });
           c.state = c.target.isPlayer ? 'hold' : 'drag'; c.t = 0;
         } else if (c.t > 2.1 || dHome > 6.5 || !c.target.alive()) { c.state = 'retreat'; c.t = 0; c.tired = 5; ev.onMiss && ev.onMiss(c.target, 'crab'); }
       } else if (c.state === 'hold') {
         // it has a player by the flipper: she taps to twist free
         clip = 'pinch'; speed = 1.2;
-        if (!c.carry) { c.state = 'retreat'; c.t = 0; c.tired = 6; }
+        // (the partner's turtle is seen a moment late and may have stopped a step further on: it stays on her)
+        if (L && isPartner(c.carry)) {
+          const dx = c.carry.pos.x - c.pos.x, dz = c.carry.pos.z - c.pos.z, d = Math.hypot(dx, dz);
+          if (d > 0.5) { const k = Math.min(d - 0.4, 3.3 * dt) / d; c.pos.x += dx * k; c.pos.z += dz * k; }
+        }
+        if (L && isPartner(c.carry) && c.t > 14) c.carry = null;
+        if (L && !c.carry) { c.state = 'retreat'; c.t = 0; c.tired = 6; }
       } else if (c.state === 'drag' || c.state === 'retreat') {
         const dx = c.home.x - c.pos.x, dz = c.home.z - c.pos.z, d = Math.hypot(dx, dz);
         mv = c.state === 'drag' ? 1.9 : 2.6; clip = 'scuttle'; amp = 0.8; speed = c.state === 'drag' ? 1.1 : 1.5;
         c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 6, dt);
         if (d > 0.08) { c.pos.x += (dx / d) * mv * dt; c.pos.z += (dz / d) * mv * dt; }
         if (c.carry && c.carry.agent) c.carry.agent.pos.copy(c.pos).add(_v2.set(0, 0.06, 0));
-        if (d < 0.15) {
+        if (L && d < 0.15) {
           if (c.carry && c.carry.agent) c.carry.agent.active = false;
           c.carry = null; c.state = 'hidden'; c.t = 0;
         }

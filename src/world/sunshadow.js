@@ -95,6 +95,9 @@ export class SunShadow {
     s.intensity = under ? lerp(0.85, 0.25, smoothstep(2, 30, depth)) : 1;
     s.radius = under ? lerp(3.5, 7, smoothstep(2, 20, depth)) : 2.5;
     // render it this frame, right before the world pass (see ScenePass.beforeWorld)
-    this.wanted = s.intensity > 0.02 && lightDir.y > 0.02;
+    // (also with the light on the horizon: a map left unrendered there was still read by every material, and the
+    // stale one showed as a bright rectangle of sunlit seabed around her at sunrise, where the island's own long
+    // shadow should lie)
+    this.wanted = s.intensity > 0.02 && lightDir.y > -0.05;
   }
 }

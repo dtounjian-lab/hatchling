@@ -7,10 +7,13 @@
 //   rescue            when one is grabbed or netted, the other can swim to her and tap to free her
 //   hold flippers     both hold F while close in the water: they swim faster together
 //   talk              1 chirp, 2 spin, 3 a heart of bubbles
+//   one world         the same clock, sky, siblings and hunters in both windows (world.js)
 //
 // With no room, none of this runs and the game is the solo game.
 import * as THREE from 'three';
 import { Net } from './net.js';
+import { World } from './world.js';
+import { groundHeight, WORLD as LAND } from '../world/terrain.js';
 import { TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
 
@@ -27,6 +30,8 @@ export class Coop {
     this.pops = [];
     this.askT = 0;
     this.partnerCaught = false;
+    // everything that is not a turtle of one's own, kept the same in both windows
+    this.world = game.world = new World(game);
     this.bind();
   }
 
@@ -35,9 +40,11 @@ export class Coop {
 
   bind() {
     const N = this.net, G = this.game;
+    N.on.world = (d) => this.world.onWorld(d);
     N.on.ev = (kind, data, from) => {
       const who = this.partner;
-      if (kind === 'emote' && who) this.show(data && data.k, who);
+      if (typeof kind === 'string' && kind.startsWith('w:')) this.world.onEvent(kind.slice(2), data, from);
+      else if (kind === 'emote' && who) this.show(data && data.k, who);
       else if (kind === 'rescue') {
         this.rescue = true;
         G.ui.toast(`${who ? who.name : 'Your partner'} pulled you free`, 'good');
@@ -47,7 +54,8 @@ export class Coop {
       } else if (kind === 'done') {
         // her life is told: the two of them see the ending together
         this.partnerDone = true;
-        if (G.state === 'play') G.later(1.5, () => { if (G.state === 'play') G.finish(); });
+        // (not while her own telling of the last wave of hatchlings is under way: that ends by itself)
+        if (G.state === 'play' && !this.world.inFinale) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
       }
     };
     N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); };
@@ -67,7 +75,7 @@ export class Coop {
       if (p && info.species && p.species.id !== info.species) { const sp = SPECIES.find((x) => x.id === info.species); if (sp) p.setSpecies(sp); }
       this.refreshPanel();
     };
-    N.on.leave = (slot, lost) => { if (lv) lv(slot, lost); this.linkK = 0; this.refreshPanel(); };
+    N.on.leave = (slot, lost) => { this.world.onLeave(slot); if (lv) lv(slot, lost); this.linkK = 0; this.refreshPanel(); };
   }
 
   // ---------------------------------------------------------------- the title panel
@@ -154,7 +162,20 @@ export class Coop {
     try {
       if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0);
       this.rescue = false;
+      const from = G.chapterIndex;
       G.goto(ch);
+      // pulled out of the nest while her clutch was still climbing: they come out onto the sand with her
+      // (the same thing her own breach does) instead of staying under it
+      if (from === 0 && ch === 1 && G.chapterIndex === 1) {
+        const n = LAND.nest;
+        for (const a of G.crowd.agents) {
+          if (!a.active || a.state !== 'chamber') continue;
+          a.pos.set(n.x + (Math.random() - 0.5) * 1.1, 0, n.z + (Math.random() - 0.5) * 1.1);
+          a.pos.y = groundHeight(a.pos.x, a.pos.z);
+          a.yaw = Math.PI + (Math.random() - 0.5) * 1.2; a.pitch = 0;
+          a.state = 'emerge'; a.t = 0; a.data.delay = 0.2 + Math.random() * 3.3;
+        }
+      }
       // out at sea she is brought to her partner's side: the two of them go on together from where the leader is
       if (ch >= 2 && who && who.visible && G.chapterIndex === ch) {
         const P = G.player, side = (this.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1);
@@ -232,6 +253,7 @@ export class Coop {
       if (p.t >= 1.4) { p.el.remove(); this.pops.splice(i, 1); }
     }
     if (G.state !== 'play') return;
+    this.world.update(dt);
     // anyone can chirp, spin and blow a heart, alone too
     if (I.tap('Digit1')) this.emote('chirp');
     if (I.tap('Digit2')) this.emote('spin');

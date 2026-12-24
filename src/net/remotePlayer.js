@@ -19,6 +19,8 @@ export class RemotePlayer extends Player {
     this.name = '';
     this.strokeLocal = 0;
     this.stale = 0;
+    this.shy = false; // she just got away from something: hunters leave her be for a while
+    this.ctl = false; // she is in her own hands (not held, not being carried back to a checkpoint)
   }
 
   push(s) {
@@ -60,11 +62,13 @@ export class RemotePlayer extends Player {
       this.vel.set(b[13], b[14], b[15]);
       const f = b[16];
       this.visible = !!(f & 1); this.alive = !!(f & 2); this.entangled = f & 4 ? {} : null; this.grabbed = !!(f & 8); this.digging = !!(f & 16); this.eggs = !!(f & 32); this.atSurface = !!(f & 64); this.reach = !!(f & 128);
+      this.shy = !!(f & 256); this.ctl = !!(f & 512);
       this.aimYaw = lerpA(a[17], b[17], k); this.aimPitch = lerpA(a[18], b[18], k);
       this.displayScale = b[19] || 1;
       this.yawRate = wrapAngle(b[5] - a[5]) / Math.max(0.03, (b[1] - a[1]) / 1000);
     }
-    this.invuln = 0;
+    // (the window that moves the hunters asks this of her as it asks it of its own turtle)
+    this.invuln = this.shy || !this.ctl ? 1 : 0;
     this.syncModel(dt);
   }
 

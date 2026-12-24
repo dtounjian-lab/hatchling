@@ -273,7 +273,9 @@ export class Player {
     // surface
     const t = this.game.time;
     const sy = surfaceHeight(this.pos.x, this.pos.z, t);
-    const top = sy - size * 0.3;
+    // (at the surface a turtle floats with the dome of her shell just out of the water: held any lower she was
+    // invisible from above, a dark animal under a mirror)
+    const top = sy - size * 0.13;
     if (this.pos.y > top) {
       if (this.vel.y > vmax * 0.36 && this.pitch > 0.24 && this.canBreach !== false) {
         this.airT = 0;

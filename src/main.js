@@ -19,6 +19,7 @@ import { SkyFX } from './world/skyfx.js';
 import { Net } from './net/net.js';
 import { Coop } from './net/coop.js';
 import { PhotoMode } from './ui/photo.js';
+import { Album } from './album/book.js'; // [album] the field guide, the scrapbook and her hitchhikers
 import { addCollider } from './world/colliders.js';
 import { WreckHunt } from './chapters/wreckHunt.js';
 import { loadLineage, saveLineage, clearLineage, clutchOf, describe, SITES, SIRES } from './lineage.js';
@@ -186,6 +187,9 @@ class Game {
         this.bindNet();
         this.coop = new Coop(this);
         this.photo = new PhotoMode(this);
+        // [album] the book she fills by meeting the world (G, and "Field guide" on the title)
+        try { this.album = new Album(this); } catch (e) { console.warn('the field guide could not be made', e); }
+        // [/album]
         // two small lamps that ride on the nearest glowing jellyfish in the trench, so the rock around them is lit by them
         this.jellyLamps = [0, 1].map(() => { const l = new THREE.PointLight(0x9fe8ff, 0, 16, 1.5); S.add(l); return l; });
         this.rig = new CameraRig(this.camera);
@@ -210,6 +214,7 @@ class Game {
     this.landmarks = new Landmarks(S, this.worldSeed);
     await this.landmarks.build(this.obstacles, this.cover);
     this.landmarks.buildKit(this.debris.kit, this.obstacles, this.cover, WORLD.nest);
+    if (this.rig) this.rig.props = this.obstacles;
     if (this.debris.kit && this.debris.kit.sea_oats_a) this.beach.hideOldGrass();
     this.rig.obstacles = this.obstacles;
     this.rig.avoid = this.cover;
@@ -367,6 +372,9 @@ class Game {
     this.applyTier(this.quality.tier);
     window.addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT') return;
+      // [album] G opens the field guide; while it is open the keys are the book's
+      if (this.album && this.album.key(e)) return;
+      // [/album]
       if (this.state === 'title') {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') { this.audio.init(); this.cycleSpecies(-1); }
         if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.audio.init(); this.cycleSpecies(1); }
@@ -529,12 +537,14 @@ class Game {
   // Debug and legacy: drive the sky from a 0..1 day value instead of the clock.
   setDay(v) { this.skyClock.on = false; this.day = v; U.uDay.value = v; }
   // The sky clock: jump to a moment, run toward one, or follow progress between two (never backward).
-  setTime(ms) { this.skyClock.set(ms); this.day = this.skyClock.day; U.uDay.value = this.day; }
-  runTime(ms, rate) { this.skyClock.runTo(ms, rate); }
-  timeProgress(a, b, k) { this.skyClock.progress(a, b, k); }
+  // [world] (in a room the clock and the sky are the leading window's to set: a follower's chapters ask in vain)
+  setTime(ms) { if (this.world && this.world.follows) return; this.skyClock.set(ms); this.day = this.skyClock.day; U.uDay.value = this.day; }
+  runTime(ms, rate) { if (this.world && this.world.follows) return; this.skyClock.runTo(ms, rate); }
+  timeProgress(a, b, k) { if (this.world && this.world.follows) return; this.skyClock.progress(a, b, k); }
   // Which of the good skies this stretch of her life has. Chosen from the world seed, so every
   // run differs and both players of a room see the same clouds.
   setSky(slot) {
+    if (this.world && this.world.follows) return this.skyfx.skyType; // [world]
     // (heaped cloud before dawn reads as cotton wool under the moon: the dawn sky is high cloud or a veil.
     // At dusk towering cloud lit from below turned to orange blotches: high cloud, a veil or small fair-weather cumulus)
     const pools = { dawn: ['veil', 'cirrus', 'veil', 'cirrus'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'fair', 'cirrus', 'veil', 'cirrus'] };
@@ -773,6 +783,8 @@ class Game {
       ocean: this.ocean, opaque: this.post.scenePass.opaque, camera: this.camera, skyCube: this.skyCube,
       day: this.day, warm: U.uWarm.value, sunE: this.atmos.sunE, sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis, moonDir: this.atmos.moonDir,
       fx: this.atmos.real ? this.skyfx : null,
+      // where she is, while she swims at or just under the surface: foam parts around her
+      body: this.player && this.player.mode === 'swim' ? [this.player.pos.x, this.player.pos.z, this.player.size * 1.15 + 0.22, clamp(1.2 + this.player.pos.y / (0.5 + this.player.size * 0.4), 0, 1) * 0.92] : null,
     });
   }
 
@@ -856,6 +868,9 @@ class Game {
     this.updateAudio(dt);
     this.hudTimer -= dt;
     if (this.hudTimer <= 0 && this.state === 'play') { this.hudTimer = 0.1; this.updateHUD(); }
+    // [album] the field guide looks around a few times a second, and draws its plates while it is open
+    if (this.album) this.album.update(dt);
+    // [/album]
   }
 
   updateWorld(dt) {
@@ -935,7 +950,9 @@ class Game {
     // on the sand the lens is a macro lens at a hatchling's eye level: the far beach falls softly out of focus
     const small = clamp(1 - (P.size - 0.34) / 1.2, 0, 1);
     // (at night and with the sun on the horizon the lens stops down: the moon and the sun stay discs, the stars points)
-    this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? (1.2 + 3.0 * small) * (1 - 0.8 * Math.max(this.atmos.night || 0, this.atmos.grade.gold || 0)) : 1.0;
+    // (looking out over the sea from the surface there is nothing near to set apart: a wide lens holds the boats and
+    // the clouds in focus. The soft far field belongs to the macro view on the sand and to the water column)
+    this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? (1.2 + 3.0 * small) * (1 - 0.8 * Math.max(this.atmos.night || 0, this.atmos.grade.gold || 0)) : this.atmos.underwater ? 1.0 : 0.3;
     this.post.ao.radius = clamp(P.size * 0.55, 0.14, 1.4);
 
     const underPlayer = P.mode === 'swim';
@@ -995,8 +1012,8 @@ class Game {
     // predators
     P.hidden = (zi === 2 && P.pos.y > -6) || (zi === 1 && P.pos.y < groundHeight(P.pos.x, P.pos.z) + 2.5);
     for (const s of this.sharks) {
-      if (s.pos.distanceToSquared(P.pos) > 260 * 260 && this.state === 'play') continue;
-      const dmg = s.update(dt, P, this.sys.sharks && active && underPlayer);
+      if (s.pos.distanceToSquared(P.pos) > 260 * 260 && this.state === 'play' && !this.world.near(s.pos, 260)) continue; // [world] (or near her partner)
+      const dmg = this.world.shark(s, dt, P, this.sys.sharks && active && underPlayer); // [world] alone: s.update(dt, P, active)
       if (dmg) {
         P.hurt(dmg, s.pos);
         this.ui.toast('Bitten!', 'bad');

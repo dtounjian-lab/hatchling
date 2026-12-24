@@ -616,5 +616,15 @@ export class TurtleModel {
     const bl = 1 - Math.sin(this.blink * Math.PI) * 0.92;
     const er = this.eyeSpec[3];
     this.eyeR.scale.set(er, er * bl, er); this.eyeL.scale.set(er, er * bl, er);
+    if (this.accessory) this.accessory.update(dt, a); // [album] her hitchhiker moves with her
   }
+
+  // [album] A hitchhiker she carries: 'crab', 'remora', 'sprig', 'barnacles', or nothing (null). Only the hook lives
+  // here. The riders are built by src/album/accessories.js, which sets TurtleModel.outfitter; without it nothing rides.
+  setAccessory(id) {
+    this.accessoryId = id || null;
+    if (this.accessory) { this.accessory.dispose(); this.accessory = null; }
+    if (this.accessoryId && TurtleModel.outfitter) this.accessory = TurtleModel.outfitter(this, this.accessoryId);
+  }
+  // [/album]
 }

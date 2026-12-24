@@ -8,6 +8,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0.25, 0.4, -1).normalize() },
   uSunColor: { value: new THREE.Color(0.7, 0.8, 1.0) },
   uCaustic: { value: 1 },
+  uSunEnter: { value: 1 }, // how much of the key light gets through the sea surface (a low sun is mostly mirrored)
   uRimColor: { value: new THREE.Color(0.2, 0.3, 0.45) },
   uUnderColor: { value: new THREE.Color(0.05, 0.3, 0.35) },
   uCamUnder: { value: 0 },
@@ -195,7 +196,7 @@ vec3 detailBump(vec3 p, vec3 n, float scale){
 `;
 
 const COMMON_HEAD = /* glsl */ `
-uniform float uTime; uniform float uDay; uniform float uCaustic; uniform vec3 uRimColor; uniform vec3 uSunDir; uniform vec3 uSunColor;
+uniform float uTime; uniform float uDay; uniform float uCaustic; uniform float uSunEnter; uniform vec3 uRimColor; uniform vec3 uSunDir; uniform vec3 uSunColor;
 varying vec3 vWPos; varying vec3 vWNrm; varying vec3 vObj;
 `;
 
@@ -220,7 +221,7 @@ export function patchMaterial(mat, opts = {}) {
   if (opts.defines) mat.defines = Object.assign(mat.defines || {}, opts.defines);
   const clipped = () => mat.transparent && !mat.userData.decal;
   mat.onBeforeCompile = (sh) => {
-    for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
+    for (const k of ['uTime', 'uDay', 'uCaustic', 'uSunEnter', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
     Object.assign(sh.uniforms, CS);
     fogUniforms(sh);
     if (clipped()) injectClip(sh);
@@ -260,7 +261,11 @@ export function patchMaterial(mat, opts = {}) {
             normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz);
           }
         }` : ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${opts.fragAO || ''}`)
+      // (under the sea the key light is only what crossed the surface: with the sun on the horizon, almost none.
+      // Without this the seabed at sunrise was as bright as at noon wherever no shadow happened to fall)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        if (vWPos.y < -0.04) { float enterK = mix(1.0, uSunEnter, smoothstep(-0.04, -0.3, vWPos.y)); reflectedLight.directDiffuse *= enterK; reflectedLight.directSpecular *= enterK; }
+        ${opts.fragAO || ''}`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>

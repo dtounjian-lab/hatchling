@@ -67,18 +67,25 @@ export class CameraRig {
     } else {
       const sp = player.vel.length();
       const dir = player.mode === 'air' ? _d.copy(player.vel).normalize().lerp(player.aimDir(_p), 0.5).normalize() : player.aimDir(_d);
-      const dist = (size * 3.3 + 0.9 + sp * 0.1) * this.distScale;
+      // (a hatchling in the water is as large in the frame as a grown turtle is: the fixed part of the distance
+      // shrinks with her, or she is a speck in the surf)
+      const grown = clamp((size - 0.34) / 0.9, 0, 1);
+      const dist = (size * lerp(2.7, 3.3, grown) + lerp(0.3, 0.9, grown) + sp * 0.1 * lerp(0.35, 1, grown)) * this.distScale;
       _t.copy(player.pos);
       des.copy(_t).addScaledVector(dir, -dist);
       des.y += size * 0.75 + 0.2;
       dl.copy(_t).addScaledVector(dir, size * 2.6);
       // floating at the surface: lift the lens above the waterline to show sky and sea
       const sY = surfaceHeight(_t.x, _t.z, this.time || 0);
-      if (player.mode === 'swim' && player.pos.y > sY - size * 0.45) {
-        des.y = Math.max(des.y, sY + size * 0.7 + 0.35);
+      // (a small turtle paddling just under the surface is still a turtle at the surface: the lens stays in the
+      // air and sees her through the water, instead of looking along the underside of the waves)
+      if (player.mode === 'swim' && player.pos.y > sY - Math.max(size * 0.45, 0.42)) {
+        // (a little higher for a hatchling: the lens has to see her over the crest of the next wave)
+        des.y = Math.max(des.y, sY + size * 0.7 + 0.35 + 0.28 * (1 - clamp((size - 0.34) / 0.9, 0, 1)));
         dl.y = Math.max(dl.y, sY + size * 0.2);
       }
-      this.lambda = 5.5;
+      // (a hatchling's frenzy is many body lengths a second: the lens keeps up with her, or she shrinks to a dot)
+      this.lambda = lerp(10.5, 5.5, grown);
       this.baseFov = 60 + clamp(sp / player.maxSpeed, 0, 1.5) * 5 + (player.inCurrent ? 9 : 0) + clamp(-player.vel.y / player.maxSpeed, 0, 1) * 6;
     }
     // terrain: pull in if the line to the camera dips into the ground
@@ -159,7 +166,7 @@ export class CameraRig {
     if (this.pos.y < gh) this.pos.y = gh;
     const sy = surfaceHeight(this.pos.x, this.pos.z, time);
     const pSurf = surfaceHeight(player.pos.x, player.pos.z, time);
-    const playerUnder = player.mode === 'swim' && player.pos.y < pSurf - player.size * 0.6;
+    const playerUnder = player.mode === 'swim' && player.pos.y < pSurf - Math.max(player.size * 0.6, 0.52);
     if ((!this.override || this.blend < 0.5) && !this.noClip) {
       if (playerUnder && this.pos.y > sy - 0.3) this.pos.y = sy - 0.3;
       if (player.mode === 'land' && this.pos.y < sy + 0.05 + player.size * 0.2 && this.pos.z < 13) this.pos.y = sy + 0.05 + player.size * 0.2;
@@ -189,7 +196,12 @@ export class CameraRig {
       }
     }
     // avoid sitting exactly on the waterline
-    if (Math.abs(this.pos.y - sy) < 0.12 && !this.noClip) this.pos.y = sy + (this.pos.y > sy ? 0.12 : -0.12);
+    // (the side is the one it is heading for: judged by where the lens is now, it could never cross. It rose to the
+    // surface, was put back under, and hung in the waterline for as long as she swam there)
+    if (Math.abs(this.pos.y - sy) < 0.12 && !this.noClip) {
+      const want = playerUnder ? -1 : Math.abs(this.desired.y - sy) > 0.02 ? Math.sign(this.desired.y - sy) : (this.pos.y > sy ? 1 : -1);
+      this.pos.y = sy + want * 0.12;
+    }
 
     this.fov = damp(this.fov, fov, 4, dt);
     this.roll = damp(this.roll, player.mode === 'swim' ? player.roll * 0.12 : 0, 3, dt);

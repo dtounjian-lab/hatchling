@@ -32,6 +32,12 @@
       <div class="controls-hint">
         <span><b>WASD</b> move</span><span><b>Mouse</b> steer</span><span><b>Shift</b> dash</span><span><b>Space</b> rise</span><span><b>Ctrl / C</b> dive</span>
       </div>
+      <!-- [album] the way into the field guide (creatures, shells and teeth, scrapbook, hitchhikers) -->
+      <button class="guide-btn" id="guideBtn">
+        <svg viewBox="0 0 34 34" fill="none" stroke="#f4e6bd" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 9.5c-2.6-1.9-6-2.6-10-2.4v17.6c4-.2 7.4.5 10 2.4 2.6-1.9 6-2.6 10-2.4V7.1c-4-.2-7.4.5-10 2.4z"/><path d="M17 9.5v17.6"/><path d="M10 12.4c1.5.1 2.9.5 4.2 1.1M10 16.2c1.5.1 2.9.5 4.2 1.1M20 13.5c1.2-.6 2.6-1 4.1-1.1M20 17.3c1.2-.6 2.6-1 4.1-1.1" opacity=".6"/></svg>
+        <span><b>Field guide</b><i id="guideBtnCount">Creatures, shells, shark teeth and photographs</i></span><kbd>G</kbd>
+      </button>
+      <!-- [/album] -->
     </div>
     <div class="species-panel glass">
       <div class="sp-head">
@@ -51,6 +57,9 @@
         <div class="sp-local" id="spLocal"></div>
       </div>
       <label class="sp-namefield"><span class="label">Name her</span><input id="turtleName" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+      <!-- [album] what rides on her: one hitchhiker at a time, earned by filling the field guide -->
+      <div class="sp-hitch"><span class="label">Hitchhiker</span><div class="sp-hitch-pick"><button id="hitchPrev" aria-label="Previous hitchhiker">&#8249;</button><span class="sp-hitch-name"><span id="hitchName">None</span><small id="hitchNote"></small></span><button id="hitchNext" aria-label="Next hitchhiker">&#8250;</button></div></div>
+      <!-- [/album] -->
       <div class="lineage hidden" id="lineageLine"><span id="lineageText"></span><button id="lineageNew" title="Forget this family and start again">New line</button></div>
       <button class="begin" id="beginBtn">Begin her life</button>
       <button class="together" id="togetherBtn">Play together</button>
@@ -129,6 +138,7 @@
         <div><b>Ctrl or C</b><span>Dive</span></div>
         <div><b>Esc</b><span>Pause</span></div>
         <div><b>P</b><span>Photo mode</span></div>
+        <!-- [album] --><div><b>G</b><span>Field guide</span></div><!-- [/album] -->
       </div>
       <div class="pause-opts">
         <label><input type="checkbox" id="optInvert" /> Invert mouse Y</label>

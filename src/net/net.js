@@ -1,7 +1,8 @@
 // Co-op networking: one WebSocket to a private room (a Cloudflare Durable Object,
 // see worker/index.js). Two players at most. Each client is the authority over its
 // own turtle and sends her state 15 times a second; the host (the lowest seat in the
-// room) also simulates the shared world: siblings, predators, chapter and sky clock.
+// room) also simulates the shared world: siblings, predators, sky and clock (world.js
+// packs and unpacks that stream; here it is only carried).
 // Everything here is optional: with no room, the game is exactly the solo game.
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const RATE = 1 / 15;
@@ -20,9 +21,11 @@ export class Net {
     this.acc = 0; this.seq = 0;
     this.offset = 0; // server clock minus local clock (ms)
     this.rtt = 0;
+    this.bestRtt = 1e9;
     this.retry = 0;
     this.on = {}; // join, leave, state, ev, shared, world, status
     this.timeT = 0;
+    this.sent = { all: 0, world: 0 }; // characters sent so far (the co-op test reads the rate from these)
   }
 
   static newCode(n = 10) {
@@ -84,9 +87,9 @@ export class Net {
 
   close() { this.closed = true; if (this.ws) this.ws.close(1000); this.ws = null; this.setStatus('off'); }
 
-  sendJSON(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  sendJSON(o) { if (this.ws && this.ws.readyState === 1) { const s = JSON.stringify(o); this.ws.send(s); this.sent.all += s.length; return s.length; } return 0; }
   event(kind, data) { this.sendJSON({ t: 'ev', kind, data }); }
-  world(data) { this.sendJSON({ t: 'w', d: data }); }
+  world(data) { this.sent.world += this.sendJSON({ t: 'w', d: data }); }
   setShared(patch) { Object.assign(this.shared, patch); this.sendJSON({ t: 'shared', patch }); }
 
   message(raw) {
@@ -101,13 +104,24 @@ export class Net {
       case 'welcome':
         this.slot = m.slot; this.host = m.host; this.seed = m.seed; this.shared = m.shared || {};
         this.offset = m.now - Date.now();
+        this.bestRtt = 1e9;
+        // (a few more readings of the room's clock straight away: the first is often the slowest)
+        for (const ms of [250, 800, 2000]) setTimeout(() => this.sendJSON({ t: 'time', c: Date.now() }), ms);
         this.setStatus('open');
         this.emit('welcome', m);
         for (const p of m.peers) { this.peers.set(p.slot, p); this.emit('join', p.slot, p); if (p.last) { try { this.emit('state', p.slot, JSON.parse(p.last)); } catch (e) { /* stale */ } } }
         break;
       case 'join': this.host = m.host; this.peers.set(m.slot, m); this.emit('join', m.slot, m); break;
       case 'leave': this.host = m.host; this.peers.delete(m.slot); this.emit('leave', m.slot, false); break;
-      case 'time': { const rtt = Date.now() - m.c; this.rtt = rtt; this.offset = m.now + rtt / 2 - Date.now(); break; }
+      case 'time': {
+        // the room's clock, as well as the quickest answer so far can tell it (a slow answer is a poor ruler).
+        // The shared game clock (world.js) hangs on this, so the bar creeps up and a changed route is learned again.
+        const rtt = Date.now() - m.c;
+        this.rtt = rtt;
+        if (rtt <= this.bestRtt) { this.bestRtt = rtt; this.offset = m.now + rtt / 2 - Date.now(); }
+        this.bestRtt = Math.min(this.bestRtt * 1.15 + 2, 1e9);
+        break;
+      }
     }
   }
 
@@ -120,11 +134,15 @@ export class Net {
     if (this.acc < RATE) return;
     this.acc %= RATE;
     const P = player, r = (v) => Math.round(v * 1000) / 1000;
-    const flags = (P.visible ? 1 : 0) | (P.alive ? 2 : 0) | (P.entangled ? 4 : 0) | (P.grabbed ? 8 : 0) | (P.digging ? 16 : 0) | (P.eggs ? 32 : 0) | (P.atSurface ? 64 : 0) | (P.reach ? 128 : 0);
+    // (the last two say whether a hunter in the other window may take her: she just escaped, or she is not in her own hands)
+    const flags = (P.visible ? 1 : 0) | (P.alive ? 2 : 0) | (P.entangled ? 4 : 0) | (P.grabbed ? 8 : 0) | (P.digging ? 16 : 0) | (P.eggs ? 32 : 0) | (P.atSurface ? 64 : 0) | (P.reach ? 128 : 0)
+      | (P.invuln > 0 ? 256 : 0) | (P.control && P.alive ? 512 : 0);
     const modes = { land: 0, swim: 1, air: 2, locked: 3 };
-    this.ws.send(JSON.stringify([
+    const s = JSON.stringify([
       this.seq++, Math.round(performance.now()), r(P.pos.x), r(P.pos.y), r(P.pos.z), r(P.yaw), r(P.pitch), r(P.roll),
       modes[P.mode] ?? 3, r(P.growth), r(P.stroke % 1), r(P.amp), r(P.glide), r(P.vel.x), r(P.vel.y), r(P.vel.z), flags, r(P.aimYaw), r(P.aimPitch), r(P.displayScale || 1),
-    ]));
+    ]);
+    this.ws.send(s);
+    this.sent.all += s.length;
   }
 }

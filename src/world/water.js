@@ -197,7 +197,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
-  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn;
+  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSunEnter;
   #include <fog_pars_fragment>
   ${GLSL_WAVES}
   ${GLSL_SWASH}
@@ -374,8 +374,10 @@ const FRAG = /* glsl */ `
     float foamShade = 1.0;
     float nearF = smoothstep(11.0, 1.2, dist);
     if (nearF > 0.0 && foam > 0.002) {
-      vec4 f3 = texture(uFoam, q * 0.93 + fw * 0.5 + vec2(uTime * 0.004, -uTime * 0.02));
-      vec4 f4 = texture(uFoam, q * 3.1 + fw.yx * 0.8 + vec2(-uTime * 0.006, -uTime * 0.012));
+      // (sea foam is mostly bubbles of a millimeter or three, with a few big ones among them. At a hatchling's
+      // scale that is a fine froth: drawn as discs a finger wide, a sheet of it read as lily pads)
+      vec4 f3 = texture(uFoam, q * 2.7 + fw * 0.5 + vec2(uTime * 0.004, -uTime * 0.02));
+      vec4 f4 = texture(uFoam, q * 8.3 + fw.yx * 0.8 + vec2(-uTime * 0.006, -uTime * 0.012));
       // (froth is small bubbles packed shoulder to shoulder inside the strands of the lace. Drawn as separate
       // discs on open water they read as polka dots: here the lace keeps its shape and the bubbles only
       // roughen its edges and give its surface a grain)
@@ -388,6 +390,8 @@ const FRAG = /* glsl */ `
       float frothy = smoothstep(0.42, 0.7, foam * 1.04 + (bub - 0.78) * 0.5);
       foam = mix(foam, frothy, nearF);
     }
+    // (a turtle paddling just under a sheet of foam parts it: without that she is lost under it)
+    if (uBody.w > 0.0) foam *= 1.0 - uBody.w * smoothstep(uBody.z, uBody.z * 0.4, length(q - uBody.xy) + (vnoise(q * 9.0 + uTime * 0.6) - 0.5) * uBody.z * 0.5);
     vec3 skyIrr = sky(vec3(0.0, 1.0, 0.0), uSkyLod) * 0.85 + sky(normalize(vec3(V.x, 0.25, V.z)), uSkyLod - 1.0) * 0.15;
 
     vec3 col;
@@ -442,6 +446,10 @@ const FRAG = /* glsl */ `
       bool leak = viewAt(ruv, rd).z > wz - 0.02;
       if (leak) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
       vec3 seen = texture(uOpaque, ruv).rgb;
+      // (the bed was drawn as if it lay in the open air under the whole bright sky. With the sun on the horizon
+      // most of that light glances off the surface and never reaches it: seen from above, the shallows at sunrise
+      // are dim, not a swimming pool lit from below)
+      if (rd < 0.99999) seen *= mix(0.4, 1.0, uSunEnter);
       vec3 sw = worldAt(ruv, rd);
       float path = rd > 0.99999 ? 1e4 : distance(sw, vW);
       float down = max(vW.y - sw.y, 0.0);
@@ -604,9 +612,9 @@ export function createWater(scene) {
     uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
-    uFoam: { value: foamTexture() }, uStripOn: { value: 1 },
+    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) },
   });
-  for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', ...FOG_UNIFORMS]) uniforms[k] = U[k];
+  for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);
 
   const mat = new THREE.ShaderMaterial({
@@ -647,6 +655,7 @@ export function createWater(scene) {
       strip.visible = camPos.z > -150 && camPos.z < 140;
       uniforms.uStripOn.value = strip.visible ? 1 : 0;
       const { ocean, opaque, camera, skyCube, day, warm, sunE, sunTrans, moonVis, moonDir } = ctx;
+      if (ctx.body) uniforms.uBody.value.fromArray(ctx.body); else uniforms.uBody.value.w = 0;
       if (moonDir) uniforms.uGlintDir1.value.copy(moonDir);
       if (ocean) {
         const tx = ocean.textures;

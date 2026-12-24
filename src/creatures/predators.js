@@ -1,6 +1,8 @@
 // Sharks that hunt turtles smaller than themselves, and deep-sea anglerfish.
 // The sharks are the modelled animals of the sea life kit (sealife.js). What they do (patrol, stalk, charge,
 // how far they see, how hard they bite) is unchanged from the prototype; only the body and its swimming are new.
+// Two players share the sharks: one window decides what each does (`lead`), the other swims it the same way
+// and takes every change of mind from the first (pack, apply; net/world.js picks the prey and carries the words).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
@@ -35,6 +37,8 @@ const LOOKS = {
   sixgill: { kind: 'sixgill', scale: 1.25 },
 };
 const HUNTING = { stalk: 0.55, charge: 1, circle: 0.3 };
+// what a shark can be doing, in the order the two windows number them
+const STATES = ['patrol', 'stalk', 'charge', 'retreat', 'circle'];
 
 export class Shark {
   constructor(scene, type, home, range) {
@@ -61,6 +65,12 @@ export class Shark {
     this.pickWaypoint();
     this.ph = rand(0, 10);
     this.cool = 0;
+    // co-op: does this window decide for it, which seat it is after, and what is left to ease in of where the leader has it
+    this.lead = true;
+    this.prey = 0;
+    this.fix = new THREE.Vector3();
+    this.fixYaw = 0;
+    this.sent = -1;
   }
 
   pickWaypoint() {
@@ -71,11 +81,19 @@ export class Shark {
   }
 
   // returns damage dealt to the player this frame (0 if none)
-  update(dt, player, active) {
+  // viewer: whose window this is (the prey may be the partner's turtle; what is drawn depends on who is looking)
+  update(dt, player, active, viewer = player) {
     const T = this.T;
+    // L: this window decides. A follower swims the same course and waits to be told of every change of mind.
+    const L = this.lead;
     let hit = 0;
     this.stateT += dt;
     this.cool -= dt;
+    if (!L) {
+      const k = Math.min(1, dt * 6);
+      this.pos.addScaledVector(this.fix, k); this.fix.multiplyScalar(1 - k);
+      this.yaw += this.fixYaw * k; this.fixYaw *= 1 - k;
+    }
     const toP = player.pos.clone().sub(this.pos);
     const dist = toP.length();
     const vulnerable = active && player.growth < T.threshold && player.alive && !player.safe;
@@ -84,31 +102,38 @@ export class Shark {
     let aim = this.target;
     if (this.state === 'circle') {
       // circling above her, waiting for her to rise
+      if (!this.circle) this.circle = { t: 45 };
       this.circle.t -= dt;
       this.circleA = (this.circleA || 0) + dt * 0.45;
       aim = _cv.set(player.pos.x + Math.cos(this.circleA) * 15, Math.min(-7, player.pos.y + 17), player.pos.z + Math.sin(this.circleA) * 15);
       desiredSpeed = T.speed * 0.75;
-      if (vulnerable && player.pos.y > aim.y - 8 && dist < 45) { this.state = 'charge'; this.stateT = 0; this.circle = null; }
+      if (!L) { /* told when it breaks off or goes for her */ }
+      else if (vulnerable && player.pos.y > aim.y - 8 && dist < 45) { this.state = 'charge'; this.stateT = 0; this.circle = null; }
       else if (this.circle.t <= 0 || !active) { this.state = 'retreat'; this.stateT = 0; this.circle = null; }
     } else if (this.state === 'patrol') {
-      if (this.pos.distanceTo(this.target) < 4 || this.stateT > 20) { this.pickWaypoint(); this.stateT = 0; }
-      if (vulnerable && this.cool <= 0 && dist < T.detect * hidden) { this.state = 'stalk'; this.stateT = 0; }
+      if (!L) { /* its waypoints come from the other window */ }
+      else {
+        if (this.pos.distanceTo(this.target) < 4 || this.stateT > 20) { this.pickWaypoint(); this.stateT = 0; }
+        if (vulnerable && this.cool <= 0 && dist < T.detect * hidden) { this.state = 'stalk'; this.stateT = 0; }
+      }
     } else if (this.state === 'stalk') {
       aim = player.pos;
       desiredSpeed = T.speed * 0.7;
-      if (!vulnerable || dist > T.detect * 1.8) { this.state = 'patrol'; this.stateT = 0; }
+      if (!L) { /* told */ }
+      else if (!vulnerable || dist > T.detect * 1.8) { this.state = 'patrol'; this.stateT = 0; }
       else if (dist < T.len * 1.5 || this.stateT > 5) { this.state = 'charge'; this.stateT = 0; }
     } else if (this.state === 'charge') {
       aim = player.pos.clone().addScaledVector(player.vel, 0.35);
       desiredSpeed = Math.max(T.speed * 1.25, player.maxSpeed * 1.08);
-      if (dist < T.len * 0.38 + player.size * 0.4 && vulnerable) {
+      if (!L) { /* told whether it bit */ }
+      else if (dist < T.len * 0.38 + player.size * 0.4 && vulnerable) {
         hit = T.dmg;
         this.state = 'retreat'; this.stateT = 0; this.cool = 7;
       } else if (this.stateT > 2.6 || !vulnerable) { this.state = 'retreat'; this.stateT = 0; this.cool = 4; }
     } else if (this.state === 'retreat') {
       aim = this.pos.clone().sub(toP.clone().setY(0).normalize().multiplyScalar(20));
       desiredSpeed = T.speed * 0.8;
-      if (this.stateT > 4) { this.state = 'patrol'; this.stateT = 0; this.pickWaypoint(); }
+      if (L && this.stateT > 4) { this.state = 'patrol'; this.stateT = 0; this.pickWaypoint(); }
     }
     // stay in range
     const hx = this.pos.x - this.home.x, hz = this.pos.z - this.home.z;
@@ -130,8 +155,34 @@ export class Shark {
     const g = groundHeight(this.pos.x, this.pos.z) + T.len * 0.15;
     if (this.pos.y < g) this.pos.y = g;
     if (this.pos.y > -T.len * 0.12) this.pos.y = -T.len * 0.12;
-    this.animate(dt, dy / Math.max(dt, 1e-4), player);
+    this.animate(dt, dy / Math.max(dt, 1e-4), viewer);
     return hit;
+  }
+
+  // has it changed its mind since the other window was last told?
+  get changed() { return STATES.indexOf(this.state) !== this.sent; }
+  // Where it is and what it is doing, as plain numbers for the other window (see apply).
+  pack(out, i) {
+    const r = (v, k) => Math.round(v * k), t = this.target;
+    this.sent = STATES.indexOf(this.state);
+    out.push(i, STATES.indexOf(this.state), r(this.stateT, 10), r(this.pos.x, 100), r(this.pos.y, 100), r(this.pos.z, 100), r(wrapAngle(this.yaw), 1000), r(this.pitch, 1000), r(this.speed, 100), this.prey, r(t.x, 10), r(t.y, 10), r(t.z, 10));
+  }
+  // The other window's word, age seconds old, at index k of d: taken at once in what it does, eased in where it is.
+  apply(d, k, age) {
+    const st = STATES[d[k + 1]] || 'patrol';
+    if (st !== this.state) { this.state = st; if (st !== 'circle') this.circle = null; }
+    // (circling is the leader's word here, not this window's own chapter sending the shark up: nothing to report back)
+    if (st === 'circle') { this.circle = this.circle || { t: 45 }; this.circle.told = true; }
+    this.stateT = d[k + 2] / 10 + age;
+    this.speed = d[k + 8] / 100;
+    this.prey = d[k + 9];
+    this.target.set(d[k + 10] / 10, d[k + 11] / 10, d[k + 12] / 10);
+    const yaw = d[k + 6] / 1000, pitch = d[k + 7] / 1000, cp = Math.cos(pitch), go = this.speed * age;
+    this.fix.set(d[k + 3] / 100 + Math.sin(yaw) * cp * go, d[k + 4] / 100 + Math.sin(pitch) * go, d[k + 5] / 100 + Math.cos(yaw) * cp * go).sub(this.pos);
+    this.fixYaw = wrapAngle(yaw - this.yaw);
+    this.pitch += (pitch - this.pitch) * 0.5;
+    // (far off: it is somewhere else altogether, as after a long pause. Put it there)
+    if (this.fix.lengthSq() > 144) { this.pos.add(this.fix); this.fix.set(0, 0, 0); this.yaw = yaw; this.fixYaw = 0; }
   }
 
   // Swap the stand-in for the modelled shark. Call once after the sharks are made: await Shark.load(tier).

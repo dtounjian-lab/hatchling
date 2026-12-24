@@ -83,7 +83,13 @@ export function updateRunner(a, dt, time, obstacles) {
 }
 function seedOf(a) { return a.data.seed ?? 0; }
 
+// Co-op: the clutch is hatched in one window only. Where another window decides the world (net/world.js
+// sets `follows`), nothing is spawned here: the siblings arrive from there, each with her own seed and speed,
+// and updateRunner (a plain function of those and of the shared game time) keeps them in step.
+export const clutch = { follows: () => false };
+
 export function spawnSibling(crowd, sp, pos, delay = 0) {
+  if (clutch.follows()) return null;
   const a = crowd.spawn(sp, 0, pos);
   if (!a) return null;
   a.size = 0.34 * (0.85 + 0.15 * sp.stats.size) * rand(0.92, 1.08);

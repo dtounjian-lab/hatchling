@@ -331,7 +331,7 @@ export class Run extends Chapter {
     const targets = this.buildTargets();
     // the sky follows the run: night at the nest, first light by the wrack line, a burning east at the water
     let lead = P.pos.z;
-    for (const q of G.players) lead = Math.min(lead, q.pos.z);
+    for (const q of G.players) if (q === P || q.visible) lead = Math.min(lead, q.pos.z); // [world] (a partner who has not begun yet stands nowhere: she must not bring the dawn)
     if (G.skyClock.on) G.timeProgress(MOMENT.runStart, MOMENT.runEnd, 1 - (lead - 2) / 54);
     // gulls come with the first light
     G.beachLife.gullsOn = G.skyClock.on ? G.skyClock.ms > MOMENT.firstLight - 5 * 60e3 : this.t > 14;
@@ -379,7 +379,7 @@ export class Run extends Chapter {
           if (!this.lureWarned && k > 0.25) { this.lureWarned = true; G.ui.toast('Porch lights pull you inland. Turn toward the moon', 'meh'); }
         }
         for (const a of G.crowd.agents) {
-          if (!a.active || a.state !== 'run' || a.pos.z < 16) continue;
+          if (!a.active || a.state !== 'run' || a.pos.z < 16 || a.puppet) continue; // [world] (a follower is told who strays)
           if (Math.abs(a.pos.x - l.pos.x) < 22 && Math.random() < dt * 0.03) {
             a.state = 'lured'; a.data.lure = l.pos; G.stats.siblingsLost++;
           }

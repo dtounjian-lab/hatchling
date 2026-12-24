@@ -280,3 +280,107 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .photo-bar em { font-family: var(--display); font-style: normal; font-size: 14px; color: #f4e6bd; }
 .photo-bar b { color: var(--ink); font-weight: 500; }
 .hunt-map-head { margin-bottom: 8px; text-align: center; font-family: var(--display); font-size: 17px; color: #f4e6bd; }
+
+/* ---- [album] the field guide, the scrapbook and her hitchhikers: a naturalist's notebook in the game's dark glass */
+.album { z-index: 38; background: radial-gradient(ellipse at 50% 42%, rgba(3,14,20,0.42), rgba(1,5,9,0.8)); transition: opacity 0.3s ease; }
+.album-book { position: relative; width: min(1140px, 95vw); height: min(712px, 92vh); display: flex; flex-direction: column; overflow: hidden; background: rgba(5,16,23,0.88); border-color: rgba(244,230,189,0.2); border-radius: 20px; transform: translateY(8px) scale(0.985); transition: transform 0.35s ease; }
+.album.show .album-book { transform: none; }
+.album-top { display: flex; align-items: flex-end; gap: 26px; padding: 22px 84px 0 28px; border-bottom: 1px solid rgba(244,230,189,0.14); }
+.album-heading { flex: none; padding-bottom: 14px; }
+.album-title { font-family: var(--display); font-size: 30px; line-height: 1.1; color: var(--moon); margin-top: 6px; white-space: nowrap; }
+.album-tabs { flex: 1; display: flex; justify-content: flex-end; gap: 2px; }
+.album-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 16px 13px; margin-bottom: -1px; font-family: var(--ui); font-size: 13.5px; letter-spacing: 0.05em; color: var(--ink-dim); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 10px 10px 0 0; cursor: pointer; transition: color 0.2s, background 0.2s; }
+.album-tab i { font-style: normal; font-size: 10.5px; letter-spacing: 0.16em; color: var(--ink-faint); }
+.album-tab:hover { color: var(--ink); background: rgba(255,255,255,0.04); }
+.album-tab.on { color: var(--moon); border-bottom-color: var(--moon); background: linear-gradient(180deg, rgba(244,230,189,0.07), transparent); }
+.album-tab.on i { color: var(--accent); }
+.album-close { position: absolute; top: 16px; right: 18px; padding: 5px 10px; border-radius: 8px; cursor: pointer; font-family: var(--ui); font-size: 11px; letter-spacing: 0.08em; color: var(--ink-dim); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); transition: color 0.2s, border-color 0.2s; }
+.album-close b { font-weight: 500; }
+.album-close:hover { color: var(--ink); border-color: var(--accent); }
+.album-body { position: relative; flex: 1; min-height: 0; }
+.album-page { display: flex; height: 100%; }
+.album-list { flex: 1; min-width: 0; overflow-y: auto; padding: 20px 22px 14px 28px; scrollbar-width: thin; scrollbar-color: rgba(244,230,189,0.25) transparent; }
+.album-entry { flex: none; width: 348px; overflow-y: auto; padding: 22px 28px 20px 26px; border-left: 1px dashed rgba(244,230,189,0.2); background: linear-gradient(90deg, rgba(0,0,0,0.2), transparent 30px), repeating-linear-gradient(to bottom, transparent 0 29px, rgba(190,240,230,0.04) 29px 30px); scrollbar-width: thin; scrollbar-color: rgba(244,230,189,0.25) transparent; }
+.album-group { margin-bottom: 20px; }
+.album-group header { display: flex; align-items: baseline; gap: 12px; margin: 0 4px 11px; }
+.album-group header span { font-family: var(--display); font-size: 19px; color: #fff8e6; }
+.album-group header::after { content: ''; flex: 1; height: 1px; align-self: center; background: linear-gradient(90deg, rgba(244,230,189,0.24), rgba(244,230,189,0.04)); order: 2; }
+.album-group header i { order: 3; font-style: normal; font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-faint); }
+.album-aside { margin: -3px 4px 13px; max-width: 660px; font-size: 13px; line-height: 1.55; color: var(--ink-dim); }
+.album-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 10px; }
+.plate { position: relative; flex: none; width: 126px; height: 130px; display: flex; flex-direction: column; align-items: center; padding: 8px 8px 8px; border-radius: 12px; border: 1px solid rgba(190,240,230,0.14); background: radial-gradient(ellipse at 50% 42%, rgba(143,227,207,0.1), rgba(255,255,255,0.015) 72%); color: var(--ink); font-family: var(--ui); cursor: pointer; transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s; }
+.plate:hover { transform: translateY(-2px); border-color: rgba(143,227,207,0.5); }
+.plate.on { border-color: var(--moon); box-shadow: 0 0 0 1px rgba(244,230,189,0.3), 0 10px 26px rgba(0,0,0,0.4); background: radial-gradient(ellipse at 50% 42%, rgba(244,230,189,0.15), rgba(255,255,255,0.02) 72%); }
+.plate-no { align-self: flex-start; font-size: 8.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-faint); }
+.plate-art { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.plate-art img { max-width: 100%; max-height: 100%; opacity: 0; transition: opacity 0.45s ease; filter: drop-shadow(0 6px 7px rgba(0,0,0,0.4)); }
+.plate-art img.in { opacity: 1; }
+.plate-name { min-height: 31px; display: flex; align-items: center; text-align: center; font-family: var(--display); font-size: 13.5px; line-height: 1.14; color: var(--moon); }
+.plate.unmet { border-style: dashed; border-color: rgba(190,240,230,0.13); background: rgba(255,255,255,0.012); }
+.plate.unmet .plate-art img.in { filter: brightness(0) invert(1); opacity: 0.15; }
+.plate.unmet .plate-name { font-family: var(--ui); font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-faint); }
+.entry-art { position: relative; height: 204px; display: flex; align-items: center; justify-content: center; margin-bottom: 17px; border-radius: 14px; border: 1px solid rgba(244,230,189,0.16); background: radial-gradient(ellipse at 50% 44%, rgba(143,227,207,0.17), rgba(4,14,20,0.25) 74%); }
+.entry-art::before { content: ''; position: absolute; inset: 8px; pointer-events: none; opacity: 0.5;
+  background: linear-gradient(var(--moon), var(--moon)) left top / 13px 1px no-repeat, linear-gradient(var(--moon), var(--moon)) left top / 1px 13px no-repeat,
+    linear-gradient(var(--moon), var(--moon)) right top / 13px 1px no-repeat, linear-gradient(var(--moon), var(--moon)) right top / 1px 13px no-repeat,
+    linear-gradient(var(--moon), var(--moon)) left bottom / 13px 1px no-repeat, linear-gradient(var(--moon), var(--moon)) left bottom / 1px 13px no-repeat,
+    linear-gradient(var(--moon), var(--moon)) right bottom / 13px 1px no-repeat, linear-gradient(var(--moon), var(--moon)) right bottom / 1px 13px no-repeat; }
+.entry-art img { max-width: 90%; max-height: 86%; opacity: 0; transition: opacity 0.35s ease; filter: drop-shadow(0 14px 14px rgba(0,0,0,0.45)); }
+.entry-art img.in { opacity: 1; }
+.entry-art.unmet img.in { filter: brightness(0) invert(1); opacity: 0.15; }
+.entry-kicker { font-size: 10.5px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
+.entry-name { margin: 8px 0 4px; font-family: var(--display); font-weight: 400; font-size: 31px; line-height: 1.12; color: #fff8e6; }
+.entry-latin { font-size: 13.5px; font-style: italic; letter-spacing: 0.02em; color: var(--ink-dim); }
+.entry-rule { height: 1px; margin: 14px 0 13px; background: linear-gradient(90deg, var(--moon), transparent); opacity: 0.5; }
+.entry-line { margin: 0; font-size: 14.5px; line-height: 1.62; color: var(--ink); }
+.entry-met { display: grid; gap: 3px; margin-top: 18px; font-size: 13px; line-height: 1.45; color: var(--ink-dim); }
+.entry-met .label { margin-bottom: 2px; font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--ink-faint); }
+/* the scrapbook: prints with a paper border, a little askew */
+.album-page.scrapbook .album-list { padding-right: 28px; }
+.prints .album-row { gap: 24px; margin-bottom: 24px; align-items: flex-start; }
+.print { flex: none; width: 214px; margin: 0; padding: 8px 8px 0; border-radius: 3px; background: #efe6d2; box-shadow: 0 10px 24px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.4); transform: rotate(var(--tilt, 0deg)); transition: transform 0.25s ease, box-shadow 0.25s ease; cursor: zoom-in; }
+.print:hover { transform: rotate(0deg) translateY(-3px); box-shadow: 0 16px 34px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.4); }
+.print img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #0a1a22; }
+.print figcaption { min-height: 39px; padding: 7px 2px 2px; font-family: var(--display); font-size: 12.5px; line-height: 1.25; color: #2e2a22; }
+.print-links { display: flex; justify-content: space-between; gap: 12px; padding: 3px 2px 8px; font-family: var(--ui); font-size: 11px; letter-spacing: 0.08em; }
+.print-links a, .print-links button { padding: 0; font: inherit; letter-spacing: inherit; color: #5b5142; background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.print-links a:hover, .print-links button:hover { color: #1f1b14; }
+.print-links button.sure { color: #a3301c; }
+.album-light { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; background: rgba(2,8,12,0.8); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: zoom-out; }
+.print.big { width: auto; max-width: 74%; padding: 12px 12px 0; transform: rotate(-0.6deg); cursor: default; }
+.print.big:hover { transform: rotate(-0.6deg); box-shadow: 0 10px 24px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.4); }
+.print.big img { width: auto; max-width: 100%; max-height: 400px; aspect-ratio: auto; }
+.print.big figcaption { min-height: 0; padding: 10px 2px 4px; font-size: 16px; }
+.print.big .print-links { justify-content: flex-start; gap: 18px; padding-bottom: 11px; font-size: 12px; }
+.print.big .print-links span { margin-right: auto; color: #6a5f4e; }
+.album-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; }
+.album-empty-mark { width: 150px; height: 108px; border-radius: 3px; border: 1px dashed rgba(244,230,189,0.4); background: rgba(244,230,189,0.04); transform: rotate(-3deg); }
+.album-empty p { margin: 0; max-width: 540px; font-family: var(--display); font-size: 22px; line-height: 1.4; color: var(--ink-dim); }
+.album-empty b { padding: 2px 8px; border-radius: 6px; font-family: var(--ui); font-size: 13px; font-weight: 500; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); vertical-align: middle; }
+/* hitchhikers: larger tiles, the one she carries ringed in sea green */
+.plate.wear { width: 150px; height: 192px; padding-bottom: 10px; }
+.plate.wear .plate-name { min-height: 0; margin-top: 4px; font-size: 15px; }
+.plate.wear.unmet .plate-name { font-family: var(--display); font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--ink-dim); }
+.plate-state { margin-top: 3px; font-size: 10.5px; letter-spacing: 0.05em; text-align: center; color: var(--ink-dim); }
+.plate.worn { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(143,227,207,0.4), 0 0 28px rgba(143,227,207,0.2); }
+.plate.worn .plate-no, .plate.worn .plate-state { color: var(--accent); }
+.plate-bar { width: 78%; height: 3px; margin-top: 7px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.plate-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--moon)); }
+.album-foot { display: flex; gap: 22px; padding: 10px 28px 12px; border-top: 1px solid rgba(244,230,189,0.1); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-faint); }
+.album-foot b { font-weight: 500; color: var(--ink-dim); }
+.album-foot-note { margin-left: auto; }
+/* on the title: the way into the book, and the row that picks her hitchhiker */
+.guide-btn { display: inline-flex; align-items: center; gap: 14px; margin-top: 28px; padding: 11px 20px 11px 14px; border-radius: 14px; cursor: pointer; text-align: left; font-family: var(--ui); color: var(--ink); background: rgba(6,20,28,0.42); border: 1px solid rgba(244,230,189,0.3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background 0.2s, border-color 0.2s, transform 0.2s; }
+.guide-btn:hover { background: rgba(6,20,28,0.62); border-color: var(--moon); transform: translateY(-1px); }
+.guide-btn svg { flex: none; width: 34px; height: 34px; }
+.guide-btn b { display: block; font-family: var(--display); font-weight: 400; font-size: 20px; line-height: 1.1; color: var(--moon); }
+.guide-btn i { display: block; margin-top: 3px; font-style: normal; font-size: 12px; letter-spacing: 0.03em; color: var(--ink-dim); }
+.guide-btn kbd { flex: none; margin-left: 6px; padding: 2px 8px; border-radius: 6px; font: inherit; font-size: 11px; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); }
+.sp-hitch { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.sp-hitch-pick { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.13); }
+.sp-hitch-pick button { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; font-size: 18px; line-height: 1; color: var(--ink); background: none; cursor: pointer; transition: background 0.2s; }
+.sp-hitch-pick button:hover { background: rgba(143,227,207,0.16); }
+.sp-hitch-name { min-width: 0; text-align: center; font-family: var(--display); font-size: 16px; line-height: 1.15; color: var(--moon); }
+.sp-hitch-name small { display: block; font-family: var(--ui); font-size: 10px; letter-spacing: 0.06em; color: var(--ink-faint); }
+.sp-hitch-name small:empty { display: none; }
+/* ---- [/album] */

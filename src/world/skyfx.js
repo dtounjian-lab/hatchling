@@ -63,8 +63,7 @@ export function skylineLit(pos, dir) {
   const P = CS.uSkylineP.value, tex = CS.uSkyline.value;
   if (!tex || P.w < 0.5 || dir.z < 0.03 || pos.z > P.z - 4) return 1;
   const t = (P.z - pos.z) / dir.z, hx = pos.x + dir.x * t, hy = pos.y + dir.y * t;
-  const u = (hx - P.x) * P.y;
-  if (u < 0 || u > 1) return 1;
+  const u = Math.min(0.97, Math.max(0.03, (hx - P.x) * P.y)); // (the island runs on past the measured stretch)
   const d = tex.image.data, n = tex.image.width, f = Math.min(n - 1.001, Math.max(0, u * n - 0.5)), i = Math.floor(f), k = f - i;
   const h = ((d[i * 4] * (1 - k) + d[(i + 1) * 4] * k) / 255) * 40;
   const soft = 0.25 + t * 0.006;
@@ -88,7 +87,10 @@ export const GLSL_CLOUD_SHADOW = /* glsl */ `
     float t = (uSkylineP.z - wp.z) / uCsSunDir.z;
     vec3 hit = wp + uCsSunDir * t;
     float u = (hit.x - uSkylineP.x) * uSkylineP.y;
-    if (u < 0.0 || u > 1.0) return 1.0;
+    // (a barrier island runs on past the stretch that was measured: beyond its ends the skyline keeps the height it
+    // had there. Treated as open sky, a midsummer sun rising well north of east lit the whole shore from its first
+    // minute, and the cloud shadow's nearest cascade then showed as a bright rectangle of water around her)
+    u = clamp(u, 0.03, 0.97);
     float h = texture2D(uSkyline, vec2(u, 0.5)).r * 40.0;
     // the edge of the shadow softens with distance (the sun is a disc, the moon too)
     float soft = 0.45 + t * 0.012;
