@@ -159,7 +159,7 @@ Status of this list is kept here: update the line when an item is done.
   The lanes now carry three hulls (shrimper, center console, sloop under sail). Refraction rays cut short at the frame
   edge no longer show as green streaks in deep water.
   Still open in item 5: clouds at low sun, judging moving frames.
-- [ ] 1 turtle models (agent running, `?turtle=v2` switch while it compares)  - [x] 2 surfacing wash (deployed, bundle `index-af1BQYkV.js`)  - [ ] 3 co-op world (agent running)  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
+- [x] 1 turtle models (new sculpt accepted after side-by-side review: `.shots/turtle/final-game-*.jpg`, `tools/blender/out/turtle/cmp_*`; committed; still weak per the sculptor: rigid flippers edge-on from behind, head mesh unchanged, simple underside, lumpy LOD keels; re-shoot `docs/after` once item 3 is in)  - [x] 2 surfacing wash (deployed, bundle `index-af1BQYkV.js`)  - [ ] 3 co-op world (agent running)  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
 
 ## Phases
 
