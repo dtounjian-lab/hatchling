@@ -291,6 +291,7 @@ export function createReef(scene) {
     // tier: a quality tier (see quality.js); seed: the world seed; ctx: { terrain, camera, players, renderer }
     async load(tier, seed = 1, ctx = {}) {
       const kit = await loadReefKit(tier, ctx.renderer);
+      reef.kit = kit; // [today] the garden plants its cuttings from the same kit (src/today/garden.js)
       reef.camera = ctx.camera || null;
       reef.turtles = ctx.players || null;
       const t0 = performance.now();

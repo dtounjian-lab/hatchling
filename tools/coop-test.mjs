@@ -1,8 +1,10 @@
 // Two real Chrome windows in one room. Part 1 checks the co-op features one by one;
 // part 2 plays the whole game in one window while the other follows, to the results screen;
 // part 3 is the treasure hunt; part 4 (world) checks that the two windows show one world:
-// the same clock, swash, siblings, gulls, crabs and sharks, through a change of host and back.
-//   node tools/coop-test.mjs http://localhost:8787 world      (one part alone: features | play | hunt | world)
+// the same clock, swash, siblings, gulls, crabs and sharks, through a change of host and back;
+// part 5 (today) is the day's outing for two: one start takes both, missions and stamps are the room's,
+// the reef run wants both turtles, and the reef garden is kept by the room through leaving and coming back.
+//   node tools/coop-test.mjs http://localhost:8787 world      (one part alone: features | play | hunt | world | today)
 //   npm run build && (npx wrangler dev -c wrangler.next.jsonc --port 8787 &) && node tools/coop-test.mjs
 //   node tools/coop-test.mjs https://hatchling-next.my-labs.workers.dev      (against staging)
 import puppeteer from 'puppeteer-core';
@@ -361,6 +363,206 @@ if (only === 'all' || only === 'world') {
   check('both lives end together, with the same count of hatchlings', ends[0][0] === 'results' && ends[1][0] === 'results' && ends[0][1] === ends[1][1] && ends[0][1] > 12, JSON.stringify(ends.map((e) => e.slice(0, 2))));
   check('no page errors in the world run', a.errs.length + b.errs.length === 0, a.errs.concat(b.errs).slice(0, 3).join(' | ') || `${stalls} looks set aside because a window had just stood still`);
   await a.p.close(); await b.p.close();
+}
+if (only === 'all' || only === 'today') {
+  // today's outing for two. (NET=ws://localhost:8787 lets the pages come from another server, such as the dev server)
+  const room = 'tday' + Math.random().toString(36).slice(2, 8);
+  const net = process.env.NET ? `&net=${encodeURIComponent(process.env.NET)}` : '';
+  const url = (pid, sp, day, r = room) => `${base}/?nolock&mute&q=low${r ? `&room=${r}` : ''}&pid=${pid}&sp=${sp}&today=${day}${net}`;
+  const title = (pg) => pg.p.waitForFunction(() => window.game && game.state === 'title' && game.today && game.today.card, { timeout: 90000 });
+  const out = (pg) => pg.p.waitForFunction(() => window.game && game.state === 'play' && game.chapterIndex === 8 && game.today.missions.length === 3 && game.chapter && game.chapter.ready, { timeout: 150000 }).catch(() => {});
+  const card = (pg) => pg.p.evaluate(() => { const T = game.today; return { day: T.day, host: game.net.isHost, names: [...T.card.querySelectorAll('.today-m span')].map((e) => e.textContent).join(', '), on: T.card.querySelectorAll('.today-m.on').length, foot: T.cardFoot.textContent }; });
+  const st = (pg) => pg.p.evaluate(() => {
+    const G = game, T = G.today, F = G.followers, run = T.missions.find((m) => m.id === 'run'), tune = T.missions.find((m) => m.id === 'tune'), rid = T.missions.find((m) => m.id === 'ridley');
+    return {
+      ch: G.chapterIndex, state: G.state, day: T.outingDay, pair: T.pair, slot: G.net.slot, role: G.world.role, time: G.time,
+      ids: T.missions.map((m) => m.id).join(), done: T.missions.map((m) => (m.done ? 1 : 0)).join(''), rows: document.querySelectorAll('.today-list .tl-row.done').length,
+      sig: JSON.stringify([run ? run.lay().map((p) => [Math.round(p.x), Math.round(p.z)]) : 0, tune ? tune.phrase : 0, rid ? rid.where().toArray().map(Math.round) : 0]),
+      run: run ? [run.count, run.state.a | 0, run.state.b | 0] : null, tune: tune ? tune.p : null, strands: rid ? rid.freed : null,
+      cut: G.garden.cuttings, earned: G.garden.earned, plots: G.garden.state.plots.map((p) => (p ? p.k + ' ' + p.by : '')), relics: G.garden.state.relics.length,
+      end: !!T.endOpen, paused: G.paused, total: T.store.total, me: [G.player.pos.x, G.player.pos.y, G.player.pos.z],
+      fol: F.list.map((f) => [f.name, f.a.pos.x, f.a.pos.y, f.a.pos.z]), lead: F.leadSlot, guest: !!F.guest,
+    };
+  });
+  const both = () => Promise.all([st(a), st(b)]);
+  const f2 = (v) => Math.round(v * 100) / 100;
+  // hold E beside a strand until it parts
+  const bite = (pg, k) => pg.p.evaluate(async (k) => {
+    const G = game, P = G.player, m = G.today.missions.find((q) => q.id === 'ridley'), at = m.where(), b = m.strands[k].bite, V = P.pos.constructor;
+    P.placeAt(new V(b.x + (b.x - at.x) * 0.3, b.y + 0.6, b.z + (b.z - at.z) * 0.3), 0, 'swim'); P.vel.set(0, 0, 0); G.rig.snap(P);
+    await new Promise((r) => setTimeout(r, 300));
+    G.input.keys.add('KeyE');
+    for (let i = 0; i < 120 && !(m.state.s & (1 << k)); i++) await new Promise((r) => setTimeout(r, 50));
+    G.input.keys.delete('KeyE');
+    return m.freed;
+  }, k);
+  // swim a ring of the reef run
+  const ring = (pg, k) => pg.p.evaluate(async (k) => {
+    const G = game, P = G.player, m = G.today.missions.find((q) => q.id === 'run'), p = m.lay()[k], V = P.pos.constructor, me = m.me;
+    P.placeAt(new V(p.x, p.y, p.z), Math.PI, 'swim'); P.vel.set(0, 0, 0); G.rig.snap(P);
+    for (let i = 0; i < 60 && !(m.state[me] & (1 << k)); i++) await new Promise((r) => setTimeout(r, 50));
+    return m.count;
+  }, k);
+  // ring the next note of the tune on one of the trench's singers
+  const note = (pg) => pg.p.evaluate(async () => {
+    const G = game, P = G.player, m = G.today.missions.find((q) => q.id === 'tune'), V = P.pos.constructor, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    if (m.done) return 4;
+    if (!(P.pos.z < -540 && P.pos.z > -640 && P.pos.y < -12)) { P.placeAt(new V(-14, -29.5, -584), 2.2, 'swim'); G.rig.snap(P); await sleep(2500); }
+    for (let i = 0; i < 50 && !m.mark(); i++) await sleep(100);
+    const was = m.p, want = m.phrase[m.p];
+    let e = null, bd = 1e9;
+    for (let tries = 0; tries < 30 && !e; tries++) {
+      for (const s of m.singers) { if (s.note !== want || !s.s.fresh || s.s.fade[s.i] < 0.6) continue; const o = s.i * 3, d = Math.hypot(s.s.pos[o] - P.pos.x, s.s.pos[o + 2] - P.pos.z); if (d < bd) { bd = d; e = s; } }
+      if (!e) await sleep(200);
+    }
+    if (!e) return -1;
+    for (let i = 0; i < 90 && m.p === was && !m.done; i++) { const o = e.i * 3; P.pos.set(e.s.pos[o], e.s.pos[o + 1], e.s.pos[o + 2]); P.vel.set(0, 0, 0); await sleep(33); }
+    P.placeAt(new V(-14, -16, -584), 2.2, 'swim'); G.rig.snap(P);
+    await sleep(500);
+    return m.p;
+  });
+  // put her beside a plot of the garden
+  const atPlot = (pg, i) => pg.p.evaluate(async (i) => {
+    const G = game, P = G.player, Gd = G.garden, at = Gd.plots[i], V = P.pos.constructor;
+    P.placeAt(new V(at.x + 0.5, at.y + 1.3, at.z + 1.4), Math.PI, 'swim'); P.vel.set(0, 0, 0); G.rig.snap(P);
+    for (let k = 0; k < 40 && Gd.near !== i; k++) await new Promise((r) => setTimeout(r, 50));
+    return Gd.near;
+  }, i);
+  const pressE = (pg) => pg.p.evaluate(() => { game.input.pressed.add('KeyE'); });
+
+  // ---- the title: the host's day is the room's day (the guest's own calendar says the 23rd)
+  const seen = [];
+  const open = async (br, u) => { const pg = await page(br, u); seen.push(pg); return pg; };
+  let a = await open(A, url('alphaT', 'loggerhead', '2026-12-24'));
+  // (the first window holds the first seat before the second opens, so it is the host wherever the room server is)
+  await title(a); await inRoom(a);
+  let b = await open(B, url('bravoT', 'green', '2026-12-23'));
+  await title(b); await inRoom(b); await wait(2500);
+  let ca = await card(a), cb = await card(b);
+  check('the room’s day is its host’s: both cards show the same day and the same three missions', ca.host && !cb.host && ca.day === '2026-12-24' && cb.day === '2026-12-24' && ca.names === cb.names && ca.names.split(',').length === 3, `${ca.day} and ${cb.day}: ${cb.names}`);
+  // ---- one start takes both: the guest presses the button
+  await b.p.click('.today-go');
+  await out(a); await out(b); await wait(4500);
+  let [sa, sb] = await both();
+  check('both windows enter Today from one start', sa.ch === 8 && sb.ch === 8 && sa.day === '2026-12-24' && sb.day === '2026-12-24' && sa.pair && sb.pair, JSON.stringify([[sa.ch, sa.day, sa.pair], [sb.ch, sb.day, sb.pair]]));
+  check('the same three missions, laid out the same way in both', sa.ids === sb.ids && sa.sig === sb.sig && sa.ids.split(',').length === 3, sa.ids);
+  check('side by side at the surface, and one of them decides the world', Math.hypot(sa.me[0] - sb.me[0], sa.me[2] - sb.me[2]) < 12 && Math.hypot(sa.me[0] - sb.me[0], sa.me[2] - sb.me[2]) > 0.8 && [sa.role, sb.role].sort().join() === 'follow,lead', `${f2(Math.hypot(sa.me[0] - sb.me[0], sa.me[2] - sb.me[2]))} units apart, ${sa.role} and ${sb.role}`);
+  // ---- the hatchlings: three for a pair, the same ones in both windows, in about the same places
+  {
+    const gap = (x, y) => Math.max(...x.fol.map((f, i) => (y.fol[i] ? Math.hypot(f[1] - y.fol[i][1], f[2] - y.fol[i][2], f[3] - y.fol[i][3]) : 99)));
+    // (both turtles swim out together for a while, then stop)
+    for (const pg of [a, b]) await pg.p.evaluate(() => { game.player.aimYaw = Math.PI; game.input.keys.add('KeyW'); });
+    let far = 0;
+    for (let i = 0; i < 8; i++) { await wait(500); [sa, sb] = await both(); far = Math.max(far, gap(sa, sb)); }
+    for (const pg of [a, b]) await pg.p.evaluate(() => game.input.keys.delete('KeyW'));
+    await wait(2500);
+    [sa, sb] = await both();
+    check('three hatchlings follow the pair, the same three in both windows', sa.fol.length === 3 && sb.fol.length === 3 && sa.fol.map((f) => f[0]).join() === sb.fol.map((f) => f[0]).join() && sa.lead === sb.lead, `${sa.fol.map((f) => f[0]).join(', ')}, behind seat ${sa.lead} and ${sb.lead}`);
+    check('the hatchlings are in about the same places in both windows', far < 4 && gap(sa, sb) < 2, `at most ${f2(far)} units apart while swimming, ${f2(gap(sa, sb))} at rest`);
+  }
+  // ---- free the ridley: two strands at once, one each, then the last. The stamp is the room's
+  const strands = await Promise.all([bite(a, 0), bite(b, 1)]);
+  await wait(700);
+  [sa, sb] = await both();
+  check('two turtles work two strands at once, and each sees the other’s gone', sa.strands === 2 && sb.strands === 2, `strands gone: ${sa.strands} and ${sb.strands} (${strands})`);
+  await bite(a, 2);
+  await wait(1500);
+  [sa, sb] = await both();
+  check('a mission finished by one shows as stamped for both', sa.done[0] === '1' && sb.done[0] === '1' && sa.rows === 1 && sb.rows === 1 && sa.guest && sb.guest, `done ${sa.done} and ${sb.done}, stamped rows ${sa.rows} and ${sb.rows}`);
+  check('the stamp earns the room one cutting, once', sa.cut === 1 && sb.cut === 1 && sa.earned === 1 && sb.earned === 1, `cuttings ${sa.cut} and ${sb.cut}`);
+  // ---- the reef run wants both: the host swims all six alone, and none counts until her partner has swum it too
+  for (let k = 0; k < 6; k++) await ring(a, k);
+  await wait(800);
+  [sa, sb] = await both();
+  check('the reef run needs both: six rings swum by one count for nothing yet', sa.run[0] === 0 && sb.run[0] === 0 && sa.run[1 + sa.slot] === 63 && sb.run[1 + sa.slot] === 63 && sa.done[1] === '0', JSON.stringify([sa.run, sb.run]));
+  for (let k = 0; k < 3; k++) await ring(b, k);
+  await wait(800);
+  [sa, sb] = await both();
+  check('a ring counts once her partner has swum it too, however long she waited', sa.run[0] === 3 && sb.run[0] === 3, JSON.stringify([sa.run, sb.run]));
+  for (let k = 3; k < 6; k++) await ring(b, k);
+  await wait(1200);
+  [sa, sb] = await both();
+  check('six rings swum by both finish the run for both', sa.done[1] === '1' && sb.done[1] === '1' && sa.cut === 2 && sb.cut === 2, `done ${sa.done} and ${sb.done}, cuttings ${sa.cut} and ${sb.cut}`);
+  // ---- the tune: the host rings two notes, her partner the other two
+  const n1 = [await note(a), await note(a)];
+  await wait(600);
+  [sa, sb] = await both();
+  check('notes rung by one carry the tune on for the other', sa.tune === 2 && sb.tune === 2, `the host rang ${n1}, they stand at ${sa.tune} and ${sb.tune}`);
+  const n2 = [await note(b), await note(b)];
+  await b.p.waitForFunction(() => game.today.endOpen, { timeout: 15000 }).catch(() => {});
+  await a.p.waitForFunction(() => game.today.endOpen, { timeout: 15000 }).catch(() => {});
+  [sa, sb] = await both();
+  check('three stamps finish the day for both: the card, and three cuttings', sa.done === '111' && sb.done === '111' && sa.end && sb.end && sa.cut === 3 && sb.cut === 3 && sa.total === 3 && sb.total === 3, `done ${sa.done} and ${sb.done} (her partner rang ${n2}), cards ${sa.end} and ${sb.end}, cuttings ${sa.cut} and ${sb.cut}`);
+  for (const pg of [a, b]) await pg.p.click('.today-end [data-k=stay]');
+  await wait(600);
+  // ---- the garden: what one plants, the other sees; a plot belongs to whoever planted first
+  await atPlot(a, 0); await pressE(a);
+  await b.p.waitForFunction(() => game.garden.state.plots[0], { timeout: 8000 }).catch(() => {});
+  [sa, sb] = await both();
+  check('a planted plot appears for the partner', !!sa.plots[0] && sa.plots[0] === sb.plots[0] && sa.cut === 2 && sb.cut === 2, `plot 0: "${sa.plots[0]}" and "${sb.plots[0]}", cuttings ${sa.cut} and ${sb.cut}`);
+  await Promise.all([atPlot(a, 1), atPlot(b, 1)]);
+  await Promise.all([pressE(a), pressE(b)]);
+  await wait(1500);
+  [sa, sb] = await both();
+  check('both plant the same plot at once: it belongs to one of them, and one cutting is spent', !!sa.plots[1] && sa.plots[1] === sb.plots[1] && sa.cut === 1 && sb.cut === 1 && sa.plots.filter(Boolean).length === 2, `plot 1: "${sa.plots[1]}", cuttings ${sa.cut} and ${sb.cut}`);
+  // ---- a finished treasure hunt: two cuttings and a relic for the room's garden, however many windows say so
+  await a.p.evaluate(() => { game.hunt.state = 'open'; game.hunt.finish(); });
+  await b.p.waitForFunction(() => game.garden.state.relics.length === 1, { timeout: 8000 }).catch(() => {});
+  await wait(800);
+  [sa, sb] = await both();
+  check('a finished hunt brings the room two cuttings and a relic, once', sa.relics === 1 && sb.relics === 1 && sa.cut === 3 && sb.cut === 3, `relics ${sa.relics} and ${sb.relics}, cuttings ${sa.cut} and ${sb.cut}`);
+  const kept = sa.plots.join('|'), names = sa.fol.map((f) => f[0]).join();
+  // ---- both leave. Another day they come back to the same room: the garden is as they left it
+  await a.p.close(); await b.p.close(); await wait(2000);
+  a = await open(A, url('alphaU', 'loggerhead', '2026-12-24'));
+  await title(a); await inRoom(a);
+  b = await open(B, url('bravoU', 'green', '2026-12-24'));
+  await title(b); await inRoom(b); await wait(2000);
+  const back = (pg) => pg.p.evaluate(() => ({ plots: game.garden.state.plots.map((p) => (p ? p.k + ' ' + p.by : '')).join('|'), cut: game.garden.cuttings, earned: game.garden.earned, relics: game.garden.state.relics.length, room: game.net.code }));
+  let ga = await back(a), gb = await back(b);
+  ca = await card(a); cb = await card(b);
+  check('the garden survives both leaving and rejoining the same room', ga.plots === kept && gb.plots === kept && ga.cut === 3 && gb.cut === 3 && ga.earned === 3, `plots "${ga.plots.replace(/\|+$/, '')}", cuttings ${ga.cut} and ${gb.cut}, stamps ever ${ga.earned}`);
+  check('and so do the relic and the day’s stamps, on both cards', ca.on === 3 && cb.on === 3 && ga.relics === 1 && gb.relics === 1, `${ca.on} and ${cb.on} stamped: ${ca.foot}`);
+  // ---- the way back to the room: a page with no room in its address offers the last one
+  await b.p.close();
+  b = await open(B, url('bravoV', 'green', '2026-12-25', ''));
+  await title(b);
+  const offered = await b.p.evaluate(() => { const e = document.getElementById('reefBtn'); return e ? e.textContent : ''; });
+  if (offered) { await b.p.click('#reefBtn'); await inRoom(b); await wait(1500); }
+  gb = await back(b);
+  check('“Back to our reef” takes her to the room she was last in, garden and all', offered === 'Back to our reef' && gb.room === room && gb.plots === kept, `button "${offered}", room ${gb.room === room ? 'the same' : gb.room}`);
+  // ---- the next day in the same room. The host goes out alone; her partner, in a life of her own, is offered the way
+  await a.p.close(); await b.p.close(); await wait(1000);
+  a = await open(A, url('alphaW', 'loggerhead', '2026-12-25'));
+  await title(a); await inRoom(a); await wait(2000);
+  ca = await card(a);
+  check('a new day in the same room: new missions, no stamps yet', ca.day === '2026-12-25' && ca.on === 0 && ca.names.split(',').length === 3, `${ca.names}`);
+  await a.p.click('.today-go');
+  await out(a); await wait(3000);
+  sa = await st(a);
+  check('alone in the room she still goes out, with two of the same hatchlings', sa.ch === 8 && !sa.pair && sa.fol.length === 2 && sa.fol.map((f) => f[0]).join() === names.split(',').slice(0, 2).join(), `${sa.fol.map((f) => f[0]).join(', ')}`);
+  b = await open(B, url('bravoW', 'green', '2026-12-25') + '&ch=1');
+  await playing(b); await inRoom(b); await wait(3000);
+  const offer = await b.p.evaluate(() => { const T = game.today; T.pauseButtons(); return { ch: game.chapterIndex, there: T.partnerIn, join: !T.joinBtn.classList.contains('hidden'), text: T.joinBtn.textContent }; });
+  sa = await st(a);
+  check('a partner in a life of her own is not pulled out of it: her pause panel offers the way', offer.ch === 1 && sa.ch === 8 && offer.there && offer.join && /^Join .+ at today’s sea$|^Join .+ at today's sea$/.test(offer.text), JSON.stringify(offer));
+  await b.p.evaluate(() => { game.pause(); game.today.joinBtn.click(); });
+  await out(b); await wait(3500);
+  [sa, sb] = await both();
+  check('she joins the outing at her partner’s side, and the third hatchling comes along', sb.ch === 8 && sb.day === '2026-12-25' && sa.pair && sb.pair && Math.hypot(sa.me[0] - sb.me[0], sa.me[1] - sb.me[1], sa.me[2] - sb.me[2]) < 10 && sa.fol.map((f) => f[0]).join() === names && sb.fol.map((f) => f[0]).join() === names, `${f2(Math.hypot(sa.me[0] - sb.me[0], sa.me[1] - sb.me[1], sa.me[2] - sb.me[2]))} units from her, hatchlings ${sb.fol.map((f) => f[0]).join(', ')}`);
+  // ---- one of them leaves partway through the reef run, and the other finishes alone
+  for (let k = 0; k < 2; k++) await ring(b, k);
+  for (let k = 0; k < 6; k++) await ring(a, k);
+  await wait(800);
+  sa = await st(a);
+  const together = sa.run[0];
+  await b.p.close();
+  await a.p.waitForFunction(() => game.today.missions.find((m) => m.id === 'run').done, { timeout: 8000 }).catch(() => {});
+  await wait(600);
+  sa = await st(a);
+  check('her partner leaves: the rings she swam count, and she finishes alone', together === 2 && sa.run[0] === 6 && sa.done[sa.ids.split(',').indexOf('run')] === '1' && !sa.pair && sa.fol.length === 2, `${together} rings counted while they were two, ${sa.run[0]} once she was alone, ${sa.fol.length} hatchlings stay with her`);
+  { const errs = seen.flatMap((pg) => pg.errs); check('no page errors in the today run', errs.length === 0, errs.slice(0, 3).join(' | ')); }
+  await a.p.close();
 }
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
 await A.close(); await B.close();

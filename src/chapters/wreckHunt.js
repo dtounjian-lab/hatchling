@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { mulberry32, smoothstep, lerp, TAU } from '../core/util.js';
 import { std } from '../core/shared.js';
 import { WRECK_SITE } from '../world/terrain.js';
+import { TODAY } from '../today/day.js'; // [today] an outing of the day may hunt here too
 
 const ROOM_NAMES = {
   stokehold: 'the stokehold', boiler_room: 'the boiler room', engine_room: 'the engine room', engine_room_casing: 'the engine casing',
@@ -265,6 +266,7 @@ export class WreckHunt {
     this.state = 'done';
     if (this.prize) this.prize.visible = false;
     if (!quiet) {
+      if (G.garden) G.garden.onHunt(this.seed()); // [today] a finished hunt: two cuttings and a relic for the reef garden
       [0, 2, 4, 2, 4].forEach((n, k) => G.later(k * 0.22, () => G.audio.note && G.audio.note(n, 0.2)));
       G.ui.banner('The Ship\'s Log', 'Her last page: bound for Tampa with lumber and coal. All hands made the boats');
       G.player.growth = Math.min(1, G.player.growth + 0.04);
@@ -308,6 +310,7 @@ export class WreckHunt {
     J.touch(n.id);
     G.audio.note && G.audio.note(n.note, 0.13);
     G.stats.notes = (G.stats.notes || 0) + 1;
+    if (G.today) G.today.onNote(n.note, n.id); // [today] the tune of the day is rung on these
     if (G.net.active) G.net.event('jnote', { id: n.id, n: n.note });
   }
 
@@ -316,7 +319,7 @@ export class WreckHunt {
     if (G.state === 'play') this.updateMusic(dt);
     if (!W || !W.ready || G.state !== 'play') { this.hud.classList.add('hidden'); return; }
     const dSite = Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z);
-    const near = dSite < 110 && P.mode === 'swim' && [3, 6].includes(G.chapterIndex);
+    const near = dSite < 110 && P.mode === 'swim' && [3, 6, TODAY /* [today] */].includes(G.chapterIndex);
     this.group.visible = near;
     this.hud.classList.toggle('hidden', !near || this.state === 'idle');
     if (!near) { if (this.mapOpen) this.toggleMap(false); return; }

@@ -8,6 +8,8 @@
 //   hold flippers     both hold F while close in the water: they swim faster together
 //   talk              1 chirp, 2 spin, 3 a heart of bubbles
 //   one world         the same clock, sky, siblings and hunters in both windows (world.js)
+//   today             either may start the day's outing and both go; its missions, the reef garden the room keeps
+//                     and the hatchlings that tag along are shared (src/today/)
 //
 // With no room, none of this runs and the game is the solo game.
 import * as THREE from 'three';
@@ -16,6 +18,7 @@ import { World } from './world.js';
 import { groundHeight, WORLD as LAND } from '../world/terrain.js';
 import { TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
+import { TODAY } from '../today/day.js';
 
 const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 const ICON = { chirp: '\u266A', spin: '\u21BB', heart: '\u2665', rescue: '\u2665' };
@@ -51,6 +54,9 @@ export class Coop {
         if (who) this.show('rescue', G.player);
       } else if (kind === 'hunt' || kind === 'note' || kind === 'jnote') {
         if (G.hunt) G.hunt.onEvent(kind, data);
+      } else if (kind === 'td') {
+        // today's outing: she started it, she is out there, she came back
+        if (G.today) G.today.onEvent(data, from);
       } else if (kind === 'done') {
         // her life is told: the two of them see the ending together
         this.partnerDone = true;
@@ -58,14 +64,20 @@ export class Coop {
         if (G.state === 'play' && !this.world.inFinale) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
       }
     };
-    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); };
+    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); if (G.today) G.today.onShared(patch); };
+    // the reef garden the room keeps: as it stands on joining, and after every change
+    N.on.garden = (g, ev) => { if (G.garden) G.garden.onRoom(g, ev); };
     N.on.welcome = (m) => {
+      if (G.garden) G.garden.onRoom(m.garden || null, null);
+      if (G.today) G.today.onWelcome(m);
+      // (a room she can come back to: its garden is kept under its code)
+      try { localStorage.setItem('hatchling.room', N.code); } catch (e) { /* storage unavailable */ }
       this.refreshPanel();
       // a late joiner (or a rejoin) goes to the chapter the room is in
       if (m.shared && m.shared.ch !== undefined && G.state === 'play') this.follow(m.shared.ch);
     };
     const st = N.on.status;
-    N.on.status = (s) => { if (st) st(s); this.refreshPanel(); };
+    N.on.status = (s) => { if (st) st(s); if (G.garden) G.garden.onStatus(); this.refreshPanel(); };
     const jn = N.on.join, lv = N.on.leave;
     N.on.join = (slot, info) => {
       if (jn) jn(slot, info);
@@ -73,9 +85,10 @@ export class Coop {
       if (p && info.name) p.name = info.name;
       // (she may have chosen another species on her title screen since she opened the room)
       if (p && info.species && p.species.id !== info.species) { const sp = SPECIES.find((x) => x.id === info.species); if (sp) p.setSpecies(sp); }
+      if (G.today) G.today.onPeers();
       this.refreshPanel();
     };
-    N.on.leave = (slot, lost) => { this.world.onLeave(slot); if (lv) lv(slot, lost); this.linkK = 0; this.refreshPanel(); };
+    N.on.leave = (slot, lost) => { this.world.onLeave(slot); if (lv) lv(slot, lost); this.linkK = 0; if (G.today) G.today.onPeers(); this.refreshPanel(); };
   }
 
   // ---------------------------------------------------------------- the title panel
@@ -85,6 +98,19 @@ export class Coop {
     if (!this.el.btn) return;
     const room = new URLSearchParams(location.search).get('room');
     this.el.btn.onclick = () => this.host();
+    // the last room she was in keeps their garden: one more button beside the first takes her back to it
+    let last = '';
+    try { last = localStorage.getItem('hatchling.room') || ''; } catch (e) { /* storage unavailable */ }
+    if (/^[a-z0-9]{6,16}$/.test(last) && !room) {
+      const row = document.createElement('div'), reef = document.createElement('button');
+      row.className = 'together-row';
+      reef.className = 'together'; reef.id = 'reefBtn'; reef.textContent = 'Back to our reef';
+      reef.title = 'The room you last played in, with the garden the two of you planted';
+      this.el.btn.before(row);
+      row.append(this.el.btn, reef);
+      reef.onclick = () => this.host(last);
+      this.el.row = row;
+    }
     this.el.copy.onclick = async () => {
       try { await navigator.clipboard.writeText(this.el.link.value); this.el.copy.textContent = 'Copied'; } catch (e) { this.el.link.select(); }
       setTimeout(() => { this.el.copy.textContent = 'Copy link'; }, 1600);
@@ -98,8 +124,9 @@ export class Coop {
   }
 
   // make a room and put its code in the address bar: that address is the invitation
-  host() {
-    const code = Net.newCode(8);
+  // (with a code: go back to that room, where the garden is)
+  host(back) {
+    const code = back || Net.newCode(8);
     const u = new URL(location.href);
     u.searchParams.set('room', code);
     try { history.replaceState(null, '', u.toString()); } catch (e) { /* file: or sandboxed */ }
@@ -119,13 +146,14 @@ export class Coop {
     if (!E || !E.btn) return;
     const N = this.net, inRoom = N.status !== 'off' || !!N.code;
     E.btn.classList.toggle('hidden', inRoom);
+    if (E.row) E.row.classList.toggle('hidden', inRoom);
     E.panel.classList.toggle('hidden', !inRoom);
     if (!inRoom) return;
     E.link.value = N.link();
     const who = this.partner;
     const ch = N.shared && N.shared.ch;
     E.status.textContent = N.status === 'open'
-      ? (who ? `${who.name} is here${ch !== undefined && this.game.state === 'title' ? ' and has begun. Begin to join her' : ''}` : 'Room open. Send the link, then begin whenever you like')
+      ? (who ? (this.game.today && this.game.today.partnerIn ? `${who.name} is out on today's sea` : `${who.name} is here${ch !== undefined && this.game.state === 'title' ? ' and has begun. Begin to join her' : ''}`) : 'Room open. Send the link, then begin whenever you like')
       : N.status === 'full' ? 'That room already has two turtles' : 'Opening the room';
     E.status.classList.toggle('ok', N.status === 'open' && !!who);
   }
@@ -144,6 +172,8 @@ export class Coop {
     // side by side, not inside each other
     const side = (this.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.9);
     if (P.mode === 'land' || P.mode === 'swim') { P.pos.x += side; this.game.rig.snap(P); }
+    // (today's outing is not a chapter of a life: the room's chapter stays where their lives left it)
+    if (i >= TODAY) return;
     if (!this.following && (this.net.shared.ch === undefined || i !== this.net.shared.ch)) this.net.setShared({ ch: i });
     // a new life in the same room: the freighter hides her things somewhere new
     if (i === 0 && !this.following) {
@@ -155,6 +185,8 @@ export class Coop {
   follow(ch) {
     const G = this.game;
     if (G.state !== 'play' || ch === G.chapterIndex || typeof ch !== 'number') { this.refreshPanel(); return; }
+    // (out on today's sea she is not pulled into a life, nor a life into the outing: the outing has its own way in)
+    if (G.chapterIndex === TODAY || ch >= TODAY) { this.refreshPanel(); return; }
     // never backward: a rejoin must not drag the room back
     if (ch < G.chapterIndex) { this.net.setShared({ ch: G.chapterIndex }); return; }
     const who = this.partner;

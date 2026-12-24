@@ -21,6 +21,11 @@ import { Net } from './net/net.js';
 import { Coop } from './net/coop.js';
 import { PhotoMode } from './ui/photo.js';
 import { Album } from './album/book.js'; // [album] the field guide, the scrapbook and her hitchhikers
+// [today] ten minute missions for two, the reef garden, the hatchlings that tag along (src/today/)
+import { Today } from './today/today.js';
+import { Outing } from './today/outing.js';
+import { TODAY } from './today/day.js';
+// [/today]
 import { addCollider } from './world/colliders.js';
 import { WreckHunt } from './chapters/wreckHunt.js';
 import { loadLineage, saveLineage, clearLineage, clutchOf, describe, SITES, SIRES } from './lineage.js';
@@ -57,6 +62,7 @@ import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
 
 const CHAPTERS = [Hatching, Run, Surf, Growing, Gathering, Mate, Journey, Nesting];
+CHAPTERS[TODAY] = Outing; // [today] a day at sea: after the eight chapters of a life, and not one of them
 const nextFrame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
 const params = new URLSearchParams(location.search);
 if (params.has('nolock')) {
@@ -191,6 +197,9 @@ class Game {
         // [album] the book she fills by meeting the world (G, and "Field guide" on the title)
         try { this.album = new Album(this); } catch (e) { console.warn('the field guide could not be made', e); }
         // [/album]
+        // [today] the day's missions, the reef garden (game.garden) and the followers (game.followers)
+        try { this.today = new Today(this); } catch (e) { console.warn('today could not be made', e); }
+        // [/today]
         // two small lamps that ride on the nearest glowing jellyfish in the trench, so the rock around them is lit by them
         this.jellyLamps = [0, 1].map(() => { const l = new THREE.PointLight(0x9fe8ff, 0, 16, 1.5); S.add(l); return l; });
         this.rig = new CameraRig(this.camera);
@@ -352,6 +361,7 @@ class Game {
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
     document.getElementById('beginBtn').onclick = () => this.startGame(0, 0);
     this.coop.bindUI();
+    if (this.today) this.today.bindUI(); // [today] the card on the title screen
     this.showLineage();
     document.getElementById('lineageNew').onclick = () => { clearLineage(); this.lineage = null; this.showLineage(); };
     const nameEl = document.getElementById('turtleName');
@@ -417,7 +427,7 @@ class Game {
     this.stats.clutch = this.heritage ? this.heritage.siblings : 44;
     // which skies this life gets
     if (this.net.active && this.net.seed !== null) this.skySeed = this.net.seed >>> 0;
-    else if (!params.has('nolock')) {
+    else if (!params.has('nolock') && ch !== TODAY) { // [today] (an outing is not a life: it is not counted as one)
       let lives = 0;
       try { lives = (parseInt(localStorage.getItem('hatchling.lives') || '0', 10) || 0) + 1; localStorage.setItem('hatchling.lives', String(lives)); } catch (e) { /* storage unavailable */ }
       this.skySeed = (this.worldSeed ^ Math.imul(lives, 2654435761)) >>> 0;
@@ -661,6 +671,7 @@ class Game {
     }
     const match = this.species.diet(it.type, P.growth);
     this.audio.chomp(match);
+    if (this.today) this.today.onEat(it, match); // [today] breakfast counts what is her own food
     P.health = Math.min(P.maxHealth, P.health + 12 * match);
     if (match >= 0.25) this.stats.eaten++;
     if (this.chapterIndex === 3) {
@@ -874,6 +885,7 @@ class Game {
     // [album] the field guide looks around a few times a second, and draws its plates while it is open
     if (this.album) this.album.update(dt);
     // [/album]
+    if (this.today) this.today.update(dt); // [today] the garden is part of the reef, in an outing or in a life
   }
 
   updateWorld(dt) {
@@ -969,7 +981,7 @@ class Game {
       this.whaleT -= dt;
       if (this.whaleT <= 0 && this.whale.pos.distanceTo(P.pos) < 200) { this.whaleT = 22; this.audio.whale(); }
     }
-    const dd = this.dolphins.update(dt, time, P, this.state === 'play' && underPlayer && [3, 4, 6].includes(this.chapterIndex));
+    const dd = this.dolphins.update(dt, time, P, this.state === 'play' && underPlayer && [3, 4, 6, TODAY /* [today] */].includes(this.chapterIndex));
     if (dd < 70) {
       this.dolphinT = (this.dolphinT ?? 0) - dt;
       if (this.dolphinT <= 0) { this.dolphinT = rand(3, 6); this.audio.dolphin(clamp(1.3 - dd / 70, 0.3, 1)); }

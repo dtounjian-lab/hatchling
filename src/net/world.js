@@ -18,6 +18,7 @@ import { clutch } from '../chapters/base.js';
 import { swashFront } from '../world/water.js';
 import { zoneIndexAt, groundHeight, WORLD } from '../world/terrain.js';
 import { clamp, wrapAngle } from '../core/util.js';
+import { TODAY } from '../today/day.js';
 
 const ROUND = 200; // ms between regular rounds
 const QUICK = 50; // the least time between any two messages
@@ -27,7 +28,7 @@ const ADOPT = 1200; // ms a host waits for her partner's world before she begins
 const SIB = ['emerge', 'run', 'lured', 'swim', 'taken'];
 // the chapters whose crowd is the room's clutch (elsewhere the crowd is each player's own: the egg chamber, the gathering)
 const CLUTCH = [1, 2, 7];
-const SEA = [2, 3, 4, 5, 6];
+const SEA = [2, 3, 4, 5, 6, TODAY]; // (today's outing is a sea like the others)
 const WHALE = ['loop', 'approach', 'pass'];
 const _v = new THREE.Vector3();
 const r = Math.round;
@@ -237,6 +238,8 @@ export class World {
     }
     if (crowd) this.packCrowd(d, all, due, tick);
     if (sea) this.packSea(d, all, due, tick);
+    // the hatchlings that tag along on today's outing: where each one is, every round
+    if (ch === TODAY && (due || all) && G.followers) G.followers.pack(d);
     N.world(d);
     this.sentAt = now; this.all = false;
   }
@@ -345,6 +348,7 @@ export class World {
         else if (D.active) { D.center.x += (x - D.center.x) * 0.3; D.center.z += (z - D.center.z) * 0.3; D.dir.set(l[3] / 100, 0, l[4] / 100).normalize(); }
       }
     }
+    if (d.fo && G.followers) G.followers.apply(d.fo, age);
     if (d.f) this.gotAll = true;
   }
 

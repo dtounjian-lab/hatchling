@@ -23,7 +23,8 @@ export class Net {
     this.rtt = 0;
     this.bestRtt = 1e9;
     this.retry = 0;
-    this.on = {}; // join, leave, state, ev, shared, world, status
+    this.on = {}; // join, leave, state, ev, shared, world, status, garden
+    this.gardenState = null; // [today] the room's reef garden, as the room last told it
     this.timeT = 0;
     this.sent = { all: 0, world: 0 }; // characters sent so far (the co-op test reads the rate from these)
   }
@@ -91,6 +92,8 @@ export class Net {
   event(kind, data) { this.sendJSON({ t: 'ev', kind, data }); }
   world(data) { this.sent.world += this.sendJSON({ t: 'w', d: data }); }
   setShared(patch) { Object.assign(this.shared, patch); this.sendJSON({ t: 'shared', patch }); }
+  // [today] the reef garden is the room's to keep: ask it to earn a cutting or plant one (worker/index.js answers everyone)
+  garden(op) { return this.sendJSON({ t: 'g', ...op }); }
 
   message(raw) {
     if (raw === 'pong') return;
@@ -101,8 +104,10 @@ export class Net {
       case 'w': this.emit('world', m.d, m.from); break;
       case 'ev': this.emit('ev', m.kind, m.data, m.from); break;
       case 'shared': Object.assign(this.shared, m.patch); this.emit('shared', m.patch, m.from); break;
+      case 'g': this.gardenState = m.g || null; this.emit('garden', m.g, m.ev || null); break; // [today]
       case 'welcome':
         this.slot = m.slot; this.host = m.host; this.seed = m.seed; this.shared = m.shared || {};
+        this.gardenState = m.garden || null; // [today]
         this.offset = m.now - Date.now();
         this.bestRtt = 1e9;
         // (a few more readings of the room's clock straight away: the first is often the slowest)

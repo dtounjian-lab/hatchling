@@ -413,7 +413,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .together-row .together { flex: 1 1 0; width: auto; padding-left: 8px; padding-right: 8px; }
 .today-pause { margin-top: 8px; }
 /* the checklist: top right, under the name of the water she is in */
-.today-list { position: absolute; top: 70px; right: 30px; width: 268px; padding: 10px 13px 9px 15px; border-radius: 14px; background: rgba(6,20,28,0.34); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.today-list { position: absolute; top: 70px; right: 30px; width: 300px; padding: 10px 13px 9px 15px; border-radius: 14px; background: rgba(6,20,28,0.34); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .tl-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-faint); }
 .tl-head em { font-style: normal; letter-spacing: 0.05em; text-transform: none; font-size: 11px; }
 .tl-head kbd { padding: 1px 6px; margin-right: 3px; border-radius: 5px; font: inherit; font-size: 10px; color: var(--ink-dim); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }
@@ -431,6 +431,10 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .tl-notes i.on { background: var(--c); opacity: 1; box-shadow: 0 0 8px var(--c); }
 .sprig { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 0 100% 0 100%; background: linear-gradient(135deg, #c9ffe9, #8fe3cf); transform: rotate(-45deg); box-shadow: 0 0 8px rgba(143,227,207,0.5); }
 .tl-row .sprig { margin: 0 6px; }
+/* the day's tune, written large beside the compass while she is in the trench */
+.today-tune { position: absolute; top: 28px; left: calc(50% + 112px); padding: 7px 16px 8px; border-radius: 999px; background: rgba(6,20,28,0.34); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.today-tune .tl-notes { gap: 11px; height: 38px; }
+.today-tune .tl-notes i { width: 15px; height: 15px; border-width: 2px; margin-bottom: calc(var(--h) * 5px); }
 /* a portrait day: one line over the camera's keys */
 .today-photo { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 20; padding: 7px 16px; border-radius: 999px; white-space: nowrap; font-size: 13px; letter-spacing: 0.03em; color: var(--ink-dim); background: rgba(6,18,26,0.5); border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; transition: color 0.25s, border-color 0.25s; }
 .today-photo.ok { color: var(--moon); border-color: rgba(244,230,189,0.55); }
@@ -449,6 +453,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 /* small quiet labels in the world: a follower's name, a plot's age */
 .today-tag { position: fixed; left: 0; top: 0; z-index: 11; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity 0.3s ease; will-change: transform, opacity; text-shadow: 0 1px 10px rgba(0,0,0,0.75); }
 .today-tag.name { font-family: var(--display); font-size: 14px; letter-spacing: 0.02em; color: #fff8e6; }
+.today-quiet .today-tag { opacity: 0 !important; transition: none; }
 .today-tag.plot { padding: 6px 12px 7px; border-radius: 10px; text-align: center; background: rgba(6,20,28,0.5); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .today-tag.plot b { display: block; font-family: var(--display); font-weight: 400; font-size: 15px; color: var(--moon); }
 .today-tag.plot span { font-size: 11.5px; letter-spacing: 0.03em; color: var(--ink-dim); }

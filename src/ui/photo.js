@@ -95,6 +95,7 @@ export class PhotoMode {
     // [album] the same frame goes into the scrapbook as a small print with a caption (src/album/scrapbook.js)
     if (G.album) { try { G.album.keep(canvas); } catch (e) { console.warn('the scrapbook did not take the picture', e); } }
     // [/album]
+    if (G.today) { try { G.today.onPhoto(G.camera); } catch (e) { /* the picture is kept either way */ } } // [today] a portrait for the day's card
     canvas.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement('a'), t = new Date(), p = (n) => String(n).padStart(2, '0');
