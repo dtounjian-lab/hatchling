@@ -48,7 +48,7 @@ function decal(scene, size, color, additive) {
 function gullShadow(scene) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6, 16, 16), decalTag(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uA: { value: 0 }, uSoft: { value: 0.3 }, uFlap: { value: 0 } },
-    vertexShader: 'varying vec2 vP; void main(){ vP = vec2(-position.x, position.z); vec4 mv = modelViewMatrix * vec4(position,1.0); mv.xyz *= 1.0 - min(0.14, 0.13 / max(0.4, -mv.z)); gl_Position = projectionMatrix * mv; } // (drawn a hand nearer the lens than it lies, so no ripple between two of its points cuts a hole in it)',
+    vertexShader: 'varying vec2 vP; void main(){ vP = vec2(-position.x, position.z); vec4 mv = modelViewMatrix * vec4(position,1.0); mv.xyz *= 1.0 - min(0.1, 0.07 / max(0.4, -mv.z)); gl_Position = projectionMatrix * mv; } // (drawn a hand nearer the lens than it lies, so no ripple between two of its points cuts a hole in it)',
     fragmentShader: /* glsl */ `uniform float uA, uSoft, uFlap; varying vec2 vP;
       float el(vec2 p, vec2 r){ float k = length(p / r); return (k - 1.0) * min(r.x, r.y); }
       void main(){

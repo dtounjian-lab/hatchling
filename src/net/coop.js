@@ -57,6 +57,8 @@ export class Coop {
       } else if (kind === 'td') {
         // today's outing: she started it, she is out there, she came back
         if (G.today) G.today.onEvent(data, from);
+      } else if (kind === 'pl') {
+        if (G.play) G.play.onEvent(data, from); // [play] the games for two
       } else if (kind === 'guide') {
         // one field guide for the two of them: what she has met is added to this book too
         if (G.album) { try { G.album.merge(data); } catch (e) { /* a note that does not fit is left out */ } }
@@ -71,12 +73,13 @@ export class Coop {
         if (G.state === 'play' && !this.world.inFinale) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
       }
     };
-    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); if (G.today) G.today.onShared(patch); };
+    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); if (G.today) G.today.onShared(patch); if (G.play) G.play.onShared(patch); };
     // the reef garden the room keeps: as it stands on joining, and after every change
     N.on.garden = (g, ev) => { if (G.garden) G.garden.onRoom(g, ev); };
     N.on.welcome = (m) => {
       if (G.garden) G.garden.onRoom(m.garden || null, null);
       if (G.today) G.today.onWelcome(m);
+      if (G.play) G.play.onWelcome();
       // (a room she can come back to: its garden is kept under its code)
       try { localStorage.setItem('hatchling.room', N.code); } catch (e) { /* storage unavailable */ }
       this.refreshPanel();
@@ -320,9 +323,11 @@ export class Coop {
     if (G.state !== 'play') return;
     this.world.update(dt);
     // anyone can chirp, spin and blow a heart, alone too
-    if (I.tap('Digit1')) this.emote('chirp');
-    if (I.tap('Digit2')) this.emote('spin');
-    if (I.tap('Digit3')) this.emote('heart');
+    if (!(G.play && (G.play.picking || (G.play.cur && G.play.cur.ownKeys)))) {
+      if (I.tap('Digit1')) this.emote('chirp');
+      if (I.tap('Digit2')) this.emote('spin');
+      if (I.tap('Digit3')) this.emote('heart');
+    }
     P.reach = this.on && I.down('KeyF');
     if (!this.on || !who || !who.visible) { this.linkK = Math.max(0, this.linkK - dt * 3); P.linkBoost = 1 + 0.32 * this.linkK; this.partnerCaught = false; return; }
     // (generous, and sticky once held: each sees the other a tenth of a second in the past)

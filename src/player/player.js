@@ -33,6 +33,7 @@ export class Player {
     this.alive = true;
     this.invuln = 0;
     this.aloft = 0; this.rushT = 0; this.hopT = 0;
+    this.fair = false; this.mod = 1; this.turnMod = 1; this.dashRest = 2.3; this.airHook = null; // [play] a game may make her quicker, nimbler, or fly her itself
     this.safe = false;
     this.hidden = false;
     this.ext = new THREE.Vector3();
@@ -66,10 +67,12 @@ export class Player {
     return lerp(hatch, 2.0 * s, Math.pow(this.growth, 0.85));
   }
   get maxSpeed() {
+    // [play] (in a game for two both are the same turtle)
+    if (this.fair) return 8 * (this.slowT > 0 ? 0.6 : 1) * (this.linkBoost || 1) * (this.mod || 1);
     const airBoost = 1 + 0.15 * smoothstep(0.75, 1, this.breath);
-    return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1) * (this.trait ? this.trait.speed : 1);
+    return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1) * (this.mod || 1) * (this.trait ? this.trait.speed : 1);
   }
-  get turnRate() { return lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1); }
+  get turnRate() { return this.fair ? 1.95 * (this.turnMod || 1) : lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1) * (this.turnMod || 1); }
   get breathCap() { return lerp(40, 115, this.growth) * this.species.stats.dive * 10; }
   get maxHealth() { return 100 * this.species.stats.health; }
   // (a hatchling's crawl is a scramble of a few body lengths a second: the beach is a long way for her)
@@ -263,7 +266,7 @@ export class Player {
     if (vIn) this.vel.y += vIn * vmax * 0.55 * dt;
     if (I.dash && this.dashCD <= 0) {
       this.vel.addScaledVector(fwd, vmax * 1.15);
-      this.dashT = 0.6; this.dashCD = 2.3;
+      this.dashT = 0.6; this.dashCD = this.dashRest;
       this.game.onDash();
     }
     if (this.dashT > 0) this.vel.addScaledVector(fwd, vmax * 1.2 * dt);
@@ -333,9 +336,12 @@ export class Player {
     this.vel.multiplyScalar(1 - 0.08 * dt);
     this.pos.addScaledVector(this.vel, dt);
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    this.pitch = damp(this.pitch, Math.atan2(this.vel.y, hs), 5, dt);
     this.airT = (this.airT || 0) + dt;
-    this.roll = damp(this.roll, Math.sin(this.airT * 4.5) * 0.45, 5, dt);
+    if (this.airHook) this.airHook(dt, this); // [play] (the breach contest: she turns as she is told)
+    else {
+      this.pitch = damp(this.pitch, Math.atan2(this.vel.y, hs), 5, dt);
+      this.roll = damp(this.roll, Math.sin(this.airT * 4.5) * 0.45, 5, dt);
+    }
     this.stroke += dt * 0.6;
     this.amp = damp(this.amp, 0.7, 4, dt);
     this.glide = damp(this.glide, 0.2, 4, dt);

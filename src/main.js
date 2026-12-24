@@ -846,6 +846,7 @@ class Game {
     // (in the nest nothing of the world above is drawn: it has no underside, and must not be seen through the sand)
     const hid = this.buried ? this.hideWorld() : null;
     this.post.render(dt);
+    if (this.play) this.play.afterFrame(); // [play] a print of this very frame, if a game asked for one
     if (hid) for (const o of hid) o.visible = true;
   }
   hideWorld() {
@@ -957,6 +958,7 @@ class Game {
     if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? 2.5 : 0;
     this.updateWorld(dt);
     this.rig.update(dt, P, this.time);
+    if (this.play) this.play.late(); // [play]
     this.updateAudio(dt);
     this.hudTimer -= dt;
     if (this.hudTimer <= 0 && this.state === 'play') { this.hudTimer = 0.1; this.updateHUD(); }

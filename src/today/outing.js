@@ -53,11 +53,14 @@ export class Outing extends Chapter {
     G.hud({ meters: true, growth: false, diet: false });
     G.ui.setChapter(`Today  ·  ${dateLabel(day)}`);
     G.ui.prompt(''); G.ui.hold(null); G.ui.compass(null); G.ui.harmony(null); G.ui.warn(0);
-    G.ui.tips('<b>Tab</b> the next thing to do<br><b>E</b> bite a strand, plant a cutting<br><b>P</b> the camera<br><b>Esc</b> pause, and the way back to the beach');
+    G.ui.tips('<b>Tab</b> the next thing to do<br><b>E</b> bite a strand, plant a cutting<br><b>T</b> play a game<br><b>P</b> the camera<br><b>Esc</b> pause, and the way back to the beach');
     this.tipT = 22;
     this.foodT = 0;
     T.beginOuting();
     this.ready = true;
+    // [play] a game picked on the title screen: everything is dark already, so it is set out here and now
+    const next = T.playNext; T.playNext = null;
+    if (next && G.play) { G.play.prepare({ ...next, wait: true }); return; }
     (async () => {
       G.showCard({ num: `Today  ·  ${dateLabel(day)}`, title: Outing.meta.title, sub: Outing.meta.sub });
       await G.sleep(0.5);
@@ -82,6 +85,7 @@ export class Outing extends Chapter {
       const zid = ['reef', 'reef', 'kelp', 'open', 'deep'][zoneIndexAt(P.pos.z, P.pos.y)];
       G.food.ensureNear(P, dietGuide(G.species, 1).full, zid, 6);
     }
+    if (G.play && G.play.on) { if (this.tipT > 0) { this.tipT = 0; } G.play.update(dt); return; } // [play]
     T.updateOuting(dt);
   }
 
@@ -93,6 +97,7 @@ export class Outing extends Chapter {
 
   exit() {
     const G = this.game, P = G.player;
+    if (G.play) { G.play.leaving = true; G.play.leave(true); G.play.leaving = false; } // [play]
     G.today.endOuting();
     G.ui.compass(null); G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
     P.bounds = null; P.depthLimit = -1e9; P.entangled = null;

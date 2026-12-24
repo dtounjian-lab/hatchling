@@ -21,6 +21,7 @@ import { TODAY, dayKey, validDay, dateLabel, missionsFor, MISSIONS } from './day
 import { makeMission } from './missions.js';
 import { Garden } from './garden.js';
 import { Followers } from './followers.js';
+import { Play } from '../play/play.js';
 
 const KEY = 'hatchling.today';
 const HINT_AFTER = 90; // seconds without progress before a gentle hint
@@ -49,6 +50,8 @@ export class Today {
     this.store = loadStore();
     this.garden = game.garden = new Garden(game, this);
     this.followers = game.followers = new Followers(game, this);
+    this.playNext = params.get('play') ? { id: params.get('play'), n: 1, seed: 7 } : null; // [play] (a test may go straight to a game)
+    this.play = new Play(game);
     this.garden.onChange = () => { this.refreshCard(); this.refreshList(); };
     this.missions = [];
     this.outingDay = null; // the date of the outing she is on (it does not change at midnight)
@@ -120,7 +123,7 @@ export class Today {
       <button class="today-go">Swim today's sea</button>
       <div class="today-foot"></div>`));
     const left = document.querySelector('.title-left');
-    if (left) left.appendChild(card);
+    if (left) { left.appendChild(card); left.appendChild(this.play.titleRow()); }
     this.cardDate = card.querySelector('.today-date'); this.cardRow = card.querySelector('.today-row');
     this.goBtn = card.querySelector('.today-go'); this.cardFoot = card.querySelector('.today-foot');
     // the checklist on the HUD (it comes and goes with the HUD)
@@ -214,12 +217,14 @@ export class Today {
 
   // ---------------------------------------------------------------- going out, and coming back
   // from the card. (fromNet: her partner started it, and both go)
-  start(fromNet = false, d = null) {
+  start(fromNet = false, d = null, g = null) {
     const G = this.game, N = G.net;
     if (G.state !== 'title' || this.starting) return false;
     if (this.waiting) return true;
     const day = validDay(d) ? d : this.partnerIn && validDay(this.partnerDay) ? this.partnerDay : this.day;
-    if (!fromNet && N.active) N.event('td', { k: 'go', d: day });
+    // [play] (a game picked on the card goes with them)
+    if (fromNet && g) this.playNext = g;
+    if (!fromNet && N.active) N.event('td', { k: 'go', d: day, g: this.playNext });
     // the sea may still be arriving behind the title: the button says so, and she goes the moment it is in
     if (!G.seaLoaded && G.seaReady) {
       this.waiting = day; this.cardKey = '';
@@ -398,6 +403,12 @@ export class Today {
     if (!quiet) G.resume();
   }
 
+  // [play] while a game is on, the day's list, its compass and the hatchlings who tag along step aside
+  quietly(v) {
+    if (v) { this.followers.end(); this.list.classList.add('hidden'); this.game.ui.setObjective(''); this.tuneEl.classList.add('hidden'); }
+    else { this.followers.begin(); this.list.classList.remove('hidden'); this.quietT = 0; this.listHtml = ''; this.refreshList(); this.game.ui.setObjective(this.objective()); }
+  }
+
   // a few motes strung along the first stretch of a path (the pale lights to a find, the nudge of a hint)
   trail(path, color, n = 9) {
     if (!path || path.length < 2) return;
@@ -539,7 +550,7 @@ export class Today {
     if (!data) return;
     if (data.k === 'go') {
       this.partnerIn = true; this.partnerDay = data.d;
-      if (G.state === 'title') this.start(true, data.d);
+      if (G.state === 'title') this.start(true, data.d, data.g);
       else if (G.state === 'play' && G.chapterIndex !== TODAY) G.ui.toast(`${who ? who.name : 'Your partner'} went to swim today's sea. Esc, to join her`, 'good');
     } else if (data.k === 'in') { this.partnerIn = true; this.partnerDay = data.d; }
     else if (data.k === 'out') this.partnerIn = false;
