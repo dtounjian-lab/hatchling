@@ -131,8 +131,13 @@ export class TurtleCrowd {
     }
     this.hiddenApplied = false;
     const P = this.pose;
+    // (which shells and heads have anyone in them this frame: the rest are not drawn at all.
+    // A clutch is one species, so on the beach three of the four shells and one of the two heads sit out.)
+    const used = (this.used = this.used || {});
+    for (const k in used) used[k] = false;
     for (const a of this.agents) {
       const i = a.i;
+      if (a.active) { used['shell_' + (this.shells[a.sp.id] ? a.sp.id : 'loggerhead')] = true; used['head_' + (a.sp.headType === 'hooked' ? 'hooked' : 'normal')] = true; }
       for (const k in this.shells) this.shells[k].setMatrixAt(i, ZERO);
       for (const k in this.heads) this.heads[k].setMatrixAt(i, ZERO);
       if (!a.active) {
@@ -171,7 +176,7 @@ export class TurtleCrowd {
     for (const k in M) {
       const n = k === 'eye' ? (hi + 1) * 2 : hi + 1;
       M[k].count = n;
-      M[k].visible = n > 0;
+      M[k].visible = n > 0 && !((k.startsWith('shell_') || k.startsWith('head_')) && !used[k]);
       M[k].instanceMatrix.needsUpdate = true;
     }
   }

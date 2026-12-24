@@ -336,7 +336,9 @@ export function createBeach(scene) {
         h.position.set(x, groundHeight(x, z) + 0.1, z);
         h.rotation.y = Math.PI + rr(-0.09, 0.09);
         h.scale.setScalar(sc);
-        h.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        // (the houses and the dune plants shade the beach through the skyline strip, not the shadow map:
+        // drawn into it they cost half a million triangles a frame for shadows that fall outside its box)
+        h.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; o.userData.shadowDone = true; } });
         group.add(h);
         placed.push([x, z, sc, kinds[i % kinds.length].name]);
       });
@@ -351,7 +353,7 @@ export function createBeach(scene) {
           _m.compose(_p.set(home[0], (y0 + y1) / 2 - 0.45, z), _q, _s.set(1, 1, 1.02));
           im.setMatrixAt(i, _m);
         }
-        im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();
+        im.castShadow = false; im.receiveShadow = true; im.userData.shadowDone = true; im.computeBoundingSphere();
         group.add(im);
       }
     }
@@ -419,7 +421,7 @@ export function createBeach(scene) {
           im.setMatrixAt(k++, _m);
         }
         im.count = k;
-        im.castShadow = name !== 'dune_grass_clump'; im.receiveShadow = true;
+        im.castShadow = false; im.receiveShadow = true; im.userData.shadowDone = true;
         im.frustumCulled = false;
         group.add(im);
       }

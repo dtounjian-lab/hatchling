@@ -36,6 +36,7 @@ export class Eggs {
     this.max = max;
     this.list = [];
     for (let i = 0; i < max; i++) { this.mesh.setMatrixAt(i, ZERO); this.list.push({ i, on: false, pos: new THREE.Vector3(), r: 0.16, wob: 0, crack: 0, rot: new THREE.Euler() }); }
+    this.mesh.count = 0; this.mesh.visible = false;
     scene.add(this.mesh);
   }
   clear() { for (const e of this.list) e.on = false; this.sync(); }
@@ -57,6 +58,11 @@ export class Eggs {
       this.mesh.setMatrixAt(e.i, _m);
       this.crack[e.i] = e.crack;
     }
+    // (draw only as far as the last egg in use, and nothing at all when there are none)
+    let hi = -1;
+    for (const e of this.list) if (e.on) hi = e.i;
+    this.mesh.count = hi + 1;
+    this.mesh.visible = hi >= 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.geometry.attributes.aCrack.needsUpdate = true;
   }

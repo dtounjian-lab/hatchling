@@ -10,6 +10,7 @@ import { Assets } from '../core/assets.js';
 import { beachY, groundNormal } from './terrain.js';
 import { shellMask, wrackMask, dampMask } from './sand.js';
 import { mulberry32, clamp } from '../core/util.js';
+import { simplified, simplifierReady } from '../core/simplify.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
@@ -142,6 +143,7 @@ export class Debris {
 
   // Swap the placeholders for the modeled kit (real-size meshes named as in tools/notes/props.md).
   async loadKit(files = ['beach_props']) {
+    await simplifierReady;
     const found = {};
     for (const f of files) {
       if (!(await Assets.exists(`models/${f}.glb`))) continue;
@@ -163,7 +165,9 @@ export class Debris {
       }
       const m = found[name];
       if (!m) continue;
-      const g = m.geometry.clone();
+      // (a scanned shell the size of a fingernail does not need two thousand triangles: about seven hundred hold its outline)
+      const tris = m.geometry.index ? m.geometry.index.count / 3 : 0;
+      const g = tris > 900 && /^shell_|sand_dollar|pebble_/.test(name) ? simplified(m.geometry, Math.max(0.3, 700 / tris), 0.03) : m.geometry.clone();
       g.computeBoundingBox();
       const bb = g.boundingBox, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), h = bb.max.y - bb.min.y;
       const flat = /wrack|sargassum|litter/.test(name);
@@ -283,7 +287,8 @@ export class Landmarks {
     const place = (name, list, opts = {}) => {
       const src = kit[name];
       if (!src || !list.length) return null;
-      const geo = src.geometry.clone();
+      // (things only ever seen from across the beach carry a fraction of their triangles)
+      const geo = opts.keep ? simplified(src.geometry, opts.keep, 0.08) : src.geometry.clone();
       geo.computeBoundingBox();
       const bb = geo.boundingBox, ly = bb.max.y - bb.min.y, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
       const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3, tint: opts.tint }), list.length);
@@ -309,7 +314,7 @@ export class Landmarks {
     place('seagrass_wrack', wrack(22, 3.0, 5.5), { alpha: true, sink: 0.02, dust: 0.3, cast: false, tint: 0x9a917c });
     // the dunes: sea oats in drifts, thinning toward the open beach
     const oats = (n) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const x = r(-150, 150), z = r(74, 150); const dens = clamp((z - 74) / 14, 0.15, 1) * (0.55 + 0.45 * Math.sin(x * 0.09 + z * 0.05)); if (rnd() < dens) out.push([x, z, r(2.2, 3.8)]); } return out; };
-    this.oats = [place('sea_oats_a', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0 }), place('sea_oats_b', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0 })];
+    this.oats = [place('sea_oats_a', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0, keep: 0.3 }), place('sea_oats_b', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0, keep: 0.3 })];
     place('beach_morning_glory', Array.from({ length: 26 }, () => [r(-60, 60), r(70, 84), r(3, 5)]), { alpha: true, cast: false, dust: 0 });
     place('sea_grape_leaf_litter', Array.from({ length: 30 }, () => [r(-60, 60), r(58, 90), r(3, 5)]), { alpha: true, cast: false, dust: 0.3 });
     // a slatted sand fence along the dune toe, with gaps
