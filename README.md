@@ -13,11 +13,21 @@ Swimming is momentum based: each flipper stroke surges forward and then glides. 
 1. **Hatching.** Inside the egg, in the dark. Cut the shell, push free, and climb with the clutch toward a small circle of pre-dawn sky.
 2. **The Run to the Sea.** The full moon is setting over the Gulf: follow it. Gulls telegraph their dives with a shadow and a cry, ghost crabs wait at their burrows, and driftwood, shells and seaweed are cover. Porch lights on the dune houses pull hatchlings the wrong way. Fossil shark teeth and sea glass lie along the tide lines.
 3. **Breaking the Surf.** First light comes over the dunes behind you. Dive under the breaking waves, ride the pull between them and escape a riptide. Look back from the first swells and the island is glowing.
-4. **Growing Up.** Four seamless zones: Casey Key Reef, the Sargassum Line (the lost years), the Open Gulf and the Florida Escarpment. Food in your diet sparkles and keeps turning up near you. The goal line tells you how many meals until your next stage, and a compass points to the next zone once you outgrow one. Along the way: a ghost net drifts in, bottlenose dolphins pass by, currents speed you up, and in the dark deep a shark circles above.
+4. **Growing Up.** Four seamless zones: Casey Key Reef, the Sargassum Line (the lost years), the Open Gulf and the Florida Escarpment. Out past the weed a dark trench full of glowing jellyfish (they ring when you brush them) leads down to a freighter a century under the Gulf: five things her crew left behind are hidden in her, different every life, there are pockets of old air to breathe in, and the captain's cabin opens to a tune. Food in your diet sparkles and keeps turning up near you. The goal line tells you how many meals until your next stage, and a compass points to the next zone once you outgrow one. Along the way: a ghost net drifts in, bottlenose dolphins pass by, currents speed you up, and in the dark deep a shark circles above.
 5. **The Gathering.** Sixty turtles of all five species flock around you (boids). Lead them until the harmony meter fills.
-6. **Finding a Mate.** A short courtship dance, circling and rising together toward the light.
+6. **Finding a Mate.** Two males turn toward her: a swift young one and a big old one. She chooses, and they circle and rise together toward the light.
 7. **The Journey Home.** Follow the magnetic shimmer and compass home as the sun sets over the Gulf behind you (on a rare clear evening, watch for the green flash). Dive under boat lanes (a red edge glow warns of an incoming hull), avoid gill nets, and free a young Kemp's Ridley trapped in a ghost net.
 8. **Nesting.** Crawl up the same beach at dusk as the full moon rises behind the dunes. Dig, lay and cover the nest. Sixty nights later, a new wave of hatchlings races to the sea. The results screen shows how many of her siblings made it.
+
+## One life hands to the next
+
+Three things a mother decides shape her daughter's first hour: her mate (daughters are quicker, or harder for a crab to hold), where she nests (by the dunes every egg survives and the crawl is long; on the open beach the dash is short but the tide takes part of the clutch), and what she ate (every piece of plastic costs eggs). The next life hatches from that nest, with that clutch. It is kept in your browser only.
+
+## Two turtles
+
+"Play together" on the title makes a private link. Whoever opens it shares the room: no accounts, two seats. Hatch side by side and grow up together, free each other from crabs, gulls and nets, hold flippers (F) to swim faster, and talk with a chirp, a spin and a heart of bubbles (1, 2, 3). In the wreck one of you holds the chart and the other the bosun's list.
+
+P is the camera: photo mode stops the world, frees the lens and saves a picture.
 
 ## Species
 
@@ -37,9 +47,10 @@ Food in your diet gives full growth, other food gives little or none. The HUD sh
 - Sky: [@takram/three-atmosphere](https://github.com/takram-design-engineering/three-geospatial) and three-clouds, with the atmosphere tables generated at startup. Volumetric clouds light the scene, shade the ground and the sea, and are baked into the reflection cube. Sun and moon positions come from [astronomy-engine](https://github.com/cosinekitty/astronomy).
 - Sand: four scanned PBR sets in array textures with an anti-tiling second lobe, a displaced near-field patch, a grain layer, and a persistent deformation map for tracks, pits and footprints.
 - Sea: FFT ocean, a surf and swash model shared between the shader and the game code (so the turtle rides the water that is drawn), foam, refraction against the scene, Snell's window from below.
-- Instancing for debris, coral, kelp, fish schools, food, the turtle crowd, eggs and particles.
+- Under the sea: a water column that fades each color at its own rate, limestone ledges and seagrass from a kit sculpted for the game, boid schools of modelled fish, glass jellyfish, sargassum that rides the swell, and a shipwreck with real collision, air pockets and light shafts. The sea loads behind the title, so the beach is playable after about 33 MB.
+- Instancing for debris, reef life, weed, fish schools, food, the turtle crowd, eggs and particles.
 - Three quality tiers, chosen automatically. Adaptive resolution keeps the frame rate steady.
-- Two-player rooms (in progress): a Cloudflare Durable Object relays two turtles over WebSockets.
+- Two-player rooms: a Cloudflare Durable Object per room relays two turtles over WebSockets and keeps what they share (the chapter, the hunt).
 
 ## Code layout
 
@@ -54,8 +65,9 @@ src/
   player/              turtle model and rig, player controller, camera rig
   creatures/           fish, food, jellyfish, sharks, anglerfish, whale,
                        gulls and ghost crabs, boats and nets, turtle crowd
-  net/                 two-player room client and the remote turtle
-  chapters/            the eight chapters
+  net/                 two-player room client, the remote turtle, co-op play
+  chapters/            the eight chapters, and the wreck's treasure hunt
+  lineage.js           what one life hands to the next
   audio/               procedural ambience, music and sound effects
   ui/                  HUD, cards, menus and styles
 ```
