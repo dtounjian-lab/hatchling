@@ -432,9 +432,12 @@ class Game {
   // Which of the good skies this stretch of her life has. Chosen from the world seed, so every
   // run differs and both players of a room see the same clouds.
   setSky(slot) {
-    const pools = { dawn: ['cirrus', 'fair', 'cirrus', 'towering'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['cirrus', 'towering', 'broken', 'cirrus'] };
+    const pools = { dawn: ['veil', 'cirrus', 'veil', 'fair'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'towering', 'cirrus', 'veil', 'broken'] };
     const r = mulberry32(this.worldSeed ^ (slot.length * 7919 + slot.charCodeAt(0) * 104729));
     const name = pools[slot] ? pools[slot][Math.floor(r() * pools[slot].length)] : slot;
+    // a rare evening: an open horizon and the right air for the green flash
+    this.skyfx.flashOn = slot === 'dusk' && ['veil', 'cirrus', 'clear'].includes(name) && r() < 0.3;
+    this.flashSeen = false;
     this.skyfx.setSkyType(name, [r() * 4 - 2, r() * 4 - 2]);
     return name;
   }
@@ -642,6 +645,8 @@ class Game {
     cd.y += eta * ci - Math.sqrt(Math.max(k, 0));
     cd.normalize();
     this.skyfx.updateCloudShadows(this.camera, this.atmos.real && !this.atmos.underwater);
+    this.skyfx.updateFlash(this.camera, this.atmos.real && !this.atmos.underwater);
+    if (this.skyfx.flashK > 0.5 && !this.flashSeen && this.state === 'play') { this.flashSeen = true; this.ui.toast('The green flash. Sailors wait a lifetime to see it', 'good'); }
     this.skyCube.update(this.camera.position, this.atmos);
     this.skyCube.updateEnv(this.camera.position, this.atmos.underwater, dt);
     this.water.update(this.camera.position, {
@@ -783,8 +788,8 @@ class Game {
     this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : lerp(0.72, 1.15, this.day), !under && this.atmos.real ? this.skyfx.wb : null);
     // on the sand the lens is a macro lens at a hatchling's eye level: the far beach falls softly out of focus
     const small = clamp(1 - (P.size - 0.34) / 1.2, 0, 1);
-    // (at night the lens stops down: the moon stays a disc and the stars stay points)
-    this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? (1.2 + 3.0 * small) * (1 - 0.8 * (this.atmos.night || 0)) : 1.0;
+    // (at night and with the sun on the horizon the lens stops down: the moon and the sun stay discs, the stars points)
+    this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? (1.2 + 3.0 * small) * (1 - 0.8 * Math.max(this.atmos.night || 0, this.atmos.grade.gold || 0)) : 1.0;
     this.post.ao.radius = clamp(P.size * 0.55, 0.14, 1.4);
 
     const underPlayer = P.mode === 'swim';

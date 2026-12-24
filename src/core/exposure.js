@@ -39,7 +39,7 @@ const ADAPT = /* glsl */ `
 `;
 
 const APPLY = /* glsl */ `
-  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp; uniform vec3 uWB;
+  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp; uniform vec3 uWB; uniform float uMagenta; uniform float uGold;
   in vec2 vUv;
   layout(location = 0) out vec4 o;
   void main(){
@@ -52,6 +52,21 @@ const APPLY = /* glsl */ `
     // single NaN or infinite pixel can never be smeared into a black frame
     // white balance (see SkyFX.wb): the camera's, not the light's
     vec3 rgb = clamp(c.rgb * e * uWB, 0.0, 380.0);
+    // The sky model (three wavelengths) runs short of green in low light, so its warm tones come out rose and
+    // its cool tones violet. Wherever green dips below both red and blue, lean it back: rose toward the orange
+    // and gold of a real low sun, violet toward the blue of real shade and twilight. Nothing else is touched.
+    {
+      float rb = (rgb.r - rgb.b) / max(rgb.r + rgb.b, 1e-5);
+      float d = max(0.0, mix(min(rgb.r, rgb.b), 0.5 * (rgb.r + rgb.b), 0.35) - rgb.g) * uMagenta;
+      float warm = smoothstep(-0.12, 0.12, rb);
+      rgb.g += d * mix(0.8, 0.6, warm);
+      rgb.b -= d * 0.9 * warm;
+      rgb.r -= d * 0.7 * (1.0 - warm);
+      // with the sun low, what is warm goes to gold (the blue in it is the model's, not the evening's);
+      // what is cool (the sky overhead, the shade) is left alone
+      rgb.b *= 1.0 - 0.34 * uGold * smoothstep(0.02, 0.3, rb);
+      rgb = max(rgb, 0.0);
+    }
     o = vec4(mix(rgb, vec3(0.0), isnan(rgb)), c.a);
   }
 `;
@@ -77,7 +92,7 @@ export class ExposurePass extends Pass {
     this.adaptMat = mk(ADAPT, { tLum: { value: this.lum.texture }, tPrev: { value: null }, uDt: { value: 0 }, uLod: { value: 6 }, uReset: { value: 1 } });
     this.applyMat = mk(APPLY, {
       tInput: { value: null }, tAdapted: { value: null },
-      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
+      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uMagenta: { value: 0 }, uGold: { value: 0 },
     });
     this.uniforms = this.applyMat.uniforms;
   }

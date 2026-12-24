@@ -32,6 +32,10 @@ export const SKY_TYPES = {
     { channel: 'r', altitude: 700, height: 600, densityScale: 0.22, weatherExponent: 1.7, shadow: true },
     { channel: 'b', altitude: 8500, height: 700, densityScale: 0.004, shapeAmount: 0.5, shapeDetailAmount: 0, coverageFilterWidth: 0.5 },
     { channel: 'a', altitude: 10500, height: 400, densityScale: 0.0005, shapeAmount: 0.35, shapeDetailAmount: 0, coverageFilterWidth: 1 } ] },
+  // high cloud only: streaks and veils that catch the color while the horizon stays open (dawn and sunset)
+  veil: { coverage: 0.33, layers: [
+    { channel: 'b', altitude: 8200, height: 800, densityScale: 0.005, shapeAmount: 0.55, shapeDetailAmount: 0, coverageFilterWidth: 0.55 },
+    { channel: 'a', altitude: 10800, height: 450, densityScale: 0.0008, shapeAmount: 0.35, shapeDetailAmount: 0, coverageFilterWidth: 1 } ] },
   broken: { coverage: 0.62, layers: [
     { channel: 'g', altitude: 1100, height: 550, densityScale: 0.3, weatherExponent: 0.6, shapeAlteringBias: 0.5, coverageFilterWidth: 0.35, shadow: true },
     { channel: 'r', altitude: 1000, height: 450, densityScale: 0.25, weatherExponent: 0.8, coverageFilterWidth: 0.4, shadow: true } ] },
@@ -49,7 +53,11 @@ export const CS = {
   uCsCount: { value: 0 }, uCsNear: { value: 0.05 }, uCsFar: { value: 1 },
   uCsTopRadius: { value: 1 }, uCsCenter: { value: new THREE.Vector3() }, uCsSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uCsStrength: { value: 0.86 },
+  // the land's skyline east of the beach (dune crest, houses), as heights along x: with the sun or the moon low
+  // behind it, the beach lies in its shadow and the light comes through the gaps between the houses
+  uSkyline: { value: null }, uSkylineP: { value: new THREE.Vector4(0, 1, 132, 0) },
 };
+export function setSkyline(tex, x0, width, z) { CS.uSkyline.value = tex; CS.uSkylineP.value.set(x0, 1 / width, z, tex ? 1 : 0); }
 // fraction of the key light that gets through the clouds to a world position
 export const GLSL_CLOUD_SHADOW = /* glsl */ `
   uniform highp sampler2DArray uCsMap;
@@ -62,7 +70,21 @@ export const GLSL_CLOUD_SHADOW = /* glsl */ `
     vec4 s = texture(uCsMap, vec3(uv, float(layer)));
     return min(s.b, s.g * max(0.0, distToTop - s.r));
   }
-  float cloudShadow(vec3 wp) {
+  uniform sampler2D uSkyline; uniform vec4 uSkylineP;
+  float horizonShadow(vec3 wp) {
+    if (uSkylineP.w < 0.5 || uCsSunDir.z < 0.03 || wp.z > uSkylineP.z - 4.0) return 1.0;
+    float t = (uSkylineP.z - wp.z) / uCsSunDir.z;
+    vec3 hit = wp + uCsSunDir * t;
+    float u = (hit.x - uSkylineP.x) * uSkylineP.y;
+    if (u < 0.0 || u > 1.0) return 1.0;
+    float h = texture2D(uSkyline, vec2(u, 0.5)).r * 40.0;
+    // the edge of the shadow softens with distance (the sun is a disc, the moon too)
+    float soft = 0.25 + t * 0.006;
+    return smoothstep(-soft, soft, hit.y - h);
+  }
+  float cloudShadow0(vec3 wp);
+  float cloudShadow(vec3 wp) { return cloudShadow0(wp) * horizonShadow(wp); }
+  float cloudShadow0(vec3 wp) {
     if (uCsCount == 0) return 1.0;
     vec3 a = wp - uCsCenter;
     float b = dot(uCsSunDir, a);
@@ -161,12 +183,12 @@ export class SkyFX {
     this.cloudsOn = true;
     this.skyType = '';
     this.exposureCfg = { key: 1.2, adapt: 0.82, min: 0.2, max: 4e6 };
-    this.moonCfg = { below: -8.5, boost: 60, disc: 3.5 };
+    this.moonCfg = { below: -8.5, boost: 26, disc: 3.5 };
     this.info = { sunEl: 0, moonEl: 0, useMoon: false, E: 1, exposure: 1 };
     // what the rest of the game reads (world space, pre-exposed units)
     this.sunW = new THREE.Vector3(0, 1, 0); this.moonW = new THREE.Vector3(0, 1, 0); this.keyW = new THREE.Vector3(0, 1, 0);
     this.sunIrr = new THREE.Color(); this.moonIrr = new THREE.Color(); this.keyIrr = new THREE.Color();
-    this.wb = new THREE.Vector3(1, 1, 1); this.wbCfg = { tint: 0.85, temp: 0.24 };
+    this.wb = new THREE.Vector3(1, 1, 1); this.wbCfg = { tint: 0.3, temp: 0.2 };
     this.skyIrr = 0;
     this.version = 0; // bumps when the cube finishes a round (for the PMREM refresh)
     this.cubeEvery = 2;
@@ -282,6 +304,12 @@ export class SkyFX {
     this.live = !!q;
     if (q) {
       this.clouds.qualityPreset = q;
+      // (finer steps than the library's "high": the grain on cloud edges is its coarse first step; and a
+      // little more history in the resolve)
+      if (q === 'high') { try { this.clouds.clouds.minStepSize = 22; } catch (e) { /* older library: keep the preset */ } }
+      // (thin the ground haze: the sun must be able to reach the sea horizon as a disc)
+      try { this.clouds.cloudsPass.currentMaterial.uniforms.hazeDensityScale.value = 1.1e-5; } catch (e) { /* keep the default */ }
+      try { const rm = this.clouds.cloudsPass.resolveMaterial; if (rm && rm.uniforms.temporalAlpha) { rm.uniforms.temporalAlpha.value = 0.07; rm.uniforms.varianceGamma.value = 2.5; } } catch (e) { /* keep defaults */ }
       this.shafts = !!t.cloudShafts;
       this.clouds.lightShafts = this.shafts;
       this.clouds.shadow.cascadeCount = t.cloudCascades || 3;
@@ -294,6 +322,36 @@ export class SkyFX {
     if (this.ready && this.cube && this.cube.size !== size) { this.cube.dispose(); this.cube = null; }
     if (this.ready && !this.cube) this.cube = new SkyCubeBaker(this, size);
     if (this.cube) this.cube.clouds.qualityPreset = t.cubeClouds || 'low', this.cube.tuneShadows();
+  }
+
+  // The green flash: for a second or two as the last sliver of the sun goes under a clear sea horizon, its top
+  // edge turns emerald. Rare (the horizon must be open, and the air must cooperate): `this.flashOn` is decided
+  // per run by the game.
+  updateFlash(camera, on) {
+    if (!this.flash) {
+      const m = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false,
+        uniforms: { uK: { value: 0 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uK; varying vec2 vUv; void main(){ vec2 p = (vUv - 0.5) * vec2(2.0, 2.0); float a = exp(-dot(p * vec2(1.0, 2.6), p * vec2(1.0, 2.6)) * 3.2); gl_FragColor = vec4(vec3(0.12, 1.0, 0.42) * a * uK, 1.0); }',
+      });
+      this.flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+      this.flash.frustumCulled = false; this.flash.renderOrder = 1003; this.flash.visible = false; this.flash.userData.layerDone = true; this.flash.userData.shadowDone = true;
+      this.scene.add(this.flash);
+      this.flashOn = false; this.flashK = 0;
+    }
+    const el = this.info ? this.info.sunEl : 90;
+    // the sun's disc is half a degree across: its top edge is at the horizon when its center is a quarter below
+    const k = on && this.flashOn && this.sunW.z < 0 ? smooth(-0.12, -0.24, el) * (1 - smooth(-0.34, -0.46, el)) : 0;
+    this.flashK = k;
+    this.flash.visible = k > 0.002;
+    if (!this.flash.visible) return;
+    const D = camera.far * 0.6;
+    const dir = (this._fd ||= new THREE.Vector3()).copy(this.sunW); dir.y = Math.max(dir.y, 0) + 0.0035; dir.normalize();
+    this.flash.position.copy(camera.position).addScaledVector(dir, D);
+    this.flash.quaternion.copy(camera.quaternion);
+    this.flash.scale.set(D * 0.012, D * 0.006, 1);
+    this.flash.material.uniforms.uK.value = k * 12;
   }
 
   // a sky type and, optionally, where in the weather map this run's clouds come from
@@ -353,10 +411,8 @@ export class SkyFX {
       const I = (this.illum ||= new THREE.Color());
       I.setRGB((keyUnit.r * sinK + c0.x * sk) * lightGain, (keyUnit.g * sinK + c0.y * sk) * lightGain, (keyUnit.b * sinK + c0.z * sk) * lightGain);
       if (useMoon) { Pb.sunDirection.copy(sunE); Pb.update(); I.r += c0.x * sk; I.g += c0.y * sk; I.b += c0.z * sk; }
-      // White balance. The three-wavelength sky model runs short of green: left alone, daylight is pinkish, sunset
-      // is rose where it should be gold and twilight is magenta where it should be blue. The tint (green against
-      // magenta) is corrected almost fully; the warm-cool axis is left nearly alone, so golden hour stays golden
-      // and the blue hour stays blue.
+      // White balance: a mild one, as a camera set to daylight would apply. (The sky model's shortage of green
+      // is handled per pixel in the exposure pass, where warm and cool tones can be treated differently.)
       const m = Math.max(I.r, I.g, I.b, 1e-12), r = I.r / m, g = Math.max(I.g / m, 0.05), b = Math.max(I.b / m, 0.05);
       const W = this.wbCfg, gG = Math.min(Math.pow(((r + b) * 0.5) / g, W.tint), 2.4);
       const gR = Math.pow(b / Math.max(r, 0.05), W.temp), gB = Math.pow(r / b, W.temp);
@@ -370,7 +426,8 @@ export class SkyFX {
     // pre-exposure at the source, so half float buffers hold mid-range values at any hour
     this.scale(ATMOS.sunRadianceToRelativeLuminance, ATMOS.skyRadianceToRelativeLuminance, exposure);
     this.scale(this.primSun, this.primSky, exposure * lightGain);
-    this.scale(this.glowSun, this.glowSky, exposure * moonGain);
+    // (the air around the moon glows a little; it is not a second sun)
+    this.scale(this.glowSun, this.glowSky, exposure * moonGain * 0.4);
 
     // light colors for the scene, in the same pre-exposed units (soften the cut at the horizon)
     this.sunIrr.copy(sunUnit).multiplyScalar(exposure * smooth(-0.3, 0.6, sEl));
@@ -387,7 +444,8 @@ export class SkyFX {
     this.sky.visible = vis && this.live;
     this.moonGlow.visible = vis && this.live && mEl > -3 && sEl < 2;
     this.starsMat.sunDirection.copy(sunE);
-    this.starsMat.intensity = 2.5e-5 * exposure;
+    // (under a full moon only the brighter stars show: enough of them to read as a night sky)
+    this.starsMat.intensity = 9e-5 * exposure;
     if (this.stars) this.stars.visible = vis && this.live && sEl < -3;
     for (const fx of [this.aerial, this.aerialOnly]) { fx.sunDirection.copy(lightE); fx.moonDirection.copy(moonE); }
     this.clouds.sunDirection.copy(lightE);

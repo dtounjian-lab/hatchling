@@ -12,6 +12,7 @@ import { smoothstep, lerp } from '../core/util.js';
 import { groundHeight } from './terrain.js';
 import { ZONE } from './atmosphere.js';
 import { MOON_DIR } from './sky.js';
+import { CS, GLSL_CLOUD_SHADOW } from './skyfx.js';
 
 export const WAVE = { c: 5.2, L: 30, amp: 1.15 };
 
@@ -194,6 +195,7 @@ const FRAG = /* glsl */ `
   uniform samplerCube uSky; uniform float uSkyLod;
   uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio; uniform vec3 uWB;
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1;
+  ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
   uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn;
   #include <fog_pars_fragment>
@@ -327,7 +329,7 @@ const FRAG = /* glsl */ `
     // strands as it ages (R = distance from each bubble's center)
     // (far away the cells are smaller than a pixel: there the lace is just its average cover, never a solid white sheet)
     float laceFar = smoothstep(12.0, 55.0, dist);
-    #define LACE(a) mix(smoothstep(mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.1, mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.03, laceRaw), (a) * (a) * 0.6, laceFar)
+    #define LACE(a) mix(smoothstep(mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) - 0.16, mix(0.62, 0.3, clamp((a) * raft, 0.0, 1.0)) + 0.05, laceRaw), (a) * (a) * 0.36 * clamp(raft, 0.0, 1.0), laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;
@@ -350,7 +352,7 @@ const FRAG = /* glsl */ `
       float sheet = smoothstep(3.4, 0.4, dF) * step(0.0, dF) * (0.16 + 0.4 * sf.z);
       float inSwash = smoothstep(-6.0, -1.0, q.y) * (1.0 - smoothstep(11.0, 13.0, q.y));
       float white = max(face, cap);
-      float amt = max(max(trail, residual), max(shoreLine * (1.0 - vSheet), sheet * inSwash));
+      float amt = max(max(trail * 0.72, residual), max(shoreLine * (1.0 - vSheet), sheet * inSwash));
       foam = white + LACE(amt) * smoothstep(0.0, 0.08, amt) + swFront * inSwash * (0.7 + 0.3 * LACE(0.8));
       glowFoam = white + swFront * inSwash * 0.6;
       faceK = smoothstep(0.3, 0.0, u) * smoothstep(0.05, 0.3, A);
@@ -416,14 +418,17 @@ const FRAG = /* glsl */ `
       float down = max(vW.y - sw.y, 0.0);
       vec3 Tv = exp(-uSigma * path);
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
-      vec3 body = bodyColor(vW.z);
+      // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color
+      // is only what the sky puts into it, and the glitter path needs a sun above it)
+      float keyLit = cloudShadow(vW);
+      vec3 body = bodyColor(vW.z) * (0.32 + 0.68 * keyLit);
       vec3 under = seen * Tv * Tl + body * (1.0 - Tv);
       // light scattering through backlit crests
       vec2 hv = normalize(-V.xz + 1e-4), hl = normalize(L.xz + 1e-4);
       float back = pow(max(dot(hv, hl), 0.0), 3.0) * (1.0 - L.y * 0.55) * step(0.0, L.y);
       // (only the thin water of a crest lets the low sun through: the flat sea between them does not glow)
       float lift = clamp(vCrest * 4.0 + vSurf * 0.9 + 0.03, 0.0, 1.6);
-      under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.11;
+      under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.11 * keyLit;
       // thin water at the shore reflects less of the sky
       float thin = smoothstep(0.0, 0.08, path);
       col = mix(under, refl, F * mix(0.45, 1.0, thin));
@@ -432,11 +437,12 @@ const FRAG = /* glsl */ `
       // that happens to face the sun for an instant
       float spk = vnoise(q * vec2(0.55, 1.6) + vec2(uTime * 0.9, uTime * 1.7)) * vnoise(q * vec2(1.9, 4.3) - vec2(uTime * 1.3, uTime * 0.6));
       float twinkle = mix(1.0, smoothstep(0.16, 0.42, spk) * 1.5, smoothstep(8.0, 34.0, dist));
-      col += (glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) + glint(N, V, NdV, a2, uGlintDir1, uGlintCol1)) * thin * twinkle;
+      // (the thin sheet running up the sand is too shallow to hold a mirror: its edge must not flash)
+      col += (glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) + glint(N, V, NdV, a2, uGlintDir1, uGlintCol1)) * thin * twinkle * keyLit * (1.0 - 0.75 * vSheet);
       float sunUp = smoothstep(-0.02, 0.06, L.y);
       // ---- foam, lit like any rough white surface
       // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
-      vec3 foamCol = 0.9 * (uSunColor * uSunE * (0.3 + 0.7 * max(dot(Nm, L), 0.0)) * sunUp / PI + skyIrr);
+      vec3 foamCol = 0.9 * (uSunColor * uSunE * (0.3 + 0.7 * max(dot(Nm, L), 0.0)) * sunUp * keyLit / PI + skyIrr);
       // (sea sparkle in the breaking foam: a rare night, not every night)
       foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0) * uBio;
       // (a thin raft of bubbles lets the water and the sand show through)
@@ -444,8 +450,10 @@ const FRAG = /* glsl */ `
       // would (each bubble mirrors the whole sky). Judged as the camera will show it, after its white balance.
       {
         vec3 shown = foamCol * uWB;
-        shown = mix(shown, vec3(dot(shown, vec3(0.2126, 0.7152, 0.0722))), 0.62);
-        foamCol = shown / uWB;
+        shown = mix(shown, vec3(dot(shown, vec3(0.2126, 0.7152, 0.0722))), 0.66);
+        // (with the sun low, foam is dimmer than the bright sky the water mirrors: it sits in that glare as soft
+        // grey-gold, not as white paint)
+        foamCol = shown / uWB * (0.82 + 0.18 * smoothstep(0.02, 0.38, L.y));
         // thick rafts are brighter than the thin lace between them
         foamShade *= mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw));
       }
@@ -551,6 +559,7 @@ export function createWater(scene) {
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 },
   });
   for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes']) uniforms[k] = U[k];
+  Object.assign(uniforms, CS);
 
   const mat = new THREE.ShaderMaterial({
     uniforms, fog: true, side: THREE.DoubleSide, depthWrite: true,
@@ -607,7 +616,7 @@ export function createWater(scene) {
         // the real sky: sun and moon glitter in the same units as everything else
         uniforms.uGlintCol0.value.copy(fx.sunIrr);
         uniforms.uWB.value.copy(fx.wb);
-        uniforms.uGlintCol1.value.copy(fx.moonIrr).multiplyScalar(2.2);
+        uniforms.uGlintCol1.value.copy(fx.moonIrr).multiplyScalar(2.0);
       } else {
         uniforms.uGlintCol0.value.copy(sunTrans).multiplyScalar(2.8 * smoothstep(-0.02, 0.03, U.uSkySun.value.y));
         uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * moonVis);
@@ -619,7 +628,7 @@ export function createWater(scene) {
         if (lightK >= 0) {
           // the sea's own color is the light it scatters back: it takes the color of that light, and with the
           // sun low little of it gets in at all (the surface is then mostly a mirror of the sky)
-          const I = fx.illum, im = Math.max(I.r, I.g, I.b, 1e-12), low = 0.3 + 0.7 * smoothstep(0.0, 0.42, fx.keyW.y);
+          const I = fx.illum, im = Math.max(I.r, I.g, I.b, 1e-12), low = 0.1 + 0.9 * smoothstep(0.02, 0.45, fx.keyW.y);
           tmp.copy(Z.day).multiplyScalar(0.17 * lightK * low);
           tmp.r *= I.r / im; tmp.g *= I.g / im; tmp.b *= I.b / im;
           tmp.lerp(new THREE.Color(0.06, 0.05, 0.08).multiplyScalar(lightK), warm * 0.25);

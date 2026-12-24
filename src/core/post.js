@@ -117,6 +117,11 @@ export function createPost(renderer, scene, camera, skyfx) {
     update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72, wb = null) {
       const wu = exposure.uniforms.uWB.value;
       if (wb) wu.lerp(wb, Math.min(1, dt * 4)); else wu.lerp(ONE3, Math.min(1, dt * 4));
+      const mt = wb ? (g.meter ?? 0) : 0;
+      exposure.uniforms.uStrength.value += (0.6 + 0.32 * mt - exposure.uniforms.uStrength.value) * Math.min(1, dt * 2);
+      exposure.uniforms.uMinE.value += (0.55 - 0.25 * mt - exposure.uniforms.uMinE.value) * Math.min(1, dt * 2);
+      const mg = exposure.uniforms.uMagenta; mg.value += ((wb ? 1 : 0) - mg.value) * Math.min(1, dt * 4);
+      const gd = exposure.uniforms.uGold; gd.value += ((wb ? (g.gold ?? 0) : 0) - gd.value) * Math.min(1, dt * 3);
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
       G.get('uSat').value += (g.sat - G.get('uSat').value) * Math.min(1, dt * 2);

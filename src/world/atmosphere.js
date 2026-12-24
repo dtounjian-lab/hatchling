@@ -216,18 +216,29 @@ export class Atmosphere {
         this.hemi.color.copy(this.hemi.groundColor).multiplyScalar(0.3);
         this.hemi.intensity = under ? 0 : (0.15 + 0.85 * onBeach) / 0.4;
         // nights stay darker than days even after the eye adapts
-        this.grade.exp = lerp(1, 0.62, this.night);
+        this.grade.exp = lerp(1, 0.74, this.night);
         // with the sun low a camera exposes for the sky, not the sand: the land goes to rich shadow and
         // silhouette, the horizon keeps its color
         const lowSun = smoothstep(15, 0.5, fx.info.sunEl) * (1 - smoothstep(-2, -9, fx.info.sunEl));
-        this.grade.exp *= lerp(1, 0.6, lowSun);
+        this.grade.exp *= lerp(1, 0.5, lowSun);
+        this.grade.gold = smoothstep(18, 3, fx.info.sunEl) * (1 - smoothstep(-0.8, -3.2, fx.info.sunEl));
         this.grade.sat *= 1 + 0.1 * lowSun;
-        this.grade.con *= 1 + 0.06 * lowSun;
+        this.grade.con *= 1 + 0.1 * lowSun;
+        // before dawn and after dusk the land is nearly dark under a sky that still has color
+        this.grade.exp *= lerp(1, 0.9, this.night);
+        this.grade.con *= 1 + 0.08 * this.night;
         // the model's twilight runs to purple: pull the blue hour back toward blue
         const el = fx.info.sunEl;
         const blueHour = smoothstep(-1.5, -5, el) * (1 - 0.35 * smoothstep(-9, -14, el));
-        this.grade.gain.x *= 1 - 0.3 * blueHour; this.grade.gain.y *= 1 - 0.05 * blueHour; this.grade.gain.z *= 1 + 0.12 * blueHour;
-        this.grade.sat *= 1 - 0.16 * blueHour;
+        // (a real blue hour is a clean deep blue over a thin band of color at the horizon, with the land dark)
+        this.grade.gain.x *= 1 - 0.4 * blueHour; this.grade.gain.y *= 1 - 0.12 * blueHour; this.grade.gain.z *= 1 + 0.2 * blueHour;
+        this.grade.sat *= 1 - 0.04 * blueHour;
+        this.grade.con *= 1 + 0.1 * blueHour;
+        // (deep night under the moon is another matter: there the land must stay readable)
+        const twi = blueHour * (1 - smoothstep(-6, -9, el));
+        this.grade.exp *= 1 - 0.18 * twi;
+        // (the camera's meter follows the bright sky closely: land in front of a low sun falls toward silhouette)
+        this.grade.meter = Math.max(lowSun, twi * 0.6);
       }
     }
     // image-based light from the sky (or the underwater light field) now carries most of the ambient
@@ -237,7 +248,7 @@ export class Atmosphere {
     const open = 1 - 0.985 * (this.interior || 0);
     this.sun.intensity *= open; this.hemi.intensity *= open;
     // (the baked sky cube runs dark against the measured sun: lifted so shade on bright sand reads as open shade)
-    this.scene.environmentIntensity = (under ? 0.45 : real ? 1.6 : lerp(0.6, 0.34, this.sunW)) * ibl * open;
+    this.scene.environmentIntensity = (under ? 0.45 : real ? lerp(1.6, 1.0, this.night || 0) : lerp(0.6, 0.34, this.sunW)) * ibl * open;
     if ((this.interior || 0) > 0.5) {
       // underground there is no moonlit blue: warm, dim and close
       this.grade.sat = 0.95; this.grade.con = 1.04; this.grade.gain.set(1.06, 1.0, 0.94); this.grade.lift.set(0.004, 0.003, 0.002); this.grade.exp = 1;

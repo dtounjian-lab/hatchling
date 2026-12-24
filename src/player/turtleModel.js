@@ -119,7 +119,7 @@ function shellMaterial(id, instanced, wet) {
     : 'vColA = uColA; vColB = uColB; vColC = uColC; vPat = uPat;';
   // keratin scutes: matte and dusty when dry, glossy under a film of seawater
   return tx.mats[tx.mats.push(phys(
-    { roughness: 0.7, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.18, normalMap: tx.nor, specularIntensity: 0.45 },
+    { roughness: 0.7, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.32, normalMap: tx.nor, specularIntensity: 0.45 },
     {
       key: 'shell2' + (instanced ? 'I' : 'S'),
       uniforms: u,
@@ -209,7 +209,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           col = mix(col, pale, under * 0.92);
           ${kind === 2 ? 'col = mix(col, pale, 0.45);' : ''}
           ${kind === 0 ? 'col = mix(col, mix(A, vec3(0.42, 0.36, 0.27), 0.14 + 0.31 * mature) * 1.1, mk.a * 0.85);' : ''}
-          ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4 * mature), mk.a * (0.15 + 0.5 * young));' : ''}
+          ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4 * mature), mk.a * (0.15 + 0.2 * young));' : ''}
           // dry on the beach she is dusted with sand, most of all on the flippers that throw it
           float sandy = sandStuck(vObj * ${kind === 1 ? '2.2' : '1.0'}, ${kind === 1 ? '0.06' : kind === 0 ? '-0.08' : '0.1'} + 0.2 * mk.r, uWet);
           col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.55);
@@ -420,7 +420,7 @@ export class TurtleModel {
   setWet(v) {
     this.mats.wet.value = v;
     // (only a properly wet shell shines: a dry, sandy one has no gloss at all)
-    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.42 * v * v; m.specularIntensity = 0.1 + 0.5 * v; }
+    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v; m.specularIntensity = 0.1 + 0.5 * v; }
   }
 
   // a: { mode, phase, amp, glide, turn, headYaw, headPitch }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { std, U, patchMaterial } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
+import { setSkyline } from './skyfx.js';
 import { groundHeight, WORLD } from './terrain.js';
 import { rand, fbm2, mulberry32 } from '../core/util.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -314,7 +315,9 @@ export function createBeach(scene) {
           fragHead: 'varying float vPane;',
           // by day a window is a dark mirror of the sky; at night a few are lit from inside
           fragDiffuse: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.055, 0.07), 0.8);',
+          // (a mirror by day; by night the room behind it is dark, so the pane is too, unless a lamp is on)
           fragRoughness: 'roughnessFactor = 0.07;',
+          fragAO: 'reflectedLight.indirectSpecular *= 0.15 + 0.85 * uDay; reflectedLight.directSpecular *= 0.3 + 0.7 * uDay;',
           fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.6, 0.28) * step(0.8, vPane) * 1.3 * (1.0 - smoothstep(0.02, 0.3, uDay));',
         });
       } else patchMaterial(m, { key: 'bd_house', caustics: 0, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);' });
@@ -322,6 +325,7 @@ export function createBeach(scene) {
       m.needsUpdate = true;
     });
     const kinds = ['house_a', 'house_b', 'house_c'].map((n) => HG.scene.getObjectByName(n)).filter(Boolean);
+    const placed = [];
     if (kinds.length) {
       houses.visible = false; roofs.visible = false;
       homes.forEach(([x, z], i) => {
@@ -334,6 +338,7 @@ export function createBeach(scene) {
         h.scale.setScalar(sc);
         h.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         group.add(h);
+        placed.push([x, z, sc, kinds[i % kinds.length].name]);
       });
       // a dune walkover from one of the houses down to the open beach
       const bw = HG.scene.getObjectByName('boardwalk_section');
@@ -349,6 +354,26 @@ export function createBeach(scene) {
         im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();
         group.add(im);
       }
+    }
+    // ---- the skyline these make against a low sun or moon, for the shadow they lay across the beach
+    {
+      const N = 512, X0 = -200, WID = 400, data = new Uint8Array(N * 4);
+      // [half width, height] of each house model, in meters
+      const DIM = { house_a: [7.2, 13.5], house_b: [8.4, 12.7], house_c: [8.2, 12.7] };
+      for (let i = 0; i < N; i++) {
+        const x = X0 + ((i + 0.5) / N) * WID;
+        let h = 0;
+        for (let z = 96; z <= 150; z += 3) h = Math.max(h, groundHeight(x, z) + 0.6);
+        placed.forEach(([hx, hz, sc, name]) => {
+          const d = DIM[name] || [7.5, 13], u = Math.abs(x - hx) / (d[0] * sc);
+          // (walls to the eaves, then the roof falls away toward the sides)
+          if (u < 1) h = Math.max(h, groundHeight(hx, hz) + d[1] * sc * (u < 0.55 ? 1 : 1 - 0.45 * (u - 0.55) / 0.45));
+        });
+        data[i * 4] = Math.min(255, Math.round((h / 40) * 255)); data[i * 4 + 3] = 255;
+      }
+      const tex = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+      tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true;
+      setSkyline(tex, X0, WID, 132);
     }
     // ---- plants: instanced, swaying by the weight painted into COLOR_0.r, glowing when the sun is behind them
     const pm = PG.scene.getObjectByName('palm_sabal_a');

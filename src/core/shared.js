@@ -211,7 +211,8 @@ export function patchMaterial(mat, opts = {}) {
             vec3 Vt = normalize(cameraPosition - vWPos), Lt = normalize(uSunDir);
             float thru = pow(max(dot(Vt, -Lt), 0.0), 3.0) + max(-dot(nW, Lt), 0.0) * 0.25;
             vec3 absorb = exp(-vec3(0.09, 0.035, 0.03) * max(0.0, -vWPos.y));
-            totalEmissiveRadiance += diffuseColor.rgb * uSunColor * absorb * thru * smoothstep(-0.05, 0.1, Lt.y) * ${tl.toFixed(3)};
+            // (moonlight is too weak to glow through a flipper)
+            totalEmissiveRadiance += diffuseColor.rgb * uSunColor * absorb * thru * smoothstep(-0.05, 0.1, Lt.y) * ${tl.toFixed(3)} * (0.12 + 0.88 * uDay) * csT;
           }` : ''}
         }
         ${opts.fragEmissive || ''}`

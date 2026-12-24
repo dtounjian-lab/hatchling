@@ -28,22 +28,23 @@ const sea = async (name, spot, ms, sky) => {
 };
 const set = window.SKY_SET || 'both';
 if (set !== 'sunset') {
-  await land('s-1', M.runStart + 4 * 60e3, 2, 40, Math.PI, 0.1, 'cirrus');
-  await land('s-2', M.firstLight + 10 * 60e3, -5, 26, Math.PI * 0.94, 0.1, 'cirrus');
-  await land('s-3', M.sunrise + 7 * 60e3, 3, 14, 0.12, 0.12, 'cirrus', 0, 1.2);
+  await land('s-1', M.runStart + 4 * 60e3, 2, 40, Math.PI, 0.1, 'veil');
+  await land('s-2', M.firstLight + 10 * 60e3, -5, 26, Math.PI * 0.94, 0.1, 'veil');
+  await land('s-3', M.sunrise + 7 * 60e3, 3, 14, 0.12, 0.12, 'veil', 0, 1.2);
   // from the first waves, looking back at the island as the sun clears the dunes
   {
-    game.setTime(M.sunrise + 9 * 60e3); game.skyfx.setSkyType(window.SKY_TYPE || 'cirrus'); game.crowd.clear();
+    game.setTime(M.sunrise + 27 * 60e3); game.skyfx.setSkyType(window.SKY_TYPE || 'veil'); game.crowd.clear();
     const W = await import('/src/world/water.js');
-    P.placeAt(P.pos.clone().set(3, 0, -9), 0.06, 'swim'); P.aimPitch = 0.02; game.rig.snap(P);
-    for (let i = 0; i < 100; i++) { P.pos.y = W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.02; P.vel.set(0, 0, 0); P.aimPitch = 0.02; P.aimYaw = 0.06; H.step(1 / 60); await H.sleep(4); }
+    P.placeAt(P.pos.clone().set(3, 0, -13), 0.2, 'swim'); P.aimPitch = 0.05; game.rig.snap(P);
+    for (let i = 0; i < 100; i++) { game.setTime(M.sunrise + 27 * 60e3); P.pos.z = -13; P.pos.x = 3; P.pos.y = W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.02; P.vel.set(0, 0, 0); P.aimPitch = 0.05; P.aimYaw = 0.2; H.step(1 / 60); await H.sleep(4); }
     await H.shot('s-4', 1440);
   }
 }
 if (set !== 'sunrise') {
   await land('t-1', M.golden + 20 * 60e3, 2, 30, Math.PI, 0.08, 'towering', 6);
-  await land('t-2', M.sunset - 7 * 60e3, -4, 9.6, Math.PI * 1.03, 0.1, 'towering', 4, 1.2);
+  await land('t-2', M.sunset - 7 * 60e3, -4, 9.6, Math.PI * 1.03, 0.1, 'veil', 4, 1.2);
   await sea('t-3', 'seaSunset', M.sunset - 12 * 60e3, 'towering');
-  await land('t-4', M.moonrise + 22 * 60e3, 0, 46, 0.3, 0.2, 'cirrus', 0, 1.2);
+  P.wet = 0;
+  await land('t-4', M.moonrise + 55 * 60e3, 0, 40, -0.5, 0.24, 'veil', 0, 1.2);
 }
 return { info: game.skyfx.info, wb: game.skyfx.wb.toArray().map((v) => +v.toFixed(2)) };

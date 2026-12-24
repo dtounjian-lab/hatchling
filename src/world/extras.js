@@ -132,8 +132,8 @@ export class Shells {
     this.sparkMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uTime: U.uTime },
-      vertexShader: 'uniform float uTime; varying float vT; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vT = 0.5 + 0.5 * sin(uTime * 4.0 + position.x); gl_PointSize = (60.0 + 40.0 * vT) / -mv.z; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'varying float vT; void main(){ vec2 c = gl_PointCoord - 0.5; float s = max(0.0, 1.0 - abs(c.x) * 14.0) * max(0.0, 1.0 - abs(c.y) * 2.2) + max(0.0, 1.0 - abs(c.y) * 14.0) * max(0.0, 1.0 - abs(c.x) * 2.2); s += smoothstep(0.25, 0.0, length(c)); gl_FragColor = vec4(vec3(1.0, 0.95, 0.8) * s * vT * 1.4, s); }',
+      vertexShader: 'uniform float uTime; varying float vT; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vT = 0.5 + 0.5 * sin(uTime * 4.0 + position.x); gl_PointSize = (26.0 + 18.0 * vT) / -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'varying float vT; void main(){ vec2 c = gl_PointCoord - 0.5; float s = max(0.0, 1.0 - abs(c.x) * 14.0) * max(0.0, 1.0 - abs(c.y) * 2.2) + max(0.0, 1.0 - abs(c.y) * 14.0) * max(0.0, 1.0 - abs(c.x) * 2.2); s += smoothstep(0.25, 0.0, length(c)); gl_FragColor = vec4(vec3(1.0, 0.95, 0.8) * s * vT * 0.8, s); }',
     });
     this.spark = new THREE.Points(g, this.sparkMat);
     this.spark.frustumCulled = false;
