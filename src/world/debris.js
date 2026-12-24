@@ -49,8 +49,10 @@ function propMaterial(src, key, opts = {}) {
   } else params.color = new THREE.Color(opts.color ?? 0x8d8676);
   return std(params, {
     key: 'prop_' + key, caustics: 0.6,
-    uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 }, uTint: { value: new THREE.Color(opts.tint ?? 0xffffff) } },
-    fragHead: 'uniform float uDust; uniform float uH; uniform vec3 uTint;',
+    // (a log ten times her length fills the frame: its scan needs fine relief of its own at that distance)
+    detail: opts.detail || undefined,
+    uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 }, uTint: { value: new THREE.Color(opts.tint ?? 0xffffff) }, uSoften: { value: opts.soften ?? 0 } },
+    fragHead: 'uniform float uDust; uniform float uH; uniform vec3 uTint; uniform float uSoften;',
     fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.72);',
     fragDiffuse: /* glsl */ `
       {
@@ -58,6 +60,14 @@ function propMaterial(src, key, opts = {}) {
         // wind-blown sand settles in the hollows and on the tops; the base sits in shadow
         float dust = smoothstep(0.35, 0.95, nP.y) * smoothstep(0.35, 0.75, vnoise(vWPos.xz * 55.0) * 0.6 + vnoise(vWPos.xz * 13.0) * 0.5) * uDust * step(0.0, vWPos.y);
         diffuseColor.rgb *= uTint;
+        // (sun-bleached wood is nearly one silver-grey: the scan's dark grain lines, magnified to a hatchling's
+        // eye, read as stripes painted on a tube, so they are eased toward the wood's own pale tone and broken
+        // by a mottling that does not follow the grain)
+        if (uSoften > 0.0) {
+          float mot = vnoise(vWPos.xz * 2.3 + vWPos.y * 1.7) * 0.6 + vnoise(vWPos.zy * 6.1 + vWPos.x * 3.0) * 0.4;
+          vec3 pale = vec3(0.66, 0.63, 0.57) * (0.82 + 0.3 * mot);
+          diffuseColor.rgb = mix(diffuseColor.rgb, pale, uSoften);
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.69, 0.58), dust);
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, uH, vObj.y);
       }`,
@@ -352,7 +362,8 @@ export class Landmarks {
       // rest on its base, centered
       geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, ly = bb.max.y - bb.min.y, len = Math.max(lx, lz);
-      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : 0.3, h: ly * 0.3, closed: true }), count);
+      const wood = /driftwood/.test(file);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.5 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count);
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = true; mesh.receiveShadow = true;
       for (let i = 0; i < count; i++) {
