@@ -221,8 +221,12 @@ intensity, land groups, sand rings, strip, exposure). Ruled out by test, each ch
 anyway: caustics at full strength under a sun on the horizon (a high moon at dawn was standing in for the sun), the
 key light reaching the bed at sunrise, the cloud shadow cascades at a grazing sun, gaps in the island's skyline
 shadow, the bed drawn at open-air brightness, the off-screen refraction cut. Still bright with the sun light switched
-off, so it is ambient or environment light, or the refraction lookup. Next thing to try: watch `scene.environment`
-and the hemisphere light across the steps, and the sky cube's bake position.
+off, so it is ambient or environment light. Last finding: every step falls on a refresh of the prefiltered
+environment map (`skyCube.envKey` s51, s54, s57: each refresh darker), and the hemisphere light's intensity falls
+from 0.70 at 12 units offshore to 0.17 at 28. After fifteen seconds standing at one place before swimming, the sea
+is dark from the first frame and there is no bright patch: so at least part of it is the light still settling
+after the capture's jump in time, which play only has at a chapter start. Not confirmed in a real continuous run
+from the beach into the surf. Why the ambient light falls fourfold in sixteen units of sea is not understood.
 
 **If the context resets, continue here** (written 04:50 on 2026-12-24):
 1. Two agents are running: `[album]` (field guide, scrapbook, accessories) and `[today]` (daily missions, reef
