@@ -24,6 +24,7 @@ export class CameraRig {
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
     this.tight = false;
     this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
+    this.inside = null; // (point) => the nearest point to it inside the space the lens may be in (the nest chamber)
     this.props = null; // [{x, z, r, h}]: things standing on the sand that the lens should clear
   }
 
@@ -55,6 +56,15 @@ export class CameraRig {
         this.lambda = 16;
         this.baseFov = 74;
       } else {
+        if (this.inside) {
+          // in the nest: the lens swings round her along the line she looks, as near as the walls of the shaft ask
+          const a = player.aimDir(_d), dist = size * 1.75;
+          _t.copy(player.pos); _t.y += size * 0.1;
+          des.copy(_t).addScaledVector(a, -dist); des.y += size * 0.35;
+          this.inside(des);
+          dl.copy(_t).addScaledVector(a, size * 1.6);
+          this.lambda = 9; this.baseFov = 66;
+        } else {
         const dist = size * lerp(2.1, 2.8, g) * this.distScale;
         // (high enough to read her back as a turtle's: the scutes, both flippers, the head beyond)
         const el = clamp(0.3 - player.aimPitch * 0.85, 0.03, 1.0);
@@ -64,6 +74,7 @@ export class CameraRig {
         dl.set(_t.x + sy * size * 2.4, _t.y + size * 0.15 + Math.max(0, player.aimPitch) * dist * 1.6, _t.z + cy * size * 2.4);
         this.lambda = 11;
         this.baseFov = 52;
+        }
       }
     } else {
       const sp = player.vel.length();
@@ -152,6 +163,7 @@ export class CameraRig {
     }
     dampV3(this.pos, this.desired, lambda, dt);
     dampV3(this.look, this.desiredLook, lambda * 1.6, dt);
+    if (this.inside) this.inside(this.pos);
 
     // (and after the smoothing too: a lens that lags behind a turn must not be left inside a wall)
     let pulled = false;
@@ -225,6 +237,12 @@ export class CameraRig {
       this.pos.y + noise2(this.shakeT * 25, 7.1) * s,
       this.pos.z + noise2(this.shakeT * 25, 13.7) * s
     );
+    // (last of all, whatever moved it: the lens never leaves the chamber)
+    if (this.inside) {
+      this.inside(cam.position);
+      if (this.view !== 'first') { const d = cam.position.distanceTo(player.pos); this.tight = d < player.size * (this.tight ? 1.15 : 0.98); }
+      else this.tight = false;
+    }
     _l.copy(this.look);
     // (a held camera is never perfectly still on its subject: a slow drift of the aim, a fraction of her length)
     if (!this.noClip && !(this.override && this.blend > 0.5)) {

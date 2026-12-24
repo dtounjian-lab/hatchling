@@ -6,6 +6,7 @@ import { SITES, clutchOf } from '../lineage.js';
 import { surfaceHeight, swashFront } from '../world/water.js';
 import { rand, clamp, lerp, smoothstep, damp, mulberry32, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
+import { NEST_TALL, ROOF_Y } from '../world/nestInterior.js';
 
 const NEST = WORLD.nest;
 const nestY = () => groundHeight(NEST.x, NEST.z);
@@ -15,7 +16,8 @@ const nestY = () => groundHeight(NEST.x, NEST.z);
 // shell with her egg tooth, pushes out into the dark chamber the clutch shares, and
 // then climbs with her siblings, all of them digging together, until the roof of
 // sand gives way and there is sky.
-const CH_R = 0.86; // chamber radius
+const DAWN = new THREE.Color(1.0, 0.8, 0.64);
+const CH_R = 0.86; // how far out the eggs lie
 export class Hatching extends Chapter {
   static meta = { num: 'Chapter I', title: 'Hatching', sub: 'Before dawn on Casey Key, under half a meter of sand, something stirs', mood: 'night' };
 
@@ -34,10 +36,12 @@ export class Hatching extends Chapter {
     G.beach.pit.visible = false;
     G.crowd.clear();
     G.eggs.clear();
-    // the chamber sits under the nest hollow; its neck reaches almost to the surface
+    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.visible = false; // (nobody has marked this nest yet: she comes up to open sky)
+    // the chamber sits under the nest hollow; its throat opens exactly at the surface
     const top = nestY();
-    this.floor = new THREE.Vector3(NEST.x, top - CH_R * (0.62 + 1.45) - 0.12, NEST.z);
-    N.place(this.floor, CH_R);
+    this.floor = new THREE.Vector3(NEST.x, top - NEST_TALL, NEST.z);
+    N.place(this.floor);
+    this.hole = 0; this.opened = 0;
     this.eggR = 0.15;
     // her egg lies near the top of the pile, on the seaward side (a second player's egg lies beside it)
     this.eggPos = this.floor.clone().add(new THREE.Vector3(-0.12, 0.34, -0.2));
@@ -55,10 +59,12 @@ export class Hatching extends Chapter {
     }
     G.eggs.sync(0);
     G.atmos.interior = 1;
+    G.buried = true;
     G.lookFree = false;
     this.viewWas = G.rig.view;
     G.rig.view = 'first';
     G.rig.noClip = true;
+    G.rig.inside = null; // (inside the egg the lens is hers alone; the chamber's walls hold it once she is out)
     G.rig.override = null;
     P.placeAt(this.eggPos.clone().add(new THREE.Vector3(0, -0.035, 0.03)), Math.PI, 'locked');
     P.pitch = 0.62; P.aimPitch = 0.62;
@@ -131,17 +137,17 @@ export class Hatching extends Chapter {
 
     // ---- the chamber: climb with the clutch
     if (this.stage === 'chamber' || this.stage === 'breach') {
-      const held = this.stage === 'chamber' && (I.forward || I.actionHeld);
-      const was = this.prog;
-      if (held) this.prog = Math.min(1, this.prog + dt / 7);
-      const k = this.prog;
-      // she starts on the pile and ends at the lip of the hole
-      const y0 = this.eggPos.y + 0.05, y1 = N.roofY - 0.08;
-      const ty = lerp(y0, y1, smoothstep(0.0, 1.0, k));
-      P.pos.y = damp(P.pos.y, ty, 5, dt);
-      const drift = Math.sin(G.time * 1.3) * 0.03;
-      P.pos.x = damp(P.pos.x, this.floor.x - 0.1 * (1 - k) + drift, 3, dt);
-      P.pos.z = damp(P.pos.z, this.floor.z - 0.2 * (1 - k), 3, dt);
+      const out = this.stage === 'breach', held = out || I.forward || I.actionHeld;
+      if (held && !out) this.prog = Math.min(1, this.prog + dt / 7);
+      const k = this.prog, F = this.floor;
+      // she starts on the pile and ends with her head in the throat of the hole (then heaves herself out through it)
+      const y0 = this.eggPos.y + 0.05, y1 = F.y + ROOF_Y - 0.02;
+      if (out) this.outT += dt;
+      const ty = lerp(y0, y1, smoothstep(0.0, 1.0, k)) + (out ? 0.5 * smoothstep(0, 0.5, this.outT) : 0);
+      P.pos.y = damp(P.pos.y, ty, out ? 9 : 5, dt);
+      const drift = Math.sin(G.time * 1.3) * 0.03 * (1 - k);
+      P.pos.x = damp(P.pos.x, F.x - 0.1 * (1 - k) + drift, 3, dt);
+      P.pos.z = damp(P.pos.z, F.z - 0.2 * (1 - k), 3, dt);
       P.yaw = damp(P.yaw, Math.PI, 2, dt);
       P.pitch = damp(P.pitch, held ? 1.2 : 0.85, 4, dt);
       P.displayScale = 1;
@@ -149,35 +155,46 @@ export class Hatching extends Chapter {
       P.amp = damp(P.amp, held ? 1 : 0.3, 6, dt);
       P.glide = 0;
       P.roll = Math.sin(P.stroke * TAU) * 0.12 * P.amp;
-      // (the roof gives way early: most of the climb is toward a ragged, growing circle of sky)
-      const hole = smoothstep(0.1, 0.95, k);
+      // the roof gives way a clod at a time: each fall lets in more sky
+      const FALLS = [[0.2, 0.06], [0.36, 0.12], [0.5, 0.18], [0.64, 0.245], [0.78, 0.31], [0.9, 0.38]];
+      while (this.opened < FALLS.length && k >= FALLS[this.opened][0]) {
+        const n = this.opened++;
+        G.audio.thud(0.35 + n * 0.08); G.rig.shake(0.02 + n * 0.004);
+        if (n % 2) G.audio.chirp();
+        for (let i = 0; i < 10 + n * 4; i++) { const a = rand(0, TAU), r = this.hole + rand(0, 0.12); G.particles.sand.spawn(F.x + Math.cos(a) * r, F.y + ROOF_Y + 0.06, F.z + Math.sin(a) * r, rand(-0.25, 0.25), rand(-0.9, -0.2), rand(-0.25, 0.25), rand(0.7, 1.2), rand(0.02, 0.055)); }
+        if (n === 0) G.ui.toast('The roof is giving way. Keep climbing!', 'good');
+        if (n === 3) G.ui.setObjective('Climb toward the sky');
+      }
+      this.hole = damp(this.hole, this.opened ? FALLS[this.opened - 1][1] : 0, 7, dt);
       const sky = this.skyNow();
-      N.setLight(sky.col, sky.k, hole);
+      N.setLight(sky.col, sky.k, this.hole);
       if (held) {
-        // sand rains down from the roof as the whole clutch digs
-        if (Math.random() < dt * 14) G.particles.sand.burst(new THREE.Vector3(this.floor.x + rand(-0.4, 0.4), N.roofY - rand(0.05, 0.3), this.floor.z + rand(-0.4, 0.4)), 3, 0.5, 1.1, 0.03, null, -0.4);
+        // sand trickles from the rim as the whole clutch digs
+        if (Math.random() < dt * 14) { const a = rand(0, TAU), r = Math.max(0.05, this.hole) + rand(0, 0.1); G.particles.sand.spawn(F.x + Math.cos(a) * r, F.y + ROOF_Y + 0.05, F.z + Math.sin(a) * r, rand(-0.1, 0.1), rand(-0.3, 0), rand(-0.1, 0.1), 0.9, rand(0.012, 0.03)); }
         this.digT = (this.digT || 0) - dt;
         if (this.digT <= 0) { this.digT = 0.42; G.audio.dig(); G.rig.shake(0.012); }
       }
-      if (was < 0.34 && k >= 0.34) { G.ui.toast('The roof is giving way. Keep climbing!', 'good'); G.audio.chirp(); }
-      if (was < 0.62 && k >= 0.62) G.ui.setObjective('Climb toward the sky');
-      // siblings hatch around her and climb too
+      // siblings hatch around her and climb too: a few at her shoulders, the rest a crowd below
       const want = Math.floor(smoothstep(0.0, 0.5, k) * this.sibEggs.length);
       while (this.hatched < want) this.hatchSibling(this.sibEggs[this.hatched++]);
       for (const c of this.climbers) {
         const a = c.a;
         c.t += dt;
-        const ck = clamp(k * c.rate + c.t * 0.012, 0, 1.25);
-        // (never through her head: they keep to the wall of the shaft, and close in only above or below her)
-        const cy = lerp(c.y0, y1 + 0.3, smoothstep(0, 1.15, ck));
-        const near = 1 - smoothstep(0.12, 0.42, Math.abs(cy - P.pos.y));
-        const cr = Math.max(c.r * (1 - 0.45 * smoothstep(0.3, 1.1, ck)), 0.4 + 0.12 * near);
-        a.pos.set(this.floor.x + Math.cos(c.ang + c.t * 0.25) * cr, cy, this.floor.z + Math.sin(c.ang + c.t * 0.25) * cr);
-        a.yaw = c.ang + Math.PI / 2 + Math.sin(c.t * 2 + c.ang) * 0.5;
-        a.pitch = 0.9; a.mode = 'land';
-        a.phase += dt * (1.2 + c.rate);
-        a.amp = 1;
+        const reach = Math.min(P.pos.y + c.lead, F.y + ROOF_Y - 0.26);
+        c.y = damp(c.y, Math.max(c.y0, lerp(c.y0, reach, smoothstep(0, 1, clamp(c.t * 0.45, 0, 1)))), 3, dt);
+        // (never through her head, never into the sand: they keep to the wall of the shaft)
+        const near = 1 - smoothstep(0.12, 0.42, Math.abs(c.y - P.pos.y)), most = N.wallAt(c.y - F.y) - a.size * 0.52;
+        const cr = Math.min(most, Math.max(c.r, 0.36 + 0.14 * near));
+        const ang = c.ang + c.t * 0.12 * c.way;
+        a.pos.set(F.x + Math.cos(ang) * cr, c.y + Math.sin(c.t * 3 + c.ang) * 0.012, F.z + Math.sin(ang) * cr);
+        a.yaw = -ang - Math.PI / 2 + Math.sin(c.t * 2 + c.ang) * 0.3;
+        a.pitch = 1.05; a.mode = 'land';
+        a.phase += dt * (held ? 1.2 + c.rate : 0.5);
+        a.amp = held ? 1 : 0.4;
       }
+      // the warmth she sees by keeps near the lens, or from below she is only a black shape against the hole
+      N.fill.position.copy(G.camera.position).lerp(P.pos, 0.25); N.fill.position.y += 0.05;
+      N.fill.intensity = G.rig.view === 'first' ? 0.14 : 0.34;
       G.ui.hold(this.stage === 'chamber' ? k : null);
       if (this.stage === 'chamber' && k >= 1) this.breach();
     }
@@ -188,7 +205,7 @@ export class Hatching extends Chapter {
   skyNow() {
     const G = this.game;
     const c = (this._sky ||= new THREE.Color());
-    c.setRGB(0.3, 0.44, 0.9).lerp(new THREE.Color(1.0, 0.82, 0.62), G.day * 0.8);
+    c.setRGB(0.42, 0.48, 0.86).lerp(DAWN, G.day * 0.8);
     return { col: c, k: 0.55 + G.day * 1.5 };
   }
 
@@ -202,7 +219,9 @@ export class Hatching extends Chapter {
     G.ui.tips('<b>Mouse</b> look around<br><b>W</b> or <b>Space</b> climb<br><b>V</b> change view');
     G.audio.chirp();
     G.lookFree = true;
+    P.aimPitch = 1.0; // (up, where she is going)
     P.lockAnim = null;
+    G.rig.inside = (p) => N.keepIn(p, 0.05, G.rig.view === 'first' ? 0.1 : 0.6); // (the third person's lens stays over the pile of eggs)
     // her own shell is left behind, collapsed
     N.show(false, true);
     G.eggs.add(this.eggPos.clone(), this.eggR * 0.9).sq = 1;
@@ -219,20 +238,22 @@ export class Hatching extends Chapter {
     a.state = 'chamber';
     a.data = { seed: rand(0, 100), speed: rand(1.35, 1.95) };
     const dx = e.pos.x - this.floor.x, dz = e.pos.z - this.floor.z;
-    this.climbers.push({ a, ang: Math.atan2(dz, dx), r: Math.hypot(dx, dz), y0: e.pos.y, rate: rand(0.75, 1.15), t: 0 });
+    this.climbers.push({ a, ang: Math.atan2(dz, dx), r: Math.hypot(dx, dz), y0: e.pos.y, y: e.pos.y, rate: rand(0.75, 1.15), t: 0, way: Math.random() < 0.5 ? -1 : 1, lead: this.climbers.length % 6 === 1 ? rand(-0.05, 0.2) : -rand(0.18, 1.5) });
     G.later(1.5, () => { e.sq = 1; });
   }
 
   // out into the air
   breach() {
     const G = this.game, P = G.player;
-    this.stage = 'breach';
+    this.stage = 'breach'; this.outT = 0;
     G.ui.prompt(''); G.ui.tips('');
     G.ui.setObjective('');
     G.audio.chirp();
-    G.particles.sand.burst(new THREE.Vector3(NEST.x, nestY() + 0.05, NEST.z), 30, 1.8, 0.9, 0.05, null, 1.4);
-    G.rig.shake(0.05);
-    G.later(0.45, () => G.goto(1));
+    // she heaves herself up through the hole, the last of the roof comes down round her, and the dark covers the way out
+    for (let i = 0; i < 40; i++) { const a = rand(0, TAU), r = rand(0.12, 0.4); G.particles.sand.spawn(NEST.x + Math.cos(a) * r, nestY() - rand(0, 0.12), NEST.z + Math.sin(a) * r, rand(-0.3, 0.3), rand(-0.8, 0.5), rand(-0.3, 0.3), 0.9, rand(0.02, 0.06)); }
+    G.audio.dig(); G.audio.thud(0.5);
+    G.rig.shake(0.03);
+    G.later(0.18, () => G.goto(1));
   }
 
   exit() {
@@ -240,8 +261,10 @@ export class Hatching extends Chapter {
     G.player.displayScale = 1;
     G.player.lockAnim = null;
     G.atmos.interior = 0;
+    G.buried = false;
     G.lookFree = false;
     G.rig.noClip = false;
+    G.rig.inside = null; G.rig.tight = false;
     G.nestInterior.show(false, false);
     if (this.viewWas) G.rig.view = this.viewWas;
     G.ui.hold(null);

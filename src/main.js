@@ -400,7 +400,7 @@ class Game {
         if (!this.paused) this.photo.toggle();
       } else if (this.state === 'play' && e.code === 'Escape' && this.photo.on) {
         this.photo.exit();
-      } else if (this.state === 'play' && e.code === 'KeyV' && !this.rig.noClip) {
+      } else if (this.state === 'play' && e.code === 'KeyV' && (!this.rig.noClip || this.rig.inside)) {
         this.rig.view = this.rig.view === 'first' ? 'third' : 'first';
       }
     });
@@ -841,7 +841,21 @@ class Game {
     if (visible && this.state === 'play' && this.ui.fadeValue === 0) this.quality.frame(gap);
   }
 
-  renderFrame(dt) { this.post.render(dt); }
+  renderFrame(dt) {
+    // (in the nest nothing of the world above is drawn: it has no underside, and must not be seen through the sand)
+    const hid = this.buried ? this.hideWorld() : null;
+    this.post.render(dt);
+    if (hid) for (const o of hid) o.visible = true;
+  }
+  hideWorld() {
+    const keep = (this._keep ||= new Set());
+    keep.clear();
+    for (const o of [this.sky.cubeMesh, this.nestInterior.group, this.eggs.mesh, ...Object.values(this.crowd.shells), ...Object.values(this.crowd.heads), ...Object.values(this.crowd.meshes), ...this.players.map((q) => q.model.group)]) keep.add(o);
+    for (const k in this.particles) keep.add(this.particles[k].points);
+    const hid = (this._hid ||= []); hid.length = 0;
+    for (const o of this.scene.children) if (o.visible && !o.isLight && !keep.has(o)) { o.visible = false; hid.push(o); }
+    return hid;
+  }
 
   // Runs inside the scene pass, right before the world renders: GPU simulations
   // and everything the water shader reads.

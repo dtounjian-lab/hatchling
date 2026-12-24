@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { U, GLSL_NOISE } from '../core/shared.js';
 import { SAND } from './sand.js';
-import { mulberry32 } from '../core/util.js';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const GLOW = new THREE.Color(1, 0.74, 0.46);
 
 const EGG_VERT = /* glsl */ `
   uniform float uWob; uniform float uTime; uniform float uDent;
@@ -82,58 +82,121 @@ const EGG_FRAG = /* glsl */ `
 `;
 
 const CAVE_VERT = /* glsl */ `
-  varying vec3 vN; varying vec3 vW; varying vec3 vO;
+  attribute float aRoof;
+  varying vec3 vN; varying vec3 vW; varying float vRoof;
   void main(){
-    vO = position;
     vN = normalize(mat3(modelMatrix) * normal);
     vec4 w = modelMatrix * vec4(position, 1.0);
-    vW = w.xyz;
+    vW = w.xyz; vRoof = aRoof;
     gl_Position = projectionMatrix * viewMatrix * w;
   }
 `;
 
 const CAVE_FRAG = /* glsl */ `
   precision highp float;
-  uniform mediump sampler2DArray uSandCH; uniform mediump sampler2DArray uSandNA;
-  uniform float uHole; uniform vec3 uHolePos; uniform vec3 uSkyCol; uniform float uSkyK; uniform vec3 uWarm; uniform float uTime; uniform float uScale;
-  varying vec3 vN; varying vec3 vW; varying vec3 vO;
+  uniform mediump sampler2DArray uSandCH; uniform mediump sampler2DArray uSandNA; uniform sampler2D uGrain;
+  uniform float uHole; uniform vec3 uHolePos; uniform vec3 uSkyCol; uniform float uSkyK; uniform vec3 uWarm; uniform vec3 uFloor; uniform float uTall;
+  varying vec3 vN; varying vec3 vW; varying float vRoof;
   ${GLSL_NOISE}
+  // the scan, laid on from the side the wall faces most, twice at sizes that never line up: no repeat and no smear
   vec4 tri(mediump sampler2DArray t, vec3 p, vec3 w, float L){
     return texture(t, vec3(p.zy, L)) * w.x + texture(t, vec3(p.xz, L)) * w.y + texture(t, vec3(p.xy, L)) * w.z;
   }
+  vec3 bump(vec3 p, vec3 w, float L){
+    vec2 a = texture(uSandNA, vec3(p.zy, L)).rg * 2.0 - 1.0, b = texture(uSandNA, vec3(p.xz, L)).rg * 2.0 - 1.0, c = texture(uSandNA, vec3(p.xy, L)).rg * 2.0 - 1.0;
+    return vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.xy, 0.0) * w.z;
+  }
+  vec4 grains(vec3 p, vec3 w){ return texture(uGrain, p.zy) * w.x + texture(uGrain, p.xz) * w.y + texture(uGrain, p.xy) * w.z; }
+  float n3(vec3 p){
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), f.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  float relief(vec3 p){ return n3(p * 17.0) * 0.62 + n3(p * 43.0 + 3.0) * 0.38; }
   void main(){
-    vec3 o = normalize(vO);
-    // the way out: a ragged hole in the roof that grows as the sand falls in
-    float ang = acos(clamp(o.y, -1.0, 1.0));
-    float rag = (vnoise(o.xz * 7.0 + 2.0) - 0.5) * 0.22 + (vnoise(o.xz * 19.0) - 0.5) * 0.08;
-    float edge = ang - uHole * (0.78 + rag);
-    if (edge < 0.0) discard;
-    vec3 N = -normalize(vN); // seen from inside
-    vec3 w = pow(abs(N), vec3(4.0)); w /= (w.x + w.y + w.z);
-    vec3 p = vW / uScale;
-    vec4 ch = tri(uSandCH, p, w, 2.0);
-    vec4 na = tri(uSandNA, p, w, 2.0);
-    // damp, dark sand, drier and paler toward the roof
-    vec3 alb = ch.rgb * mix(vec3(0.8, 0.74, 0.66), vec3(1.25, 1.2, 1.1), smoothstep(-0.3, 0.9, o.y));
-    alb *= 0.75 + 0.5 * vnoise(vW.xz * 3.0 + vW.y * 2.0);
-    float ao = na.b * (0.55 + 0.45 * ch.a);
+    vec3 N = normalize(vN);
+    vec3 w = pow(abs(N), vec3(6.0)); w /= (w.x + w.y + w.z);
+    vec3 q = vW - uFloor;
+    float h = clamp(q.y / uTall, 0.0, 1.0);
+    vec4 c1 = tri(uSandCH, q / 0.31, w, 0.0), c2 = tri(uSandCH, q.zyx / 0.83 + 0.37, w.zyx, 2.0);
+    vec4 na = tri(uSandNA, q / 0.31, w, 0.0);
+    float near = 1.0 - smoothstep(0.25, 1.3, length(cameraPosition - vW));
+    vec4 g = grains(q / 0.085, w);
+    // the damp clods she digs through: a little relief that the light rakes across
+    float e = 0.004, r0 = relief(q);
+    vec3 grad = vec3(relief(q + vec3(e, 0.0, 0.0)) - r0, relief(q + vec3(0.0, e, 0.0)) - r0, relief(q + vec3(0.0, 0.0, e)) - r0) / e;
+    vec3 Nb = N - (grad - N * dot(grad, N)) * 0.03;
+    Nb += bump(q / 0.31, w, 0.0) * 0.55 + bump(q.zyx / 0.83 + 0.37, w.zyx, 2.0).zyx * 0.35;
+    vec2 gn = (g.xy - 0.5) * near * 1.1;
+    vec3 T = normalize(cross(N, abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), B = cross(N, T);
+    Nb = normalize(Nb + T * gn.x + B * gn.y);
+    // damp and brown below, paler and drier toward the surface, with faint bands where the tides laid it down
+    float layer = smoothstep(0.35, 0.65, vnoise(vec2(q.y * 11.0 + n3(q * 2.1) * 1.6, 1.7)));
+    vec3 alb = mix(c1.rgb, c2.rgb, 0.4) * mix(vec3(0.6, 0.5, 0.4), vec3(1.04, 0.93, 0.78), smoothstep(0.3, 1.0, h));
+    alb *= (0.9 + 0.14 * layer) * (0.8 + 0.4 * n3(q * 5.0)) * mix(1.0, 0.55 + 0.75 * g.z, 0.35 + 0.5 * near);
+    float ao = na.b * (0.5 + 0.75 * r0);
+    // light: the open sky is a small bright window overhead, so the wall is bright near it and falls into dark below
     vec3 toHole = uHolePos - vW;
-    float d = length(toHole);
-    vec3 Lh = toHole / max(d, 1e-3);
-    float lit = max(dot(N, Lh) * 0.75 + 0.25, 0.0) / (1.0 + d * d * 1.6);
-    // a breath of light seeps through the thin roof even before it breaks: the one bright place, straight up
-    float roof = smoothstep(0.35, 1.0, o.y);
-    vec3 seep = uSkyCol * uSkyK * (0.1 * roof + 1.3 * pow(roof, 6.0)) * (0.7 + 0.5 * vnoise(o.xz * 9.0));
-    // (the warmth of the clutch is only enough to tell wall from dark; it fails toward the floor)
-    vec3 warm = uWarm * (0.25 + 0.75 * smoothstep(-0.9, 0.5, o.y));
-    // grains catch what light there is
-    float gl = smoothstep(0.82, 0.95, vnoise(vW.xz * 140.0 + vW.y * 90.0)) * 0.6;
-    vec3 col = alb * ao * (uSkyCol * uSkyK * lit * smoothstep(0.0, 0.25, uHole) * 3.0 * (1.0 + gl) + warm + seep);
-    // the lip of the hole catches the sky
-    col += alb * uSkyCol * uSkyK * exp(-edge * 9.0) * 0.5 * smoothstep(0.0, 0.1, uHole);
+    float d2 = dot(toHole, toHole);
+    vec3 Lh = toHole / sqrt(max(d2, 1e-4));
+    float win = uHole * uHole;
+    float lit = max(dot(Nb, Lh) * 0.8 + 0.2, 0.0) * (0.25 + 0.75 * max(Lh.y, 0.0)) * win * 11.0 / (d2 * 3.0 + 0.2);
+    float bounce = win * 1.5 * (0.35 + 0.65 * h);
+    // before it opens, the thin roof only glows a little, as a hand does before a lamp
+    float seep = vRoof * (0.1 + 0.55 * vRoof) * (0.5 + 0.8 * vnoise(q.xz * 11.0));
+    vec3 warm = uWarm * (0.5 + 0.7 * max(dot(Nb, normalize(uFloor + vec3(0.0, uTall * 0.45, 0.0) - vW)), 0.0)) * (1.15 - 0.55 * h);
+    float gl = step(0.93, g.w) * near * 0.8;
+    vec3 col = alb * ao * (uSkyCol * uSkyK * (lit * (1.0 + gl) + bounce + seep) + warm);
+    // (the lip and the throat of the hole stand in the open light, but they are sand, not lamps)
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.55);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+// What she sees through the hole: the last of the night, straight up. It is drawn on a lid over the throat but by the way
+// she looks, not by where the lid is, so it stands as far off as the sky does. (The real sky is graded for the open beach;
+// from down here its zenith came out as brown murk.) With the lid on, the chamber is closed all round.
+const LID_FRAG = /* glsl */ `
+  precision highp float;
+  uniform float uTime; varying vec3 vW;
+  ${GLSL_NOISE}
+  void main(){
+    vec3 d = normalize(vW - cameraPosition); d.y = max(d.y, 0.02);
+    float up = clamp(d.y, 0.0, 1.0), east = 0.5 + 0.5 * d.z / max(length(d.xz), 1e-3) * (1.0 - up * up);
+    vec3 col = mix(vec3(0.02, 0.045, 0.15), vec3(0.006, 0.014, 0.055), smoothstep(0.1, 0.95, up));
+    col = mix(col, mix(vec3(0.3, 0.17, 0.15), vec3(0.03, 0.045, 0.11), smoothstep(0.05, 0.8, up)), smoothstep(0.35, 1.0, east) * (1.0 - 0.7 * up));
+    // stars, going out one by one toward the dawn
+    vec2 q = d.xz / (d.y + 0.35) * 17.0, c = floor(q), o = vec2(hash12(c), hash12(c + 7.7)) * 0.7 + 0.15;
+    float r = hash12(c + 3.3), px = max(length(fwidth(q)), 1e-4), s = 1.0 - smoothstep(px * 0.5, px * (1.2 + 1.6 * r), length(q - c - o));
+    col += vec3(0.85, 0.92, 1.0) * s * step(0.7, r) * smoothstep(0.15, 0.5, up) * (0.12 + 0.55 * max(r - 0.7, 0.0) * max(r - 0.7, 0.0) * 11.0) * (0.8 + 0.2 * sin(uTime * (2.0 + 5.0 * r) + r * 40.0)) * (1.0 - 0.85 * east);
+    float haze = vnoise(d.xz / (d.y + 0.3) * 1.7 + 3.0) * 0.6 + vnoise(d.xz / (d.y + 0.3) * 4.1) * 0.4;
+    col *= 0.86 + 0.28 * haze;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+// ---------------------------------------------------------------- the shape of the chamber
+// Heights above the floor and radii, in world units: a flask that narrows into a shaft, closed by a domed roof. The way
+// out is a throat through that roof, up to the surface. It is ONE closed skin from the middle of the floor to the lip of
+// the hole at the top: no part of it is ever cut away, the ring around the hole only draws back as the hole grows.
+const PROFILE = [[0, 0], [0.015, 0.45], [0.09, 0.78], [0.3, 0.95], [0.62, 0.97], [0.95, 0.9], [1.2, 0.8], [1.45, 0.73], [1.68, 0.7]];
+export const ROOF_Y = 1.74; const ROOF_R = 0.7, ROOF_RISE = 0.12; // the ceiling at the wall, and how much higher in the middle
+export const NEST_TALL = 2.04; // floor to the surface of the beach
+const LUMP = 0.055; // how far a clod may stand out of the wall
+const SEG = 120, WALL = 54, DOME = 14, THROAT = 14;
+
+const h3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+const n3 = (x, y, z) => {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = (t) => t * t * (3 - 2 * t), u = f(x - X), v = f(y - Y), w = f(z - Z), L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(h3(X, Y, Z), h3(X + 1, Y, Z), u), L(h3(X, Y + 1, Z), h3(X + 1, Y + 1, Z), u), v), L(L(h3(X, Y, Z + 1), h3(X + 1, Y, Z + 1), u), L(h3(X, Y + 1, Z + 1), h3(X + 1, Y + 1, Z + 1), u), v), w);
+};
+const clod = (x, y, z) => (n3(x * 3.1 + 7, y * 3.1, z * 3.1) - 0.5) * 0.9 + (n3(x * 8.3, y * 8.3 + 3, z * 8.3) - 0.5) * 0.5 + (n3(x * 19, y * 19, z * 19 + 9) - 0.5) * 0.2;
+// the smooth wall's radius at a height (Catmull-Rom would overshoot at the floor: eased straight runs do)
+function wallR(y) {
+  for (let i = 1; i < PROFILE.length; i++) { const a = PROFILE[i - 1], b = PROFILE[i]; if (y <= b[0]) { const t = Math.max(0, (y - a[0]) / (b[0] - a[0])); return a[1] + (b[1] - a[1]) * t; } }
+  return PROFILE[PROFILE.length - 1][1];
+}
+const domeY = (r) => ROOF_Y + ROOF_RISE * (1 - Math.min(1, r / ROOF_R) ** 2);
 
 export class NestInterior {
   constructor(scene, seed = 1) {
@@ -141,7 +204,6 @@ export class NestInterior {
     this.group = new THREE.Group();
     this.group.visible = false;
     scene.add(this.group);
-    const rnd = mulberry32(seed);
 
     // ---- the inside of the egg (unit sphere, scaled on placement)
     const eg = new THREE.SphereGeometry(1, 64, 48);
@@ -156,29 +218,34 @@ export class NestInterior {
     this.egg.renderOrder = 1;
     this.group.add(this.egg);
 
-    // ---- the chamber: a lumpy pocket in damp sand
-    let cg = new THREE.IcosahedronGeometry(1, 6);
-    cg.deleteAttribute('normal'); cg.deleteAttribute('uv');
-    cg = mergeVertices(cg, 1e-4);
-    const p = cg.attributes.position;
-    const ph = [rnd() * 6, rnd() * 6, rnd() * 6];
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const k = 1 + 0.1 * Math.sin(x * 3.1 + ph[0]) * Math.cos(z * 2.7 + ph[1]) + 0.07 * Math.sin(y * 5.3 + x * 4.1 + ph[2]) + 0.04 * Math.sin(x * 9 + z * 11 + y * 7);
-      // a flask: wider at the bottom, narrowing into a neck toward the surface
-      const neck = y > 0 ? 1 - 0.38 * Math.pow(y, 1.6) : 1 + 0.06 * -y;
-      p.setXYZ(i, x * k * neck * 1.15, (y > 0 ? y * 1.45 : y * 0.62) * k, z * k * neck * 1.15);
-    }
-    cg.computeVertexNormals();
+    // ---- the chamber: rings of one skin, from the middle of the floor up the wall, in under the roof and up the throat
+    const rows = WALL + DOME + THROAT, nV = (rows + 1) * SEG;
+    this.grid = { rows, pos: new Float32Array(nV * 3), nor: new Float32Array(nV * 3), roof: new Float32Array(nV) };
+    const idx = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < SEG; i++) { const a = j * SEG + i, b = j * SEG + ((i + 1) % SEG), c = a + SEG, d = b + SEG; idx.push(a, b, c, b, d, c); }
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.BufferAttribute(this.grid.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    cg.setAttribute('normal', new THREE.BufferAttribute(this.grid.nor, 3).setUsage(THREE.DynamicDrawUsage));
+    cg.setAttribute('aRoof', new THREE.BufferAttribute(this.grid.roof, 1).setUsage(THREE.DynamicDrawUsage));
+    cg.setIndex(idx);
+    // each direction around the hole lets go in its own time and in clods, so its edge is broken, never a circle
+    this.ragged = Array.from({ length: SEG }, (_, i) => { const a = (i / SEG) * Math.PI * 2, x = Math.cos(a), z = Math.sin(a); return (n3(x * 1.7 + 4, z * 1.7, seed) - 0.5) * 0.5 + (n3(x * 5 + 1, z * 5, seed + 3) - 0.5) * 0.34 + (n3(x * 13, z * 13 + 2, seed + 8) - 0.5) * 0.16; });
+    this.holeR = -1;
+    this.shape(0, 0);
+    this.shape(0, WALL);
     this.caveU = {
-      uSandCH: SAND.uSandCH, uSandNA: SAND.uSandNA, uTime: U.uTime, uScale: { value: 0.9 },
+      uSandCH: SAND.uSandCH, uSandNA: SAND.uSandNA, uGrain: SAND.uGrain, uFloor: { value: new THREE.Vector3() }, uTall: { value: NEST_TALL },
       uHole: { value: 0 }, uHolePos: { value: new THREE.Vector3() }, uSkyCol: { value: new THREE.Color(0.35, 0.5, 0.95) }, uSkyK: { value: 0.5 },
-      uWarm: { value: new THREE.Color(0.11, 0.075, 0.05) },
+      uWarm: { value: new THREE.Color(0.2, 0.125, 0.07) },
     };
-    this.caveMat = new THREE.ShaderMaterial({ uniforms: this.caveU, vertexShader: CAVE_VERT, fragmentShader: CAVE_FRAG, side: THREE.BackSide, fog: false });
+    this.caveMat = new THREE.ShaderMaterial({ uniforms: this.caveU, vertexShader: CAVE_VERT, fragmentShader: CAVE_FRAG, side: THREE.DoubleSide, fog: false });
     this.cave = new THREE.Mesh(cg, this.caveMat);
     this.cave.frustumCulled = false;
     this.group.add(this.cave);
+    this.lid = new THREE.Mesh(new THREE.CircleGeometry(1.1, 40).rotateX(Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime }, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: LID_FRAG, side: THREE.DoubleSide, fog: false, depthWrite: false })); // (no depth of its own: to everything that reads depth it is as far as the sky)
+    this.lid.renderOrder = -20;
+    this.lid.position.y = NEST_TALL + 0.01;
+    this.cave.add(this.lid);
 
     // the light that finds its way down the hole, for the hatchlings and eggs in the chamber
     // (both lamps stand in the scene for good and are only turned down when nobody is in the nest: every shader in the
@@ -189,22 +256,73 @@ export class NestInterior {
     this.fill = new THREE.PointLight(0xffc49a, 0, 4, 1.4);
     scene.add(this.fill);
     this.center = new THREE.Vector3();
-    this.radius = 1;
   }
 
-  // floor: world point at the bottom center of the chamber; r: chamber radius; the roof neck rises about 1.45 r
-  place(floor, r) {
-    this.radius = r;
-    this.center.set(floor.x, floor.y + r * 0.62, floor.z);
-    this.cave.position.copy(this.center);
-    this.cave.scale.setScalar(r);
-    this.roofY = this.center.y + r * 1.45 * 0.97;
-    this.caveU.uHolePos.value.set(floor.x, this.roofY, floor.z);
-    this.light.position.set(floor.x, this.roofY - r * 0.15, floor.z);
-    this.light.distance = r * 5;
-    this.fill.position.copy(this.center);
-    this.fill.distance = r * 4;
+  // Lays the rings from row `from` on for a hole of radius h (0: still closed). The wall is laid once; the roof and the
+  // throat whenever the hole has grown.
+  shape(h, from) {
+    const { rows, pos, nor, roof } = this.grid, to = from ? rows : WALL;
+    const put = (j, i, x, y, z) => { const o = (j * SEG + i) * 3; pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; };
+    for (let j = from; j <= to; j++) for (let i = 0; i < SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a), edge = Math.max(0, h * (1 + this.ragged[i]));
+      let r, y;
+      if (j <= WALL) { const t = j / WALL; y = ROOF_Y * Math.pow(t, 1.35); r = wallR(y); }
+      else if (j <= WALL + DOME) { const t = (j - WALL) / DOME; r = ROOF_R + (edge - ROOF_R) * t; y = domeY(r); }
+      else { const t = (j - WALL - DOME) / THROAT, y0 = domeY(edge); y = y0 + (NEST_TALL + 0.02 - y0) * t; r = edge * (1 + 0.32 * t * t); }
+      // clods: full on the wall, none in the very middle of the floor or where the hole has not opened yet
+      const k = LUMP * Math.min(1, r / 0.25) * (j > WALL + DOME ? 0.5 : 1), c = clod(cx * r, y, cz * r) * k;
+      if (j < WALL && y < 0.12) put(j, i, cx * r, y + c * 0.6, cz * r);
+      else if (j > WALL && j <= WALL + DOME) { const m = Math.min(1, (j - WALL) / 3); put(j, i, cx * (r - c * (1 - m)), y - c * m * 0.8, cz * (r - c * (1 - m))); }
+      else put(j, i, cx * (r - c), y, cz * (r - c));
+      roof[j * SEG + i] = j <= WALL ? Math.max(0, 1 - (ROOF_Y - y) / 0.5) * 0.35 : 0.35 + 0.65 * (1 - Math.min(1, r / ROOF_R));
+    }
+    // normals from the neighbors in the grid, pointing into the chamber
+    for (let j = Math.max(0, from - 1); j <= to; j++) for (let i = 0; i < SEG; i++) {
+      const o = (j * SEG + i) * 3, L = (j * SEG + ((i + SEG - 1) % SEG)) * 3, R = (j * SEG + ((i + 1) % SEG)) * 3, D = (Math.max(0, j - 1) * SEG + i) * 3, U2 = (Math.min(to, j + 1) * SEG + i) * 3;
+      const ax = pos[R] - pos[L], ay = pos[R + 1] - pos[L + 1], az = pos[R + 2] - pos[L + 2], bx = pos[U2] - pos[D], by = pos[U2 + 1] - pos[D + 1], bz = pos[U2 + 2] - pos[D + 2];
+      let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; const l = Math.hypot(x, y, z);
+      if (l < 1e-9) { x = 0; y = j < WALL ? 1 : -1; z = 0; } else { x /= l; y /= l; z /= l; }
+      nor[o] = x; nor[o + 1] = y; nor[o + 2] = z;
+    }
+    if (this.cave) { const g = this.cave.geometry.attributes; g.position.needsUpdate = g.normal.needsUpdate = g.aRoof.needsUpdate = true; }
+    if (from) this.holeR = h;
   }
+
+  // floor: world point at the bottom center of the chamber. The surface of the beach is NEST_TALL above it
+  place(floor) {
+    this.floor = this.center.copy(floor).clone();
+    this.center.y += 0.8;
+    this.cave.position.copy(floor);
+    this.roofY = floor.y + ROOF_Y + ROOF_RISE;
+    this.caveU.uFloor.value.copy(floor);
+    this.caveU.uHolePos.value.set(floor.x, floor.y + NEST_TALL + 0.06, floor.z);
+    this.light.position.set(floor.x, floor.y + NEST_TALL, floor.z);
+    this.light.distance = 5;
+    this.fill.position.copy(this.center);
+    this.fill.distance = 3.6;
+  }
+
+  // radius of the open space at a height above the floor
+  wallAt(y) { return wallR(Math.max(0, Math.min(y, ROOF_Y))) - LUMP * 0.6; }
+
+  // Keeps a point (the lens, or anything else) inside the open space of the chamber, `m` clear of the sand.
+  keepIn(p, m = 0.06, low = 0.1) {
+    const F = this.floor; if (!F) return p;
+    const pad = m + LUMP * 0.75;
+    let y = p.y - F.y, x = p.x - F.x, z = p.z - F.z, r = Math.hypot(x, z);
+    y = Math.min(NEST_TALL - 0.07, Math.max(y, low + pad)); // (never up over the lip: from there the beach would have to be drawn)
+    const open = Math.max(0, this.holeR * 0.62 - m);
+    if (y > ROOF_Y - pad) {
+      // under the roof, or up the throat if there is room for it
+      if (open > 0.02 && y > ROOF_Y - pad + 0.02) { const mouth = Math.min(1, (y - (ROOF_Y - pad)) / 0.14), R = (ROOF_R - pad) + (open - (ROOF_R - pad)) * mouth; if (r > R) { x *= R / r; z *= R / r; r = R; } }
+      else y = ROOF_Y - pad;
+    }
+    const R = Math.max(0.05, wallR(Math.min(y, ROOF_Y)) - pad);
+    if (r > R) { x *= R / r; z *= R / r; }
+    p.set(F.x + x, F.y + y, F.z + z);
+    return p;
+  }
+
   placeEgg(pos, r, yaw = Math.PI) {
     this.egg.position.copy(pos);
     this.egg.scale.setScalar(r);
@@ -212,13 +330,14 @@ export class NestInterior {
   }
   show(egg, cave) { this.group.visible = egg || cave; this.egg.visible = egg; this.cave.visible = cave; this.fill.intensity = this.group.visible ? 0.12 : 0; if (!this.group.visible) this.light.intensity = 0; }
 
-  // sky: color and strength of the light above the sand; hole: 0..1
+  // sky: color and strength of the light above the sand; hole: radius of the way out, in world units
   setLight(skyCol, skyK, hole) {
     this.caveU.uSkyCol.value.copy(skyCol);
     this.caveU.uSkyK.value = skyK;
     this.caveU.uHole.value = hole;
+    if (Math.abs(hole - this.holeR) > 0.0008) this.shape(hole, WALL);
     this.light.color.copy(skyCol);
-    this.light.intensity = skyK * hole * 2.4 * this.radius;
-    this.eggU.uGlowCol.value.copy(skyCol).lerp(new THREE.Color(1, 0.74, 0.46), 0.85);
+    this.light.intensity = skyK * hole * 5;
+    this.eggU.uGlowCol.value.copy(skyCol).lerp(GLOW, 0.85);
   }
 }
