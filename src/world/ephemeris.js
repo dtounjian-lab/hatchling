@@ -18,7 +18,7 @@ const T = (iso) => Date.parse(iso);
 // Named moments (UTC; local time is EDT = UTC - 4).
 export const MOMENT = {
   // 28 August: the hatching morning
-  title: T('2026-08-28T10:22:00Z'), // 06:22 blue hour, moon 13 degrees over the Gulf
+  title: T('2026-08-28T10:42:00Z'), // 06:42 blue hour, the moon low over the Gulf (the same sky she will hatch under)
   hatch: T('2026-08-28T10:18:00Z'),
   runStart: T('2026-08-28T10:30:00Z'), // 06:30, still night with a glow in the east
   firstLight: T('2026-08-28T10:44:00Z'), // civil dawn

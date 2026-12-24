@@ -13,7 +13,8 @@ await p.goto(`${base}/?mute${args.extra || ''}`, { waitUntil: 'load' });
 await p.evaluate(RECORD);
 const t0 = Date.now(), T = () => (Date.now() - t0) / 1000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (s) => { const l = `${T().toFixed(1).padStart(6)}s  ${s}`; log.push(l); console.log(l); };
-await p.waitForFunction(() => window.game && game.state === 'title', { timeout: 120000 }); say('title is up');
+for (let i = 0; ; i++) { const st = await p.evaluate(() => (window.game ? game.state : 'no game')); if (st === 'title') break; if (i % 40 === 39) say(`waiting for the title: ${st} ${await p.evaluate(() => new Promise((r) => { let k = 0; const t = performance.now(); const f = () => { k++; if (performance.now() - t < 1000) requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(() => r(k + ' frames a second'), 1100); }))} ${errs.slice(-2).join(' / ')}`); if (i > 600) throw new Error('no title'); await wait(250); }
+say('title is up');
 await wait(1500); await p.screenshot({ path: `${out}/000-title.jpg`, type: 'jpeg', quality: 80 });
 const box = await (await p.$('#beginBtn')).boundingBox();
 let mx = box.x + box.width / 2, my = box.y + box.height / 2;

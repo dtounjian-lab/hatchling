@@ -1155,11 +1155,13 @@ class Game {
     TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.setWet(TURTLE_WET.value);
     this.crowd.update(camPos, this.player, dt);
-    // (a crab right in front of the lens is only legs: it is not drawn until it is clear of the line to her)
-    if (this.beachLife.group.visible) for (const c of this.beachLife.crabs) {
-      const d = c.node.position.distanceTo(camPos), her = camPos.distanceTo(P.pos);
-      const near = d < her * 0.8 && d < 1.1;
-      if (near !== !!c.tooNear) { c.tooNear = near; c.node.traverse((o) => { if (o.isMesh) o.layers.mask = near ? 0 : 1; }); }
+    // (a crab or a gull right in front of the lens is only legs or a wall of white: it is not drawn until it is clear)
+    if (this.beachLife.group.visible) {
+      const her = camPos.distanceTo(P.pos);
+      for (const [list, reach] of [[this.beachLife.crabs, 1.1], [this.beachLife.gulls, 1.5]]) for (const c of list) {
+        const d = c.node.position.distanceTo(camPos), near = d < reach && (reach > 1.2 || d < her * 0.8);
+        if (near !== !!c.tooNear) { c.tooNear = near; c.node.traverse((o) => { if (o.isMesh) o.layers.mask = near ? 0 : 1; }); }
+      }
     }
     // flipper tracks in the sand
     if (P.mode === 'land' && P.landSpeed > 0.15) {
