@@ -35,3 +35,25 @@ export function resolve(p, margin) {
   }
   return hit;
 }
+
+// How far along the line from a to b one can see before a rock is in the way (0..1).
+export function clearLine(a, b, margin) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz);
+  if (L < 1e-4) return 1;
+  let best = 1, last = null;
+  for (let i = 0; i <= 4; i++) {
+    const f = i / 4, list = grid.get(key(Math.floor((a.x + dx * f) / CELL), Math.floor((a.z + dz * f) / CELL)));
+    if (!list || list === last) continue;
+    last = list;
+    for (const c of list) {
+      const R = c.r + margin, ex = a.x - c.x, ey = (a.y - c.y) / c.sq, ez = a.z - c.z, uy = dy / c.sq;
+      const C = ex * ex + ey * ey + ez * ez - R * R;
+      if (C < 0) continue; // (she is touching it herself)
+      const A = dx * dx + uy * uy + dz * dz, B = ex * dx + ey * uy + ez * dz, D = B * B - A * C;
+      if (B >= 0 || D < 0) continue;
+      const t = (-B - Math.sqrt(D)) / A;
+      if (t > 0 && t < best) best = t;
+    }
+  }
+  return best;
+}

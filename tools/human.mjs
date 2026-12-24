@@ -77,7 +77,7 @@ for (const k of [...down]) await p.keyboard.up(k);
 await wait(1500); await p.screenshot({ path: `${out}/zzz-end.jpg`, type: 'jpeg', quality: 80 });
 say('seconds in each chapter: ' + JSON.stringify(spent));
 const rows = await p.evaluate(() => window.__rec.rows); fs.writeFileSync(`${out}/rows.json`, JSON.stringify(rows));
-let dark = 0; const play = rows.filter((r) => { if (r[10] > 0 || r[15]) dark = r[0]; return r[2] === 'play' && r[0] > dark + 1200; });
+let dark = 0; const play = rows.filter((r) => { if (r[10] > 0 || r[14]) dark = r[0]; return r[2] === 'play' && r[0] > dark + 1200; });
 for (const c of [...new Set(play.map((r) => r[3]))]) { const g = play.filter((r) => r[3] === c).map((r) => r[1]); say(`frames ch ${c + 1}: ${g.length}, fps ${(1000 * g.length / g.reduce((a, q) => a + q, 0)).toFixed(1)}, p99 ${pct(g, 0.99).toFixed(1)}, max ${Math.max(...g).toFixed(0)}, over 25 ms ${g.filter((x) => x > 25).length}, over 33 ms ${g.filter((x) => x > 33.5).length}`); }
 say('tiers seen: ' + [...new Set(play.map((r) => r[4] + '@' + r[5]))].join(', ') + `; errors: ${errs.length} ${[...new Set(errs)].slice(0, 4).join(' / ')}`);
 fs.writeFileSync(`${out}/log.txt`, log.join('\n'));

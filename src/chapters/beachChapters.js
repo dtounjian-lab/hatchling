@@ -669,7 +669,6 @@ export class Nesting extends Chapter {
     G.ui.tips('');
     G.ui.setObjective('');
     await G.ui.line('Sixty nights later', 3000);
-    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.visible = true;
     // the 28th of August again: the same setting moon she hatched under
     this.stage = 'finale';
     const sx = this.site ? this.site.x : NEST.x, sz = this.site ? this.site.z : NEST.z;

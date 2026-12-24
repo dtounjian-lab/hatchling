@@ -90,6 +90,9 @@ export class WreckHunt {
     this.group = new THREE.Group();
     game.scene.add(this.group);
     this.brass = std({ color: 0xb08a3c, roughness: 0.42, metalness: 0.85 }, { key: 'huntBrass', caustics: 0, rim: 0.5 });
+    // (one of each kind of thing, never seen: so that what they are drawn with is ready before the ship is in sight)
+    this.logMat = std({ color: 0x5a3b22, roughness: 0.7, metalness: 0.05 }, { key: 'huntLog', caustics: 0, rim: 0.4 });
+    for (const m of [this.brass, this.logMat]) { const o = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m); o.scale.setScalar(1e-4); this.group.add(o); }
     this.buildHUD();
   }
 
@@ -252,7 +255,7 @@ export class WreckHunt {
     // the last thing: on the captain's desk
     const desk = this.wreck.treasure.find((t) => t.id === 'captains_desk');
     if (desk && !this.prize) {
-      this.prize = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.26), std({ color: 0x5a3b22, roughness: 0.7, metalness: 0.05 }, { key: 'huntLog', caustics: 0, rim: 0.4 }));
+      this.prize = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.26), this.logMat);
       this.prize.scale.setScalar(1.6);
       this.prize.position.copy(desk.pos); this.prize.position.y += 0.35;
       this.group.add(this.prize);
@@ -319,9 +322,11 @@ export class WreckHunt {
     if (G.state === 'play') this.updateMusic(dt);
     if (!W || !W.ready || G.state !== 'play') { this.hud.classList.add('hidden'); return; }
     const dSite = Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z);
-    const near = dSite < 110 && P.mode === 'swim' && [3, 6, TODAY /* [today] */].includes(G.chapterIndex);
+    const near = dSite < 110 && P.mode === 'swim' && [3, TODAY /* [today] */].includes(G.chapterIndex);
     this.group.visible = near;
-    this.hud.classList.toggle('hidden', !near || this.state === 'idle');
+    // (the list is on screen at the ship and nowhere else)
+    this.hud.classList.toggle('hidden', dSite > (this.hudOn ? 62 : 48) || !near || this.state === 'idle');
+    this.hudOn = !this.hud.classList.contains('hidden');
     if (!near) { if (this.mapOpen) this.toggleMap(false); return; }
     if (this.state === 'idle') { if (dSite < 52 && P.pos.y < -8) this.begin(); return; }
     const t = G.time, I = G.input;

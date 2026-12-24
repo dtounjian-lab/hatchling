@@ -2,7 +2,7 @@
 // terrain and surface avoidance, footstep shake and cinematic overrides.
 import * as THREE from 'three';
 import { groundHeight, beachY } from '../world/terrain.js';
-import { resolve as resolveColliders } from '../world/colliders.js';
+import { resolve as resolveColliders, clearLine } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, dampV3, smoothstep, noise2 } from '../core/util.js';
 
@@ -96,13 +96,14 @@ export class CameraRig {
     // (exactly where the line meets the ground, and the lens moves in and out gently: found in sixths it jumped a pace
     // nearer or farther every time the bed rose a little)
     let clip = 1, before = 1;
-    for (let k = 1; k <= 6 && !this.noClip && !(land && this.view === 'first'); k++) {
-      const f = k / 6;
+    for (let k = 1; k <= 10 && !this.noClip && !(land && this.view === 'first'); k++) {
+      const f = k / 10;
       _p.lerpVectors(tgt, des, f);
-      const over = _p.y - (groundHeight(_p.x, _p.z) + (land ? size * 0.1 : 0.25 + size * 0.15));
-      if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 6 : 0); break; }
+      const over = _p.y - (groundHeight(_p.x, _p.z) + (land ? size * 0.1 : 0.4 + size * 0.15));
+      if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 10 : 0); break; }
       before = over;
     }
+    if (!land && !this.noClip) clip = Math.min(clip, Math.max(0.25, clearLine(tgt, des, 0.25 + size * 0.08)));
     this.clip = damp(this.clip ?? 1, clip, clip < (this.clip ?? 1) ? 9 : 3, dt);
     if (this.clip < 0.995) des.lerpVectors(tgt, des, this.clip).y += size * (land ? 0.25 : 0.5) * Math.min(1, (1 - this.clip) * 2.5);
     // solid things in the water (the wreck's plates): the lens comes in along its line to her rather than pass through

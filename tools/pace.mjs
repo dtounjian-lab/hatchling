@@ -86,7 +86,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const rows = await p.evaluate(() => window.__rec.rows);
     all[ch] = rows;
     // in play: the screen is up (1.2 s after a fade-in began) and nothing is being changed behind it
-    let dark = 0; const play = rows.filter((r) => { if (r[10] > 0 || r[15]) dark = r[0]; return r[0] > t0 && r[0] > dark + 1200; });
+    let dark = 0; const play = rows.filter((r) => { if (r[10] > 0 || r[14]) dark = r[0]; return r[0] > t0 && r[0] > dark + 1200; });
     const g = play.map((r) => r[1]);
     const changes = []; let k = '';
     for (const r of rows) { const n = `${r[4]}@${r[5]}`; if (n !== k) { changes.push(`${((r[0] - t0) / 1000).toFixed(1)}s ${n}`); k = n; } }

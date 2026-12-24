@@ -525,10 +525,11 @@ export class Food {
     }
   }
 
-  nearestOfTypes(pos, types, maxD = 60) {
+  nearestOfTypes(pos, types, maxD = 60, shoreward = 1e9) {
     let best = null, bd = maxD * maxD;
     for (const it of this.items) {
       if (!it.alive || !types.includes(it.type)) continue;
+      if (it.pos.z > shoreward) continue;
       const d = it.pos.distanceToSquared(pos);
       if (d < bd) { bd = d; best = it; }
     }

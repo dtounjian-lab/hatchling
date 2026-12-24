@@ -211,7 +211,10 @@ export class Growing extends Chapter {
     }
     // One goal at a time, held until it is met: find food (the compass leads to the nearest), or the next waters, or, once,
     // the trench. The line changes only when the goal does.
-    const cap = CAPS[zi], H = G.hunt;
+    // (which waters count as hers is settled once she is well inside them, and she is not sent back and forth over the line)
+    const inside = P.pos.z < ZONE_START[zk] - 22 ? zk : Math.max(1, zk - 1);
+    const Z = (this.waters = Math.max(this.waters || 1, Math.min(3, inside)));
+    const cap = CAPS[Z], H = G.hunt;
     const point = (x, z, label) => G.ui.compass(-wrapAngle(Math.atan2(x - P.pos.x, z - P.pos.z) - P.yaw), `${label}  ·  ${Math.round(Math.hypot(x - P.pos.x, z - P.pos.z) * 0.9)} m`);
     const trenchOn = H && H.wreck && H.wreck.ready && H.state === 'idle' && g >= 0.28 && g < 0.999 && zi === 2;
     if (!this.trenchSeen && (G.atmos.gloom || 0) > 0.35) { this.trenchSeen = true; G.ui.banner('The Jellyfish Trench', 'A river of light runs down into the dark'); }
@@ -228,15 +231,15 @@ export class Growing extends Chapter {
     else if (goal === 'trench') { obj = 'Something glows beyond the weed. Follow the compass'; point(TRENCH.pts[0][0], TRENCH.pts[0][1], 'The glow'); }
     else if (goal === 'river') { obj = 'Follow the river of jellyfish'; point(WRECK_SITE.x, WRECK_SITE.z, 'The wreck'); }
     else if (goal === 'on') {
-      const next = Math.min(3, zk + 1);
+      const next = Math.min(3, Z + 1);
       obj = `Nothing big enough for her here. Swim on to ${ZONES[next].name}`;
       point(P.pos.x, ZONE_START[next] - 25, ZONES[next].name);
     } else {
-      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[zi];
+      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z];
       const meals = Math.max(1, Math.ceil((to - g) / perMeal));
       obj = `Eat and grow  ·  ${meals} more ${meals === 1 ? 'meal' : 'meals'}`;
       this.foodT = (this.foodT || 0) - dt;
-      if (this.foodT <= 0 || (this.meal && !this.meal.alive)) { this.foodT = 1.5; const m = G.food.nearestOfTypes(P.pos, G.species ? dietGuide(G.species, g).full : [], 90); if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 6) this.meal = m; }
+      if (this.foodT <= 0 || (this.meal && !this.meal.alive)) { this.foodT = 1.5; const m = G.food.nearestOfTypes(P.pos, dietGuide(G.species, g).full, 90, ZONE_START[Z] + 6); if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 6) this.meal = m; }
       if (this.meal) point(this.meal.pos.x, this.meal.pos.z, 'Food'); else G.ui.compass(null);
     }
     G.ui.setObjective(obj);
