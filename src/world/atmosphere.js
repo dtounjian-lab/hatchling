@@ -312,7 +312,7 @@ export class Atmosphere {
         // deep night: a low-light camera, not day through a blue filter. Darker, softer, quieter
         // (still readable: she has a nest to dig)
         const deep = this.night * smoothstep(-8, -14, el);
-        this.grade.exp *= 1 - 0.42 * deep;
+        this.grade.exp *= 1 - 0.56 * deep;
         this.grade.con *= 1 - 0.1 * deep;
         // (moonlit sand is grey-beige, not snow: keep a little of its warmth)
         this.grade.sat *= 1 + 0.12 * deep;
