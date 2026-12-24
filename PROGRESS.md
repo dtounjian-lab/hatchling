@@ -43,15 +43,46 @@ with the first unchecked item under "Next".
   KTX2 tools are not installable without a pkg installer, so textures are WebP. Every asset is logged in CREDITS.md.
 - Headless Chrome via puppeteer-core is the capture tool; the visible Browser pane is used for pacing checks.
 
+## Scope addition (Devon, 2026-12-23, mid-run): two-player co-op for Devon and Christine
+
+The visual bar, phases 1 to 4 and all safety rules stay as they are. Do not restart anything.
+
+FROM NOW ON, in all new code: do not bake in a single player. Turtle, camera, animation, predator, sibling
+and chapter code must also work with a second turtle driven by network data. Keep randomness seeded.
+Sky, clouds, tide and time of day live in shared state. Solo play must keep working.
+
+Phase 4b (right after phase 4): a small, solid co-op slice.
+- One player shares a link, the other joins from their own computer. No accounts, private rooms, two players.
+- WebSockets with one Cloudflare Durable Object per room, on hatchling-next ONLY, with its own config file
+  (never touch the live `hatchling` worker or `wrangler.jsonc`'s name).
+- Hatch side by side and grow up together, rescue each other from nets and crabs, hold flippers to swim faster,
+  talk with chirps, spins and bubble hearts.
+- Smooth remote movement, clean disconnect and rejoin. Test with two real browser windows through a full playthrough.
+
+Phase 6 is now, in this order: (1) ten minute daily missions for two, (2) a shared reef we plant that grows
+between visits, (3) hatchlings that follow us like ducklings, named, with a mix of our looks, no parenting chores,
+(4) shared shell and creature field guide, photo scrapbook, turtle accessories.
+(The earlier phase 6 items, fun pass, audio and photo mode, fold into phases 3 to 5 and 7.)
+
+Roadmap ideas are saved in IDEAS.md and only get built if everything above is polished.
+
+Co-op design notes to honor while building phases 1 to 4:
+- `game.players` (array of turtles) rather than only `game.player`; chapters, predators, siblings, camera and
+  HUD take "the local player" and "all players" separately. Remote turtles are driven by snapshots.
+- One seeded RNG stream per system (world dressing, clutch, predators, sky type), seed in shared room state.
+- World clock (time of day, tide/swash phase, cloud seed and wind offset) comes from shared state, never from
+  local wall time, so both players see the same sky and the same wave.
+
 ## Phases
 
 - [ ] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows)
 - [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water
 - [ ] 3. Hatching and the beach run, playable and fun
 - [ ] 4. Sunset return, dusk, nesting
+- [ ] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows)
 - [ ] 5. Underwater chapters
-- [ ] 6. Fun pass, audio, photo mode
-- [ ] 7. Performance, all species, final polish
+- [ ] 6. Daily missions for two, shared reef, duckling hatchlings, field guide / scrapbook / accessories
+- [ ] 7. Performance, all species, final polish (plus fun pass, audio, photo mode where not already done)
 
 ## Done
 
