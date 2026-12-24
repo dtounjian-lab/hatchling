@@ -110,6 +110,50 @@ if (only === 'all' || only === 'play') {
   check('the other window follows through every chapter', (await b.p.evaluate(() => game.state)) === 'results' && chapters.length >= 6, `B chapters ${chapters.join(',')}  seconds behind ${lag}`);
   check('no page errors in the playthrough', a.errs.length + b.errs.length === 0, a.errs.concat(b.errs).slice(0, 3).join(' | '));
 }
+if (only === 'all' || only === 'hunt') {
+  // the freighter: one holds the chart, the other the list; finds, the song and the door are shared
+  const room = 'hunt' + Math.random().toString(36).slice(2, 8);
+  const a = await page(A, `${base}/?ch=3&g=0.7&nolock&mute&q=low&room=${room}&pid=alpha3&sp=loggerhead`);
+  const b = await page(B, `${base}/?ch=3&g=0.7&nolock&mute&q=low&room=${room}&pid=bravo3&sp=green`);
+  await playing(a); await playing(b); await inRoom(a); await inRoom(b); await wait(2500);
+  const go = (pg) => pg.p.evaluate(() => { const P = game.player, W = game.wreck; P.invuln = 999; P.growth = 0.7; const at = W.toWorld(new P.pos.constructor(-17, 8, -24)); P.placeAt(at, 0, 'swim'); game.rig.snap(P); });
+  await a.p.waitForFunction(() => game.wreck && game.wreck.ready && game.hunt, { timeout: 60000 }); await b.p.waitForFunction(() => game.wreck && game.wreck.ready && game.hunt, { timeout: 60000 });
+  await go(a); await go(b); await wait(2500);
+  const st = (pg) => pg.p.evaluate(() => ({ state: game.hunt.state, items: game.hunt.items.map((it) => it.spot.id + ':' + it.note).join(','), song: game.hunt.song.join(''), found: game.hunt.found.size, chart: game.hunt.hasChart, list: game.hunt.hasList, slot: game.net.slot, door: game.wreck.doorOpen }));
+  let sa = await st(a), sb = await st(b);
+  check('both windows begin the same hunt', sa.state === 'hunt' && sb.state === 'hunt' && sa.items === sb.items && sa.song === sb.song && sa.items.length > 10, sa.items);
+  check('one holds the chart, the other the list', (sa.chart !== sb.chart) && (sa.list !== sb.list) && (sa.chart || sa.list) && (sb.chart || sb.list), JSON.stringify([[sa.slot, sa.chart, sa.list], [sb.slot, sb.chart, sb.list]]));
+  // A finds three, B finds two
+  const take = (pg, i) => pg.p.evaluate((i) => { const it = game.hunt.items[i], P = game.player; P.placeAt(it.spot.pos.clone().add(new P.pos.constructor(0, 0.5, 0)), 0, 'swim'); }, i);
+  for (const i of [0, 1, 2]) { await take(a, i); await wait(700); }
+  sb = await st(b);
+  check('what one finds, the other has too', sb.found === 3, `B sees ${sb.found} of 3`);
+  for (const i of [3, 4]) { await take(b, i); await wait(700); }
+  await wait(800);
+  sa = await st(a); sb = await st(b);
+  check('five finds turn the hunt into the song for both', sa.state === 'song' && sb.state === 'song' && sa.found === 5, JSON.stringify([sa.state, sb.state]));
+  // B rejoins mid-hunt: she gets what is already found
+  await b.p.reload(); await playing(b); await inRoom(b);
+  await b.p.waitForFunction(() => game.wreck && game.wreck.ready && game.hunt, { timeout: 60000 });
+  await go(b); await wait(3000);
+  sb = await st(b);
+  check('a reload comes back to the same hunt, already at the song', sb.state === 'song' && sb.found === 5 && sb.items === sa.items, JSON.stringify([sb.state, sb.found]));
+  // the two sing it together: A takes the first three notes, B the last two
+  const singOne = (pg, k) => pg.p.evaluate(async (k) => { const H = game.hunt, P = game.player, n = H.song[k], c = H.choir[n]; for (let i = 0; i < 90 && H.songAt <= k && H.state === 'song'; i++) { P.pos.copy(c.pos); P.vel.set(0, 0, 0); await new Promise((r) => setTimeout(r, 33)); } P.placeAt(H.choirBase.clone().add(new P.pos.constructor(0, 7, 0)), 0, 'swim'); return H.songAt; }, k);
+  for (const k of [0, 1, 2]) { await singOne(a, k); await wait(1100); }
+  sb = await b.p.evaluate(() => game.hunt.songAt);
+  check('notes sung by one count for the other', sb === 3, `B hears ${sb} of 3`);
+  for (const k of [3, 4]) { await singOne(b, k); await wait(1100); }
+  await wait(4500);
+  sa = await st(a); sb = await st(b);
+  check('the song opens the captain\'s door in both windows', sa.state === 'open' && sb.state === 'open' && sa.door && sb.door, JSON.stringify([sa.state, sb.state, sa.door, sb.door]));
+  await a.p.evaluate(() => { const d = game.wreck.treasure.find((t) => t.id === 'captains_desk'), P = game.player; P.placeAt(d.pos.clone().add(new P.pos.constructor(0, 0.6, 0)), 0, 'swim'); });
+  await wait(2000);
+  sa = await st(a); sb = await st(b);
+  check('the ship\'s log ends the hunt for both', sa.state === 'done' && sb.state === 'done', JSON.stringify([sa.state, sb.state]));
+  check('no page errors in the hunt', a.errs.length + b.errs.length === 0, a.errs.concat(b.errs).slice(0, 3).join(' | '));
+  await a.p.close(); await b.p.close();
+}
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
 await A.close(); await B.close();
 process.exit(failed ? 1 : 0);

@@ -137,6 +137,11 @@ export class Coop {
     const side = (this.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.9);
     if (P.mode === 'land' || P.mode === 'swim') { P.pos.x += side; this.game.rig.snap(P); }
     if (!this.following && (this.net.shared.ch === undefined || i !== this.net.shared.ch)) this.net.setShared({ ch: i });
+    // a new life in the same room: the freighter hides her things somewhere new
+    if (i === 0 && !this.following) {
+      const sh = this.net.shared;
+      if ((sh.huntFound && sh.huntFound.length) || sh.huntDone || sh.huntDoor) this.net.setShared({ huntFound: [], huntDoor: 0, huntDone: 0, huntN: (sh.huntN || 0) + 1 });
+    }
   }
 
   follow(ch) {

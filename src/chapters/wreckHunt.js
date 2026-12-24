@@ -139,6 +139,8 @@ export class WreckHunt {
     // (a partner who arrives later asks the room what is already found)
     const have = G.net.shared && G.net.shared.huntFound;
     if (Array.isArray(have)) for (const k of have) this.take(k, true);
+    if (G.net.shared && G.net.shared.huntDoor && this.state === 'song') this.openDoor(true);
+    if (G.net.shared && G.net.shared.huntDone && this.state === 'open') this.finish(true);
     this.refreshHUD();
   }
 
@@ -279,6 +281,8 @@ export class WreckHunt {
     else if (kind === 'note' && data) this.sing(data.n, true);
   }
   onShared(patch) {
+    // (a new life in the same room: a new hunt)
+    if (patch.huntN !== undefined && this.state !== 'idle' && Array.isArray(patch.huntFound) && !patch.huntFound.length) { this.reset(); return; }
     if (patch.huntFound && this.state !== 'idle') for (const k of patch.huntFound) this.take(k, true);
     if (patch.huntDoor && this.state === 'song') this.openDoor(true);
     if (patch.huntDone && this.state === 'open') this.finish(true);
