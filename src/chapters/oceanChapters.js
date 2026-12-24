@@ -20,6 +20,7 @@ export class Surf extends Chapter {
     if (!G.skyClock.on || G.skyClock.ms < MOMENT.runEnd - 60e3 || G.skyClock.ms > MOMENT.surfEnd) G.setTime(MOMENT.runEnd);
     // the sun comes up behind the island while she fights the breakers
     G.runTime(MOMENT.surfEnd, 34);
+    G.setSky('dawn');
     P.mode = 'swim';
     P.control = true;
     P.visible = true;
@@ -154,6 +155,7 @@ export class Growing extends Chapter {
   enter() {
     const G = this.game, P = G.player;
     if (!G.skyClock.on || G.skyClock.ms < MOMENT.morning || G.skyClock.ms > MOMENT.afternoon) G.setTime(MOMENT.morning);
+    G.setSky('day');
     P.mode = P.mode === 'air' ? 'air' : 'swim';
     P.control = true;
     P.bounds = { minX: -215, maxX: 215, minZ: -415, maxZ: -40 };
@@ -351,6 +353,7 @@ export class Gathering extends Chapter {
     // a June afternoon, years later
     G.setTime(MOMENT.gathering);
     G.runTime(MOMENT.golden, 26);
+    G.setSky('dusk');
     P.control = true;
     P.growth = 1;
     P.depthLimit = -1e9;
@@ -606,6 +609,7 @@ export class Journey extends Chapter {
     (async () => {
       if (G.ui.fadeValue < 1) await G.ui.fade(1, 800);
       G.setTime(MOMENT.journeyStart);
+      G.setSky('dusk');
       P.growth = 1;
       P.eggs = true;
       P.model.setGlow(0.45);

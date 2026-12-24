@@ -10,7 +10,9 @@ import { SUN_E, MOON_E } from './sky.js';
 import { smoothstep } from '../core/util.js';
 
 export class SkyCube {
-  constructor(renderer, scene, sky, size = 128) {
+  constructor(renderer, scene, sky, fx = null, size = 128) {
+    this.fx = fx; // SkyFX: when its sky is live, the cube comes from its baker (sky and clouds)
+    this.real = false;
     this.renderer = renderer;
     this.scene = scene;
     this.sky = sky;
@@ -19,11 +21,9 @@ export class SkyCube {
     this.cam = new THREE.CubeCamera(1, 4000, this.rt);
     this.cam.layers.set(LAYER.SKY);
     for (const c of this.cam.children) c.layers.set(LAYER.SKY);
-    this.texture = this.rt.texture;
-    this.maxLod = Math.log2(size);
+    this.ownLod = Math.log2(size);
     this.key = '';
     this.version = 0;
-    sky.uniforms.uSkyCube.value = this.texture;
     // image-based light: the underwater light field gets its own cube, the same size as the
     // sky's so both prefilter to the same PMREM layout (no shader recompiles when diving)
     this.rtUnder = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
@@ -36,6 +36,9 @@ export class SkyCube {
     this.under = null;
   }
 
+  get texture() { return this.real && this.fx.cubeTexture ? this.fx.cubeTexture : this.rt.texture; }
+  get maxLod() { return this.real && this.fx.cubeTexture ? this.fx.cubeLod : this.ownLod; }
+
   // Refresh the scene environment (rate limited; immediately when crossing the surface).
   updateEnv(camPos, under, dt) {
     this.envT -= dt;
@@ -43,7 +46,7 @@ export class SkyCube {
     const key = under ? 'u' + [uc.r * 300, uc.g * 300, uc.b * 300, U.uSunColor.value.g * 50].map(Math.round).join(',') : 's' + this.version;
     if (key === this.envKey || (this.envT > 0 && under === this.under)) return;
     this.envKey = key;
-    this.envT = 0.3;
+    this.envT = under || !this.real ? 0.3 : 0.9;
     this.under = under;
     let src = this.texture;
     if (under) {
@@ -71,6 +74,15 @@ export class SkyCube {
     du.uStars.value = smoothstep(0.03, -0.14, sun.y);
     const md = atmos.moonDir;
     cu.uMoonDir.value.copy(md); du.uMoonDir.value.copy(md);
+    // the real sky: its own baker fills the cube, a face at a time
+    this.real = !!(this.fx && this.fx.ready && atmos.real);
+    if (this.real) {
+      const round = this.fx.updateCube(camPos);
+      du.uSkyCube.value = this.texture;
+      if (round) this.version++;
+      return round;
+    }
+    du.uSkyCube.value = this.rt.texture;
     const key = [sun.x * 400, sun.y * 600, sun.z * 400, atmos.moonVis * 50, md.x * 200, md.y * 300].map(Math.round).join(',');
     if (key === this.key) return false;
     this.key = key;

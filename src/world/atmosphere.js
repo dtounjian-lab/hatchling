@@ -71,7 +71,9 @@ export class Atmosphere {
     this.moonVis = 1;
   }
 
-  update(dt, cam, surfaceY, day, playerSize = 1, sky = null) {
+  update(dt, cam, surfaceY, day, playerSize = 1, sky = null, fx = null) {
+    // the real sky (SkyFX) supplies the sun, the moon and their light in one consistent set of units
+    const real = (this.real = !!(sky && fx && fx.ready));
     const under = cam.position.y < surfaceY;
     this.underwater = under;
     U.uCamUnder.value = under ? 1 : 0;
@@ -120,6 +122,18 @@ export class Atmosphere {
     const nightCol = this.tmp3.copy(this.moonCol).lerp(this.duskCol, moonUp > 0.05 ? 0 : 1).multiplyScalar(this.nightK);
     const sunCol = this.tmp2.copy(nightCol).lerp(this.sunTrans, this.sunW);
     U.uSunColor.value.copy(sunCol);
+    this.sunE = lerp(0.9, 2.8, day);
+    this.night = 0;
+    if (real) {
+      // key light: the sun, or the moon once the sun is well down; nothing at all in the gap between
+      const kI = fx.keyIrr, mag = Math.max(kI.r, kI.g, kI.b);
+      this.sunE = mag;
+      if (mag > 1e-5) { U.uSunColor.value.copy(kI).multiplyScalar(1 / mag); this.lightDir.set(fx.keyW.x, Math.max(fx.keyW.y, 0.07), fx.keyW.z).normalize(); }
+      U.uSunDir.value.copy(this.lightDir);
+      this.sunTrans.copy(fx.sunIrr);
+      this.moonVis = fx.info.useMoon ? 1 : this.moonVis;
+      this.night = fx.info.night;
+    }
 
     // underwater color for this spot
     const uc = this.tmp.setRGB(0, 0, 0);
@@ -171,6 +185,7 @@ export class Atmosphere {
       this.sun.color.copy(sunCol);
       // direct sun carries the scene; the sky only fills (about 5:1 at noon, 1.5:1 at a low sun)
       this.sun.intensity = lerp(0.9, 2.8, day) * lerp(1, 1.9, this.sunW);
+      if (real) { this.sun.color.copy(U.uSunColor.value); this.sun.intensity = this.sunE; }
       this.hemi.color.setRGB(0.3, 0.42, 0.7).lerp(C('#bfe2ff'), day);
       this.hemi.groundColor.setRGB(0.12, 0.1, 0.1).lerp(C('#c7b28a'), day);
       this.hemi.intensity = lerp(0.55, 1.3, day) * lerp(1, 0.4, this.sunW);
@@ -185,6 +200,18 @@ export class Atmosphere {
       this.grade.lift.set(mixv(g0.lift[0], SUNSET.lift[0]), mixv(g0.lift[1], SUNSET.lift[1]), mixv(g0.lift[2], SUNSET.lift[2]));
       this.grade.wobble = 0;
       this.grade.exp = lerp(0.72, 1, smoothstep(0.1, 0.45, day));
+      if (real) {
+        // haze now comes from aerial perspective, ambient from the sky cube
+        this.fog.density = 1e-6;
+        this.hemi.intensity = 0;
+        // nights stay darker than days even after the eye adapts
+        this.grade.exp = lerp(1, 0.62, this.night);
+        // the model's twilight runs to purple: pull the blue hour back toward blue
+        const el = fx.info.sunEl;
+        const blueHour = smoothstep(-1.5, -5, el) * (1 - 0.35 * smoothstep(-9, -14, el));
+        this.grade.gain.x *= 1 - 0.3 * blueHour; this.grade.gain.y *= 1 - 0.05 * blueHour; this.grade.gain.z *= 1 + 0.12 * blueHour;
+        this.grade.sat *= 1 - 0.16 * blueHour;
+      }
     }
     // image-based light from the sky (or the underwater light field) now carries most of the ambient
     const ibl = this.scene.environment ? 1 : 0;
@@ -192,7 +219,7 @@ export class Atmosphere {
     // buried in the nest: the sky cannot reach her
     const open = 1 - 0.985 * (this.interior || 0);
     this.sun.intensity *= open; this.hemi.intensity *= open;
-    this.scene.environmentIntensity = (under ? 0.45 : lerp(0.6, 0.34, this.sunW)) * ibl * open;
+    this.scene.environmentIntensity = (under ? 0.45 : real ? 1 : lerp(0.6, 0.34, this.sunW)) * ibl * open;
     if ((this.interior || 0) > 0.5) {
       // underground there is no moonlit blue: warm, dim and close
       this.grade.sat = 0.95; this.grade.con = 1.04; this.grade.gain.set(1.06, 1.0, 0.94); this.grade.lift.set(0.004, 0.003, 0.002); this.grade.exp = 1;

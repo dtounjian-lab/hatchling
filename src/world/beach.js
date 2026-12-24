@@ -280,5 +280,5 @@ export function createBeach(scene) {
   pav.position.set(96, groundHeight(96, 110), 110);
   group.add(pav);
 
-  return { group, obstacles, pit, pitMat, shimmer, shimmerMat, lures, setLure };
+  return { group, obstacles, pit, pitMat, shimmer, shimmerMat, lures, setLure, hideOldGrass() { grass.visible = false; } };
 }

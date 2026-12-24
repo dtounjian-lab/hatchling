@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CS, GLSL_CLOUD_SHADOW, LIGHTS_BEGIN_CS } from '../world/skyfx.js';
 
 // Global uniforms shared by every custom shader in the world.
 export const U = {
@@ -157,6 +158,7 @@ export function patchMaterial(mat, opts = {}) {
   const clipped = () => mat.transparent && !mat.userData.decal;
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
+    Object.assign(sh.uniforms, CS);
     if (clipped()) injectClip(sh);
     Object.assign(sh.uniforms, mat.userData.uniforms);
     sh.vertexShader = sh.vertexShader
@@ -180,7 +182,9 @@ export function patchMaterial(mat, opts = {}) {
         ${opts.vertexBody || ''}`
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_HEAD}\n${GLSL_NOISE}\n${GLSL_CAUSTIC}\n${det ? GLSL_DETAIL : ''}\n${opts.fragHead || ''}`)
+      .replace('#include <common>', `#include <common>\n${COMMON_HEAD}\n${GLSL_NOISE}\n${GLSL_CAUSTIC}\n${GLSL_CLOUD_SHADOW}\nfloat csT = 1.0;\n${det ? GLSL_DETAIL : ''}\n${opts.fragHead || ''}`)
+      // clouds shade the key light (and the caustics it makes)
+      .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_CS)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${opts.fragDiffuse || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${opts.fragRoughness || ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${opts.fragNormal || ''}
@@ -196,9 +200,10 @@ export function patchMaterial(mat, opts = {}) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+        csT = cloudShadow(vWPos);
         {
           vec3 nW = normalize(vWNrm);
-          ${cs > 0 ? `totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nW) * ${cs.toFixed(3)};` : ''}
+          ${cs > 0 ? `totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nW) * ${cs.toFixed(3)} * csT;` : ''}
           ${rim > 0 ? `vec3 Vw = normalize(cameraPosition - vWPos); float rimF = pow(1.0 - max(dot(nW, Vw), 0.0), 4.0); totalEmissiveRadiance += uRimColor * rimF * ${rim.toFixed(3)};` : ''}
           ${tl > 0 ? `{
             // sunlight glowing through thin tissue when it is between the eye and the light

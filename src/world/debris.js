@@ -71,7 +71,7 @@ const SCATTER = [
   ['shell_auger', 1.5, 'shell', 0.2, 1.2], ['shell_olive', 1.2, 'shell', 0.25, 1.2],
   ['shell_whelk', 0.5, 'wrack', 0.2, 0.8], ['shell_conch', 0.4, 'wrack', 0.2, 0.8], ['sand_dollar', 0.5, 'damp', 0.25, 0.1],
   ['eggshell_piece_a', 0, 'none', 0.1, 0.5],
-  ['seagrass_wrack', 2.5, 'wrack', 0.05, 0.05], ['sargassum_clump_a', 1.6, 'wrack', 0.05, 0.08], ['sargassum_clump_b', 1.6, 'wrack', 0.05, 0.08],
+  ['sargassum_sprig', 2.2, 'wrack', 0.05, 0.1],
   ['sea_grape_leaf_litter', 0.6, 'dry', 0.0, 0.05], ['driftwood_small_a', 0.5, 'wrack', 0.2, 0.15], ['driftwood_small_b', 0.5, 'wrack', 0.2, 0.15],
   ['bottle_cap', 0.15, 'wrack', 0.2, 0.3],
 ];
@@ -84,6 +84,7 @@ export class Debris {
     scene.add(this.group);
     this.types = [];
     this.scale = 6.8; // world units per real meter near the turtle (hatchling: 0.34 / 0.05)
+    this.shrink = 0.6; // scattered finds are drawn a little under true scale, so the lens is not buried in them
     this.cell = 4;
     this.key = '';
     this.density = 1;
@@ -172,7 +173,7 @@ export class Debris {
         if (r1 > pr) continue;
         const k = counts[ti];
         if (k >= t.max) continue;
-        const sc = (t.vary ? t.vary[0] + (t.vary[1] - t.vary[0]) * r2 : 0.7 + 0.7 * r2) * (t.len ? (t.len[0] + (t.len[1] - t.len[0]) * r2) / 1 : 1) * this.scale;
+        const sc = (t.vary ? t.vary[0] + (t.vary[1] - t.vary[0]) * r2 : 0.7 + 0.7 * r2) * (t.len ? (t.len[0] + (t.len[1] - t.len[0]) * r2) / 1 : 1) * this.scale * this.shrink;
         const y = beachY(x, z);
         groundNormal(x, z, _n);
         _q.setFromUnitVectors(UP, _n);
@@ -210,6 +211,56 @@ export class Landmarks {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.items = []; // { x, z, r, h, cover }
+  }
+
+  // Static dressing from the modeled kit: the wrack line's seaweed piles (cover a hatchling can
+  // hide in), the dune's sea oats and fence, the marked nest, things people left.
+  buildKit(kit, obstacles, cover, nest) {
+    if (!kit) return;
+    const rnd = mulberry32(this.seed * 17 + 3);
+    const r = (a, b) => a + (b - a) * rnd();
+    const place = (name, list, opts = {}) => {
+      const src = kit[name];
+      if (!src || !list.length) return null;
+      const geo = src.geometry.clone();
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox, ly = bb.max.y - bb.min.y, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3 }), list.length);
+      mesh.frustumCulled = false;
+      mesh.userData.shadowDone = true; mesh.castShadow = opts.cast !== false; mesh.receiveShadow = true;
+      list.forEach(([x, z, sc, yaw], i) => {
+        _q.setFromEuler(_e.set(opts.tilt ? r(-opts.tilt, opts.tilt) : 0, yaw ?? r(0, 6.28), opts.tilt ? r(-opts.tilt, opts.tilt) : 0, 'YXZ'));
+        _m.compose(_p.set(x, beachY(x, z) - ly * sc * (opts.sink || 0), z), _q, _s.set(sc, sc * (opts.squash || 1), sc));
+        mesh.setMatrixAt(i, _m);
+        const rad = len * sc * 0.5;
+        if (opts.cover) cover.push({ x, z, r: rad * opts.cover });
+        if (opts.solid) obstacles.push({ x, z, r: rad * opts.solid, h: ly * sc });
+        this.items.push({ x, z, r: rad * 0.6, h: ly * sc, file: name });
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      this.group.add(mesh);
+      return mesh;
+    };
+    // seaweed along the newest high-tide line: piles a hatchling can burrow beside
+    const wrack = (n, lo, hi) => { const out = []; for (let i = 0; i < n; i++) { let x = r(-48, 48), z = 12.5; for (let k = 0; k < 12; k++) { z = r(9, 17); if (wrackMask(x, z) > 0.55) break; } if (Math.hypot(x, z - nest.z) > 6) out.push([x, z, r(lo, hi)]); } return out; };
+    place('sargassum_clump_a', wrack(16, 3.2, 5.2), { alpha: true, cover: 0.9, squash: 0.8, sink: 0.04, dust: 0.1 });
+    place('sargassum_clump_b', wrack(16, 3.0, 5.0), { alpha: true, cover: 0.9, squash: 0.8, sink: 0.04, dust: 0.1 });
+    place('seagrass_wrack', wrack(22, 3.0, 5.5), { alpha: true, sink: 0.02, dust: 0.25, cast: false });
+    // the dunes: sea oats in drifts, thinning toward the open beach
+    const oats = (n) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const x = r(-150, 150), z = r(74, 150); const dens = clamp((z - 74) / 14, 0.15, 1) * (0.55 + 0.45 * Math.sin(x * 0.09 + z * 0.05)); if (rnd() < dens) out.push([x, z, r(2.2, 3.8)]); } return out; };
+    this.oats = [place('sea_oats_a', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0 }), place('sea_oats_b', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0 })];
+    place('beach_morning_glory', Array.from({ length: 26 }, () => [r(-60, 60), r(70, 84), r(3, 5)]), { alpha: true, cast: false, dust: 0 });
+    place('sea_grape_leaf_litter', Array.from({ length: 30 }, () => [r(-60, 60), r(58, 90), r(3, 5)]), { alpha: true, cast: false, dust: 0.3 });
+    // a slatted sand fence along the dune toe, with gaps
+    const fence = [];
+    for (let x = -66; x < 66; x += 7.1) if (Math.sin(x * 0.31) > -0.55) fence.push([x, 77 + Math.sin(x * 0.07) * 2.5, 3, Math.PI / 2 + Math.sin(x * 0.4) * 0.12]);
+    place('sand_fence_section', fence, { solid: 0.0, cover: 0, dust: 0.2 });
+    // what people left behind
+    place('beach_chair', [[-15.5, 44, 4.2, 2.4], [19, 51, 4.2, 3.6]], { solid: 0.42, cover: 0.9 });
+    place('driftwood_small_a', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
+    place('driftwood_small_b', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
+    // the marked nest: stakes and tape around the spot (hidden until volunteers have found a nest)
+    this.stakes = place('nest_stakes', [[nest.x, nest.z, 5.2, 0.3]], { dust: 0.1 });
   }
 
   // obstacles and cover are the game's shared lists; both are appended to
@@ -261,7 +312,7 @@ export class Landmarks {
           const long = lx > lz ? [Math.cos(yaw), -Math.sin(yaw)] : [Math.sin(yaw), Math.cos(yaw)];
           const half = Math.max(lx, lz) * s * 0.5, wide = Math.min(lx, lz) * s * 0.5;
           const n = Math.max(1, Math.round(half / Math.max(wide, 0.2)));
-          for (let k = -n + 1; k <= n - 1; k++) obstacles.push({ x: x + long[0] * (k / n) * (half - wide * 0.5), z: z + long[1] * (k / n) * (half - wide * 0.5), r: wide * 0.8 });
+          for (let k = -n + 1; k <= n - 1; k++) obstacles.push({ x: x + long[0] * (k / n) * (half - wide * 0.5), z: z + long[1] * (k / n) * (half - wide * 0.5), r: wide * 0.8, h });
           if (h > 0.3) cover.push({ x, z, r: rad + 0.45 });
         }
       }

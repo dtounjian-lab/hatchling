@@ -88,6 +88,20 @@ export class CameraRig {
       if (_p.y < gh) { clip = Math.min(clip, Math.max(0.25, (k - 1) / 6)); break; }
     }
     if (clip < 1) des.lerpVectors(tgt, des, clip).y += size * (land ? 0.25 : 0.5);
+    // on the beach, never let a rock or a log stand between the lens and her: come in closer and rise over it
+    if (land && this.obstacles && this.view !== 'first' && !this.noClip) {
+      const ax = tgt.x, az = tgt.z, bx = des.x - ax, bz = des.z - az;
+      const L2 = bx * bx + bz * bz;
+      let best = 1, top = 0;
+      if (L2 > 1e-6) for (const o of this.obstacles) {
+        if (!o.h || o.h < size * 0.5) continue;
+        // closest approach of the segment (her -> lens) to the obstacle's center
+        const t = clamp(((o.x - ax) * bx + (o.z - az) * bz) / L2, 0, 1);
+        const dx = ax + bx * t - o.x, dz = az + bz * t - o.z, rr = o.r + size * 0.2;
+        if (dx * dx + dz * dz < rr * rr && t > 0.12) { const tin = Math.max(0.3, t - rr / Math.sqrt(L2)); if (tin < best) { best = tin; top = o.h; } }
+      }
+      if (best < 1) { des.set(ax + bx * best, Math.max(des.y, tgt.y + (des.y - tgt.y) * best + size * 0.35), az + bz * best); }
+    }
   }
 
   update(dt, player, time) {
@@ -122,10 +136,13 @@ export class CameraRig {
     // ... and out of the beach's landmarks (rocks, driftwood) while she is on the sand
     if (this.obstacles && (player.mode === 'land' || player.mode === 'locked') && !this.noClip) {
       const pad = 0.12 + player.size * 0.25;
-      for (const o of this.obstacles) {
-        const dx = this.pos.x - o.x, dz = this.pos.z - o.z, m = o.r + pad;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < m * m && d2 > 1e-6) { const d = Math.sqrt(d2); this.pos.x = o.x + (dx / d) * m; this.pos.z = o.z + (dz / d) * m; }
+      for (const list of [this.obstacles, this.avoid]) {
+        if (!list) continue;
+        for (const o of list) {
+          const dx = this.pos.x - o.x, dz = this.pos.z - o.z, m = o.r * (list === this.avoid ? 0.8 : 1) + pad;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < m * m && d2 > 1e-6) { const d = Math.sqrt(d2); this.pos.x = o.x + (dx / d) * m; this.pos.z = o.z + (dz / d) * m; }
+        }
       }
     }
     // avoid sitting exactly on the waterline

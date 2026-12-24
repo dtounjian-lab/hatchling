@@ -29,6 +29,14 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }
 `;
 
+// Keeps the frame finite: the sun's disc sits at the top of half float range and some
+// drivers write infinity there, which bloom would smear across the screen.
+class ClampEffect extends Effect {
+  constructor() {
+    super('ClampEffect', 'void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { vec3 c = inputColor.rgb; outputColor = vec4(mix(clamp(c, 0.0, 380.0), vec3(0.0), vec3(isnan(c))), inputColor.a); }');
+  }
+}
+
 class GradeEffect extends Effect {
   constructor() {
     super('GradeEffect', GRADE_FRAG, {
@@ -41,12 +49,18 @@ class GradeEffect extends Effect {
   }
 }
 
-export function createPost(renderer, scene, camera) {
+export function createPost(renderer, scene, camera, skyfx) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   const scenePass = new ScenePass(scene, camera);
   const ao = new AOPass();
   scenePass.ao = ao;
   composer.addPass(scenePass);
+  // sky, haze and clouds over the finished scene (above water only): with live clouds, or,
+  // on the Low tier, aerial perspective alone over the baked sky
+  const skyPass = new EffectPass(camera, skyfx.clouds, skyfx.aerial, new ClampEffect());
+  const aerialPass = new EffectPass(camera, skyfx.aerialOnly, new ClampEffect());
+  composer.addPass(skyPass);
+  composer.addPass(aerialPass);
   const shafts = new ShaftsPass();
   composer.addPass(shafts);
   const exposure = new ExposurePass();
@@ -67,7 +81,9 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(smaaPass);
   const G = grade.uniforms;
   return {
-    composer, scenePass, shafts, exposure, dof, dofPass, bloom, grade, smaa, ao,
+    composer, scenePass, shafts, exposure, dof, dofPass, bloom, grade, smaa, ao, skyPass, aerialPass,
+    // which sky pass runs this frame
+    setSky(above, live) { skyPass.enabled = above && live; aerialPass.enabled = above && !live; },
     setTier(t) {
       dofPass.enabled = t.dof;
       shafts.setTier(t);

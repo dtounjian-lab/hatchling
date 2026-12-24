@@ -5,7 +5,7 @@ import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
 import { Quality } from './core/quality.js';
 import { classifyLayers } from './core/scenepass.js';
-import { clamp, lerp, smoothstep, rand } from './core/util.js';
+import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
 import { UI, wait } from './ui/ui.js';
 import { AudioEngine } from './audio/audio.js';
 import { SPECIES, speciesById, FOODS, dietGuide } from './species.js';
@@ -15,6 +15,9 @@ import { Assets } from './core/assets.js';
 import { Debris, Landmarks } from './world/debris.js';
 import { NestInterior } from './world/nestInterior.js';
 import { SkyClock, MOMENT } from './world/ephemeris.js';
+import { SkyFX } from './world/skyfx.js';
+import { Net } from './net/net.js';
+import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
@@ -82,6 +85,7 @@ class Game {
     this.whaleT = 10;
     this.breathBubbleT = 2;
     this.skyClock = new SkyClock(); // the world's real date and time (shared state in co-op)
+    this.net = new Net(this); // co-op: inactive unless the link carries a room
     this.worldSeed = 20260828; // shared by both players in co-op: dressing, clutch, sky type
   }
 
@@ -114,6 +118,8 @@ class Game {
     const S = this.scene;
     // scanned assets first: the world is built from them
     Assets.onProgress((p) => this.ui.setLoading(p * 0.5));
+    this.skyfx = new SkyFX(R, S, this.camera);
+    await this.skyfx.init(this.quality.tier);
     this.sandSet = await loadSand(this.quality.tier);
     this.trackMap = new TrackMap(R, this.quality.tier.trackRes || 4096);
     setSandScale(1);
@@ -165,11 +171,12 @@ class Game {
         this.player = new Player(this, this.species);
         this.player.setSpecies(this.species);
         this.players = [this.player]; // co-op: the local turtle first, remote turtles after
+        this.bindNet();
         this.rig = new CameraRig(this.camera);
-        this.post = createPost(R, S, this.camera);
+        this.post = createPost(R, S, this.camera, this.skyfx);
         this.ocean = new Ocean();
         this.caustics = new Caustics();
-        this.skyCube = new SkyCube(R, S, this.sky);
+        this.skyCube = new SkyCube(R, S, this.sky, this.skyfx);
         this.post.scenePass.prepare = (r, dt) => this.renderPrepare(r, dt);
         this.sunShadow = new SunShadow(R, this.atmos.sun);
         this.post.scenePass.beforeWorld = (r) => { r.shadowMap.needsUpdate = !!this.sunShadow.wanted; };
@@ -186,7 +193,10 @@ class Game {
     await this.debris.loadKit();
     this.landmarks = new Landmarks(S, this.worldSeed);
     await this.landmarks.build(this.obstacles, this.cover);
+    this.landmarks.buildKit(this.debris.kit, this.obstacles, this.cover, WORLD.nest);
+    if (this.debris.kit && this.debris.kit.sea_oats_a) this.beach.hideOldGrass();
     this.rig.obstacles = this.obstacles;
+    this.rig.avoid = this.cover;
     await this.beachLife.loadModels();
     this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
@@ -194,7 +204,8 @@ class Game {
     this.setTime(MOMENT.title);
     this.setupTitle();
     this.updateTitle(0.016);
-    this.atmos.update(0.016, this.camera, 0, this.day, 0.3, this.skyClock.now);
+    this.skyfx.update(0.016, this.skyClock.ms, false);
+    this.atmos.update(0.016, this.camera, 0, this.day, 0.3, this.skyClock.now, this.skyfx);
     try { await R.compileAsync(S, this.camera); } catch (e) { /* not critical */ }
     this.ui.setLoading(1);
     window.addEventListener('resize', () => this.onResize());
@@ -211,6 +222,34 @@ class Game {
       this.state = 'title';
       this.ui.showTitle(true);
     }
+  }
+
+  // ------------------------------------------------------------------ co-op
+  bindNet() {
+    const N = this.net;
+    N.on.join = (slot, info) => {
+      if (this.players.some((p) => p.slot === slot)) return;
+      const sp = SPECIES.find((x) => x.id === info.species) || this.species;
+      const rp = new RemotePlayer(this, sp, slot);
+      rp.setSpecies(sp);
+      rp.name = info.name || 'Your partner';
+      rp.visible = false; // until her first snapshot arrives
+      this.players.push(rp);
+      this.ui.toast(`${rp.name} is here`, 'good');
+      this.audio.chirp();
+    };
+    N.on.leave = (slot, lost) => {
+      const i = this.players.findIndex((p) => p.slot === slot);
+      if (i < 1) return;
+      const rp = this.players[i];
+      rp.dispose();
+      this.players.splice(i, 1);
+      this.ui.toast(lost ? 'Connection lost. Trying to rejoin' : `${rp.name} swam off. Her seat is kept`, 'meh');
+    };
+    N.on.state = (slot, st) => { const p = this.players.find((q) => q.slot === slot); if (p) p.push(st); };
+    N.on.status = (st) => {
+      if (st === 'open') this.ui.toast(this.net.peers.size ? 'Together again' : 'Room open. Share the link to play together', 'good');
+    };
   }
 
   // ------------------------------------------------------------------ title
@@ -339,6 +378,8 @@ class Game {
       this.rig.snap(P);
     }
     if (ch === 5) this.goto(5); else this.goto(ch);
+    const room = params.get('room');
+    if (room) this.net.connect(room.toLowerCase(), { name: this.turtleName, species: this.species.id });
   }
 
   pause() {
@@ -385,6 +426,15 @@ class Game {
   setTime(ms) { this.skyClock.set(ms); this.day = this.skyClock.day; U.uDay.value = this.day; }
   runTime(ms, rate) { this.skyClock.runTo(ms, rate); }
   timeProgress(a, b, k) { this.skyClock.progress(a, b, k); }
+  // Which of the good skies this stretch of her life has. Chosen from the world seed, so every
+  // run differs and both players of a room see the same clouds.
+  setSky(slot) {
+    const pools = { dawn: ['cirrus', 'fair', 'cirrus', 'towering'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['cirrus', 'towering', 'broken', 'cirrus'] };
+    const r = mulberry32(this.worldSeed ^ (slot.length * 7919 + slot.charCodeAt(0) * 104729));
+    const name = pools[slot] ? pools[slot][Math.floor(r() * pools[slot].length)] : slot;
+    this.skyfx.setSkyType(name, [r() * 4 - 2, r() * 4 - 2]);
+    return name;
+  }
 
   sleep(s) { return new Promise((resolve) => this.timers.push({ t: s, resolve })); }
 
@@ -588,11 +638,13 @@ class Game {
     cd.multiplyScalar(eta);
     cd.y += eta * ci - Math.sqrt(Math.max(k, 0));
     cd.normalize();
+    this.skyfx.updateCloudShadows(this.camera, this.atmos.real && !this.atmos.underwater);
     this.skyCube.update(this.camera.position, this.atmos);
     this.skyCube.updateEnv(this.camera.position, this.atmos.underwater, dt);
     this.water.update(this.camera.position, {
       ocean: this.ocean, opaque: this.post.scenePass.opaque, camera: this.camera, skyCube: this.skyCube,
-      day: this.day, warm: U.uWarm.value, sunE: lerp(0.9, 2.8, this.day), sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis, moonDir: this.atmos.moonDir,
+      day: this.day, warm: U.uWarm.value, sunE: this.atmos.sunE, sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis, moonDir: this.atmos.moonDir,
+      fx: this.atmos.real ? this.skyfx : null,
     });
   }
 
@@ -603,6 +655,7 @@ class Game {
     this.sunShadow.setTier(t, this.scene);
     this.terrain.setTier(t);
     if (this.debris) this.debris.setTier(t);
+    this.skyfx.setTier(t);
     U.uDetail.value = t.detail ? 1 : 0;
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
@@ -662,6 +715,8 @@ class Game {
       if (P.control || this.lookFree) P.look(mdx, mdy);
       this.chapter && this.chapter.update(dt);
       P.update(dt, this.input);
+      for (let i = 1; i < this.players.length; i++) this.players[i].update(dt);
+      this.net.update(dt, P);
     }
     if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? 2.5 : 0;
     this.updateWorld(dt);
@@ -682,7 +737,9 @@ class Game {
     const floraRange = camPos.y < 0.5 ? 140 : 70;
     this.reef.update(camPos, floraRange);
     this.kelp.update(camPos, floraRange);
-    const zi = this.atmos.update(dt, cam, surfY, this.day, P.size, this.skyClock.on ? this.skyClock.now : null);
+    const realSky = this.skyClock.on && this.skyfx.ready;
+    if (realSky) this.skyfx.update(dt, this.skyClock.ms, camPos.y < surfY);
+    const zi = this.atmos.update(dt, cam, surfY, this.day, P.size, this.skyClock.on ? this.skyClock.now : null, this.skyfx);
     this.zone = zi;
     const under = this.atmos.underwater;
     // the shadow box follows her, a little ahead toward where the camera looks
@@ -690,7 +747,10 @@ class Game {
     cam.getWorldDirection(fwd);
     const rad = P.mode === 'swim' || P.mode === 'air' ? clamp(4 + P.size * 16, 5, 28) : clamp(P.size * 14, 4.5, 24);
     this.sunShadow.update(fwd.multiplyScalar(rad * 0.35).add(P.pos), rad, this.atmos.lightDir, under, Math.max(0, -camPos.y));
-    this.sky.mesh.visible = !under;
+    // the live sky draws itself; the old dome only shows the baked cube on the Low tier (and in debug day mode)
+    this.sky.mesh.visible = !under && !(realSky && this.skyfx.live);
+    if (!realSky) { this.skyfx.sky.visible = this.skyfx.moonGlow.visible = false; if (this.skyfx.stars) this.skyfx.stars.visible = false; }
+    this.post.setSky(!under && realSky, this.skyfx.live);
     // the displaced sand patch follows whoever the camera is with, while they are on the beach
     const onBeach = (P.mode === 'land' || P.mode === 'locked' || this.state === 'title') && camPos.y > -0.5 && camPos.z > -6 && !this.rig.noClip;
     this.terrain.updatePatch(onBeach, onBeach ? this.rig.look : camPos, P.size);
@@ -825,6 +885,14 @@ class Game {
       const k = Math.floor(P.stroke * 2);
       if (k !== this.lastPrint) { this.lastPrint = k; const sync = this.species.gaitSync; if (!sync || k % 2 === 0) this.tracks.step(P.pos, P.yaw, P.size, sync ? 0 : k % 2 ? 1 : -1); }
     }
+    for (let i = 1; i < this.players.length; i++) {
+      const q = this.players[i];
+      if (q.mode !== 'land' || !q.visible) continue;
+      const k = Math.floor(q.stroke * 2 + (q.strokeTurns || 0));
+      if (q.stroke < (q.lastStrokeV ?? 0) - 0.5) q.strokeTurns = (q.strokeTurns || 0) + 2;
+      q.lastStrokeV = q.stroke;
+      if (k !== q.lastPrint && q.vel.lengthSq() > 0.02) { q.lastPrint = k; const sync = q.species.gaitSync; if (!sync || k % 2 === 0) this.tracks.step(q.pos, q.yaw, q.size, sync ? 0 : k % 2 ? 1 : -1); }
+    }
     for (const a of this.crowd.agents) {
       if (!a.active || a.mode !== 'land' || a.state !== 'run') continue;
       const k = Math.floor(a.phase * 2);
@@ -834,7 +902,7 @@ class Game {
     // contact shadows
     const B = this.blobs;
     B.begin();
-    if (P.visible) B.add(P.pos.x, P.pos.y, P.pos.z, P.size * 0.95, P.size * 1.25, P.yaw, 0.55);
+    for (const q of this.players) if (q.visible) B.add(q.pos.x, q.pos.y, q.pos.z, q.size * 0.95, q.size * 1.25, q.yaw, 0.55);
     for (const a of this.crowd.agents) if (a.active && a.pos.distanceToSquared(camPos) < 90 * 90) B.add(a.pos.x, a.pos.y, a.pos.z, a.size * 0.95, a.size * 1.25, a.yaw, 0.5);
     for (const e of this.eggs.list) if (e.on) B.add(e.pos.x, e.pos.y - e.r, e.pos.z, e.r * 2.6, e.r * 2.6, 0, 0.45);
     B.end();

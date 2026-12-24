@@ -555,12 +555,21 @@ export function createWater(scene) {
       uniforms.uSunE.value = sunE;
       // the sun where the sky draws it, and the moon, each fading with the sky's own rules
       uniforms.uGlintDir0.value.copy(U.uSkySun.value);
-      uniforms.uGlintCol0.value.copy(sunTrans).multiplyScalar(2.8 * smoothstep(-0.02, 0.03, U.uSkySun.value.y));
-      uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * moonVis);
+      const fx = ctx.fx;
+      if (fx) {
+        // the real sky: sun and moon glitter in the same units as everything else
+        uniforms.uGlintCol0.value.copy(fx.sunIrr);
+        uniforms.uGlintCol1.value.copy(fx.moonIrr).multiplyScalar(2.2);
+      } else {
+        uniforms.uGlintCol0.value.copy(sunTrans).multiplyScalar(2.8 * smoothstep(-0.02, 0.03, U.uSkySun.value.y));
+        uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * moonVis);
+      }
+      // how much light falls on the sea right now, relative to a clear noon
+      const lightK = fx ? Math.min(1.4, (fx.skyIrr + (0.2126 * fx.keyIrr.r + 0.7152 * fx.keyIrr.g + 0.0722 * fx.keyIrr.b) * Math.max(fx.keyW.y, 0)) / 5.2) : -1;
       // color of optically deep water seen from above, per zone
       ZONE.forEach((Z, i) => {
-        tmp.copy(Z.night).lerp(Z.day, day).multiplyScalar(lerp(0.2, 0.16, day));
-        tmp.lerp(new THREE.Color(0.06, 0.05, 0.08), warm * 0.25);
+        if (lightK >= 0) tmp.copy(Z.day).multiplyScalar(0.17 * lightK).lerp(new THREE.Color(0.06, 0.05, 0.08).multiplyScalar(lightK), warm * 0.25);
+        else { tmp.copy(Z.night).lerp(Z.day, day).multiplyScalar(lerp(0.2, 0.16, day)); tmp.lerp(new THREE.Color(0.06, 0.05, 0.08), warm * 0.25); }
         uniforms.uZoneCol.value[i].copy(tmp);
       });
       // calmer by the beach, more wind and whitecaps offshore

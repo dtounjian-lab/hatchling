@@ -23,7 +23,8 @@ export class Hatching extends Chapter {
     const G = this.game, P = G.player, N = G.nestInterior;
     // 06:18 on the 28th of August: the full moon is low over the Gulf
     G.setTime(MOMENT.hatch);
-    G.runTime(MOMENT.runStart, 14);
+    G.runTime(MOMENT.runStart - 90e3, 14);
+    G.setSky('dawn');
     P.growth = 0;
     P.mode = 'locked';
     P.visible = true;
@@ -267,6 +268,7 @@ export class Run extends Chapter {
   enter() {
     const G = this.game, P = G.player;
     if (G.skyClock.ms < MOMENT.runStart || G.skyClock.ms > MOMENT.runEnd || !G.skyClock.on) G.setTime(MOMENT.runStart);
+    G.setSky('dawn');
     P.mode = 'land';
     P.visible = true;
     P.control = true;
@@ -506,6 +508,7 @@ export class Nesting extends Chapter {
     // just after sunset on the 30th of June; dusk deepens as she climbs the beach
     G.setTime(MOMENT.sunset + 3 * 60e3);
     G.runTime(MOMENT.dusk, 22);
+    G.setSky('dusk');
     G.sys.food = false; G.sys.shells = 'land'; G.sys.sharks = false; G.sys.currents = false;
     G.boats.setVisible(false); G.nets.setVisible(false);
     G.crowd.clear();
@@ -641,6 +644,7 @@ export class Nesting extends Chapter {
     // the 28th of August again: the same setting moon she hatched under
     G.setTime(MOMENT.runStart + 8 * 60e3);
     G.runTime(MOMENT.runEnd, 45);
+    G.setSky('dawn');
     this.stage = 'finale';
     const c = new THREE.Vector3(NEST.x, groundHeight(NEST.x, NEST.z), NEST.z);
     G.rig.override = { pos: c.clone().add(new THREE.Vector3(2.2, 1.3, 2.8)), look: c.clone().add(new THREE.Vector3(0, 0.2, -1.5)), fov: 54, follow: 2, lambda: 40 };
