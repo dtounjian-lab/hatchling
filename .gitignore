@@ -6,3 +6,4 @@ dist
 .ref
 assets_src
 tools/blender/out
+__pycache__

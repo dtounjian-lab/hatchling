@@ -122,13 +122,35 @@ Co-op design notes to honor while building phases 1 to 4:
   - `src/world/debris.js`: seeded cell-streamed scatter on the same bands as the sand shader (CPU `shellMask`,
     `wrackMask`, `dampMask`), placeholder pebbles until `beach_props.glb` lands (then `loadKit`).
 
-## In flight (parallel agents, started in phase 1)
+## In flight (parallel agents)
 
-- CC0 asset fetch (Poly Haven, ambientCG, Smithsonian): sand, rocks, driftwood, shells, coral.
-- Blender: turtle parts with baked maps.
-- Blender: gull and ghost crab, rigged with animations.
-- Blender: beach props kit (eggs, torn eggshells, shells, pebbles, wrack, sea oats, nest stakes).
-- Spike: takram atmosphere + clouds in plain three.js with our postprocessing version (tools/demos).
+Done: CC0 asset fetch (tools/notes/assets.md, CREDITS.md; 28 scanned models, 9 texture sets; committed).
+Running (each writes a hand-over note in tools/notes/ when finished; integrate when the note exists):
+- Blender turtle parts -> `public/assets/models/turtle_parts.glb`, `public/assets/tex/turtle/*`, note `turtle.md`.
+- Blender gull + ghost crab (rigged, clips) -> `gull.glb`, `ghost_crab.glb`, note `creatures.md` (beachLife.js picks them up by itself).
+- Blender beach props kit -> `beach_props.glb` (or `_a`/`_b`), note `props.md` (debris.js `loadKit` picks it up; names in SCATTER).
+- Takram sky + clouds spike -> `tools/demos/sky.*`, note `takram.md` (the phase 2 integration guide).
+- Blender backdrop kit (sabal palms, sea grape, 3 stilt houses, boats) -> `backdrop_plants.glb`, `backdrop_houses.glb`, `boats.glb`, note `backdrop.md`.
+- Blender sea life (fish, sharks, rays, dolphin, manatee, Rice's whale; vertex-color swim weights) -> `fish_small.glb`, `fish_large.glb`, `sharks.glb`, `mammals.glb`, note `sealife.md`.
+- Blender reef kit (jellies, sargassum, seagrass, soft corals, sponges, food animals, plastic) -> `reef_drifters.glb`, `reef_plants.glb`, `reef_animals.glb`, note `reefkit.md`.
+- Blender shipwreck (64 unit freighter built from collision boxes, with `wreck.json`: solids, air pockets, rooms, openings, shafts, nav graph, treasure spots, growth anchors, sealed door) -> `wreck.glb`, `wreck.json`, `tools/blender/wreck_check.py`, notes `wreck.md`, `wreck-map.png`.
+If context was lost and agents are no longer running, check which notes exist and re-brief the missing ones from the list above.
+
+## Deploys
+
+- Staging: https://hatchling-next.my-labs.workers.dev (first deploy 2026-12-23 22:05, pipeline check only).
+  `npm run build && npx --yes wrangler@latest deploy --name hatchling-next`, then curl `/`, an asset, and confirm
+  `/.wrangler/...`, `/wrangler.jsonc`, `/.ref/1.webp` return 404. The live `hatchling` worker must keep its old bundle
+  (`assets/index-fZxJQt2t.js` as of 2026-12-23).
+
+## Sky clock (done, ahead of phase 2)
+
+- `src/world/ephemeris.js`: astronomy-engine sun and moon for Casey Key; `MOMENT` table; `SkyClock` (`set`, `runTo`, `progress`, `hold`).
+  Hatching is 2026-08-28 (full moon setting over the Gulf before a 07:07 sunrise behind the dunes); nesting is 2026-06-30
+  (sunset 20:28 over the Gulf, full moon rises 21:22 behind the dunes). The two dates are two lunations apart, so the
+  finale ("sixty nights later") is the hatching morning again.
+- `Atmosphere.update(..., sky)` takes real sun/moon directions; `game.setTime / runTime / timeProgress`; `game.setDay` remains as a debug override.
+- Chapters are scheduled on the clock (see MOMENT uses in the chapter files). Phase 2 replaces only the sky renderer and light units.
 
 ## Next
 
