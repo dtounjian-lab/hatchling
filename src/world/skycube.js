@@ -26,9 +26,7 @@ export class SkyCube {
     this.version = 0;
     // image-based light: the underwater light field gets its own cube, the same size as the
     // sky's so both prefilter to the same PMREM layout (no shader recompiles when diving)
-    this.rtUnder = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
-    this.camUnder = new THREE.CubeCamera(1, 4000, this.rtUnder);
-    for (const c of [this.camUnder, ...this.camUnder.children]) c.layers.set(LAYER.SKY);
+    this.makeUnder(size);
     // (one prefilter per medium: a generator keeps blur planes sized for the last cube it allocated for, so sharing
     // one between the sky cube and the smaller underwater cube filtered each with the other's planes)
     this.pmrem = new THREE.PMREMGenerator(renderer);
@@ -37,6 +35,14 @@ export class SkyCube {
     this.envKey = '';
     this.envT = 0;
     this.under = null;
+  }
+
+  // (a new target rather than a resized one: a cube's faces do not hear of a resize, and the prefilter asks them)
+  makeUnder(size) {
+    if (this.rtUnder) this.rtUnder.dispose();
+    this.rtUnder = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
+    this.camUnder = new THREE.CubeCamera(1, 4000, this.rtUnder);
+    for (const c of [this.camUnder, ...this.camUnder.children]) c.layers.set(LAYER.SKY);
   }
 
   get texture() { return this.real && this.fx.cubeTexture ? this.fx.cubeTexture : this.rt.texture; }
@@ -48,6 +54,10 @@ export class SkyCube {
     const uc = U.uUnderColor.value;
     const key = under ? 'u' + [uc.r * 300, uc.g * 300, uc.b * 300, U.uSunColor.value.g * 50].map(Math.round).join(',') : 's' + this.version;
     if (key === this.envKey || (this.envT > 0 && under === this.under)) return;
+    // (both light fields are baked at one size. Shaders are built for the size of the map they read, and when the two
+    // differed every shader in the game was rebuilt the first time she dived: a freeze of 0.7 s)
+    this.cubeSize = this.real && this.fx.cube ? this.fx.cube.size : this.rt.width;
+    if (this.rtUnder.width !== this.cubeSize) this.makeUnder(this.cubeSize);
     this.envKey = key;
     this.envT = under || !this.real ? 0.3 : 0.9;
     this.under = under;
@@ -64,7 +74,9 @@ export class SkyCube {
     // are different sizes, and filtering one into the other's target left the first second after surfacing lit
     // by a far too bright environment)
     const slot = under ? 'envUnder' : 'envSky';
+    if (this[slot] && this[slot].userSize !== this.cubeSize) { this[slot].dispose(); this[slot] = null; }
     this[slot] = (under ? this.pmremUnder : this.pmrem).fromCubemap(src, this[slot] || null);
+    this[slot].userSize = this.cubeSize;
     this.envRT = this[slot];
     this.scene.environment = this.envRT.texture;
   }

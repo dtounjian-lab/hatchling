@@ -27,6 +27,8 @@ export class UI {
   }
   setLoading(p) { const b = document.querySelector('.load-bar i'); if (b) b.style.width = `${Math.round(p * 100)}%`; }
   hideLoading() { this.el.loading.classList.remove('show'); }
+  // the loading screen again, over everything, with a word on what it is waiting for
+  cover(text) { const t = document.querySelector('.load-text'); if (t) t.textContent = text; this.el.loading.classList.add('show'); }
 
   // ---------------------------------------------------------- title
   showTitle(show) { this.el.title.classList.toggle('show', show); }

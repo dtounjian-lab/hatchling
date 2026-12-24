@@ -194,18 +194,16 @@ export class Coop {
 
   follow(ch) {
     const G = this.game;
-    if (G.state !== 'play' || ch === G.chapterIndex || typeof ch !== 'number') { this.refreshPanel(); return; }
+    if (G.state !== 'play' || ch === G.chapterIndex || ch === G.travelTo || typeof ch !== 'number') { this.refreshPanel(); return; }
     // (out on today's sea she is not pulled into a life, nor a life into the outing: the outing has its own way in)
     if (G.chapterIndex === TODAY || ch >= TODAY) { this.refreshPanel(); return; }
     // never backward: a rejoin must not drag the room back
     if (ch < G.chapterIndex) { this.net.setShared({ ch: G.chapterIndex }); return; }
     const who = this.partner;
-    this.following = true;
-    try {
-      if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0);
-      this.rescue = false;
-      const from = G.chapterIndex;
-      G.goto(ch);
+    if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0);
+    this.rescue = false;
+    const from = G.chapterIndex;
+    G.goto(ch, { follow: true, then: () => {
       // pulled out of the nest while her clutch was still climbing: they come out onto the sand with her
       // (the same thing her own breach does) instead of staying under it
       if (from === 0 && ch === 1 && G.chapterIndex === 1) {
@@ -226,7 +224,7 @@ export class Coop {
         G.rig.snap(P);
       }
       G.ui.toast(who ? `${who.name} leads the way` : 'Catching up with the room', 'good');
-    } finally { this.following = false; }
+    } });
   }
 
   onFinish() { if (this.on) this.net.event('done', {}); }

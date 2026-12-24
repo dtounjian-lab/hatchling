@@ -1,17 +1,15 @@
-// Graphics quality tiers. "Auto" measures the real frame cost (GPU timer queries
-// when available, CPU time otherwise) and steps down a tier when frames run long,
-// or back up when there is plenty of headroom. The choice persists in localStorage.
-import { GpuTimer } from './gputimer.js';
+// Graphics quality tiers. "Auto" picks one before the world is built and only ever changes it behind the fade
+// between two chapters. The choice from the menu persists in localStorage.
 
 export const TIERS = {
   high: {
     id: 'high', label: 'High',
     cascades: 3, fftN: 128, ssr: true, shadow: 2048, shafts: 0.5, shaftSteps: 28,
-    caustics: 2, causticRes: 512, causticGrid: 224, dof: true, smaa: true, maxPR: 1.5, detail: true, ao: 14, aoScale: 0.5, sandRes: 2048, sandPatch: 320, trackRes: 4096, aniso: 16,
+    caustics: 2, causticRes: 512, causticGrid: 224, dof: true, smaa: true, maxPR: 1.5, detail: true, ao: 14, aoScale: 0.5, sandRes: 2048, sandPatch: 256, trackRes: 4096, aniso: 16,
     // (cloudRes: the live clouds are marched at this fraction of the frame every frame, with no upscaling over time.
     // The library's default fills a sixteenth of the pixels a frame and leans on history, which a moving camera
     // rejects: it showed as a stipple over every cloud whenever she moved, and cost a little more)
-    clouds: 'high', cloudRes: 0.75, cloudShafts: false, cloudCascades: 3, cubeSize: 256, cubeEvery: 2, cubeClouds: 'low',
+    clouds: 'high', cloudRes: 0.5, cloudShafts: false, cloudCascades: 3, cubeSize: 256, cubeEvery: 2, cubeClouds: 'low',
   },
   medium: {
     id: 'medium', label: 'Medium',
@@ -27,78 +25,83 @@ export const TIERS = {
   },
 };
 const ORDER = ['low', 'medium', 'high'];
-const KEY = 'hatchling.quality';
-const BUDGET = 14.5; // ms: step down above this (60 fps with headroom)
-const ROOMY = 6.0; // ms: room to step up below this
+const KEY = 'hatchling.quality', LEARNED = 'hatchling.autoTier';
 
+// What the graphics chip can be expected to hold, from its name alone. Asked once, before the world is built.
+function guess(gl) {
+  let name = '';
+  try {
+    const e = gl.getExtension('WEBGL_debug_renderer_info');
+    name = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+  } catch (e) { /* the browser keeps it to itself */ }
+  const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches;
+  if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return { name, tier: 'low', sure: true };
+  if (touch || /adreno|mali|powervr|apple a\d/i.test(name)) return { name, tier: 'low', sure: false };
+  if (/apple m\d+ (pro|max|ultra)|apple m[3-9]\b|apple m\d\d|rtx|radeon rx [5-9]|radeon pro|geforce gtx 1[06-9][6-9]0|arc\b.*a7/i.test(name)) return { name, tier: 'high', sure: true };
+  if (/apple m[12]\b|apple gpu/i.test(name)) return { name, tier: 'high', sure: false };
+  if (/intel|uhd|iris|vega|mx\d{3}/i.test(name)) return { name, tier: 'medium', sure: false };
+  return { name, tier: 'high', sure: false };
+}
+
+// Quality never changes while she is being played. Auto picks a tier before the world is built, watches the real
+// time between frames through a whole chapter, and if a chapter could not be held it steps down one tier at the
+// next fade between chapters. It never steps back up in the middle of a life. (It used to act on GPU timer queries.
+// Under Metal those overlap from frame to frame and read two to three times too long: a Mac that held 60 frames a
+// second on High was sent to Low within twelve seconds, and each step rebuilt every shader in plain sight.)
 export class Quality {
   constructor(renderer) {
-    this.timer = new GpuTimer(renderer.getContext());
     this.listeners = [];
-    let saved = null;
-    try { saved = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+    let saved = null, learned = null;
+    try { saved = localStorage.getItem(KEY); learned = localStorage.getItem(LEARNED); } catch (e) { /* storage blocked */ }
     const forced = new URLSearchParams(location.search).get('q');
     this.mode = TIERS[forced] ? forced : saved === 'auto' || TIERS[saved] ? saved : 'auto';
-    this.tier = TIERS[this.mode] || TIERS.high;
-    this.samples = [];
-    this.settle = 3; // seconds to ignore after a change (shader compiles, warm-up)
-    this.good = 0; // seconds of headroom in a row
-    this.bad = 0; // slow measurement windows in a row
-    this.retryAfter = 45; // seconds of headroom before retrying a tier it left (doubles each time)
-    this.ceiling = 'high'; // auto only retries a tier it had to leave after long headroom
-    this.lastCost = 0;
+    this.gpu = guess(renderer.getContext());
+    this.auto = this.gpu.tier;
+    if (!this.gpu.sure && TIERS[learned] && ORDER.indexOf(learned) < ORDER.indexOf(this.auto)) this.auto = learned;
+    this.tier = TIERS[this.mode] || TIERS[this.auto];
+    this.want = null; // a tier to change to at the next fade
+    this.begin();
   }
 
   onChange(fn) { this.listeners.push(fn); }
 
   apply(id) {
-    if (this.tier.id === id) return;
+    this.want = null;
+    if (this.tier.id === id) return false;
     this.tier = TIERS[id];
-    this.samples.length = 0;
-    this.settle = 3;
-    this.good = 0;
     for (const fn of this.listeners) fn(this.tier);
+    this.begin();
+    return true;
   }
 
   // User choice from the pause menu: 'auto' | 'high' | 'medium' | 'low'
   setMode(mode) {
     this.mode = mode;
     try { localStorage.setItem(KEY, mode); } catch (e) { /* storage blocked */ }
-    if (mode === 'auto') { this.ceiling = 'high'; this.settle = 3; this.samples.length = 0; return; }
-    this.apply(mode);
+    this.apply(mode === 'auto' ? this.auto : mode);
   }
 
-  begin() { this.timer.begin(); }
-  end() { this.timer.end(); }
+  // a new chapter: count afresh
+  begin() { this.frames = 0; this.late = 0; this.time = 0; }
 
-  // Once per rendered frame: dt (s) and the CPU cost of update + render submission (ms).
-  frame(dt, cpuMs) {
-    this.timer.poll();
-    const gpu = this.timer.last;
-    const cost = Math.max(cpuMs, gpu ?? 0, gpu === null && dt > 0.019 ? dt * 1000 : 0);
-    this.lastCost = cost;
-    if (this.mode !== 'auto') return;
-    if (this.settle > 0) { this.settle -= dt; return; }
-    this.samples.push(cost);
-    if (this.samples.length < 90) return;
-    const s = this.samples.slice().sort((a, b) => a - b);
-    const p75 = s[Math.floor(s.length * 0.75)];
-    const elapsed = this.samples.length * Math.max(dt, 1 / 120);
-    this.samples.length = 0;
-    const i = ORDER.indexOf(this.tier.id);
-    if (p75 > BUDGET && i > 0) {
-      // two slow windows in a row, so a one-off hitch (shader compiles) never costs a tier
-      this.good = 0;
-      if (++this.bad >= 2) {
-        this.bad = 0;
-        this.ceiling = ORDER[i - 1];
-        this.retryAfter = Math.min(this.retryAfter * 2, 600);
-        this.apply(ORDER[i - 1]);
+  // Once per frame she is in play (gap: real seconds since the last one). Pauses, hidden tabs and loading are not told.
+  frame(gap) {
+    if (gap > 0.5) return;
+    this.frames++; this.time += gap;
+    if (gap > 0.021) this.late++;
+  }
+
+  // The chapter is over: could it be held? Asks for the next tier down only on plain evidence: twenty seconds of play
+  // or more, with under 48 frames a second or a third of the frames late.
+  judge() {
+    if (this.mode === 'auto' && this.time > 20) {
+      const fps = this.frames / this.time, i = ORDER.indexOf(this.tier.id);
+      if ((fps < 48 || this.late > this.frames / 3) && i > 0) {
+        this.want = this.auto = ORDER[i - 1];
+        try { localStorage.setItem(LEARNED, this.auto); } catch (e) { /* storage blocked */ }
       }
-    } else if (p75 < ROOMY && i < ORDER.length - 1) {
-      this.bad = 0;
-      this.good += elapsed;
-      if (i < ORDER.indexOf(this.ceiling) ? this.good > 12 : this.good > this.retryAfter) { this.ceiling = ORDER[i + 1]; this.apply(ORDER[i + 1]); }
-    } else { this.good = 0; this.bad = 0; }
+    }
+    this.begin();
+    return this.want;
   }
 }

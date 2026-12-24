@@ -201,15 +201,24 @@ export class Debris {
   // scale: world units per real meter for small things near the turtle
   setScale(scale) { if (Math.abs(scale - this.scale) > 1e-3) { this.scale = scale; this.key = ''; } }
 
-  // Restream the cells around a point. Cheap unless the point changed cell.
-  update(focus) {
+  // Restream the cells around a point. Cheap unless the point changed cell; then the new set is laid out a little each
+  // frame into a second set of buffers and shown when it is whole (done in one go it was a stumble of 15 to 28 ms every
+  // few steps she took).
+  update(focus, all = false) {
     const K = this.scale / 6.8;
     const cell = this.cell * K;
     const cx = Math.floor(focus.x / cell), cz = Math.floor(focus.z / cell);
     const key = cx + ',' + cz + ',' + cell.toFixed(3);
-    if (key === this.key) return;
-    this.key = key;
+    if (key !== this.key) { this.key = key; this.work = this.lay(cx, cz, cell); if (!this.total) all = true; }
+    if (!this.work) return;
+    const t0 = performance.now();
+    while (!this.work.next().done) if (!all && performance.now() - t0 > 1.2) return;
+    this.work = null;
+  }
+
+  *lay(cx, cz, cell) {
     const counts = this.types.map(() => 0);
+    for (const t of this.types) if (!t.back) t.back = new Float32Array(t.mesh.instanceMatrix.array.length);
     const totalW = this.types.reduce((a, t) => a + t.w, 0);
     const R = 4;
     for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
@@ -220,6 +229,7 @@ export class Debris {
       const rnd = mulberry32(hash2(ix, iz, this.seed));
       const n = Math.round(dens * this.cell * this.cell);
       for (let i = 0; i < n; i++) {
+        if (i % 60 === 0) yield;
         const x = (ix + rnd()) * cell, z = (iz + rnd()) * cell;
         const pick = rnd() * totalW, r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
         // far cells keep only the first few of the same sequence, so nothing pops as she nears
@@ -246,11 +256,16 @@ export class Debris {
         _q.multiply(_q2);
         const hh = (t.h ?? 0.6) * sc;
         _m.compose(_p.set(x, y - hh * t.sink, z), _q, _s.set(sc, sc, sc));
-        t.mesh.setMatrixAt(k, _m);
+        _m.toArray(t.back, k * 16);
         counts[ti] = k + 1;
       }
     }
-    this.types.forEach((t, i) => { t.mesh.count = counts[i]; t.mesh.instanceMatrix.needsUpdate = true; });
+    this.types.forEach((t, i) => {
+      const a = t.mesh.instanceMatrix, n = counts[i] * 16;
+      a.array.set(t.back.subarray(0, n)); // (only what is used is copied and sent)
+      a.clearUpdateRanges(); if (n) { a.addUpdateRange(0, n); a.needsUpdate = true; }
+      t.mesh.count = counts[i];
+    });
     this.total = counts.reduce((a, b) => a + b, 0);
   }
 }

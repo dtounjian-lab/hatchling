@@ -4,6 +4,8 @@ import { U } from './core/shared.js';
 import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
 import { Quality } from './core/quality.js';
+import { Pacer } from './core/pacer.js';
+import { prewarm, warmNew, sendTextures } from './core/prewarm.js';
 import { classifyLayers } from './core/scenepass.js';
 import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
 const _flick = new THREE.Vector3();
@@ -15,7 +17,7 @@ import { loadSand, setSandScale, TrackMap } from './world/sand.js';
 import { Assets } from './core/assets.js';
 import { Debris, Landmarks } from './world/debris.js';
 import { NestInterior } from './world/nestInterior.js';
-import { SkyClock, MOMENT } from './world/ephemeris.js';
+import { SkyClock, MOMENT, LIGHT } from './world/ephemeris.js';
 import { SkyFX } from './world/skyfx.js';
 import { Net } from './net/net.js';
 import { Coop } from './net/coop.js';
@@ -56,7 +58,7 @@ import { BeachLife } from './creatures/beachLife.js';
 import { Boats, Nets } from './creatures/hazards.js';
 import { TurtleCrowd } from './creatures/turtleCrowd.js';
 import { Player } from './player/player.js';
-import { TURTLE_WET, loadTurtle } from './player/turtleModel.js';
+import { TURTLE_WET, loadTurtle, loadTurtleSpecies } from './player/turtleModel.js';
 import { CameraRig } from './player/cameraRig.js';
 import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
@@ -95,7 +97,10 @@ class Game {
     this.speciesIdx = 0;
     this.hudTimer = 0;
     this.fps = 60;
-    this.frameAcc = 0; this.frameCount = 0;
+    this.pacer = new Pacer();
+    this.travelTo = null; // the chapter being gone to, while the screen is dark
+    this.frozen = false; // dark, between chapters: the world settles and nothing in it moves
+    this.calm = 0; // even frames in a row
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.whaleT = 10;
     this.breathBubbleT = 2;
@@ -131,6 +136,8 @@ class Game {
     R.setSize(window.innerWidth, window.innerHeight);
     R.outputColorSpace = THREE.SRGBColorSpace;
     this.quality = new Quality(R);
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.tier.maxPR);
+    R.setPixelRatio(this.pixelRatio);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 1800);
     this.input = new Input(canvas);
@@ -248,12 +255,10 @@ class Game {
     this.updateTitle(0.016);
     this.skyfx.update(0.016, this.skyClock.ms, false);
     this.atmos.update(0.016, this.camera, 0, this.day, 0.3, this.skyClock.now, this.skyfx);
-    try { await R.compileAsync(S, this.camera); } catch (e) { /* not critical */ }
     this.ui.setLoading(1);
     window.addEventListener('resize', () => this.onResize());
     this.bindUI();
-    this.clock = new THREE.Timer();
-    this.loop();
+    requestAnimationFrame((t) => this.loop(t));
     await wait(200);
     this.ui.hideLoading();
     this.startSea();
@@ -308,6 +313,7 @@ class Game {
     this.rig.override = { pos: new THREE.Vector3(n.x - 0.15, groundHeight(n.x, n.z) + 0.5, n.z + 1.85), look: new THREE.Vector3(n.x + 0.2, groundHeight(n.x, n.z) + 0.36, n.z - 0.5), fov: 38, follow: 3, lambda: 60 };
     if (!this.keyLight) {
       this.keyLight = new THREE.PointLight(0xd6e4ff, 2.5, 6, 1.2);
+      this.keyLight.layers.enableAll(); // (counted by every shader from the first frame on)
       this.scene.add(this.keyLight);
     }
     this.keyLight.position.set(n.x + 0.7, groundHeight(n.x, n.z) + 0.9, n.z + 0.6);
@@ -379,8 +385,7 @@ class Game {
     document.getElementById('optSens').oninput = (e) => (this.input.sensitivity = parseFloat(e.target.value));
     const qs = document.getElementById('optQuality');
     qs.value = this.quality.mode;
-    qs.onchange = (e) => { this.quality.setMode(e.target.value); this.applyTier(this.quality.tier); };
-    this.applyTier(this.quality.tier);
+    qs.onchange = (e) => this.changeQuality(e.target.value);
     window.addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT') return;
       // [album] G opens the field guide; while it is open the keys are the book's
@@ -445,11 +450,10 @@ class Game {
       const P = this.player;
       if (ch === 3) P.placeAt(new THREE.Vector3(0, -4, -100), Math.PI, 'swim');
       if (ch === 4 || ch === 5) { P.growth = 1; P.placeAt(new THREE.Vector3(0, -20, -800), Math.PI, 'swim'); }
-      if (ch === 5) this.goto(4);
       if (ch === 7) { P.growth = 1; }
       this.rig.snap(P);
     }
-    if (ch === 5) this.goto(5); else this.goto(ch);
+    if (ch === 5) this.goto(4).then(() => this.goto(5)); else this.goto(ch);
     // in a room: tell it who she is now (name and species are final), or open the room if the title did not
     const room = params.get('room') || new URLSearchParams(location.search).get('room');
     if (room) { if (this.net.status === 'off') this.net.connect(room.toLowerCase(), { name: this.turtleName, species: this.species.id }); else this.coop.rename(); }
@@ -475,6 +479,8 @@ class Game {
       ['jellies', () => this.jellies.load(T, this.worldSeed)], // [drift]
       ['weed', () => this.kelp.load(T, this.worldSeed)], // [drift]
       ['food', () => this.food.loadKit()], // [drift]
+      // (every species: her school is made of all five, and a map that arrives mid-chapter is a freeze)
+      ['turtles', () => Promise.all(SPECIES.map((sp) => loadTurtleSpecies(sp)))],
     ];
     for (const [name, fn] of steps) {
       try { await fn(); } catch (e) { console.warn(`the sea: ${name} did not load`, e); }
@@ -483,8 +489,6 @@ class Game {
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
     this.seaLoaded = true;
-    // (compile what just arrived while nothing depends on it yet, so the first dive does not stutter)
-    try { await R.compileAsync(S, this.camera); } catch (e) { /* not critical */ }
   }
 
   // the line under the name field: whose daughter this is, if anyone's
@@ -514,17 +518,20 @@ class Game {
   }
 
   // ------------------------------------------------------------------ chapters
-  goto(i) {
-    // the water chapters need the sea: if it is still arriving, the chapter begins the moment it has
-    if (i >= 2 && !this.seaLoaded && this.seaReady) {
-      this.pendingGoto = i;
-      if (!this.seaWait) {
-        this.seaWait = true;
-        this.ui.toast('Gathering the sea', 'meh');
-        this.seaReady.then(() => { this.seaWait = false; const j = this.pendingGoto; this.pendingGoto = null; if (j !== null && j !== undefined) this.goto(j); });
-      }
-      return;
-    }
+  // Every change of chapter goes through the dark: fade out, change everything that jumps (the light, the place, what is
+  // loaded, the quality if it has to), let it settle unseen, fade in. opts: follow (a partner led the way), then()
+  // (runs the moment the new chapter has begun, still in the dark).
+  async goto(i, opts = {}) {
+    if (this.travelTo !== null) { this.travelTo = i; this.travelOpts = opts; return; }
+    this.travelTo = i; this.travelOpts = opts;
+    const first = !this.chapter;
+    if (this.ui.fadeValue < 1) await this.ui.fade(1, first ? 300 : 700);
+    this.frozen = true;
+    if (!this.warmed) await this.gather();
+    if (this.state !== 'play') { this.travelTo = null; this.frozen = false; return; }
+    i = this.travelTo; opts = this.travelOpts;
+    const want = first ? null : this.quality.judge();
+    if (want && this.quality.apply(want)) await prewarm(this);
     if (this.chapter) this.chapter.exit();
     const C = CHAPTERS[i];
     this.chapterIndex = i;
@@ -535,7 +542,62 @@ class Game {
     this.ui.prompt('');
     this.ui.hold(null);
     this.chapter.enter();
-    this.coop.onGoto(i);
+    this.coop.following = !!opts.follow;
+    try { this.coop.onGoto(i); if (opts.then) opts.then(); } finally { this.coop.following = false; }
+    await this.settle();
+    this.travelTo = null;
+    this.frozen = false;
+    this.quality.begin();
+    if (this.chapter.lit) this.chapter.lit(); else this.ui.fade(0, 1100);
+  }
+
+  // A jump inside a chapter (sixty nights later): the screen is dark already, and stays so until the change has settled.
+  async unseen(fn) {
+    this.frozen = true;
+    fn();
+    await this.settle();
+    this.frozen = false;
+  }
+
+  // Still dark: draw what the chapter brought, and wait until the light, the clouds and the frames are steady.
+  async settle(max = 6000) {
+    classifyLayers(this.scene, this.water.mesh);
+    this.sunShadow.classify(this.scene);
+    this.skyfx.cutCube();
+    this.updateWorld(1 / 60);
+    await warmNew(this);
+    const t0 = performance.now(); let n = 0;
+    this.calm = 0;
+    while (performance.now() - t0 < max && (n < 24 || this.calm < 12)) { await nextFrame(); n++; }
+  }
+
+  // The first time out: wait for the sea if it is still arriving, and build everything before anything moves.
+  async gather() {
+    this.ui.cover('Gathering the sea');
+    this.ui.setLoading(0.05);
+    this.startSea();
+    await this.seaReady;
+    this.ui.cover('Getting everything ready');
+    await nextFrame(); await nextFrame();
+    const t0 = performance.now();
+    await prewarm(this, (p) => this.ui.setLoading(0.1 + 0.9 * p));
+    this.warmMs = Math.round(performance.now() - t0);
+    this.warmed = true;
+    this.ui.hideLoading();
+  }
+
+  // from the pause menu: behind the cover, like everything else that rebuilds the picture
+  async changeQuality(mode) {
+    const was = this.quality.tier.id;
+    this.quality.setMode(mode);
+    if (this.quality.tier.id === was || !this.warmed) return;
+    const dark = this.ui.fadeValue;
+    await this.ui.fade(1, 200);
+    this.frozen = true;
+    await prewarm(this);
+    await this.settle(3000);
+    this.frozen = this.travelTo !== null;
+    this.ui.fade(dark, 400);
   }
 
   showCard(m) {
@@ -551,7 +613,8 @@ class Game {
   // [world] (in a room the clock and the sky are the leading window's to set: a follower's chapters ask in vain)
   setTime(ms) { if (this.world && this.world.follows) return; this.skyClock.set(ms); this.day = this.skyClock.day; U.uDay.value = this.day; }
   runTime(ms, rate) { if (this.world && this.world.follows) return; this.skyClock.runTo(ms, rate); }
-  timeProgress(a, b, k) { if (this.world && this.world.follows) return; this.skyClock.progress(a, b, k); }
+  // a chapter's own light (see LIGHT): set in the dark as it begins, then left to drift
+  setLight(name, keep = false) { const [ms, rate] = LIGHT[name]; if (!keep) this.setTime(ms); this.runTime(ms + 3 * 3600e3, rate); }
   // Which of the good skies this stretch of her life has. Chosen from the world seed, so every
   // run differs and both players of a room see the same clouds.
   setSky(slot) {
@@ -741,29 +804,40 @@ class Game {
     this.post.setSize(w, h);
   }
 
-  loop() {
-    requestAnimationFrame(() => this.loop());
-    this.clock.update();
-    let dt = Math.min(this.clock.getDelta(), 1 / 20);
+  loop(ts) {
+    requestAnimationFrame((t) => this.loop(t));
+    const dt = this.pacer.tick(ts, this.state !== 'play' || this.frozen);
+    if (!dt) return;
     const visible = window.innerWidth > 1 && window.innerHeight > 1 && !document.hidden;
     if (visible && (this.renderer.domElement.width < 2)) this.onResize();
-    if (visible) this.adaptResolution(dt);
-    const t0 = performance.now();
-    if (this.paused) { if (visible) this.renderFrame(0, dt, t0); return; }
+    const gap = this.pacer.gap;
+    this.fps += (Math.min(240, 1 / Math.max(gap, 1e-3)) - this.fps) * 0.05;
+    this.calm = gap < 0.022 ? this.calm + 1 : 0;
+    // between chapters: the light and the water settle in the dark, and nothing else moves
+    if (this.frozen) {
+      this.input.consumeMouse(); this.input.endFrame();
+      if (this.chapter && this.state === 'play') {
+        this.time += dt; U.uTime.value = this.time;
+        this.player.syncModel(dt);
+        this.net.update(dt, this.player); this.coop.update(dt);
+        this.atmos.grade.cut = 2; // (the meter and the grade take the new scene as it is, not eased from the old one)
+        this.skyCube.envT = 0;
+        this.updateWorld(dt);
+        this.rig.update(dt, this.player, this.time);
+        if (visible) this.post.render(dt);
+      }
+      return;
+    }
+    if (this.paused) { if (visible) this.post.render(0); return; }
     // photo mode: nothing moves but the camera
-    if (this.photo && this.photo.on) { this.photo.update(dt); if (visible) this.renderFrame(0, dt, t0); this.input.endFrame(); return; }
+    if (this.photo && this.photo.on) { this.photo.update(dt); if (visible) this.post.render(0); this.input.endFrame(); return; }
     this.update(dt);
-    if (visible) this.renderFrame(dt, dt, t0);
+    if (visible) this.renderFrame(dt);
     this.input.endFrame();
+    if (visible && this.state === 'play' && this.ui.fadeValue === 0) this.quality.frame(gap);
   }
 
-  // Render with GPU timing; the quality tier system watches the cost.
-  renderFrame(rdt, dt, t0) {
-    this.quality.begin();
-    this.post.render(rdt);
-    this.quality.end();
-    this.quality.frame(dt, performance.now() - t0);
-  }
+  renderFrame(dt) { this.post.render(dt); }
 
   // Runs inside the scene pass, right before the world renders: GPU simulations
   // and everything the water shader reads.
@@ -815,11 +889,12 @@ class Game {
     U.uDetail.value = t.detail ? 1 : 0;
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
-    const maxPR = Math.min(window.devicePixelRatio || 1, t.maxPR);
-    if (this.pixelRatio > maxPR) {
-      this.pixelRatio = maxPR;
-      this.renderer.setPixelRatio(maxPR);
-      if (this.post) this.onResize();
+    // (one resolution per tier, never changed while she plays)
+    const pr = Math.min(window.devicePixelRatio || 1, t.maxPR);
+    if (this.pixelRatio !== pr) {
+      this.pixelRatio = pr;
+      this.renderer.setPixelRatio(pr);
+      this.onResize();
     }
     const now = document.getElementById('optQualityNow');
     if (now) now.textContent = this.quality.mode === 'auto' ? t.label : '';
@@ -827,27 +902,11 @@ class Game {
 
   // Debug helper: advance the simulation manually (used for automated checks while the page is hidden).
   step(seconds, dt = 1 / 60) {
+    if (this.frozen) return this.time; // (between chapters the loop itself settles the world)
     const n = Math.round(seconds / dt);
     for (let i = 0; i < n; i++) { this.update(dt); this.input.endFrame(); }
     this.post.render(dt);
     return this.time;
-  }
-
-  adaptResolution(dt) {
-    this.frameAcc += dt; this.frameCount++;
-    if (this.frameAcc > 2) {
-      this.fps = this.frameCount / this.frameAcc;
-      this.frameAcc = 0; this.frameCount = 0;
-      const maxPR = Math.min(window.devicePixelRatio || 1, this.tier ? this.tier.maxPR : 1.5);
-      let pr = this.pixelRatio;
-      if (this.fps < 50 && pr > 0.75) pr = Math.max(0.75, pr - 0.125);
-      else if (this.fps > 58.5 && pr < maxPR) pr = Math.min(maxPR, pr + 0.125);
-      if (pr !== this.pixelRatio) {
-        this.pixelRatio = pr;
-        this.renderer.setPixelRatio(pr);
-        this.onResize();
-      }
-    }
   }
 
   update(dt) {
@@ -942,7 +1001,7 @@ class Game {
     this.terrain.updatePatch(onBeach, onBeach ? this.rig.look : camPos, P.size);
     // things on the sand are scaled to her: world units per real meter (a hatchling is 5 cm, an adult about 1 m)
     this.debris.group.visible = camPos.z > -30;
-    if (onBeach) { this.debris.setScale(P.size / lerp(0.05, 1.0, Math.pow(P.growth, 0.85))); this.debris.update(this.rig.look); }
+    if (onBeach) { this.debris.setScale(P.size / lerp(0.05, 1.0, Math.pow(P.growth, 0.85))); this.debris.update(this.rig.look, this.frozen); }
     const snowCol = this.atmos.fog.color.clone().multiplyScalar(2.2).addScalar(0.12);
     this.snow.update(cam, under, snowCol, zi === 4 ? 1 : (1 - this.day) * 0.6, P.size);
     const depth = Math.max(0, -camPos.y);

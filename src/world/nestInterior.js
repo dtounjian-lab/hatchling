@@ -181,11 +181,13 @@ export class NestInterior {
     this.group.add(this.cave);
 
     // the light that finds its way down the hole, for the hatchlings and eggs in the chamber
+    // (both lamps stand in the scene for good and are only turned down when nobody is in the nest: every shader in the
+    // game is built for a number of lamps, and one that comes or goes rebuilds them all, a freeze of most of a second)
     this.light = new THREE.PointLight(0x8fb0ff, 0, 6, 1.6);
-    this.group.add(this.light);
+    scene.add(this.light);
     // the faintest warmth, so shapes can be read in the dark
-    this.fill = new THREE.PointLight(0xffc49a, 0.12, 4, 1.4);
-    this.group.add(this.fill);
+    this.fill = new THREE.PointLight(0xffc49a, 0, 4, 1.4);
+    scene.add(this.fill);
     this.center = new THREE.Vector3();
     this.radius = 1;
   }
@@ -208,7 +210,7 @@ export class NestInterior {
     this.egg.scale.setScalar(r);
     this.egg.rotation.y = yaw; // the tear faces where she faces
   }
-  show(egg, cave) { this.group.visible = egg || cave; this.egg.visible = egg; this.cave.visible = cave; }
+  show(egg, cave) { this.group.visible = egg || cave; this.egg.visible = egg; this.cave.visible = cave; this.fill.intensity = this.group.visible ? 0.12 : 0; if (!this.group.visible) this.light.intensity = 0; }
 
   // sky: color and strength of the light above the sand; hole: 0..1
   setLight(skyCol, skyK, hole) {

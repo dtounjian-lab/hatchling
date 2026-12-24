@@ -38,6 +38,22 @@ export const MOMENT = {
   nestEnd: T('2026-07-01T02:05:00Z'), // 22:05, moon 7 degrees up
 };
 
+// One light per chapter: where its sky stands when the screen comes up, and how many sky minutes pass in a minute of play.
+// Slow enough that nobody sees it move (the sun crosses its own width in two minutes at 1x). Never tied to where she is,
+// and never faster than MAX_RATE: a sky that has to be somewhere else changes in the dark between two chapters.
+export const MAX_RATE = 6;
+const at = (m, min) => MOMENT[m] + min * 60e3;
+export const LIGHT = {
+  hatching: [at('firstLight', -2), 1.5],
+  run: [at('firstLight', 0), 1.5],
+  surf: [at('sunrise', 14), 1.5],
+  growing: [at('morning', 70), 6],
+  gathering: [at('gathering', 0), 4],
+  journey: [at('sunset', -48), 3],
+  nesting: [at('sunset', 7), 1],
+  finale: [at('firstLight', 3), 1.5],
+};
+
 const observer = new Astronomy.Observer(SITE.lat, SITE.lon, SITE.height);
 const RAD = Math.PI / 180;
 
@@ -90,9 +106,7 @@ export class SkyClock {
   }
   set(ms) { this.ms = ms; this.target = null; this.on = true; this.refresh(); }
   // move toward a moment at `rate` sky-seconds per second (never backward)
-  runTo(ms, rate) { if (this.hold) return; this.target = { ms, rate }; this.on = true; }
-  // set from progress between two moments, only ever forward (progress-driven chapters)
-  progress(a, b, k) { if (this.hold) return; const ms = a + (b - a) * clamp(k, 0, 1); if (ms > this.ms || !this.on) { this.ms = ms; this.on = true; } this.target = null; }
+  runTo(ms, rate) { if (this.hold) return; this.target = { ms, rate: Math.min(rate, MAX_RATE) }; this.on = true; }
   update(dt) {
     if (this.target && this.ms < this.target.ms) this.ms = Math.min(this.target.ms, this.ms + dt * 1000 * this.target.rate);
     this.refresh();

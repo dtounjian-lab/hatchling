@@ -60,7 +60,7 @@ export class Outing extends Chapter {
     this.ready = true;
     (async () => {
       G.showCard({ num: `Today  ·  ${dateLabel(day)}`, title: Outing.meta.title, sub: Outing.meta.sub });
-      if (G.ui.fadeValue > 0) { await G.sleep(0.5); if (G.chapter === this) G.ui.fade(0, 1300); }
+      await G.sleep(0.5);
       if (T.ledBy && G.chapter === this) { G.ui.toast(`${T.ledBy} leads the way`, 'good'); T.ledBy = null; }
     })();
   }
