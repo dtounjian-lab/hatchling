@@ -115,6 +115,9 @@ export function createPost(renderer, scene, camera, skyfx) {
       finalPass.renderToScreen = !t.smaa;
     },
     update(dt, time, g, focusPos, focusRange, bloomThreshold = 0.72, wb = null) {
+      // (the lens has just crossed the sea surface: the grade and the meter of the other side do not ease across,
+      // they cut, or the first second above water is burnt out and the first second below is black)
+      if (g.cut) { g.cut--; dt = 1e3; exposure.reset(); }
       const wu = exposure.uniforms.uWB.value;
       if (wb) wu.lerp(wb, Math.min(1, dt * 4)); else wu.lerp(ONE3, Math.min(1, dt * 4));
       const mt = wb ? (g.meter ?? 0) : 0;

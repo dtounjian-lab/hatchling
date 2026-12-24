@@ -94,6 +94,7 @@ export class Atmosphere {
     // the real sky (SkyFX) supplies the sun, the moon and their light in one consistent set of units
     const real = (this.real = !!(sky && fx && fx.ready));
     const under = cam.position.y < surfaceY;
+    if (under !== this.underwater && this.grade) this.grade.cut = 2;
     this.underwater = under;
     U.uCamUnder.value = under ? 1 : 0;
     const z = cam.position.z;

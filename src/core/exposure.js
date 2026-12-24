@@ -31,7 +31,10 @@ const ADAPT = /* glsl */ `
     vec2 m = textureLod(tLum, vec2(0.5), uLod).rg;
     float L = exp(m.r / max(m.g, 1e-4));
     float prev = texture(tPrev, vec2(0.5)).r;
-    float rate = L > prev ? 2.2 : 0.9;
+    // (a small change is followed like an eye; a jump of several stops, such as the lens breaking the surface
+    // into daylight, is taken almost at once, or the first second is burnt out or black)
+    float jump = smoothstep(2.5, 7.0, max(L, prev) / max(min(L, prev), 1e-5));
+    float rate = mix(L > prev ? 2.2 : 0.9, 14.0, jump);
     float a = prev + (L - prev) * (1.0 - exp(-uDt * rate));
     if (uReset > 0.5 || !(prev > 0.0) || prev > 1e4) a = L;
     o = vec4(a, L, 0.0, 1.0);

@@ -306,15 +306,23 @@ the reference game's four daytime beach frames, with four real sunrise, dusk and
   lost (30 against 41).
 - Sunset: WON 58, WON 66, lost 70, lost 65, WON 68, lost 60, then round 7 lost (35 against 44), round 8 lost
   (34 against 40).
-- Eight rounds each (the judge's wording was rewritten for rounds 7 and 8, so those scores run lower for every set;
-  real photos score 94 to 96). Two rounds left each before the ten round limit.
+- Round 9: sunrise lost (32 against 41), sunset lost (37 against 48).
+- **Nine rounds each. The gate (three wins in a row) is not passed for either and can no longer be reached inside the
+  ten round limit, so by the brief's rule this is logged as stuck and the work moved on.** (The judge's wording was
+  rewritten for rounds 7 to 9, so those scores run lower for every set; real photos score 94 to 96.) Ours and the
+  reference game trade places within about ten points: ours wins on light, sand, depth of field and mood, and loses
+  on the things listed below.
 - Changes for rounds 7 and 8: foam gathers in rafts with open water between and is packed froth up close (no polka
   dots), the moon's disc is scaled by exposure so it stays small and sharp, deep night is darker, softer and keeps
   the sand's warmth, porch lights are off in nesting season, the skyline shadow has a ragged tree line and a soft
   edge, houses stand at different depths among sea grape and palm with empty lots, the adult shell is lower, matte,
   algae-filmed and takes sand when dry, hatchling scale seams quieter, the water's reflection tracer finds a
   hatchling (the grainy smudge under her is gone), the pale ghost beyond things standing in the water is gone.
-- Round 8 judges still named: the turtle models (hatchling reads as a dark cutout with wire-like scale lines, the
+- After round 9: houses' beach-facing walls go into shade when the sun or moon is low behind them (they read as
+  front-lit cut-outs against a sunrise); the patch of water beyond a thing standing in it reads as its shade, not
+  a pale ghost; old foam never closes into a solid sheet; the grade and the meter cut when the lens crosses the sea
+  surface.
+- Round 8 and 9 judges still named: the turtle models (hatchling reads as a dark cutout with wire-like scale lines, the
   adult as a faceted shell with paper-thin flippers), cloud resolution and banding, driftwood texture, shells too
   large and evenly scattered, a ruled line between dark and pale sand, the swash band's ripple moire at sunset, the
   sun's reflection in separate blobs, a thin dark line on the horizon.
@@ -420,6 +428,17 @@ First load on staging (chapter 1, High): 74 requests, 33.7 MB transferred (budge
 
 
 ## Known problems
+
+- **Surfacing wash.** For about half a second after the lens breaks the sea surface, everything above water is washed
+  pale with bright edges, and a band of smeared sand can show along the bottom of the frame while the lens sits in the
+  surface. Seen in chapter III after each dive under a wave. The exposure and grade now cut at the crossing (that part
+  is fixed); what remains looks like the live sky pass re-accumulating its history after being switched off under
+  water. Not fixed.
+- **The turtle models are the weakest thing on screen** (every judge round names them): the adult shell reads as
+  faceted with drawn scute lines and flippers like paddles; the hatchling as a dark cutout. Material work helped
+  (matte, algae, sand, quieter seams) but the shapes need a sculptor's pass.
+- Clouds: low resolution, soft, sometimes banded or blotchy at low sun. Driftwood: stretched painted grain. Shells
+  on the beach: too large and too evenly scattered. Far boats are blurry. Night sand is still pale.
 
 - Triangle count on High at the beach is far too high (11.75 M measured before the chips and backdrop went in): phase 7.
 - `public/assets` is about 55 MB in total; first-load budget (40 MB) needs the underwater kits and unused species

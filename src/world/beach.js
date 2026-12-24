@@ -322,7 +322,12 @@ export function createBeach(scene) {
           fragAO: 'reflectedLight.indirectSpecular *= 0.15 + 0.85 * uDay; reflectedLight.directSpecular *= 0.3 + 0.7 * uDay;',
           fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.4, 0.08) * step(0.8, vPane) * 1.5 * (1.0 - smoothstep(0.02, 0.3, uDay));',
         });
-      } else patchMaterial(m, { key: 'bd_house', caustics: 0, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);' });
+      } else patchMaterial(m, {
+        key: 'bd_house', caustics: 0, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);',
+        // (with the sun or the moon low behind them, the walls that face the beach are in their own shade: a pale
+        // house lit from the front against a sunrise reads as a cut-out)
+        fragAO: '{ float lowK = 1.0 - smoothstep(0.05, 0.38, uSunDir.y); float away = smoothstep(0.15, -0.35, dot(normalize(vWNrm), uSunDir)); reflectedLight.indirectDiffuse *= 1.0 - 0.55 * lowK * away; reflectedLight.indirectSpecular *= 1.0 - 0.7 * lowK * away; }',
+      });
       if (!/glass/.test(m.name)) m.metalness = Math.min(m.metalness, 0.15), m.metalnessMap = null;
       m.needsUpdate = true;
     });
