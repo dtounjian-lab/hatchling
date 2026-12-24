@@ -1,7 +1,7 @@
 // III Breaking the Surf, IV Growing Up, V The Gathering, VI Finding a Mate, VII The Journey Home.
 import * as THREE from 'three';
 import { Chapter, spawnSibling, updateRunner } from './base.js';
-import { groundHeight, WORLD, ZONES, zoneIndexAt } from '../world/terrain.js';
+import { groundHeight, WORLD, ZONES, zoneIndexAt, siteMask, WRECK_SITE } from '../world/terrain.js';
 import { surfaceHeight, surfEnvelope, surfPhase } from '../world/water.js';
 import { MOMENT } from '../world/ephemeris.js';
 import { TurtleModel } from '../player/turtleModel.js';
@@ -251,8 +251,10 @@ export class Growing extends Chapter {
     const G = this.game, P = G.player, gh = this.ghost, N = G.ghostNet;
     gh.t += dt;
     N.mat.uniforms.uTime.value = G.time;
+    N.mat.uniforms.uLit.value = Math.max(0.12, Math.min(1, (0.35 + 0.65 * G.day) * Math.exp(-Math.max(0, -P.pos.y) * 0.02) * (1 - 0.85 * (G.atmos.gloom || 0)) * 1.5));
     if (gh.state === 'none') {
-      if (zi >= 2 && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3) {
+      // (never in the trench or around the wreck: that stretch belongs to the jellyfish and the ship)
+      if (zi >= 2 && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
         const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
         const side = new THREE.Vector3(f.z, 0, -f.x);
         gh.pos = P.pos.clone().addScaledVector(f, 14).addScaledVector(side, 6);

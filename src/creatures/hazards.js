@@ -243,7 +243,7 @@ export class GhostNet {
     g.computeVertexNormals();
     this.mat = new THREE.ShaderMaterial({
       transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uA: { value: 1 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uA: { value: 1 }, uLit: { value: 1 } }]),
       vertexShader: /* glsl */ `
         uniform float uTime; varying vec3 vP;
         #include <fog_pars_vertex>
@@ -255,7 +255,7 @@ export class GhostNet {
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uA; varying vec3 vP;
+        uniform float uA; uniform float uLit; varying vec3 vP;
         #include <fog_pars_fragment>
         void main(){
           vec3 q = vP * 7.0 + vec3(sin(vP.y * 3.0), sin(vP.z * 2.0), sin(vP.x * 2.5)) * 0.6;
@@ -263,7 +263,8 @@ export class GhostNet {
           float line = 1.0 - smoothstep(0.0, 0.03, min(min(f.x, f.y), f.z));
           if (line * uA < 0.05) discard;
           vec3 col = mix(vec3(0.3, 0.33, 0.28), vec3(0.2, 0.28, 0.14), step(0.5, fract(q.x * 0.21 + q.y * 0.13)));
-          gl_FragColor = vec4(col, line * 0.75 * uA);
+          // (old twine, lit by whatever light the water has left: it must not shine in the dark)
+          gl_FragColor = vec4(col * uLit, line * 0.75 * uA);
           #include <fog_fragment>
         }`,
     });

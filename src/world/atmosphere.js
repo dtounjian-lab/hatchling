@@ -218,6 +218,8 @@ export class Atmosphere {
       this.grade.wobble = 1;
       // the abyss and night dives stay dark even after the eye adapts
       this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day);
+      // (and the trench stays dark: the meter would otherwise open up until it looked like any other reef)
+      this.grade.exp *= 1 - 0.8 * gloom;
     } else {
       const fogCol = this.tmp.setRGB(0.035, 0.07, 0.14).lerp(C('#8cc4e2'), day).lerp(C('#f0a266'), warm * 0.6);
       this.fog.color.copy(fogCol);
