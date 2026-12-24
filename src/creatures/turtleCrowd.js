@@ -1,7 +1,7 @@
 // Instanced crowd of turtles: sibling hatchlings on the beach, the great school,
 // and the final wave of hatchlings. One draw call per body part.
 import * as THREE from 'three';
-import { turtleGeos, makeTurtleMaterials, computeRig, flipperPose, newPose } from '../player/turtleModel.js';
+import { turtleGeos, makeTurtleMaterials, computeRig, flipperPose, newPose, loadTurtleSpecies, EYE } from '../player/turtleModel.js';
 import { speciesColors } from '../species.js';
 
 const _m = new THREE.Matrix4();
@@ -16,7 +16,7 @@ const _c = new THREE.Color();
 export class TurtleCrowd {
   constructor(scene, max) {
     this.max = max;
-    const G = turtleGeos();
+    const G = turtleGeos(true); // the crowd draws the lighter set of parts
     const mats = makeTurtleMaterials(true);
     this.mats = mats;
     const mk = (n) => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n);
@@ -42,20 +42,21 @@ export class TurtleCrowd {
       scene.add(m);
       return m;
     };
+    // one mesh per species shell and per head type: each agent writes its matrix into its own kind
     this.shells = {};
-    for (const k of Object.keys(G.shells)) this.shells[k] = im(shelled(G.shells[k]), mats.shell, max);
+    for (const k of Object.keys(G.shells)) this.shells[k] = im(shelled(G.shells[k]), mats.shells[k], max);
     this.heads = {};
-    for (const k of Object.keys(G.heads)) this.heads[k] = im(skinned(G.heads[k]), mats.skin, max);
+    for (const k of Object.keys(G.heads)) this.heads[k] = im(skinned(G.heads[k]), mats.heads[k], max);
     this.meshes = {
       ...Object.fromEntries(Object.entries(this.shells).map(([k, v]) => ['shell_' + k, v])),
       ...Object.fromEntries(Object.entries(this.heads).map(([k, v]) => ['head_' + k, v])),
-      ffR: im(skinned(G.ffR), mats.skin, max),
-      ffL: im(skinned(G.ffL), mats.skin, max),
-      rfR: im(skinned(G.rfR), mats.skin, max),
-      rfL: im(skinned(G.rfL), mats.skin, max),
-      tail: im(skinned(G.tail), mats.skin, max),
+      flesh: im(skinned(G.body), mats.body, max),
+      ffR: im(skinned(G.ffR), mats.ff, max),
+      ffL: im(skinned(G.ffL), mats.ff, max),
+      rfR: im(skinned(G.rfR), mats.rf, max),
+      rfL: im(skinned(G.rfL), mats.rf, max),
+      tail: im(skinned(G.tail), mats.body, max),
       eye: im(G.eye, mats.eye, max * 2),
-      hi: im(G.eye, mats.hi, max * 2),
     };
     this.agents = [];
     for (let i = 0; i < max; i++) {
@@ -72,6 +73,7 @@ export class TurtleCrowd {
 
   setSpecies(a, sp, m) {
     a.sp = sp; a.m = m;
+    loadTurtleSpecies(sp);
     const i = a.i, c = speciesColors(sp, m, this._cols || (this._cols = {}));
     this.aColA.setXYZ(i, c.shellA.r, c.shellA.g, c.shellA.b);
     this.aColB.setXYZ(i, c.shellB.r, c.shellB.g, c.shellB.b);
@@ -124,17 +126,17 @@ export class TurtleCrowd {
       for (const k in this.shells) this.shells[k].setMatrixAt(i, ZERO);
       for (const k in this.heads) this.heads[k].setMatrixAt(i, ZERO);
       if (!a.active) {
-        for (const k of ['ffR', 'ffL', 'rfR', 'rfL', 'tail']) M[k].setMatrixAt(i, ZERO);
+        for (const k of ['flesh', 'ffR', 'ffL', 'rfR', 'rfL', 'tail']) M[k].setMatrixAt(i, ZERO);
         M.eye.setMatrixAt(i * 2, ZERO); M.eye.setMatrixAt(i * 2 + 1, ZERO);
-        M.hi.setMatrixAt(i * 2, ZERO); M.hi.setMatrixAt(i * 2 + 1, ZERO);
         continue;
       }
       const r = a.rig;
       _q.setFromEuler(_e.set(-a.pitch, a.yaw, a.roll, 'YXZ'));
       _b.compose(a.pos, _q, _s.setScalar(a.size));
       flipperPose(a.mode, a.phase, a.amp, a.glide, a.turn, a.sp.gaitSync, P);
-      this.setPart(this.shells[a.sp.shellType || 'dome'], i, _b, r.shell.p, null, r.shell.s);
-      this.setPart(this.heads[a.sp.headType || 'normal'], i, _b, r.head.p, null, r.head.s);
+      this.setPart(this.shells[this.shells[a.sp.id] ? a.sp.id : 'loggerhead'], i, _b, r.shell.p, null, r.shell.s);
+      this.setPart(M.flesh, i, _b, r.shell.p, null, r.shell.s);
+      this.setPart(this.heads[a.sp.headType === 'hooked' ? 'hooked' : 'normal'], i, _b, r.head.p, null, r.head.s);
       this.setPart(M.tail, i, _b, r.tail.p, null, r.tail.s);
       this.setPart(M.ffR, i, _b, r.ff.p, P.fR, r.ff.s);
       _e.set(P.fL.x, -P.fL.y, -P.fL.z);
@@ -142,17 +144,18 @@ export class TurtleCrowd {
       this.setPart(M.rfR, i, _b, r.rf.p, P.rR, r.rf.s);
       _e.set(P.rL.x, -P.rL.y, -P.rL.z);
       this.setPart(M.rfL, i, _b, [-r.rf.p[0], r.rf.p[1], r.rf.p[2]], _e.clone(), r.rf.s);
-      const hp = r.head.p, ep = r.eye.p, hip = r.hi.p;
-      this.setPart(M.eye, i * 2, _b, [hp[0] + ep[0], hp[1] + ep[1], hp[2] + ep[2]], null, r.eye.r);
-      this.setPart(M.eye, i * 2 + 1, _b, [hp[0] - ep[0], hp[1] + ep[1], hp[2] + ep[2]], null, r.eye.r);
-      this.setPart(M.hi, i * 2, _b, [hp[0] + hip[0], hp[1] + hip[1], hp[2] + hip[2]], null, r.hi.r);
-      this.setPart(M.hi, i * 2 + 1, _b, [hp[0] - ep[0] + (hip[0] - ep[0]), hp[1] + hip[1], hp[2] + hip[2]], null, r.hi.r);
+      // eyeballs in the head's sockets: head offset and scale applied to the socket center and radius
+      const hp = r.head.p, hs = r.head.s, E = EYE[a.sp.headType === 'hooked' ? 'hooked' : 'normal'];
+      const es = [hs[0] * E[3], hs[1] * E[3], hs[2] * E[3]];
+      this.setPart(M.eye, i * 2, _b, [hp[0] + hs[0] * E[0], hp[1] + hs[1] * E[1], hp[2] + hs[2] * E[2]], null, es);
+      this.setPart(M.eye, i * 2 + 1, _b, [hp[0] - hs[0] * E[0], hp[1] + hs[1] * E[1], hp[2] + hs[2] * E[2]], null, es);
+      if (a.sp.id === 'leatherback') M.flesh.setMatrixAt(i, ZERO);
     }
     // only draw up to the highest active agent
     let hi = -1;
     for (const a of this.agents) if (a.active) hi = a.i;
     for (const k in M) {
-      const n = k === 'eye' || k === 'hi' ? (hi + 1) * 2 : hi + 1;
+      const n = k === 'eye' ? (hi + 1) * 2 : hi + 1;
       M[k].count = n;
       M[k].visible = n > 0;
       M[k].instanceMatrix.needsUpdate = true;

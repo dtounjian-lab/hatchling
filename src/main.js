@@ -42,7 +42,7 @@ import { BeachLife } from './creatures/beachLife.js';
 import { Boats, Nets } from './creatures/hazards.js';
 import { TurtleCrowd } from './creatures/turtleCrowd.js';
 import { Player } from './player/player.js';
-import { TURTLE_WET } from './player/turtleModel.js';
+import { TURTLE_WET, loadTurtle } from './player/turtleModel.js';
 import { CameraRig } from './player/cameraRig.js';
 import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
@@ -121,6 +121,7 @@ class Game {
     this.skyfx = new SkyFX(R, S, this.camera);
     await this.skyfx.init(this.quality.tier);
     this.sandSet = await loadSand(this.quality.tier);
+    await loadTurtle(speciesById(params.get('sp') || 'loggerhead'));
     this.trackMap = new TrackMap(R, this.quality.tier.trackRes || 4096);
     setSandScale(1);
     const steps = [
