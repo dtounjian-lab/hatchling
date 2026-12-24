@@ -71,13 +71,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await p.evaluate(RECORD);
     await p.waitForFunction(() => window.game && game.state === 'play' && game.chapter, { timeout: 120000 });
     const t0 = await p.evaluate(() => performance.now());
-    // what a player does: forward, a slow look around, a tap now and then
-    await p.keyboard.down('KeyW');
+    // what a player does: forward, a slow look around, a tap now and then. In a game for two (--extra "&play=race") the
+    // game's own test swimmer has the keys, and R is pressed at the end card
+    const inGame = /[?&]play=/.test(extra);
+    if (inGame) await p.evaluate(() => { let was = performance.now(); setInterval(() => { const now = performance.now(), L = game.play; if (L.cur && L.cur.robot && (L.phase === 'run' || L.phase === 'count')) L.cur.robot((now - was) / 1000); was = now; }, 50); });
+    else await p.keyboard.down('KeyW');
     await p.waitForFunction(() => !game.frozen, { timeout: 60000 }).catch(() => {});
     await p.evaluate(() => { const R = game.renderer; window.__p0 = new Set(R.info.programs.map((q) => q.cacheKey)); });
     const end = Date.now() + sec * 1000; let i = 0;
     while (Date.now() < end) {
       i++;
+      if (inGame) { if (i % 25 === 0 && (await p.evaluate(() => game.play.phase)) === 'end') await p.keyboard.press('KeyR'); await new Promise((r) => setTimeout(r, 120)); continue; }
       await p.evaluate((i) => { const P = game.player; if (P.control) { P.aimYaw = Math.PI * (game.chapterIndex >= 6 ? 0 : 1) + Math.sin(i * 0.12) * 0.35; } }, i);
       if (ch === '0' && i % 4 === 0) { const st = await p.evaluate(() => game.chapter.stage); if (st === 'push') await p.keyboard.down('Space'); else { await p.keyboard.up('Space'); await p.keyboard.press('Space'); } }
       else if (i % 15 === 0) await p.keyboard.press('Space');

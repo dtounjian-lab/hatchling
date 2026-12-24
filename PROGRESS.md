@@ -53,6 +53,9 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
   at the top is the contract. A game is one file in `src/play/games/`. `?ch=8&play=race|keepaway|breach|hide` goes straight in.
 - While a game is on both are the same turtle (`P.fair`), the day's list and hatchlings step aside, currents, food and breath are off.
 - `node tools/play-test.mjs <base with a room server> <id> [solo|pair|all]` plays whole rounds in real windows.
+- One graphics test at a time, for everybody: `node tools/turn.mjs node tools/<test>.mjs ...` waits its turn and closes the browsers the test leaves open (from any worktree; without arguments it lists who is waiting).
+- `node tools/pace.mjs --ch 8 --q high --extra "&play=race"` measures the frames of a game, played by its own test swimmer.
+- **River race, merged** (`play/games/race.js`, `play/race-*.js`, numbers in `RACE`): two laps, 70 to 77 s. Test swimmers of equal skill end about 1 s apart with 6 to 7 changes of the lead; 0.7 against 0.4 wins 12 of 20. No person has played it: every feel number is a guess.
 
 ## How to run and capture
 
