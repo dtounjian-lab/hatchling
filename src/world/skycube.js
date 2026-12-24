@@ -29,7 +29,10 @@ export class SkyCube {
     this.rtUnder = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
     this.camUnder = new THREE.CubeCamera(1, 4000, this.rtUnder);
     for (const c of [this.camUnder, ...this.camUnder.children]) c.layers.set(LAYER.SKY);
+    // (one prefilter per medium: a generator keeps blur planes sized for the last cube it allocated for, so sharing
+    // one between the sky cube and the smaller underwater cube filtered each with the other's planes)
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.pmremUnder = new THREE.PMREMGenerator(renderer);
     this.envRT = null;
     this.envKey = '';
     this.envT = 0;
@@ -61,7 +64,7 @@ export class SkyCube {
     // are different sizes, and filtering one into the other's target left the first second after surfacing lit
     // by a far too bright environment)
     const slot = under ? 'envUnder' : 'envSky';
-    this[slot] = this.pmrem.fromCubemap(src, this[slot] || null);
+    this[slot] = (under ? this.pmremUnder : this.pmrem).fromCubemap(src, this[slot] || null);
     this.envRT = this[slot];
     this.scene.environment = this.envRT.texture;
   }
