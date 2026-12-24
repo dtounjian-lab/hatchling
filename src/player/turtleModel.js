@@ -462,7 +462,8 @@ export function flipperPose(mode, phase, amp, glide, turn, sync, out) {
     for (const [k, p] of [['R', pr], ['L', pl]]) {
       out['f' + k].x = 0.5 + 0.2 * Math.cos(p) * amp;
       out['f' + k].y = 0.32 + 0.62 * Math.sin(p) * amp;
-      out['f' + k].z = -0.2 + 0.34 * Math.max(0, Math.cos(p)) * amp;
+      // (the recovering flipper skims the sand: lifted high it read as an oar waving in the air)
+      out['f' + k].z = -0.2 + 0.17 * Math.max(0, Math.cos(p)) * amp;
       out['r' + k].x = 0.0;
       out['r' + k].y = 1.05 + 0.35 * Math.sin(p + Math.PI) * amp;
       out['r' + k].z = -0.12 + 0.12 * Math.max(0, Math.cos(p + Math.PI)) * amp;

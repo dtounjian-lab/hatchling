@@ -197,6 +197,15 @@ Status of this list is kept here: update the line when an item is done. (State a
   separate blobs with no drag trough, a wood-grain contour pattern on the shallows with straight diagonal edges.
   Strongest: the reef dive (light, shadow, parallax and stroke agree). This is the honest state of motion: stills
   flatter the game.
+  **Round 2** (another fresh judge, after: a grown turtle heaves and rests and crawls slower, no bubble string, bubbles
+  fade near the lens, a wobble as water runs off the lens on surfacing, soft-edged foam): dawn run 35, surf 15, reef
+  dive 62, freighter 40, sunset adult 38, moonlit beach 30. Still named: land flippers as flat black blades that
+  wave in the air and do not drive the body (the adult "rides on pegs", no belly drag, no crawl track behind her);
+  the surf clip's water (the straight-edged see-through patch, the sea popping to dark as she leaves it, her
+  refracted image and her shell reading as two turtles); a camera with the subject pixel-locked to the center and a
+  whip around the wreck; foam that dissolves in place and a breaker line that stands still; the gull and the big
+  fish in one rigid pose; cloud rims stair-stepped. Added after this round: rings on the water where she breaks
+  the surface, sand flicked back by each flipper stroke, a slight drift in the camera, flippers swept lower.
 
 **If the context resets, continue here** (written 04:50 on 2026-12-24):
 1. Two agents are running: `[album]` (field guide, scrapbook, accessories) and `[today]` (daily missions, reef
@@ -215,8 +224,6 @@ Status of this list is kept here: update the line when an item is done. (State a
    title), all five species through all eight chapters on Low, update README and this file's Numbers and Known
    problems, then the final report (commit first, URL, before and after shots, frame times, what still looks fake
    or was not verified, what was and was not built).
-5. A second moving-frame judge round is out (`judge/motion2` in the scratchpad) after the gait, bubble, foam and
-   surfacing changes: log its scores next to round 1.
 
 ## Phases
 

@@ -215,6 +215,11 @@ export class CameraRig {
       this.pos.z + noise2(this.shakeT * 25, 13.7) * s
     );
     _l.copy(this.look);
+    // (a held camera is never perfectly still on its subject: a slow drift of the aim, a fraction of her length)
+    if (!this.noClip && !(this.override && this.blend > 0.5)) {
+      const k = player.size * 0.07, t = this.shakeT;
+      _l.x += noise2(t * 0.23, 41.7) * k; _l.y += noise2(t * 0.31, 17.3) * k * 0.6; _l.z += noise2(t * 0.19, 88.1) * k;
+    }
     cam.lookAt(_l);
     cam.rotateZ(this.roll + noise2(this.shakeT * 20, 3.3) * s * 0.08);
     const land = player.mode === 'land' || player.mode === 'locked';
