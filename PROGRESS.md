@@ -198,6 +198,26 @@ Status of this list is kept here: update the line when an item is done. (State a
   Strongest: the reef dive (light, shadow, parallax and stroke agree). This is the honest state of motion: stills
   flatter the game.
 
+**If the context resets, continue here** (written 04:50 on 2026-12-24):
+1. Two agents are running: `[album]` (field guide, scrapbook, accessories) and `[today]` (daily missions, reef
+   garden, followers). Their reports arrive as hand-backs. For each: read its note in `tools/notes/`, look at its
+   screenshots in `.shots/album/` or `.shots/today/`, run
+   `node tools/shot.mjs --url "/?ch=0&q=high" --run tools/shots/play.js` (must end `"state": "results"`,
+   `"errs": []`), then commit and push on `next`.
+2. After `[today]` reports (it owns the net code until then): wire the album's `exportState`/`merge` and
+   `currentAccessory` into the room (shared guide for a pair, the partner's hitchhiker visible), run the whole
+   `node tools/coop-test.mjs https://hatchling-next.my-labs.workers.dev` after deploying.
+3. Deploy: `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`, then
+   curl: `/` and `/room/health` 200; `/wrangler.jsonc`, `/PROGRESS.md`, `/.ref/1.webp`, `/src/main.js` 404; the live
+   `https://hatchling.my-labs.workers.dev/` must still serve `assets/index-fZxJQt2t.js`.
+4. Before the final report: re-shoot `docs/after` (`tools/shots/after.js`: the turtle changed), measure frame times
+   per tier with nothing else running (`bench.benchAll`), `node tools/loadsize.mjs <staging>` (under 40 MB to the
+   title), all five species through all eight chapters on Low, update README and this file's Numbers and Known
+   problems, then the final report (commit first, URL, before and after shots, frame times, what still looks fake
+   or was not verified, what was and was not built).
+5. A second moving-frame judge round is out (`judge/motion2` in the scratchpad) after the gait, bubble, foam and
+   surfacing changes: log its scores next to round 1.
+
 ## Phases
 
 - [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
