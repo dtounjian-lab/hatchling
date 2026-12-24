@@ -353,7 +353,7 @@ export class Play {
     this.guard('stop');
     const P = this.game.player;
     P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.fair = false; P.airHook = null; P.visible = true; P.control = true;
-    this.game.rig.override = null; this.game.rig.distScale = 1;
+    this.game.rig.override = null; this.game.rig.distScale = 1; this.game.rig.wide = 0;
     this.lens.clear(); this.keyHint(''); this.intro.classList.remove('show'); this.count.classList.remove('show'); this.call.classList.remove('show');
     this.endCard.querySelector('.pe-print').classList.remove('has');
     for (let i = 0; i < this.pins.length; i++) this.pin(i, null);

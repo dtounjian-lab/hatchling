@@ -24,6 +24,7 @@ export class CameraRig {
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
     this.tight = false;
     this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
+    this.wide = 0; // [play] degrees a game adds to how wide the lens is (speed)
     this.wary = 0; this.waryK = 0; // something on the beach is after her: the lens draws back and up, to show the sand around her
     this.inside = null; // (point) => the nearest point to it inside the space the lens may be in (the nest chamber)
     this.props = null; // [{x, z, r, h}]: things standing on the sand that the lens should clear
@@ -153,7 +154,7 @@ export class CameraRig {
     this.chooseSide(dt, player, time);
     this.compute(player, dt);
     let lambda = this.lambda;
-    let fov = this.baseFov + player.dashT * 18;
+    let fov = this.baseFov + player.dashT * 18 + this.wide;
     if (this.override) {
       this.blend = damp(this.blend, 1, this.override.lambda ?? 2, dt);
     } else this.blend = damp(this.blend, 0, 2.5, dt);

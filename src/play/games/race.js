@@ -413,9 +413,7 @@ export class RiverRace {
   // ---------------------------------------------------------------- the lens
   lens(dt, run) {
     const { q, play } = this, rig = play.game.rig, P = play.P;
-    // (the rig has no say for a game in how wide the lens is, so it is leaned on: it settles this much wider)
-    const wide = run && !this.fin[0] ? 6 * q.grip + 17 * clamp(q.slingT / (T.slingFor * 0.5), 0, 1) : 0;
-    rig.fov += wide * (1 - Math.exp(-4 * dt));
+    rig.wide = run && !this.fin[0] ? 6 * q.grip + 17 * clamp(q.slingT / (T.slingFor * 0.5), 0, 1) : 0;
     rig.distScale = damp(rig.distScale, run && !this.fin[0] ? (q.st.way ? 0.74 : 0.94) : 1, 3, dt);
     // home: she lets go a little way on, and the lens stays behind the arch, where whoever is second comes past it
     if (this.fin[0] != null) {

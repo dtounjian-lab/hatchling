@@ -62,9 +62,7 @@ export function carry(P, q, river, dt, foe, I, out) {
   // (how much of the squeeze of the short stream is round her: none yet in its mouth, where she may still choose)
   const squeeze = st.way ? smoothstep(6, 18, at) * smoothstep(S.len - 2, S.len - 14, at) : 0;
   river.lean(st, P.aimYaw, P.aimPitch);
-  // (the same turtle whoever she is: a species that pulls away quicker would swim a fifth faster all the way)
-  const a = P.species && P.species.stats.accel != null ? P.species.stats.accel : 1, even = (Math.sqrt(0.0576 + 0.87 * a) - 0.24) / 0.7227;
-  P.mod = (1 + q.catch) / even / (P.linkBoost || 1);
+  P.mod = 1 + q.catch;
   // clip the side of the narrows and the stream lets go of her for a while: that is the price of the short way
   if (squeeze > 0.7 && st.r > 1.1 && !q.clipped) { q.clipped = true; q.loose = T.clipFor; P.vel.multiplyScalar(T.clipSlow); out.clip = true; } else if (!st.way) q.clipped = false;
   q.loose = Math.max(0, q.loose - dt);

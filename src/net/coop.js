@@ -175,7 +175,8 @@ export class Coop {
   }
 
   // name or species changed on the title screen: tell the room
-  rename() { if (this.net.ws && this.net.status === 'open') this.net.sendJSON({ t: 'hello', ...this.hello() }); }
+  // (kept for the next time the line drops too: a rejoin used to bring back the name the title screen had first suggested)
+  rename() { this.net.hello = this.hello(); if (this.net.ws && this.net.status === 'open') this.net.sendJSON({ t: 'hello', ...this.hello() }); }
 
   refreshPanel() {
     const E = this.el;

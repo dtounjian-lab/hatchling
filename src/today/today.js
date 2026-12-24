@@ -405,6 +405,8 @@ export class Today {
 
   // [play] while a game is on, the day's list, its compass and the hatchlings who tag along step aside
   quietly(v) {
+    // (the reef run's rings of light would look like gates of the game)
+    for (const m of this.missions) if (m.hoops) for (const h of m.hoops) if (h) h.m.visible = !v && h.m.visible;
     if (v) { this.followers.end(); this.list.classList.add('hidden'); this.game.ui.setObjective(''); this.tuneEl.classList.add('hidden'); }
     else { this.followers.begin(); this.list.classList.remove('hidden'); this.quietT = 0; this.listHtml = ''; this.refreshList(); this.game.ui.setObjective(this.objective()); }
   }

@@ -6,7 +6,7 @@ export const RACE = {
   // ---- the water. She swims her own 8 a second in it, and it carries her on top of that
   flow: 4.8, // how fast the river runs (8 + 4.8 = 1.6 times her pace)
   cutFlow: 5.1, // ... and the short stream, squeezed through the arch, so quicker
-  clipFor: 1.9, clipSlow: 0.4, // clip its side and it lets go of her for so long, and leaves her this much of her own speed
+  clipFor: 2.6, clipSlow: 0.35, // clip its side and it lets go of her for so long, and leaves her this much of her own speed
   core: 0.86, bank: 1.16, // full strength up to here (1 is the bank), none at all from there out
   throwOut: 0.2, // in a bend it pushes toward the outer bank: more makes the bends harder
   cushion: 1.1, // how hard the bank itself leans her back in, units a second

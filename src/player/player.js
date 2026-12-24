@@ -68,7 +68,7 @@ export class Player {
   }
   get maxSpeed() {
     // [play] (in a game for two both are the same turtle)
-    if (this.fair) return 8 * (this.slowT > 0 ? 0.6 : 1) * (this.linkBoost || 1) * (this.mod || 1);
+    if (this.fair) return 8 * (this.slowT > 0 ? 0.6 : 1) * (this.mod || 1);
     const airBoost = 1 + 0.15 * smoothstep(0.75, 1, this.breath);
     return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1) * (this.mod || 1) * (this.trait ? this.trait.speed : 1);
   }
@@ -260,7 +260,7 @@ export class Player {
     if (thrusting) {
       const ph = this.stroke * TAU;
       const power = 0.32 + 0.68 * Math.pow(Math.max(0, -Math.cos(ph)), 1.5) * 1.35;
-      this.vel.addScaledVector(fwd, vmax * 1.05 * power * (this.species.stats.accel ?? 1) * dt);
+      this.vel.addScaledVector(fwd, vmax * 1.05 * power * (this.fair ? 1 : this.species.stats.accel ?? 1) * dt);
     }
     if (I.back) this.vel.multiplyScalar(Math.exp(-1.8 * dt));
     if (vIn) this.vel.y += vIn * vmax * 0.55 * dt;
