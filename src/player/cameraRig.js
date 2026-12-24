@@ -21,6 +21,7 @@ export class CameraRig {
     this.roll = 0;
     this.distScale = 1;
     this.view = 'third'; // 'third' | 'first'
+    this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
   }
 
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
@@ -42,13 +43,13 @@ export class CameraRig {
       const yaw = player.aimYaw;
       const sy = Math.sin(yaw), cy = Math.cos(yaw);
       if (this.view === 'first') {
-        // her own eyes: just above and behind the head, flippers working at the frame edges
-        const hy = player.yaw;
-        des.set(player.pos.x + Math.sin(hy) * size * 0.34, player.pos.y + size * 0.3, player.pos.z + Math.cos(hy) * size * 0.34);
-        const cp = Math.cos(player.aimPitch);
-        dl.set(des.x + sy * cp * 4, des.y + Math.sin(player.aimPitch) * 4 + 0.02, des.z + cy * cp * 4);
-        this.lambda = 14;
-        this.baseFov = 72;
+        // through her own eyes: just behind the crown of her head, beak at the bottom of the frame
+        const s = size * (player.displayScale || 1);
+        const a = player.aimDir(_d), h = player.headPos;
+        des.set(h.x - a.x * s * 0.1, h.y + s * 0.19 - a.y * s * 0.1, h.z - a.z * s * 0.1);
+        dl.set(des.x + a.x * 3, des.y + a.y * 3, des.z + a.z * 3);
+        this.lambda = 16;
+        this.baseFov = 74;
       } else {
         const dist = size * lerp(2.7, 3.0, g) * this.distScale;
         const el = clamp(0.2 - player.aimPitch * 0.85, 0.03, 1.0);
@@ -80,7 +81,7 @@ export class CameraRig {
     const land = player.mode === 'land' || player.mode === 'locked';
     const tgt = _p2.copy(player.pos); tgt.y += size * (land ? 0.3 : 0);
     let clip = 1;
-    for (let k = 1; k <= 6; k++) {
+    for (let k = 1; k <= 6 && !this.noClip && !(land && this.view === 'first'); k++) {
       const f = k / 6;
       _p.lerpVectors(tgt, des, f);
       const gh = groundHeight(_p.x, _p.z) + (land ? size * 0.1 : 0.25 + size * 0.15);
@@ -107,19 +108,19 @@ export class CameraRig {
     dampV3(this.look, this.desiredLook, lambda * 1.6, dt);
 
     // hard constraints: never inside the ground; stay on the player's side of the surface
-    const gh = player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
+    const gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
     if (this.pos.y < gh) this.pos.y = gh;
     const sy = surfaceHeight(this.pos.x, this.pos.z, time);
     const pSurf = surfaceHeight(player.pos.x, player.pos.z, time);
     const playerUnder = player.mode === 'swim' && player.pos.y < pSurf - player.size * 0.6;
-    if (!this.override || this.blend < 0.5) {
+    if ((!this.override || this.blend < 0.5) && !this.noClip) {
       if (playerUnder && this.pos.y > sy - 0.3) this.pos.y = sy - 0.3;
       if (player.mode === 'land' && this.pos.y < sy + 0.05 + player.size * 0.2 && this.pos.z < 13) this.pos.y = sy + 0.05 + player.size * 0.2;
     }
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);
     // avoid sitting exactly on the waterline
-    if (Math.abs(this.pos.y - sy) < 0.12) this.pos.y = sy + (this.pos.y > sy ? 0.12 : -0.12);
+    if (Math.abs(this.pos.y - sy) < 0.12 && !this.noClip) this.pos.y = sy + (this.pos.y > sy ? 0.12 : -0.12);
 
     this.fov = damp(this.fov, fov, 4, dt);
     this.roll = damp(this.roll, player.mode === 'swim' ? player.roll * 0.12 : 0, 3, dt);
@@ -135,7 +136,8 @@ export class CameraRig {
     _l.copy(this.look);
     cam.lookAt(_l);
     cam.rotateZ(this.roll + noise2(this.shakeT * 20, 3.3) * s * 0.08);
-    const near = player.mode === 'land' || player.mode === 'locked' ? clamp(player.size * 0.06, 0.015, 0.1) : 0.05;
+    const land = player.mode === 'land' || player.mode === 'locked';
+    const near = land ? (this.view === 'first' ? clamp(player.size * (player.displayScale || 1) * 0.03, 0.004, 0.06) : clamp(player.size * 0.06, 0.015, 0.1)) : 0.05;
     if (Math.abs(cam.fov - this.fov) > 0.01 || Math.abs(cam.near - near) > 1e-4) { cam.fov = this.fov; cam.near = near; cam.updateProjectionMatrix(); }
   }
 }

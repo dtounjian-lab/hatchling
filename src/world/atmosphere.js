@@ -165,7 +165,14 @@ export class Atmosphere {
     // image-based light from the sky (or the underwater light field) now carries most of the ambient
     const ibl = this.scene.environment ? 1 : 0;
     this.hemi.intensity *= 1 - 0.6 * ibl;
-    this.scene.environmentIntensity = (under ? 0.45 : lerp(0.6, 0.34, this.sunW)) * ibl;
+    // buried in the nest: the sky cannot reach her
+    const open = 1 - 0.985 * (this.interior || 0);
+    this.sun.intensity *= open; this.hemi.intensity *= open;
+    this.scene.environmentIntensity = (under ? 0.45 : lerp(0.6, 0.34, this.sunW)) * ibl * open;
+    if ((this.interior || 0) > 0.5) {
+      // underground there is no moonlit blue: warm, dim and close
+      this.grade.sat = 0.95; this.grade.con = 1.04; this.grade.gain.set(1.06, 1.0, 0.94); this.grade.lift.set(0.004, 0.003, 0.002); this.grade.exp = 1;
+    }
     const camD = playerSize * 3.3 + 1.0;
     this.fill.intensity = this.fillK * Math.pow(camD, 1.5) * 1.6;
     this.fill.distance = camD * 4 + 10;

@@ -1,112 +1,76 @@
 // I Hatching, II The Run to the Sea, VIII Nesting.
 import * as THREE from 'three';
 import { Chapter, updateRunner, spawnSibling } from './base.js';
-import { std } from '../core/shared.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
 import { surfaceHeight, swashFront } from '../world/water.js';
-import { rand, clamp, lerp, smoothstep, TAU } from '../core/util.js';
+import { rand, clamp, lerp, smoothstep, damp, mulberry32, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
 
 const NEST = WORLD.nest;
 const nestY = () => groundHeight(NEST.x, NEST.z);
 
 // ============================================================== I Hatching
-// Sea turtle eggs are soft and leathery. The hatchling slits the shell with its
-// egg tooth, pokes its head out, pushes free as the egg crumples, rests, and then
-// climbs with its siblings toward the surface of the sand.
-function leatheryEgg(r) {
-  const g = new THREE.SphereGeometry(r, 48, 32);
-  g.scale(1, 1.08, 1);
-  const mat = std({ color: 0xb9ad94, roughness: 0.9, side: THREE.DoubleSide }, {
-    key: 'playerEgg', caustics: 0, rim: 0.15,
-    uniforms: { uSlit: { value: 0 }, uDent: { value: 0 }, uR: { value: r } },
-    vertexHead: 'uniform float uDent; uniform float uR;',
-    vertexTransform: /* glsl */ `
-      {
-        vec3 u = position / uR;
-        float n = vnoise(u.xz * 3.1 + u.y * 2.3);
-        float d = uDent * (0.45 + 0.55 * n);
-        // collapse from the top down, wrinkling as it deflates
-        float top = smoothstep(-0.7, 1.0, u.y);
-        transformed *= 1.0 - d * top * 0.55;
-        transformed.y -= uDent * uR * 0.55 * (u.y + 1.0) * 0.5;
-        transformed.xz *= 1.0 + uDent * 0.22 * (1.0 - top);
-        transformed += normal * sin(u.x * 18.0 + u.y * 11.0) * uDent * uR * 0.03;
-      }`,
-    fragHead: 'uniform float uSlit; uniform float uR;',
-    fragDiffuse: /* glsl */ `
-      {
-        vec3 u = normalize(vObj);
-        // the tear opens at the top front, where the egg tooth cuts
-        vec3 c = normalize(vec3(0.0, 0.62, 0.78));
-        float ang = acos(clamp(dot(u, c), -1.0, 1.0));
-        float jag = vnoise(vec2(atan(u.x, u.z) * 6.0, u.y * 9.0)) * 0.12;
-        float open = uSlit * 0.95;
-        if (ang < open * (0.8 + jag * 3.0) - 0.02) discard;
-        float edge = 1.0 - smoothstep(0.0, 0.08, ang - open * (0.8 + jag * 3.0));
-        vec3 shell = diffuseColor.rgb * (0.88 + 0.12 * vnoise(vObj.xy * 120.0));
-        shell = mix(shell, vec3(0.55, 0.48, 0.38), smoothstep(-0.1, -0.8, u.y) * 0.8);
-        shell = mix(shell, vec3(0.45, 0.36, 0.3), edge * step(0.01, uSlit));
-        vec3 inner = vec3(0.6, 0.48, 0.42) * 0.55;
-        diffuseColor.rgb = gl_FrontFacing ? shell : inner;
-      }`,
-  });
-  const m = new THREE.Mesh(g, mat);
-  m.frustumCulled = false;
-  return { mesh: m, u: mat.userData.uniforms };
-}
-
+// Seen through her own eyes. Sea turtle eggs are soft and leathery: she slits the
+// shell with her egg tooth, pushes out into the dark chamber the clutch shares, and
+// then climbs with her siblings, all of them digging together, until the roof of
+// sand gives way and there is sky.
+const CH_R = 0.86; // chamber radius
 export class Hatching extends Chapter {
-  static meta = { num: 'Chapter I', title: 'Hatching', sub: 'Under a full moon on Casey Key, the sand begins to stir.', mood: 'night' };
+  static meta = { num: 'Chapter I', title: 'Hatching', sub: 'Before dawn on Casey Key, under half a meter of sand, something stirs.', mood: 'night' };
 
   enter() {
-    const G = this.game;
+    const G = this.game, P = G.player, N = G.nestInterior;
     G.setDay(0);
-    const P = G.player;
     P.growth = 0;
     P.mode = 'locked';
-    P.visible = false;
+    P.visible = true;
     P.control = false;
+    P.lockAnim = 'swim';
     G.hud({ meters: false, growth: false, diet: false });
     G.ui.setObjective('');
     G.beach.pit.visible = false;
-    // the clutch in the nest hollow
+    G.crowd.clear();
     G.eggs.clear();
-    const c = new THREE.Vector3(NEST.x, nestY(), NEST.z);
+    // the chamber sits under the nest hollow; its neck reaches almost to the surface
+    const top = nestY();
+    this.floor = new THREE.Vector3(NEST.x, top - CH_R * (0.62 + 1.45) - 0.12, NEST.z);
+    N.place(this.floor, CH_R);
+    this.eggR = 0.15;
+    // her egg lies near the top of the pile, on the seaward side (a second player's egg lies beside it)
+    this.eggPos = this.floor.clone().add(new THREE.Vector3(-0.12, 0.34, -0.2));
+    N.placeEgg(this.eggPos, this.eggR, Math.PI);
+    N.show(true, true);
+    N.setLight(new THREE.Color(0.35, 0.5, 0.95), 0.5, 0);
+    // the clutch: a pile of eggs filling the bottom of the flask
+    const rnd = mulberry32(G.worldSeed + 11);
     this.sibEggs = [];
-    // siblings fill the back and sides of the hollow, leaving her egg in clear view
-    for (let i = 0; i < 12; i++) {
-      const a = rand(-0.15, Math.PI + 0.15);
-      const r = 0.26 + (i / 12) * 0.5;
-      const p = new THREE.Vector3(c.x + Math.cos(a) * r * 1.2, 0, c.z + 0.05 + Math.sin(a) * r);
-      p.y = groundHeight(p.x, p.z) + 0.07 + (i < 3 ? 0.08 : 0);
-      this.sibEggs.push(G.eggs.add(p, 0.14));
+    for (let i = 0; i < 46; i++) {
+      const a = rnd() * TAU, rr = Math.sqrt(rnd()) * CH_R * 0.82, layer = Math.floor(i / 16);
+      const p = new THREE.Vector3(this.floor.x + Math.cos(a) * rr, this.floor.y + 0.1 + layer * 0.17 + rnd() * 0.05, this.floor.z + Math.sin(a) * rr);
+      if (p.distanceTo(this.eggPos) < 0.32) continue;
+      this.sibEggs.push(G.eggs.add(p, 0.125 + rnd() * 0.02));
     }
-    const ep = new THREE.Vector3(c.x, 0, c.z - 0.42);
-    ep.y = groundHeight(ep.x, ep.z) + 0.16;
-    this.eggPos = ep.clone();
-    this.egg = leatheryEgg(0.17);
-    this.egg.mesh.position.copy(ep);
-    this.egg.mesh.rotation.y = Math.PI; // the tear faces the sea, where she will head
-    G.scene.add(this.egg.mesh);
-    P.placeAt(ep.clone(), Math.PI, 'locked');
     G.eggs.sync(0);
-    // opening shot: the moon over the Gulf, then down to the nest
-    G.rig.override = { pos: new THREE.Vector3(4, 9, 34), look: new THREE.Vector3(0, 8, -60), fov: 55, follow: 1.2, lambda: 50 };
-    G.rig.blend = 1;
-    G.rig.pos.copy(G.rig.override.pos); G.rig.look.copy(G.rig.override.look);
-    this.stage = 'intro';
-    this.taps = 0;
-    this.digTaps = 0;
-    this.k = 0; // emergence progress 0..1
-    this.wob = 0;
+    G.atmos.interior = 1;
+    G.lookFree = false;
+    this.viewWas = G.rig.view;
+    G.rig.view = 'first';
+    G.rig.noClip = true;
+    G.rig.override = null;
+    P.placeAt(this.eggPos.clone().add(new THREE.Vector3(0, -0.035, 0.03)), Math.PI, 'locked');
+    P.pitch = 0.62; P.aimPitch = 0.62;
+    P.displayScale = 0.6;
+    G.rig.snap(P);
+    this.stage = 'dark';
+    this.taps = 0; this.push = 0; this.prog = 0; this.wob = 0; this.pulse = 0; this.climbers = [];
     G.audio.intensity = 0.3;
+    G.ui.fade(1, 0);
     (async () => {
       G.showCard(Hatching.meta);
-      await G.sleep(3.6);
-      // low and close, facing the egg from the seaward side
-      G.rig.override = { pos: new THREE.Vector3(ep.x + 0.3, ep.y + 0.18, ep.z - 0.78), look: ep.clone().add(new THREE.Vector3(0, 0.06, 0)), fov: 46, follow: 0.9, lambda: 3 };
-      await G.sleep(3.2);
+      await G.sleep(1.2);
+      G.ui.fade(0, 2600);
+      await G.sleep(2.4);
+      if (this.stage !== 'dark') return;
       this.stage = 'pip';
       G.ui.setObjective(`Cut your way out of the egg, ${G.turtleName || 'little one'}`);
       G.ui.prompt('Tap Space');
@@ -115,113 +79,168 @@ export class Hatching extends Chapter {
 
   update(dt) {
     super.update(dt);
-    const G = this.game, P = G.player, I = G.input, U = this.egg.u;
+    const G = this.game, P = G.player, I = G.input, N = G.nestInterior, EU = N.eggU;
     G.eggs.sync(G.time);
     for (const e of G.eggs.list) e.wob = Math.max(0, e.wob - dt * 3);
-    this.wob = Math.max(0, this.wob - dt * 3);
-    const em = this.egg.mesh;
-    em.rotation.x = Math.sin(G.time * 31) * 0.1 * this.wob;
-    em.rotation.z = Math.cos(G.time * 27) * 0.1 * this.wob;
+    this.wob = Math.max(0, this.wob - dt * 2.5);
+    this.pulse = Math.max(0, this.pulse - dt * 1.4);
+    EU.uWob.value = this.wob; EU.uPulse.value = this.pulse;
+    const inEgg = this.stage === 'dark' || this.stage === 'pip' || this.stage === 'push';
 
-    // tapping: the egg tooth cuts, the head pokes out, flippers push
+    // ---- inside the egg: curled up, head toward the tear
+    if (inEgg) {
+      const thrust = this.wob * 0.02 + this.push * 0.2;
+      P.pos.copy(this.eggPos).add(new THREE.Vector3(0, -0.035 + thrust * 0.75, 0.03 - thrust));
+      P.yaw = Math.PI + Math.sin(G.time * 7) * 0.05 * this.wob;
+      P.pitch = 0.62 - this.push * 0.3;
+      P.aimYaw = Math.PI + Math.sin(G.time * 0.6) * 0.06;
+      P.aimPitch = 0.62 + Math.sin(G.time * 0.43) * 0.04 - this.push * 0.25;
+      P.roll = Math.sin(G.time * 9) * 0.1 * this.wob;
+      P.displayScale = 0.6 + 0.4 * this.push;
+      P.stroke += dt * (0.25 + this.wob * 2.2 + this.push * 1.6);
+      P.amp = 0.2 + 0.8 * Math.max(this.wob, this.push > 0.02 ? 0.8 : 0);
+      P.glide = 0.5 * (1 - this.wob);
+    }
     if (this.stage === 'pip' && I.action) {
       this.taps++;
-      this.wob = 1;
+      this.wob = 1; this.pulse = 1;
       G.audio.dig();
       if (this.taps % 2) G.audio.chirp();
-      G.particles.sand.burst(this.eggPos, 3, 0.6, 0.5, 0.025);
-      if (this.taps === 3) { P.visible = true; P.lockAnim = 'swim'; G.ui.setObjective('Push free of the shell'); }
-      if (this.taps >= 5) {
-        P.lockAnim = null;
-        this.stage = 'emerge';
-        this.et = 0;
-        G.ui.prompt('');
-        G.audio.chirp();
+      G.rig.shake(0.01);
+      if (this.taps === 3) G.ui.setObjective('Almost through. Keep cutting');
+      if (this.taps >= 6) {
+        this.stage = 'push';
+        G.ui.setObjective('Push free of the shell');
+        G.ui.prompt('Hold Space to push');
       }
     }
-    const slitT = [0, 0.1, 0.18, 0.28, 0.36, 0.44][Math.min(5, this.taps)];
-    U.uSlit.value += (slitT + (this.stage === 'emerge' || this.stage === 'rest' || this.stage === 'dig' || this.stage === 'out' ? 0.14 : 0) - U.uSlit.value) * Math.min(1, dt * 6);
-
-    if (this.stage === 'emerge') {
-      this.et += dt;
-      this.k = Math.min(1, this.et / 2.2);
-      U.uDent.value = smoothstep(0.15, 1, this.k);
-      if (this.k >= 1) { this.stage = 'rest'; this.rt = 0; G.ui.setObjective('Catch your breath'); }
-    } else if (this.stage === 'rest') {
-      this.rt += dt;
-      if (this.rt > 1.4) { this.stage = 'dig'; G.ui.setObjective('Dig your way out of the nest'); G.ui.prompt('Tap Space to dig'); }
+    EU.uCrack.value += (Math.min(1, this.taps / 6) - EU.uCrack.value) * Math.min(1, dt * 7);
+    if (this.stage === 'push') {
+      const held = I.actionHeld;
+      this.push = clamp(this.push + (held ? dt / 2.4 : -dt / 5), 0, 1);
+      if (held) { this.wob = Math.max(this.wob, 0.45); this.pulse = Math.max(this.pulse, 0.6); if (Math.random() < dt * 5) G.audio.dig(); }
+      G.ui.hold(this.push);
+      if (this.push >= 1) this.toChamber();
     }
+    EU.uOpen.value = smoothstep(0.0, 0.75, this.push);
+    EU.uDent.value = smoothstep(0.5, 1.0, this.push);
 
-    if (this.taps >= 3 || this.stage !== 'pip') {
-      const e = this.eggPos;
-      const fwd = new THREE.Vector3(0, 0, -1);
-      // inside the egg, curled with the head up at the tear; then out onto the sand
-      const k = this.stage === 'pip' ? 0 : this.k;
-      const poke = this.stage === 'pip' ? (this.taps - 2) * 0.012 : 0;
-      const ke = k * k * (3 - 2 * k);
-      const inside = e.clone().addScaledVector(fwd, 0.02 + poke).add(new THREE.Vector3(0, -0.03 + poke * 0.8, 0));
-      const outside = e.clone().addScaledVector(fwd, 0.34);
-      outside.y = groundHeight(outside.x, outside.z) + 0.02;
-      if (this.digTaps === 0) {
-        P.pos.lerpVectors(inside, outside, ke);
-        P.pos.y += Math.sin(ke * Math.PI) * 0.06;
-      } else {
-        const rim = new THREE.Vector3(NEST.x, 0, NEST.z - 1.9);
-        const target = outside.clone().lerp(rim, this.digTaps / 4);
-        target.y = groundHeight(target.x, target.z) + P.size * 0.1;
-        P.pos.lerp(target, 1 - Math.exp(-6 * dt));
+    // ---- the chamber: climb with the clutch
+    if (this.stage === 'chamber' || this.stage === 'breach') {
+      const held = this.stage === 'chamber' && (I.forward || I.actionHeld);
+      const was = this.prog;
+      if (held) this.prog = Math.min(1, this.prog + dt / 8.5);
+      const k = this.prog;
+      // she starts on the pile and ends at the lip of the hole
+      const y0 = this.eggPos.y + 0.05, y1 = N.roofY - 0.08;
+      const ty = lerp(y0, y1, smoothstep(0.0, 1.0, k));
+      P.pos.y = damp(P.pos.y, ty, 5, dt);
+      const drift = Math.sin(G.time * 1.3) * 0.03;
+      P.pos.x = damp(P.pos.x, this.floor.x - 0.1 * (1 - k) + drift, 3, dt);
+      P.pos.z = damp(P.pos.z, this.floor.z - 0.2 * (1 - k), 3, dt);
+      P.yaw = damp(P.yaw, Math.PI, 2, dt);
+      P.pitch = damp(P.pitch, held ? 1.05 : 0.7, 4, dt);
+      P.displayScale = 1;
+      P.stroke += dt * (held ? 1.9 : 0.35);
+      P.amp = damp(P.amp, held ? 1 : 0.3, 6, dt);
+      P.glide = 0;
+      P.roll = Math.sin(P.stroke * TAU) * 0.12 * P.amp;
+      const hole = smoothstep(0.32, 0.98, k);
+      const sky = this.skyNow();
+      N.setLight(sky.col, sky.k, hole);
+      if (held) {
+        // sand rains down from the roof as the whole clutch digs
+        if (Math.random() < dt * 14) G.particles.sand.burst(new THREE.Vector3(this.floor.x + rand(-0.4, 0.4), N.roofY - rand(0.05, 0.3), this.floor.z + rand(-0.4, 0.4)), 3, 0.5, 1.1, 0.03, null, -0.4);
+        this.digT = (this.digT || 0) - dt;
+        if (this.digT <= 0) { this.digT = 0.42; G.audio.dig(); G.rig.shake(0.012); }
       }
-      P.mode = 'locked';
-      P.yaw = Math.PI + Math.sin(G.time * 9) * 0.1 * (1 - ke) * (this.stage === 'rest' ? 0 : 1);
-      P.pitch = this.digTaps === 0 ? 0.95 * (1 - ke) + 0.08 : 0.15 * (1 - this.digTaps / 4);
-      P.roll = this.stage === 'emerge' ? Math.sin(G.time * 10) * 0.12 * (1 - ke) : 0;
-      P.displayScale = this.digTaps === 0 ? 0.62 + 0.38 * ke : 1;
-      // flippers flail while pushing free; at rest she breathes and looks around
-      const resting = this.stage === 'rest';
-      P.stroke += dt * (resting ? 0.4 : this.stage === 'emerge' ? 2.6 : this.stage === 'pip' ? 1.8 : 1.1);
-      P.amp = resting ? 0.25 : this.stage === 'pip' ? 0.35 : 1;
-      P.glide = this.stage === 'pip' ? 1 : 0;
-      P.aimYaw = Math.PI + (resting ? Math.sin(this.rt * 2.2) * 0.5 : 0);
-      P.aimPitch = resting ? 0.25 + Math.sin(this.rt * 3) * 0.08 : 0.1;
-      if (this.stage === 'emerge' && Math.random() < dt * 6) G.particles.sand.burst(P.pos, 2, 0.6, 0.4, 0.02);
-      // the camera eases back as she comes out
-      const o = G.rig.override;
-      if (o && this.digTaps === 0) {
-        o.pos.lerp(new THREE.Vector3(e.x + 0.45, e.y + 0.32, e.z - 1.15), 1 - Math.exp(-dt * 0.8 * ke));
-        o.look.lerp(P.pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 1 - Math.exp(-3 * dt));
-      } else if (o) o.look.lerp(P.pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 1 - Math.exp(-3 * dt));
-    }
-
-    if (this.stage === 'dig' && I.action) {
-      this.digTaps++;
-      G.audio.dig();
-      G.particles.sand.burst(P.pos.clone().add(new THREE.Vector3(0, 0.05, 0.1)), 14, 1.6, 0.8, 0.05, null, 1.2);
-      P.stroke += 0.5;
-      G.tracks.step(P.pos, P.yaw, P.size, 0);
-      if (this.digTaps === 1) G.rig.override.pos.set(this.eggPos.x + 0.7, this.eggPos.y + 0.85, this.eggPos.z - 1.6);
-      const n = Math.floor((this.digTaps / 4) * this.sibEggs.length);
-      for (let i = 0; i < n; i++) this.hatchSibling(this.sibEggs[i], rand(0.2, 0.9));
-      if (this.digTaps >= 4) {
-        this.stage = 'out';
-        G.ui.prompt('');
-        for (const e of this.sibEggs) this.hatchSibling(e, rand(0.3, 1.2));
-        G.later(1.6, () => G.goto(1));
+      if (was < 0.34 && k >= 0.34) { G.ui.toast('The roof is giving way. Keep climbing!', 'good'); G.audio.chirp(); }
+      if (was < 0.62 && k >= 0.62) G.ui.setObjective('Climb toward the sky');
+      // siblings hatch around her and climb too
+      const want = Math.floor(smoothstep(0.0, 0.5, k) * this.sibEggs.length);
+      while (this.hatched < want) this.hatchSibling(this.sibEggs[this.hatched++]);
+      for (const c of this.climbers) {
+        const a = c.a;
+        c.t += dt;
+        const ck = clamp(k * c.rate + c.t * 0.012, 0, 1.25);
+        a.pos.set(this.floor.x + Math.cos(c.ang + c.t * 0.25) * c.r * (1 - 0.6 * smoothstep(0.3, 1.1, ck)), lerp(c.y0, y1 + 0.3, smoothstep(0, 1.15, ck)), this.floor.z + Math.sin(c.ang + c.t * 0.25) * c.r * (1 - 0.6 * smoothstep(0.3, 1.1, ck)));
+        a.yaw = c.ang + Math.PI / 2 + Math.sin(c.t * 2 + c.ang) * 0.5;
+        a.pitch = 0.9; a.mode = 'land';
+        a.phase += dt * (1.2 + c.rate);
+        a.amp = 1;
       }
+      G.ui.hold(this.stage === 'chamber' ? k : null);
+      if (this.stage === 'chamber' && k >= 1) this.breach();
     }
-    // siblings' eggs deflate as they push out
-    for (const e of this.sibEggs) if (e.hatched && e.on) e.sq = Math.min(1, (e.sq || 0) + dt * 1.6);
-    for (const a of G.crowd.agents) if (a.active) updateRunner(a, dt, G.time, G.obstacles);
+    for (const a of G.crowd.agents) if (a.active && a.state !== 'chamber') updateRunner(a, dt, G.time, G.obstacles);
   }
 
-  hatchSibling(e, delay) {
-    if (!e.on || e.hatched) return;
+  // light above the sand right now (the sky brightens over the chapter in phase 2)
+  skyNow() {
+    const G = this.game;
+    const c = (this._sky ||= new THREE.Color());
+    c.setRGB(0.3, 0.44, 0.9).lerp(new THREE.Color(1.0, 0.82, 0.62), G.day * 0.8);
+    return { col: c, k: 0.55 + G.day * 1.5 };
+  }
+
+  toChamber() {
+    const G = this.game, P = G.player, N = G.nestInterior;
+    this.stage = 'chamber';
+    this.hatched = 0;
+    G.ui.hold(null);
+    G.ui.prompt('Hold W to climb');
+    G.ui.setObjective('Dig up through the sand with your siblings');
+    G.ui.tips('<b>Mouse</b> look around<br><b>W</b> or <b>Space</b> climb<br><b>V</b> change view');
+    G.audio.chirp();
+    G.lookFree = true;
+    P.lockAnim = null;
+    // her own shell is left behind, collapsed
+    N.show(false, true);
+    G.eggs.add(this.eggPos.clone(), this.eggR * 0.9).sq = 1;
+    G.particles.sand.burst(P.pos, 8, 0.5, 0.6, 0.02);
+  }
+
+  hatchSibling(e) {
+    if (!e || !e.on || e.hatched) return;
     const G = this.game;
     e.wob = 1; e.hatched = true;
-    G.later(delay, () => {
-      const a = spawnSibling(G.crowd, G.species, e.pos.clone(), rand(0.6, 2.2));
-      if (a) a.pos.y = groundHeight(a.pos.x, a.pos.z);
-      G.particles.sand.burst(e.pos, 6, 1, 0.5, 0.03, null, 0.6);
-      G.later(3, () => { e.on = false; });
+    const a = G.crowd.spawn(G.species, 0, e.pos.clone());
+    if (!a) return;
+    a.size = 0.34 * (0.85 + 0.15 * G.species.stats.size) * rand(0.92, 1.08);
+    a.state = 'chamber';
+    a.data = { seed: rand(0, 100), speed: rand(1.7, 2.5) };
+    const dx = e.pos.x - this.floor.x, dz = e.pos.z - this.floor.z;
+    this.climbers.push({ a, ang: Math.atan2(dz, dx), r: Math.hypot(dx, dz), y0: e.pos.y, rate: rand(0.75, 1.15), t: 0 });
+    G.later(1.5, () => { e.sq = 1; });
+  }
+
+  // out into the air
+  breach() {
+    const G = this.game, P = G.player;
+    this.stage = 'breach';
+    G.ui.prompt(''); G.ui.tips('');
+    G.ui.setObjective('');
+    G.audio.chirp();
+    G.particles.sand.burst(new THREE.Vector3(NEST.x, nestY() + 0.05, NEST.z), 30, 1.8, 0.9, 0.05, null, 1.4);
+    G.rig.shake(0.05);
+    G.later(0.45, () => {
+      G.atmos.interior = 0;
+      G.lookFree = false;
+      G.rig.noClip = false;
+      G.nestInterior.show(false, false);
+      G.rig.view = this.viewWas || 'third';
+      P.placeAt(new THREE.Vector3(NEST.x - 0.1, nestY(), NEST.z - 0.25), Math.PI, 'land');
+      P.pitch = 0.25;
+      // the clutch boils out of the sand behind her
+      for (const c of this.climbers) {
+        const a = c.a;
+        a.pos.set(NEST.x + rand(-0.55, 0.55), 0, NEST.z + rand(-0.5, 0.6));
+        a.pos.y = groundHeight(a.pos.x, a.pos.z);
+        a.yaw = Math.PI + rand(-0.6, 0.6); a.pitch = 0;
+        a.state = 'emerge'; a.t = 0; a.data.delay = rand(0.2, 3.5);
+      }
+      G.eggs.clear();
+      G.goto(1);
     });
   }
 
@@ -229,8 +248,12 @@ export class Hatching extends Chapter {
     const G = this.game;
     G.player.displayScale = 1;
     G.player.lockAnim = null;
-    const egg = this.egg.mesh;
-    G.sleep(20).then(() => G.scene.remove(egg));
+    G.atmos.interior = 0;
+    G.lookFree = false;
+    G.rig.noClip = false;
+    G.nestInterior.show(false, false);
+    if (this.viewWas) G.rig.view = this.viewWas;
+    G.ui.hold(null);
   }
 }
 

@@ -13,6 +13,7 @@ import { createTerrain, groundHeight, beachY, setPitSource, WORLD, ZONES, zoneIn
 import { loadSand, setSandScale, TrackMap } from './world/sand.js';
 import { Assets } from './core/assets.js';
 import { Debris } from './world/debris.js';
+import { NestInterior } from './world/nestInterior.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
@@ -102,7 +103,7 @@ class Game {
       () => { this.atmos = new Atmosphere(S, R); this.sky = createSky(S); this.water = createWater(S); },
       () => { this.terrain = createTerrain(S); },
       () => { this.reef = createReef(S); },
-      () => { this.kelp = createKelp(S); this.beach = createBeach(S); this.obstacles = this.beach.obstacles; this.debris = new Debris(S, this.worldSeed); },
+      () => { this.kelp = createKelp(S); this.beach = createBeach(S); this.obstacles = this.beach.obstacles; this.debris = new Debris(S, this.worldSeed); this.nestInterior = new NestInterior(S, this.worldSeed); },
       () => {
         this.snow = createMarineSnow(S);
         this.godrays = createGodRays(S);
@@ -133,7 +134,7 @@ class Game {
         this.boats = new Boats(S, LANES);
         this.nets = new Nets(S, NETS);
         this.eggs = new Eggs(S);
-        this.crowd = new TurtleCrowd(S, 64);
+        this.crowd = new TurtleCrowd(S, 100);
         this.blobs = new BlobShadows(S, 120);
         this.tracks = new Tracks(this.trackMap);
         setPitSource((x, z) => this.trackMap.heightAt(x, z));
@@ -144,6 +145,7 @@ class Game {
         this.speciesIdx = SPECIES.indexOf(this.species);
         this.player = new Player(this, this.species);
         this.player.setSpecies(this.species);
+        this.players = [this.player]; // co-op: the local turtle first, remote turtles after
         this.rig = new CameraRig(this.camera);
         this.post = createPost(R, S, this.camera);
         this.ocean = new Ocean();
@@ -273,6 +275,8 @@ class Game {
         if (e.code === 'Enter') this.startGame(0, 0);
       } else if (this.state === 'play' && e.code === 'KeyP') {
         this.paused ? this.resume() : this.pause();
+      } else if (this.state === 'play' && e.code === 'KeyV' && !this.rig.noClip) {
+        this.rig.view = this.rig.view === 'first' ? 'third' : 'first';
       }
     });
     window.addEventListener('pointerdown', () => this.audio.init(), { once: false });
@@ -625,11 +629,11 @@ class Game {
       P.syncModel(dt);
     } else if (this.state === 'play') {
       this.stats.playTime += dt;
-      if (P.control) P.look(mdx, mdy);
+      if (P.control || this.lookFree) P.look(mdx, mdy);
       this.chapter && this.chapter.update(dt);
       P.update(dt, this.input);
     }
-    if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? 2.5 : this.chapterIndex === 0 ? 1.1 : 0;
+    if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? 2.5 : 0;
     this.updateWorld(dt);
     this.rig.update(dt, P, this.time);
     this.updateAudio(dt);
@@ -658,7 +662,7 @@ class Game {
     this.sunShadow.update(fwd.multiplyScalar(rad * 0.35).add(P.pos), rad, this.atmos.lightDir, under, Math.max(0, -camPos.y));
     this.sky.mesh.visible = !under;
     // the displaced sand patch follows whoever the camera is with, while they are on the beach
-    const onBeach = (P.mode === 'land' || P.mode === 'locked' || this.state === 'title') && camPos.y > -0.5 && camPos.z > -6;
+    const onBeach = (P.mode === 'land' || P.mode === 'locked' || this.state === 'title') && camPos.y > -0.5 && camPos.z > -6 && !this.rig.noClip;
     this.terrain.updatePatch(onBeach, onBeach ? this.rig.look : camPos, P.size);
     // things on the sand are scaled to her: world units per real meter (a hatchling is 5 cm, an adult about 1 m)
     this.debris.group.visible = camPos.z > -30;

@@ -50,6 +50,7 @@ export class Player {
     this.digging = false;
     this.headLook = 0;
     this.visible = true;
+    this.headPos = new THREE.Vector3();
   }
 
   setSpecies(sp) {
@@ -354,6 +355,9 @@ export class Player {
       phase: this.stroke % 1, amp: this.amp, glide: this.glide,
       turn: clamp(this.yawRate * 0.5, -1, 1), headYaw, headPitch,
     });
+    // where her head is, for the first-person view
+    m.group.updateMatrixWorld(true);
+    m.headGroup.getWorldPosition(this.headPos);
     // mouth position for eating
     this.forward(_f);
     this.mouth.copy(this.pos).addScaledVector(_f, size * 0.62);
