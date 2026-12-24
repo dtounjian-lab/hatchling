@@ -19,6 +19,8 @@ const land = async (name, ms, x, z, yaw, pitch, sky, sibs = 10, sec = 2.2) => {
     const side = (i % 2 ? 1 : -1) * (1.1 + rnd() * 3.2), ahead = 1.6 + rnd() * 7;
     const a = base.spawnSibling(game.crowd, game.species, P.pos.clone().add({ x: fx * ahead + fz * side, y: 0, z: fz * ahead - fx * side }), 0); if (a) a.pos.y = 0;
   }
+  // (she has crawled here from the water: by mid beach she is dry and dusted with sand)
+  P.wet = z > 22 ? 0 : z > 12 ? 0.3 : 0.7;
   game.input.keys.add('KeyW');
   for (let i = 0; i < sec * 10; i++) { H.step(0.1); P.aimPitch = pitch; await H.sleep(6); }
   // (many frames at the real rate: the clouds and the sky cube settle)

@@ -227,7 +227,9 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           float mature = smoothstep(0.08, 0.55, vSkinPat.y), young = 1.0 - mature;
           vec3 A = vSkinA, B = vSkinB;
           // (hatchling scales are nearly one tone; the pale seams come in with age)
-          vec3 col = mix(A * mix(0.84, 1.16, mk.g), mix(A, B, 0.35 + 0.4 * mature), mk.r * (0.16 + 0.62 * mature));
+          // (on a grown turtle the seams are paler than the scales, but not a net drawn over her: each scale
+          // has its own shade and the seams are only a little lighter)
+          vec3 col = mix(A * mix(0.84 - 0.12 * mature, 1.16 + 0.1 * mature, mk.g), mix(A, B, 0.35 + 0.3 * mature), mk.r * (0.16 + 0.34 * mature));
           // leatherback: smooth dark skin flecked with pale spots
           if (vSkinPat.x > 0.5) col = mix(A, B * 0.85, smoothstep(0.8, 0.86, mk.g) * 0.55);
           float under = 1.0 - smoothstep(${kind === 0 ? '-0.62, -0.24' : '-0.4, 0.02'}, vObj.y);
