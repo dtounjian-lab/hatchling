@@ -133,7 +133,7 @@ export class Hatching extends Chapter {
     if (this.stage === 'chamber' || this.stage === 'breach') {
       const held = this.stage === 'chamber' && (I.forward || I.actionHeld);
       const was = this.prog;
-      if (held) this.prog = Math.min(1, this.prog + dt / 8.5);
+      if (held) this.prog = Math.min(1, this.prog + dt / 7);
       const k = this.prog;
       // she starts on the pile and ends at the lip of the hole
       const y0 = this.eggPos.y + 0.05, y1 = N.roofY - 0.08;
@@ -143,13 +143,14 @@ export class Hatching extends Chapter {
       P.pos.x = damp(P.pos.x, this.floor.x - 0.1 * (1 - k) + drift, 3, dt);
       P.pos.z = damp(P.pos.z, this.floor.z - 0.2 * (1 - k), 3, dt);
       P.yaw = damp(P.yaw, Math.PI, 2, dt);
-      P.pitch = damp(P.pitch, held ? 1.05 : 0.7, 4, dt);
+      P.pitch = damp(P.pitch, held ? 1.2 : 0.85, 4, dt);
       P.displayScale = 1;
       P.stroke += dt * (held ? 1.9 : 0.35);
       P.amp = damp(P.amp, held ? 1 : 0.3, 6, dt);
       P.glide = 0;
       P.roll = Math.sin(P.stroke * TAU) * 0.12 * P.amp;
-      const hole = smoothstep(0.32, 0.98, k);
+      // (the roof gives way early: most of the climb is toward a ragged, growing circle of sky)
+      const hole = smoothstep(0.1, 0.95, k);
       const sky = this.skyNow();
       N.setLight(sky.col, sky.k, hole);
       if (held) {
@@ -167,7 +168,11 @@ export class Hatching extends Chapter {
         const a = c.a;
         c.t += dt;
         const ck = clamp(k * c.rate + c.t * 0.012, 0, 1.25);
-        a.pos.set(this.floor.x + Math.cos(c.ang + c.t * 0.25) * c.r * (1 - 0.6 * smoothstep(0.3, 1.1, ck)), lerp(c.y0, y1 + 0.3, smoothstep(0, 1.15, ck)), this.floor.z + Math.sin(c.ang + c.t * 0.25) * c.r * (1 - 0.6 * smoothstep(0.3, 1.1, ck)));
+        // (never through her head: they keep to the wall of the shaft, and close in only above or below her)
+        const cy = lerp(c.y0, y1 + 0.3, smoothstep(0, 1.15, ck));
+        const near = 1 - smoothstep(0.12, 0.42, Math.abs(cy - P.pos.y));
+        const cr = Math.max(c.r * (1 - 0.45 * smoothstep(0.3, 1.1, ck)), 0.4 + 0.12 * near);
+        a.pos.set(this.floor.x + Math.cos(c.ang + c.t * 0.25) * cr, cy, this.floor.z + Math.sin(c.ang + c.t * 0.25) * cr);
         a.yaw = c.ang + Math.PI / 2 + Math.sin(c.t * 2 + c.ang) * 0.5;
         a.pitch = 0.9; a.mode = 'land';
         a.phase += dt * (1.2 + c.rate);

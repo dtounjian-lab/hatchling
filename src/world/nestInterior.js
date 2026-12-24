@@ -64,11 +64,13 @@ const EGG_FRAG = /* glsl */ `
     float vein = (1.0 - smoothstep(0.0, 0.012, v1)) * 0.8 + (1.0 - smoothstep(0.0, 0.008, v2)) * 0.45;
     vein *= smoothstep(1.0, -0.4, n.y) * 0.9;
     vec3 shell = vec3(0.56, 0.45, 0.34) * (0.6 + 0.5 * fib);
-    // what little light there is comes down through the sand and the shell
-    float up = smoothstep(-0.7, 1.0, n.y);
-    vec3 thru = uGlowCol * uGlow * (0.02 + 0.3 * up * up) * (0.55 + 0.6 * fib) * (1.0 - grains * 0.8);
-    thru = mix(thru, thru * vec3(0.85, 0.3, 0.22), clamp(vein, 0.0, 1.0));
-    vec3 col = shell * 0.012 + thru * vec3(1.0, 0.86, 0.68);
+    // light glows through the leathery shell as through a paper lantern: warmest and brightest overhead,
+    // falling away to dark under her, with every fiber, grain and vessel drawn in shadow on it
+    float up = smoothstep(-0.9, 1.0, n.y);
+    vec3 thru = uGlowCol * uGlow * (0.035 + 0.95 * up * up * up) * (0.5 + 0.7 * fib) * (1.0 - grains * 0.85);
+    thru *= 0.75 + 0.5 * vnoise(n.xz * 2.3 + 1.0);
+    thru = mix(thru, thru * vec3(0.78, 0.2, 0.14), clamp(vein * 1.15, 0.0, 1.0));
+    vec3 col = shell * 0.01 + thru * vec3(1.0, 0.8, 0.58);
     // her own body heat of light: a breath of warmth that pulses when she strains
     col += vec3(0.12, 0.05, 0.02) * (0.25 + uPulse) * (0.35 + 0.65 * smoothstep(1.0, -1.0, n.y)) * (0.6 + 0.4 * fib);
     // the tear: first a hairline that glows, then thin torn edges lit from outside
@@ -119,9 +121,14 @@ const CAVE_FRAG = /* glsl */ `
     float d = length(toHole);
     vec3 Lh = toHole / max(d, 1e-3);
     float lit = max(dot(N, Lh) * 0.75 + 0.25, 0.0) / (1.0 + d * d * 1.6);
-    // a breath of light seeps through the thin roof even before it breaks
-    vec3 seep = uSkyCol * uSkyK * 0.3 * smoothstep(0.1, 1.0, o.y) * smoothstep(0.1, 1.0, o.y);
-    vec3 col = alb * ao * (uSkyCol * uSkyK * lit * smoothstep(0.0, 0.25, uHole) * 2.2 + uWarm + seep);
+    // a breath of light seeps through the thin roof even before it breaks: the one bright place, straight up
+    float roof = smoothstep(0.35, 1.0, o.y);
+    vec3 seep = uSkyCol * uSkyK * (0.1 * roof + 1.3 * pow(roof, 6.0)) * (0.7 + 0.5 * vnoise(o.xz * 9.0));
+    // (the warmth of the clutch is only enough to tell wall from dark; it fails toward the floor)
+    vec3 warm = uWarm * (0.25 + 0.75 * smoothstep(-0.9, 0.5, o.y));
+    // grains catch what light there is
+    float gl = smoothstep(0.82, 0.95, vnoise(vW.xz * 140.0 + vW.y * 90.0)) * 0.6;
+    vec3 col = alb * ao * (uSkyCol * uSkyK * lit * smoothstep(0.0, 0.25, uHole) * 3.0 * (1.0 + gl) + warm + seep);
     // the lip of the hole catches the sky
     col += alb * uSkyCol * uSkyK * exp(-edge * 9.0) * 0.5 * smoothstep(0.0, 0.1, uHole);
     gl_FragColor = vec4(col, 1.0);
@@ -166,7 +173,7 @@ export class NestInterior {
     this.caveU = {
       uSandCH: SAND.uSandCH, uSandNA: SAND.uSandNA, uTime: U.uTime, uScale: { value: 0.9 },
       uHole: { value: 0 }, uHolePos: { value: new THREE.Vector3() }, uSkyCol: { value: new THREE.Color(0.35, 0.5, 0.95) }, uSkyK: { value: 0.5 },
-      uWarm: { value: new THREE.Color(0.2, 0.145, 0.105) },
+      uWarm: { value: new THREE.Color(0.11, 0.075, 0.05) },
     };
     this.caveMat = new THREE.ShaderMaterial({ uniforms: this.caveU, vertexShader: CAVE_VERT, fragmentShader: CAVE_FRAG, side: THREE.BackSide, fog: false });
     this.cave = new THREE.Mesh(cg, this.caveMat);
@@ -210,6 +217,6 @@ export class NestInterior {
     this.caveU.uHole.value = hole;
     this.light.color.copy(skyCol);
     this.light.intensity = skyK * hole * 2.4 * this.radius;
-    this.eggU.uGlowCol.value.copy(skyCol).lerp(new THREE.Color(1, 0.85, 0.6), 0.35);
+    this.eggU.uGlowCol.value.copy(skyCol).lerp(new THREE.Color(1, 0.74, 0.46), 0.85);
   }
 }

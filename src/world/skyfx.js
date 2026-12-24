@@ -58,6 +58,18 @@ export const CS = {
   uSkyline: { value: null }, uSkylineP: { value: new THREE.Vector4(0, 1, 132, 0) },
 };
 export function setSkyline(tex, x0, width, z) { CS.uSkyline.value = tex; CS.uSkylineP.value.set(x0, 1 / width, z, tex ? 1 : 0); }
+// CPU twin of the shader's horizonShadow: how much of the key light reaches a point on the beach (0..1)
+export function skylineLit(pos, dir) {
+  const P = CS.uSkylineP.value, tex = CS.uSkyline.value;
+  if (!tex || P.w < 0.5 || dir.z < 0.03 || pos.z > P.z - 4) return 1;
+  const t = (P.z - pos.z) / dir.z, hx = pos.x + dir.x * t, hy = pos.y + dir.y * t;
+  const u = (hx - P.x) * P.y;
+  if (u < 0 || u > 1) return 1;
+  const d = tex.image.data, n = tex.image.width, f = Math.min(n - 1.001, Math.max(0, u * n - 0.5)), i = Math.floor(f), k = f - i;
+  const h = ((d[i * 4] * (1 - k) + d[(i + 1) * 4] * k) / 255) * 40;
+  const soft = 0.25 + t * 0.006;
+  return Math.min(1, Math.max(0, (hy - h + soft) / (2 * soft)));
+}
 // fraction of the key light that gets through the clouds to a world position
 export const GLSL_CLOUD_SHADOW = /* glsl */ `
   uniform highp sampler2DArray uCsMap;
@@ -433,7 +445,7 @@ export class SkyFX {
     this.scale(ATMOS.sunRadianceToRelativeLuminance, ATMOS.skyRadianceToRelativeLuminance, exposure);
     this.scale(this.primSun, this.primSky, exposure * lightGain);
     // (the air around the moon glows a little; it is not a second sun)
-    this.scale(this.glowSun, this.glowSky, exposure * moonGain * 0.22);
+    this.scale(this.glowSun, this.glowSky, exposure * moonGain * 0.1);
 
     // light colors for the scene, in the same pre-exposed units (soften the cut at the horizon)
     this.sunIrr.copy(sunUnit).multiplyScalar(exposure * smooth(-0.3, 0.6, sEl));

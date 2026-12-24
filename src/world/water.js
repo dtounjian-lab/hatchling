@@ -440,7 +440,7 @@ const FRAG = /* glsl */ `
       // far off, the sun's path is not a bar of light but a field of separate flashes: each one a facet
       // that happens to face the sun for an instant
       float spk = vnoise(q * vec2(0.55, 1.6) + vec2(uTime * 0.9, uTime * 1.7)) * vnoise(q * vec2(1.9, 4.3) - vec2(uTime * 1.3, uTime * 0.6));
-      float twinkle = mix(1.0, smoothstep(0.16, 0.42, spk) * 1.5, smoothstep(8.0, 34.0, dist));
+      float twinkle = mix(1.0, smoothstep(0.16, 0.42, spk) * 1.15, smoothstep(8.0, 34.0, dist));
       // (the thin sheet running up the sand is too shallow to hold a mirror: its edge must not flash)
       col += (glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) + glint(N, V, NdV, a2, uGlintDir1, uGlintCol1)) * thin * twinkle * keyLit * (1.0 - 0.75 * vSheet);
       float sunUp = smoothstep(-0.02, 0.06, L.y);
@@ -454,7 +454,7 @@ const FRAG = /* glsl */ `
       // would (each bubble mirrors the whole sky). Judged as the camera will show it, after its white balance.
       {
         vec3 shown = foamCol * uWB;
-        shown = mix(shown, vec3(dot(shown, vec3(0.2126, 0.7152, 0.0722))), 0.66);
+        shown = mix(shown, vec3(dot(shown, vec3(0.2126, 0.7152, 0.0722))), 0.42);
         // (with the sun low, foam is dimmer than the bright sky the water mirrors: it sits in that glare as soft
         // grey-gold, not as white paint)
         foamCol = shown / uWB * (0.82 + 0.18 * smoothstep(0.02, 0.38, L.y));

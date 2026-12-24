@@ -1,5 +1,6 @@
 // Phase 2 judge sets from the gameplay camera: the hatching morning (S1..S4) and the nesting evening (T1..T4).
-// window.SKY_SET = 'sunrise' | 'sunset' | 'both' (default), window.SKY_TYPE to force a sky type.
+// window.SKY_SET = 'sunrise' | 'sunset' | 'night' | 'both' (default), window.SKY_TYPE to force a sky type.
+// Run each set on a fresh page: frames that visit the sea change the chapter.
 const P = game.player; const M = (await import('/src/world/ephemeris.js')).MOMENT;
 const base = await import('/src/chapters/base.js');
 P.invuln = 999; game.skyClock.hold = true; game.ui.showHUD(false);
@@ -30,26 +31,28 @@ const sea = async (name, spot, ms, sky) => {
   await H.shot(name, 1440);
 };
 const set = window.SKY_SET || 'both';
-if (set !== 'sunset') {
+if (set === 'sunrise' || set === 'both') {
   await land('s-1', M.runStart + 4 * 60e3, 2, 40, Math.PI, 0.1, 'veil');
   await land('s-2', M.firstLight + 10 * 60e3, -5, 26, Math.PI * 0.94, 0.1, 'veil');
-  await land('s-3', M.sunrise + 42 * 60e3, 3, 14, 0.12, 0.12, 'veil', 0, 1.2);
+  await land('s-3', M.sunrise + 33 * 60e3, 3, 14, 0.12, 0.12, 'veil', 0, 1.2);
   // from the first waves, looking back at the island as the sun clears the dunes
   {
-    game.setTime(M.sunrise + 44 * 60e3); game.skyfx.setSkyType(window.SKY_TYPE || 'veil'); game.crowd.clear();
+    game.setTime(M.sunrise + 35 * 60e3); game.skyfx.setSkyType(window.SKY_TYPE || 'veil'); game.crowd.clear();
     const W = await import('/src/world/water.js');
     P.placeAt(P.pos.clone().set(3, W.surfaceHeight(3, -15, game.time) - 0.05, -15), 0.2, 'swim'); P.aimPitch = 0.05; P.aimYaw = 0.2; game.rig.snap(P);
     // she floats at the surface, paddling gently toward the camera's view of the beach
-    for (let i = 0; i < 150; i++) { game.setTime(M.sunrise + 44 * 60e3); P.aimPitch = 0.04; P.aimYaw = 0.2; if (P.pos.y < W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.12) game.input.keys.add('Space'); else game.input.keys.delete('Space'); H.step(1 / 60); if (i % 2) await H.sleep(3); }
+    for (let i = 0; i < 150; i++) { game.setTime(M.sunrise + 35 * 60e3); P.aimPitch = 0.04; P.aimYaw = 0.2; if (P.pos.y < W.surfaceHeight(P.pos.x, P.pos.z, game.time) - 0.12) game.input.keys.add('Space'); else game.input.keys.delete('Space'); H.step(1 / 60); if (i % 2) await H.sleep(3); }
     game.input.keys.delete('Space');
     await H.shot('s-4', 1440);
   }
 }
-if (set !== 'sunrise') {
+if (set === 'sunset' || set === 'both') {
   await land('t-1', M.golden + 20 * 60e3, 2, 30, Math.PI, 0.08, 'fair', 6);
   await land('t-2', M.sunset - 7 * 60e3, -4, 9.6, Math.PI * 1.03, 0.1, 'veil', 4, 1.2);
   await sea('t-3', 'seaSunset', M.sunset - 12 * 60e3, 'veil');
-  P.wet = 0;
+}
+// the nesting night, moon risen behind the dunes (its own run: the sea frame before it belongs to another chapter)
+if (set === 'night' || set === 'both') {
   await land('t-4', M.moonrise + 55 * 60e3, 0, 40, -0.5, 0.24, 'veil', 0, 1.2);
 }
 return { info: game.skyfx.info, wb: game.skyfx.wb.toArray().map((v) => +v.toFixed(2)) };

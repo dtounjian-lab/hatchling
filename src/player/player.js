@@ -353,7 +353,11 @@ export class Player {
     const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25 + (isLand ? 0.2 + 0.07 * Math.sin(this.stroke * TAU * 2) * this.amp : 0);
     m.headPivot.position.z = m.rig.neck.p[2] + this.chomp * 0.09;
     // through her own eyes there is no head in the way (the lens sits where her eyes are)
-    m.headPivot.visible = !(this.game.rig && this.game.rig.view === 'first' && this === this.game.player);
+    const fp = !!(this.game.rig && this.game.rig.view === 'first' && this === this.game.player);
+    m.headPivot.visible = !fp;
+    // (nor her own shell, which the lens would sit inside when she looks up: only her front flippers reach into view)
+    m.shell.visible = !fp; m.tail.visible = !fp; m.rfR.visible = !fp; m.rfL.visible = !fp;
+    if (fp) m.flesh.visible = false; else m.flesh.visible = this.species.id !== 'leatherback';
     // wet and glossy in the water; out on the sand she dries and picks up grains
     const inWater = this.mode === 'swim' || this.pos.y < surfaceHeight(this.pos.x, this.pos.z, this.game.time) + size * 0.1;
     this.wet = inWater ? 1 : Math.max(0, (this.wet ?? 0.15) - dt / 30);

@@ -104,12 +104,14 @@ const RIM_BACK = /* glsl */ `
 `;
 // grains of sand stuck to her while she is dry (x: how sandy this part gets)
 const GLSL_SANDY = /* glsl */ `
+  // (three rotated octaves: value noise alone shows its grid as blocky patches when it is this close to the lens)
+  float sdn(vec2 p){ return vnoise(p) * 0.5 + vnoise(mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 3.1) * 0.3 + vnoise(mat2(0.6, 0.8, -0.8, 0.6) * p * 4.1 + 7.7) * 0.2; }
   float sandStuck(vec3 p, float bias, float wet){
-    // dry sand clings in patches (the seams, the low flanks, the flippers), as a grainy dusting
-    float clump = vnoise(p.xz * 7.0 + 1.7) * 0.45 + vnoise(p.xy * 9.0 + 5.1) * 0.3 + vnoise(p.zy * 17.0) * 0.25;
-    float grain = (vnoise(p.xz * 58.0) + vnoise(p.xy * 51.0 + 3.3) + vnoise(p.zy * 64.0 + 7.7)) / 3.0;
-    float m = smoothstep(0.65 - bias, 0.8 - bias * 0.6, clump);
-    return (1.0 - wet) * m * (0.35 + 0.65 * smoothstep(0.38, 0.58, grain));
+    // dry sand clings as a soft dusting, heaviest in the seams, on the low flanks and on the flippers
+    float clump = (sdn(p.xz * 5.0 + 1.7) + sdn(p.xy * 6.0 + 5.1) + sdn(p.zy * 7.0)) / 3.0;
+    float grain = (sdn(p.xz * 44.0) + sdn(p.xy * 39.0 + 3.3) + sdn(p.zy * 47.0 + 7.7)) / 3.0;
+    float m = smoothstep(0.46 - bias, 0.7 - bias * 0.6, clump);
+    return (1.0 - wet) * m * (0.3 + 0.7 * smoothstep(0.42, 0.6, grain));
   }
 `;
 

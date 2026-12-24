@@ -318,7 +318,7 @@ export function createBeach(scene) {
           // (a mirror by day; by night the room behind it is dark, so the pane is too, unless a lamp is on)
           fragRoughness: 'roughnessFactor = 0.07;',
           fragAO: 'reflectedLight.indirectSpecular *= 0.15 + 0.85 * uDay; reflectedLight.directSpecular *= 0.3 + 0.7 * uDay;',
-          fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.48, 0.14) * step(0.8, vPane) * 3.2 * (1.0 - smoothstep(0.02, 0.3, uDay));',
+          fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.4, 0.08) * step(0.8, vPane) * 1.5 * (1.0 - smoothstep(0.02, 0.3, uDay));',
         });
       } else patchMaterial(m, { key: 'bd_house', caustics: 0, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);' });
       if (!/glass/.test(m.name)) m.metalness = Math.min(m.metalness, 0.15), m.metalnessMap = null;

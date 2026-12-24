@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { U } from '../core/shared.js';
 import { smoothstep, lerp, clamp } from '../core/util.js';
 import { MOON_DIR, SUN_DIR, SUNSET_DIR, sunTransmittance } from './sky.js';
+import { skylineLit } from './skyfx.js';
 
 const C = (h) => new THREE.Color(h);
 export const ZONE = [
@@ -214,7 +215,10 @@ export class Atmosphere {
         // (a little of it reaches upward faces too, off the dunes and everything standing on the beach:
         // shade on pale sand is open and warm, never ink)
         this.hemi.color.copy(this.hemi.groundColor).multiplyScalar(0.3);
-        this.hemi.intensity = under ? 0 : (0.15 + 0.85 * onBeach) / 0.4;
+        // (sand that the key light does not reach throws nothing back: in the long shadow of the dunes and the
+        // houses, with the sun or the moon low behind them, things on the beach are lit by the sky alone)
+        const groundLit = skylineLit(cam.position, fx.keyW);
+        this.hemi.intensity = under ? 0 : ((0.15 + 0.85 * onBeach) / 0.4) * (0.12 + 0.88 * groundLit);
         // nights stay darker than days even after the eye adapts
         this.grade.exp = lerp(1, 0.92, this.night);
         // with the sun low a camera exposes for the sky, not the sand: the land goes to rich shadow and

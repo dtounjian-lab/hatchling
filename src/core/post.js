@@ -24,7 +24,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   c = mix(vec3(l), c, uSat);
   c = (c - 0.2) * uCon + 0.2;
   float n = fract(sin(dot(uv * 1000.0 + uT, vec2(12.9898, 78.233))) * 43758.5453);
-  c += (n - 0.5) * 0.014;
+  c += (n - 0.5) * 0.006;
   outputColor = vec4(max(c, 0.0), inputColor.a);
 }
 `;

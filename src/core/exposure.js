@@ -65,6 +65,10 @@ const APPLY = /* glsl */ `
       // with the sun low, what is warm goes to gold (the blue in it is the model's, not the evening's);
       // what is cool (the sky overhead, the shade) is left alone
       rgb.b *= 1.0 - 0.34 * uGold * smoothstep(0.02, 0.3, rb);
+      // (and the glare around a low sun, and its path on the water, is yellow-gold, never rose or blue-white)
+      float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+      float hot = uGold * smoothstep(1.2, 5.0, lum);
+      rgb.b *= 1.0 - 0.3 * hot; rgb.g *= 1.0 - 0.06 * hot;
       rgb = max(rgb, 0.0);
     }
     o = vec4(mix(rgb, vec3(0.0), isnan(rgb)), c.a);
