@@ -176,7 +176,7 @@ export class Atmosphere {
     uc.lerp(C('#2f8f95'), warm * 0.18);
     // in the trench the daylight is all but gone: what is left is deep blue, and the jellyfish
     const gloom = (this.gloom += (clamp(this.gloomTarget || 0, 0, 1) - this.gloom) * Math.min(1, dt * 1.6));
-    if (gloom > 0.001) uc.lerp(this.tmp3.setRGB(0.008, 0.02, 0.055), gloom * 0.93);
+    if (gloom > 0.001) uc.lerp(this.tmp3.setRGB(0.005, 0.016, 0.075), gloom * 0.95);
     U.uUnderColor.value.copy(uc);
     this.dome.visible = under;
     U.uFogExt.value.w = under ? 1 : 0;
@@ -219,7 +219,9 @@ export class Atmosphere {
       // the abyss and night dives stay dark even after the eye adapts
       this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day);
       // (and the trench stays dark: the meter would otherwise open up until it looked like any other reef)
-      this.grade.exp *= 1 - 0.8 * gloom;
+      this.grade.exp *= 1 - 0.7 * gloom;
+      // (and what light there is down here is blue)
+      this.grade.gain.x *= 1 - 0.14 * gloom; this.grade.gain.y *= 1 - 0.06 * gloom; this.grade.gain.z *= 1 + 0.1 * gloom;
     } else {
       const fogCol = this.tmp.setRGB(0.035, 0.07, 0.14).lerp(C('#8cc4e2'), day).lerp(C('#f0a266'), warm * 0.6);
       this.fog.color.copy(fogCol);
