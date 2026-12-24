@@ -93,8 +93,8 @@ Co-op design notes to honor while building phases 1 to 4:
 ## Phases
 
 - [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
-- [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water
-- [ ] 3. Hatching and the beach run, playable and fun
+- [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water (built; 5 judge rounds each, gate not passed: see status)
+- [ ] 3. Hatching and the beach run, playable and fun (in progress: lantern egg, climb toward a growing circle of sky, clutch of 44, slower crawl, breather after an escape)
 - [ ] 4. Sunset return, dusk, nesting
 - [ ] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows)
 - [ ] 5. Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, coral, tight spaces) and the dark jellyfish stretch leading to it
@@ -153,21 +153,38 @@ Loading gotchas learned the hard way:
   `/.wrangler/...`, `/wrangler.jsonc`, `/.ref/1.webp` return 404. The live `hatchling` worker must keep its old bundle
   (`assets/index-fZxJQt2t.js` as of 2026-12-23).
 
-## Phase 2 status: live sky integrated (commit "Phase 2: takram atmosphere...")
+## Phase 2 status: sky, sunrise, sunset (integrated; judge gate not yet passed)
 
-- `src/world/skyfx.js` (`SkyFX`): takram atmosphere tables generated at startup (half float), SkyMaterial quad + moon glow quad + stars,
-  `CloudsEffect` + `AerialPerspectiveEffect` in one EffectPass right after ScenePass (`post.skyPass`; Low tier uses `post.aerialPass`
-  and the old dome showing the baked cube), JS blue noise instead of NVIDIA STBN, cloud shadow range patch, moon as key light below
-  sun -8.5 degrees, pre-exposure from measured illuminance (`exposureCfg.key`), `SkyCubeBaker` (sky + clouds into the reflection cube,
-  one face every `tier.cubeEvery` frames; `cutCube()` after a jump in time), `CS` uniforms + `GLSL_CLOUD_SHADOW` used by every
-  patched material (shared.js) so clouds shade the key light and caustics.
-- `Atmosphere.update(..., sky, fx)`: with the real sky the three.js sun light takes `fx.keyIrr`, hemisphere light is off, IBL is 1,
-  fog is off above water (aerial perspective does haze), blue-hour grade pulls purple twilight toward blue.
-- `game.setSky('dawn' | 'day' | 'dusk' | typeName)`: seeded pick from good sky types (SKY_TYPES: clear, fair, cirrus, broken, towering).
-- Bench spots with real time: `dawnWest, dawnEast, morningBeach, morningShells, noonBeach, sunsetWest, duskNest` (bench.js SPOTS, `time:` key).
-  Old spots still use the legacy `day` value and the old sky.
-- Still to do in phase 2: water tuning under the new light (foam, body color at dusk), green flash, twilight color rounds,
-  cloud ghosting check in video, Low tier sun/moon discs, judge rounds for sunrise and sunset (5+ each).
+Built on the live takram sky (see the commit "Phase 2: takram atmosphere..."). Added in this phase:
+- Look: a hue-preserving film curve replaces ACES/AgX (`FilmEffect` in post.js); camera white balance from the
+  measured light (`SkyFX.wb`, mild); a per-pixel magenta correction and a golden-hour blue cut in the exposure pass
+  (the three-wavelength sky model runs short of green: rose where a real low sun is gold, violet where real shade is
+  blue); sky-priority exposure and a sky-following meter at low sun; clean blue hour grade; desaturated moonlit night.
+- Light: the land's skyline (dune crest and houses, a 512 texel height strip built in beach.js) shadows the key light
+  in every patched material and on the water (`horizonShadow` in skyfx.js, CPU twin `skylineLit`): at sunrise the
+  beach lies in the houses' shadow and beams come through the gaps; at moonrise the same. Sand bounce light only from
+  lit sand. Twilight and night fill from the measured sky light (the baked cube runs dark).
+- Sky types: added `veil` (high cloud only, open horizon) for dawn and dusk pools. Cloud step size finer on High.
+  Blue noise slides per frame. Haze thinned so the sun reaches the horizon as a disc. Bloom eases off at low sun and
+  at night so sun and moon stay discs. A few stars under the full moon.
+- Sea: body color takes the color of its light and nearly vanishes at low sun (the surface is then a mirror of the
+  sky); foam stays near white under colored light; foam rafts, fine froth near the lens; far sea melts into haze;
+  refraction eases to nothing at the screen edge (a fold there was smearing sand in a band); crest glow only on
+  crests and only where the sun reaches; cloud and skyline shadow on glitter.
+- The green flash: `SkyFX.updateFlash`, on for about 3 in 10 clear-horizon evenings (`game.setSky('dusk')`), with a toast.
+- Boats: the modeled Gulf shrimp trawler replaces the box hulls (`Boats.loadModels`), nets stowed.
+- README and chapter cards rewritten for the sunrise and sunset story.
+
+Judge rounds (capture: `tools/shots/judge-sky.js`, one fresh page per set: sunrise, sunset, night). Ours against
+the reference game's four daytime beach frames, with four real sunrise, dusk and sunset photos as the standard:
+- Sunrise: lost 68, lost 78, lost 62, WON 65, lost 60. Round 6 pending.
+- Sunset: WON 58, WON 66, lost 70, lost 65, WON 68. Round 6 pending.
+The gate (three wins in a row) is not passed for either. What the judges keep naming in ours:
+clouds (soft blobs of one color, stair-stepped edges, a dither grain), the sun never a clean warm disc inside a warm
+glow, the moon a fuzzy ball, foam (flat, too regular), the far sea from the beach (a strip with no wave shapes),
+houses read as an evenly spaced toy row, night reads as tinted day, the hatchling too black or too glossy.
+What they keep praising: sand, the low macro camera, scale, the lighting logic at low sun (long shadows, silhouettes,
+wet sand mirror), the look-back frame from the first waves, the moonlit silhouettes.
 
 ## Sky clock (done, ahead of phase 2)
 
