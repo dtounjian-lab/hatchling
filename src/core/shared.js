@@ -59,10 +59,14 @@ vec2 voronoi3(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); float f1 = 8., f2 =
 // Swash: after each surf wave breaks, a thin sheet of water runs up the beach and
 // slides back. x varies the reach so the front is uneven. Returns (front z, phase, uprush).
 export const GLSL_SWASH = /* glsl */ `
+float swCrestOff(float x){ return 3.2 * sin(x * 0.021 + 0.8) + 1.4 * sin(x * 0.057 + 2.0) + 0.035 * x; }
+float swSetAmp(float n){ float k = mod(n, 5.0); return k < 0.5 ? 1.0 : k < 1.5 ? 0.78 : k < 2.5 ? 1.18 : k < 3.5 ? 0.9 : 0.72; }
+// how far up the sand cycle m runs at this x
+float swashReach(float x, float m){ return (6.5 + 2.2 * sin(x * 0.07 + m * 1.7) + 1.2 * sin(x * 0.19)) * (0.55 + 0.45 * swSetAmp(-m - 1.0)); }
 vec3 swashFront(float x, float t){
-  float cyc = (5.2 * t + 2.0) / 30.0;
+  float cyc = (5.2 * t - swCrestOff(x) + 2.0) / 30.0;
   float s = fract(cyc);
-  float R = 6.5 + 2.2 * sin(x * 0.07 + floor(cyc) * 1.7) + 1.2 * sin(x * 0.19);
+  float R = swashReach(x, floor(cyc));
   float f = s < 0.32 ? -1.0 + R * sin((s / 0.32) * 1.5707963) : -1.0 + R * (1.0 - smoothstep(0.32, 0.95, s));
   return vec3(f, s, s < 0.32 ? 1.0 : 0.0);
 }
@@ -82,11 +86,12 @@ float causticPattern(vec2 p, float t){
 }
 uniform sampler2D uCausticTex; uniform float uCausticMode; uniform vec3 uCausticDir; uniform float uCausticL; uniform float uCausticLod;
 vec3 causticsAt(vec3 wp, vec3 n){
-  if (wp.y > 0.3) return vec3(0.0);
+  if (wp.y > -0.06) return vec3(0.0);
   float depth = max(0.0, -wp.y);
   // sunlight loses red first, then green, on its way down
   // (and only below the swash line, so dry sand at the water's edge stays clean)
-  vec3 k = smoothstep(-0.25, 0.8, n.y) * smoothstep(0.05, -0.45, wp.y) * exp(-vec3(0.09, 0.035, 0.03) * depth) * uCaustic;
+  // (light only focuses with some water above it: nothing at the waterline, full strength a meter and a half down)
+  vec3 k = smoothstep(-0.25, 0.8, n.y) * smoothstep(-0.06, -1.5, wp.y) * exp(-vec3(0.09, 0.035, 0.03) * depth) * uCaustic;
   if (uCausticMode > 0.5) {
     // follow the refracted sunlight back up to where it entered the surface
     vec2 s = wp.xz - uCausticDir.xz * (depth / max(-uCausticDir.y, 0.2));

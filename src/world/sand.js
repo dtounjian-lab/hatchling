@@ -160,9 +160,9 @@ export function wrackMask(x, z) {
   const wa = 2.2 * Math.sin(x * 0.071 + 1.3) + 1.1 * Math.sin(x * 0.173 + 4.1) + 0.5 * Math.sin(x * 0.41 + z * 0.13);
   return sst(1.6, 0.2, Math.abs(z + wa - 12.5));
 }
-export function dampMask(x, z) {
+export function dampMask(x, z, y = 1) {
   const wa = 2.2 * Math.sin(x * 0.071 + 1.3) + 1.1 * Math.sin(x * 0.173 + 4.1) + 0.5 * Math.sin(x * 0.41 + z * 0.13);
-  return sst(9.5, 4.5, z + wa * 0.55);
+  return Math.max(sst(9.5, 4.5, z + wa * 0.55), sst(0.5, 0.14, y) * sst(16, 11, z));
 }
 
 // ---------------------------------------------------------------- GLSL
@@ -186,7 +186,8 @@ vec3 sandMasks(vec2 p, float y){
   float l3 = smoothstep(1.3, 0.2, abs(p.y + wb * 0.6 - 5.5)) * 0.7;
   float pt = smoothstep(0.5, 0.85, sin(p.x * 0.21 + sin(p.y * 0.17) * 1.7) * sin(p.y * 0.19 + 1.0 + sin(p.x * 0.13) * 1.3));
   float sh = max(max(l1, l2), max(l3, pt)) * smoothstep(-1.5, 0.3, y) * (1.0 - smoothstep(60.0, 80.0, p.y));
-  float damp = smoothstep(9.5, 4.5, p.y + wa * 0.55);
+  // damp where the tide reaches, and in any low ground the swash floods
+  float damp = max(smoothstep(9.5, 4.5, p.y + wa * 0.55), smoothstep(0.5, 0.14, y) * smoothstep(16.0, 11.0, p.y));
   float rip = smoothstep(-0.25, -1.1, y);
   return vec3(sh, damp * (1.0 - rip), rip);
 }

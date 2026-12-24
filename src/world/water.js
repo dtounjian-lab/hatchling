@@ -13,7 +13,7 @@ import { groundHeight } from './terrain.js';
 import { ZONE } from './atmosphere.js';
 import { MOON_DIR } from './sky.js';
 
-export const WAVE = { c: 5.2, L: 30, amp: 0.95 };
+export const WAVE = { c: 5.2, L: 30, amp: 1.15 };
 
 // Gerstner swell: [dirX, dirZ, wavelength, amplitude, steepness]
 const SWELL = [
@@ -30,20 +30,34 @@ const SWELL = [
 export function surfEnvelope(z) {
   return smoothstep(-78, -26, z) * (1 - smoothstep(-5, 1.5, z));
 }
-export function surfPhase(z, t) {
-  const p = (z - WAVE.c * t) / WAVE.L;
-  return p - Math.floor(p);
+// Crests are not ruler lines: they arrive a little oblique and bowed (meters along z, a function of x only).
+export function crestOffset(x) {
+  return 3.2 * Math.sin(x * 0.021 + 0.8) + 1.4 * Math.sin(x * 0.057 + 2.0) + 0.035 * x;
 }
+// Waves come in sets: every wave has its own height (index n counts crests, any integer).
+const SET = [1.0, 0.78, 1.18, 0.9, 0.72];
+export function setAmp(n) { return SET[((n % 5) + 5) % 5]; }
+// ... and each crest is taller in places, where it will break first
+function crestVar(x, n) { return 0.84 + 0.16 * Math.sin(x * 0.045 + n * 1.9); }
+// (fractional position behind the crest toward the sea, crest index)
+export function surfWave(x, z, t) {
+  const p = (z + crestOffset(x) - WAVE.c * t) / WAVE.L;
+  const n = Math.floor(p);
+  return { u: p - n, n };
+}
+export function surfPhase(x, z, t) { return surfWave(x, z, t).u; }
 // swash (must match GLSL_SWASH): front position, cycle phase, uprush flag
 export function swashFront(x, t) {
-  const cyc = (WAVE.c * t + 2) / WAVE.L;
-  const s = cyc - Math.floor(cyc);
-  const R = 6.5 + 2.2 * Math.sin(x * 0.07 + Math.floor(cyc) * 1.7) + 1.2 * Math.sin(x * 0.19);
+  const cyc = (WAVE.c * t - crestOffset(x) + 2) / WAVE.L;
+  const m = Math.floor(cyc);
+  const s = cyc - m;
+  // the wave that reaches the sand in cycle m is crest number -m - 1: bigger waves run further up
+  const R = (6.5 + 2.2 * Math.sin(x * 0.07 + m * 1.7) + 1.2 * Math.sin(x * 0.19)) * (0.55 + 0.45 * setAmp(-m - 1));
   const f = s < 0.32 ? -1 + R * Math.sin((s / 0.32) * Math.PI / 2) : -1 + R * (1 - smoothstep(0.32, 0.95, s));
   return { f, s, up: s < 0.32 };
 }
 function swashLevel(x, z, t) {
-  if (z < -8 || z > 12) return -1e9;
+  if (z < -8 || z > 13) return -1e9;
   const { f, up } = swashFront(x, t);
   if (z > f) return -1e9;
   const th = (up ? 0.13 : 0.07) * smoothstep(f + 0.2, f - 2.5, z);
@@ -60,8 +74,9 @@ function baseHeight(x, z, t) {
   const env = surfEnvelope(z);
   let sw = 0;
   for (const s of SWELL) sw += s.A * Math.sin(s.k * (s.dx * x + s.dz * z) - s.w * t);
-  const A = env * WAVE.amp;
-  const u = surfPhase(z, t);
+  if (env < 1e-4) return sw * swellScale(z);
+  const { u, n } = surfWave(x, z, t);
+  const A = env * WAVE.amp * setAmp(n) * crestVar(x, n);
   const w = A * (Math.exp(-u * 16) + Math.exp(-(1 - u) * 3.5) * 0.85);
   return sw * swellScale(z) + w - A * 0.35;
 }
@@ -69,11 +84,15 @@ function baseHeight(x, z, t) {
 const f = (n) => n.toFixed(4);
 const GLSL_WAVES = /* glsl */ `
 float surfEnv(float z){ return smoothstep(-78.0, -26.0, z) * (1.0 - smoothstep(-5.0, 1.5, z)); }
-float surfPh(float z, float t){ return fract((z - ${f(WAVE.c)} * t) / ${f(WAVE.L)}); }
+float crestOff(float x){ return 3.2 * sin(x * 0.021 + 0.8) + 1.4 * sin(x * 0.057 + 2.0) + 0.035 * x; }
+float setAmp(float n){ float k = mod(n, 5.0); return k < 0.5 ? 1.0 : k < 1.5 ? 0.78 : k < 2.5 ? 1.18 : k < 3.5 ? 0.9 : 0.72; }
+// x = position behind the crest (0 at the crest, toward 1 on its sea side), y = crest index
+vec2 surfWave(vec2 p, float t){ float q = (p.y + crestOff(p.x) - ${f(WAVE.c)} * t) / ${f(WAVE.L)}; float n = floor(q); return vec2(q - n, n); }
+float surfAmp(vec2 p, float n){ return surfEnv(p.y) * ${f(WAVE.amp)} * setAmp(n) * (0.84 + 0.16 * sin(p.x * 0.045 + n * 1.9)); }
 float surfH(vec2 p, float t){
-  float A = surfEnv(p.y) * ${f(WAVE.amp)};
-  float u = surfPh(p.y, t);
-  return A * (exp(-u * 16.0) + exp(-(1.0 - u) * 3.5) * 0.85) - A * 0.35;
+  vec2 w = surfWave(p, t);
+  float A = surfAmp(p, w.y);
+  return A * (exp(-w.x * 16.0) + exp(-(1.0 - w.x) * 3.5) * 0.85) - A * 0.35;
 }
 // Gerstner swell: displaced position and analytic normal
 void gerstner(vec2 p, float t, float scale, inout vec3 disp, inout vec3 nrm){
@@ -110,7 +129,7 @@ function heightTexture(x0, x1, z0, z1, w, h) {
 
 const VERT = /* glsl */ `
   uniform float uTime; uniform vec2 uCenter;
-  varying vec3 vW; varying vec3 vN; varying float vEnv; varying float vPh; varying float vCrest; varying float vSurf;
+  varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSurf;
   #include <fog_pars_vertex>
   uniform sampler2D uHCoarse; uniform sampler2D uHFine;
   varying float vSheet;
@@ -123,12 +142,17 @@ const VERT = /* glsl */ `
     return texture2D(uHCoarse, clamp(uc, 0.0, 1.0)).r;
   }
   void main(){
-    vec3 base = position + vec3(uCenter.x, 0.0, uCenter.y);
+    #ifdef SURF_STRIP
+      vec3 base = position + vec3(uCenter.x, 0.0, 0.0);
+    #else
+      vec3 base = position + vec3(uCenter.x, 0.0, uCenter.y);
+    #endif
     vec2 xz = base.xz;
+    vBase = xz;
     float env = surfEnv(xz.y);
     vec3 disp = vec3(0.0); vec3 nrm = vec3(0.0, 1.0, 0.0);
     gerstner(xz, uTime, (1.0 - env * 0.5) * (1.0 - smoothstep(-7.0, 0.5, xz.y)), disp, nrm);
-    float e = 0.25;
+    float e = 0.2;
     float hs = surfH(xz, uTime);
     float hx = surfH(xz + vec2(e, 0.0), uTime);
     float hz = surfH(xz + vec2(0.0, e), uTime);
@@ -151,7 +175,6 @@ const VERT = /* glsl */ `
     vN = normalize(nrm);
     vW = wp;
     vEnv = env;
-    vPh = surfPh(xz.y, uTime);
     vCrest = disp.y;
     vSurf = hs + surfEnv(xz.y) * ${f(WAVE.amp)} * 0.35;
     vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
@@ -171,8 +194,10 @@ const FRAG = /* glsl */ `
   uniform samplerCube uSky; uniform float uSkyLod;
   uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol;
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1;
-  varying vec3 vW; varying vec3 vN; varying float vEnv; varying float vPh; varying float vCrest; varying float vSheet; varying float vSurf;
+  varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
+  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn;
   #include <fog_pars_fragment>
+  ${GLSL_WAVES}
   ${GLSL_SWASH}
   ${GLSL_NOISE}
   const float PI = 3.14159265;
@@ -249,9 +274,13 @@ const FRAG = /* glsl */ `
   }
   void main(){
     vec2 q = vW.xz;
+    #ifndef SURF_STRIP
+      // the finer surf strip draws this water instead
+      if (uStripOn > 0.5 && abs(vBase.x - uCenter.x) < 79.6 && vBase.y > -61.7 && vBase.y < 13.2) discard;
+    #endif
     // the swash sheet ends exactly at its front: clip the parts of its triangles that
     // reach past it over dry sand (the mesh is far coarser than the front's shape)
-    if (q.y > -1.0 && q.y < 12.0) {
+    if (q.y > -1.0 && q.y < 13.0) {
       vec3 sfd = swashFront(q.x, uTime);
       if (q.y > sfd.x + 0.03 && groundAt(q) > 0.22) discard;
     }
@@ -283,25 +312,40 @@ const FRAG = /* glsl */ `
     float depthHere = vW.y - groundAt(q);
 
     // ---- foam: breaking surf, swash, the shoreline, and whitecaps where the sea folds
-    float foam = 0.0, glowFoam = 0.0;
+    float foam = 0.0, glowFoam = 0.0, faceK = 0.0;
+    // two scales of bubble cells drifting past each other; G is the distance to a cell wall
+    // (a slow, large copy of the same cells bends the lookups, so the lace never reads as a grid)
+    vec2 fw = texture(uFoam, q * 0.027 + vec2(0.0, -uTime * 0.008)).rg - vec2(0.35, 0.2);
+    vec4 f1 = texture(uFoam, q * 0.105 + fw * 0.22 + vec2(uTime * 0.006, -uTime * 0.03));
+    vec4 f2 = texture(uFoam, q * 0.29 + fw.yx * 0.3 + vec2(-uTime * 0.01, -uTime * 0.045));
+    // foam is white water full of round holes: tiny when it is fresh, opening into a lace of
+    // strands as it ages (R = distance from each bubble's center)
+    #define LACE(a) (smoothstep(mix(0.66, 0.1, a) - 0.08, mix(0.66, 0.1, a), f1.r) * smoothstep(mix(0.74, 0.06, a) - 0.1, mix(0.74, 0.06, a), f2.r))
     if (vEnv > 0.002 || q.y > -14.0) {
-      float front = smoothstep(0.16, 0.0, vPh) + smoothstep(0.93, 1.0, vPh) * 0.4;
-      float fn = fbm2(q * vec2(1.2, 2.6) + vec2(0.0, -uTime * 1.2));
-      float crest = vEnv * front * smoothstep(0.45, 0.7, fn + vEnv * 0.3);
-      float lf = fbm2(q * vec2(0.9, 1.9) + vec2(uTime * 0.1, -uTime * 0.6));
-      float lace = smoothstep(0.5, 0.56, lf) - smoothstep(0.6, 0.68, lf) + smoothstep(0.7, 0.75, lf) * 0.6;
-      float dep = max(depthHere, 0.0);
-      float swash = smoothstep(0.7, 0.05, dep) * (0.55 + 0.45 * sin(uTime * 0.9 + q.x * 0.05));
-      float shoreLine = smoothstep(0.18, 0.0, dep) * 0.9;
+      vec2 wv = surfWave(vBase, uTime);
+      float u = wv.x;
+      float A = surfAmp(vBase, wv.y);
+      float dep = max(depthHere - (vSurf - A * 0.35), 0.08);
+      // a crest breaks once it is nearly as tall as the water is deep, and stays broken to the sand
+      float brk = smoothstep(0.38, 0.7, A / dep) * smoothstep(0.02, 0.2, A);
+      // the lip pours down the front face; the longer it has broken, the more of the face is white
+      float face = smoothstep(0.035 + 0.1 * brk, 0.0, u) * brk;
+      float cap = smoothstep(0.955, 1.0, u) * brk;
+      // foam left on the wave's back thins into lace as it ages
+      float trail = brk * exp(-(1.0 - u) * 3.4) * smoothstep(1.0, 0.94, u);
+      float residual = smoothstep(-22.0, -4.0, q.y) * (1.0 - smoothstep(0.0, 2.0, q.y)) * 0.3;
+      float dp = max(depthHere, 0.0);
+      float shoreLine = smoothstep(0.16, 0.0, dp) * 0.75;
       vec3 sf = swashFront(q.x, uTime);
       float dF = sf.x - q.y;
-      float swFront = smoothstep(0.55, 0.04, dF) * smoothstep(-0.12, 0.04, dF);
-      float trail = smoothstep(2.5, 0.3, dF) * step(0.0, dF) * sf.z * 0.3;
-      float bub = smoothstep(0.55, 0.75, vnoise(q * vec2(3.0, 5.0) + vec2(0.0, uTime * 2.0)));
-      float sheetFoam = (swFront * (0.7 + 0.3 * lace) + trail * bub) * smoothstep(-6.0, -1.0, q.y) * (1.0 - smoothstep(10.0, 12.0, q.y));
-      float notSheet = 1.0 - vSheet;
-      foam = crest * 1.1 + (swash * lace * 0.55 + shoreLine * (0.25 + lace * 0.6)) * notSheet + vEnv * 0.08 * lace + sheetFoam;
-      glowFoam = crest + sheetFoam * 0.6;
+      float swFront = smoothstep(0.7, 0.05, dF) * smoothstep(-0.12, 0.04, dF);
+      float sheet = smoothstep(3.4, 0.4, dF) * step(0.0, dF) * (0.25 + 0.45 * sf.z);
+      float inSwash = smoothstep(-6.0, -1.0, q.y) * (1.0 - smoothstep(11.0, 13.0, q.y));
+      float white = max(face, cap);
+      float amt = max(max(trail, residual), max(shoreLine * (1.0 - vSheet), sheet * inSwash));
+      foam = white + LACE(amt) * smoothstep(0.0, 0.08, amt) + swFront * inSwash * (0.7 + 0.3 * LACE(0.8));
+      glowFoam = white + swFront * inSwash * 0.6;
+      faceK = smoothstep(0.3, 0.0, u) * smoothstep(0.05, 0.3, A);
     }
     // Jacobian whitecaps: smooth in texture space, broken into lacy bubbles here
     float lacy = vnoise(q * 7.3 + vec2(uTime * 0.05, 0.0)) * 0.5 + vnoise(q * 21.7) * 0.3 + vnoise(q * 57.0) * 0.2;
@@ -314,9 +358,13 @@ const FRAG = /* glsl */ `
     vec3 col;
     if (gl_FrontFacing) {
       float NdV = clamp(dot(N, V), 1e-3, 1.0);
-      float F = fresnel(NdV, 1.333);
+      // a rough sea seen at a grazing angle shows the facets that lean toward the eye:
+      // they mirror sky from higher up and let more of the water's own color through
+      float tilt = 0.85 * sqrt(a2) * smoothstep(0.35, 0.0, NdV);
+      float F = fresnel(clamp(NdV + tilt, 0.0, 1.0), 1.333);
       vec3 R = reflect(-V, N);
-      R.y = abs(R.y);
+      R.y = abs(R.y) + 2.0 * tilt;
+      R = normalize(R);
       vec3 refl = sky(R, lod);
       #ifdef SSR
         vec4 hit = trace(vW, R, dist);
@@ -389,18 +437,53 @@ const FRAG = /* glsl */ `
   }
 `;
 
+// Tileable bubble cells (Worley): R = distance to the nearest bubble center, G = distance to the cell wall.
+function foamTexture(n = 512, cells = 20, seed = 5) {
+  let a = seed >>> 0;
+  const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const px = new Float32Array(cells * cells), py = new Float32Array(cells * cells);
+  for (let i = 0; i < cells * cells; i++) { px[i] = rnd(); py[i] = rnd(); }
+  const data = new Uint8Array(n * n * 4);
+  const cs = n / cells;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const cx = Math.floor(x / cs), cy = Math.floor(y / cs);
+    let d1 = 9, d2 = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const gx = (cx + i + cells) % cells, gy = (cy + j + cells) % cells;
+      const dx = cx + i + px[gy * cells + gx] - x / cs, dy = cy + j + py[gy * cells + gx] - y / cs;
+      const d = Math.hypot(dx, dy);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    const o = (y * n + x) * 4;
+    data[o] = Math.min(255, d1 * 255); data[o + 1] = Math.min(255, (d2 - d1) * 255); data[o + 2] = 0; data[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function createWater(scene) {
-  const N = 260;
+  const N = 300;
   const g = new THREE.PlaneGeometry(2, 2, N, N);
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   const R = 900;
   for (let i = 0; i < p.count; i++) {
-    const remap = (u) => R * (0.12 * u + 0.88 * u * u * u);
+    const remap = (u) => R * (0.07 * u + 0.93 * u * u * u);
     p.setXYZ(i, remap(p.getX(i)), 0, remap(p.getZ(i)));
   }
   g.computeBoundingSphere();
   g.boundingSphere.radius = 1e5;
+
+  // the surf and swash get their own fine strip: crests and the swash front are sharp there
+  const SX = 160, SZ0 = -62, SZ1 = 13.5;
+  const sg = new THREE.PlaneGeometry(SX, SZ1 - SZ0, 200, Math.round((SZ1 - SZ0) / 0.25));
+  sg.rotateX(-Math.PI / 2);
+  sg.translate(0, 0, (SZ0 + SZ1) / 2);
+  sg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
 
   // coarse heights for the whole world, fine heights for the beach and surf
   const coarse = heightTexture(-330, 330, -1460, 170, 192, 480);
@@ -418,6 +501,7 @@ export function createWater(scene) {
     uSssCol: { value: new THREE.Color(0.1, 0.62, 0.5) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
+    uFoam: { value: foamTexture() }, uStripOn: { value: 1 },
   });
   for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes']) uniforms[k] = U[k];
 
@@ -429,21 +513,35 @@ export function createWater(scene) {
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false;
   scene.add(mesh);
+  const stripMat = new THREE.ShaderMaterial({
+    uniforms, fog: true, side: THREE.DoubleSide, depthWrite: true,
+    defines: { CASCADES: 3, SURF_STRIP: 1 },
+    vertexShader: VERT, fragmentShader: FRAG,
+  });
+  const strip = new THREE.Mesh(sg, stripMat);
+  strip.frustumCulled = false;
+  strip.layers.set(1); // LAYER.WATER
+  strip.userData.layerDone = true;
+  scene.add(strip);
 
   const tmp = new THREE.Color();
   return {
-    mesh, uniforms,
+    mesh, strip, uniforms,
     // tier: cascades and screen-space reflections
     setTier(t, cascades) {
-      const d = mat.defines;
       const ssr = !!t.ssr;
-      if (d.CASCADES === cascades && !!d.SSR === ssr) return;
-      d.CASCADES = cascades;
-      if (ssr) d.SSR = 1; else delete d.SSR;
-      mat.needsUpdate = true;
+      for (const m of [mat, stripMat]) {
+        const d = m.defines;
+        if (d.CASCADES === cascades && !!d.SSR === ssr) continue;
+        d.CASCADES = cascades;
+        if (ssr) d.SSR = 1; else delete d.SSR;
+        m.needsUpdate = true;
+      }
     },
     update(camPos, ctx) {
       uniforms.uCenter.value.set(Math.round(camPos.x), Math.round(camPos.z));
+      strip.visible = camPos.z > -150 && camPos.z < 140;
+      uniforms.uStripOn.value = strip.visible ? 1 : 0;
       const { ocean, opaque, camera, skyCube, day, warm, sunE, sunTrans, moonVis } = ctx;
       if (ocean) {
         const tx = ocean.textures;

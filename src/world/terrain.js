@@ -137,27 +137,33 @@ const FRAG_HEAD = /* glsl */ `
   ${GLSL_SAND}
   ${GLSL_SWASH}
   uniform sampler2D uGrain; uniform float uGrainS; uniform vec4 uHole; uniform float uDetail;
-  vec2 gWet = vec2(0.0); vec2 gSandN = vec2(0.0); float gSandAO = 1.0; float gSandR = 0.9; float gGrain = 0.0; float gSpark = 0.0;
+  vec3 gWet = vec3(0.0); vec2 gSandN = vec2(0.0); float gSandAO = 1.0; float gSandR = 0.9; float gGrain = 0.0; float gSpark = 0.0;
   // Sand the swash has run over: x = wetness (dries over ~15 s), y = the thin
   // mirror film right after the water leaves. Follows the same swash cycles as the water.
-  vec2 swashWet(vec2 p, float t){
+  // x = wetness, y = mirror film, z = foam the last backwash left at its highest reach
+  vec3 swashWet(vec2 p, float t){
     vec3 sf = swashFront(p.x, t);
-    if (p.y < sf.x) return vec2(1.0, sf.z > 0.5 ? 1.0 : 0.8);
-    float cyc = (5.2 * t + 2.0) / 30.0;
+    if (p.y < sf.x) return vec3(1.0, sf.z > 0.5 ? 1.0 : 0.8, 0.0);
+    float off = swCrestOff(p.x);
+    float cyc = (5.2 * t - off + 2.0) / 30.0;
     float n = floor(cyc);
-    float since = 1e3;
+    float since = 1e3, line = 0.0;
     for (int k = 0; k < 6; k++) {
       float nk = n - float(k);
-      float R = 6.5 + 2.2 * sin(p.x * 0.07 + nk * 1.7) + 1.2 * sin(p.x * 0.19);
+      float R = swashReach(p.x, nk);
       float u = (p.y + 1.0) / R;
       if (u < 1.0) {
         // the backwash uncovers this spot partway down its retreat
         float sBack = 0.32 + 0.63 * (1.0 - u);
-        float dt = t - ((nk + sBack) * 30.0 - 2.0) / 5.2;
-        if (dt >= 0.0) since = min(since, dt);
+        float dt = t - ((nk + sBack) * 30.0 - 2.0 + off) / 5.2;
+        if (dt >= 0.0) {
+          since = min(since, dt);
+          // a lacy line of foam and bubbles stranded where each wave turned back
+          line = max(line, smoothstep(0.86, 0.985, u) * smoothstep(1.0, 0.985, u) * exp(-dt / 9.0));
+        }
       }
     }
-    return vec2(exp(-since / 15.0), exp(-since / 1.8));
+    return vec3(exp(-since / 15.0), exp(-since / 1.8), line);
   }
 `;
 
@@ -222,6 +228,9 @@ const FRAG_DIFFUSE = /* glsl */ `
   if (z > -3.0 && z < 12.0 && wp.y > -0.6) {
     gWet = swashWet(wp.xz, uTime);
     c = mix(c, c * vec3(0.6, 0.57, 0.52), gWet.x);
+    // stranded foam: broken into bubbles by the grain of the sand
+    float fl = gWet.z * smoothstep(0.35, 0.6, vnoise(sp * 9.0) * 0.6 + vnoise(sp * 31.0) * 0.5);
+    c = mix(c, vec3(0.86, 0.87, 0.85), fl * 0.85);
   }
   diffuseColor.rgb = c;
 `;

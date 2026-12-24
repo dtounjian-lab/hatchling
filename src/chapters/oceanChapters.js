@@ -33,7 +33,7 @@ export class Surf extends Chapter {
     G.ui.setObjective('Swim out past the breaking waves');
     G.ui.tips('<b>Mouse</b> steer<br><b>W</b> swim<br><b>Ctrl</b> or <b>C</b> dive under waves<br><b>Space</b> rise<br><b>Shift</b> dash');
     G.showCard(Surf.meta);
-    this.lastPh = surfPhase(P.pos.z, G.time);
+    this.lastPh = surfPhase(P.pos.x, P.pos.z, G.time);
     this.ripWarned = false;
     this.revealing = false;
     // a few siblings swim with you
@@ -55,7 +55,7 @@ export class Surf extends Chapter {
     const sy = surfaceHeight(P.pos.x, z, t);
     const below = Math.max(0, sy - P.pos.y);
     if (env > 0.02) {
-      const u = surfPhase(z, t);
+      const u = surfPhase(P.pos.x, z, t);
       const k = Math.exp(-below / (0.55 + P.size));
       const crest = Math.exp(-u * 9) * 12;
       const back = 2.6 * smoothstep(0.2, 0.45, u) * (1 - smoothstep(0.8, 0.98, u));
