@@ -83,6 +83,18 @@ pocket is always easy to find. Test the whole hunt with two real browser windows
 
 Roadmap ideas are saved in IDEAS.md and only get built if everything above is polished.
 
+Note, 2026-12-24: the first scope note (co-op, phase 4b, and a phase 6 that began with daily missions) was delivered
+a second time after the overnight run had finished. Nothing in it is new. Its phase 6 order is the older one: the
+priority update above (treasure hunt, then jellyfish music, then missions, reef, followers, field guide) is the
+order that was followed, because it came later and names Christine's favorites. If Devon wants the older order
+back, only the unbuilt items 3 to 6 are affected.
+Against that note: built are the structure rules (a second turtle driven by network data, seeded randomness, a
+room seed for sky and hunt), the whole phase 4b slice, and from its idea list the split-clue treasure hunt, the
+shipwreck and the musical jellyfish. Not built: daily missions, the shared reef, follower hatchlings, the field
+guide, scrapbook and accessories, and every other idea in IDEAS.md. Partly built: shared world state (the chapter,
+the hunt and the sky seed are shared through the room; predators, siblings, tide phase and the clock are still
+each player's own).
+
 Co-op design notes to honor while building phases 1 to 4:
 - `game.players` (array of turtles) rather than only `game.player`; chapters, predators, siblings, camera and
   HUD take "the local player" and "all players" separately. Remote turtles are driven by snapshots.
