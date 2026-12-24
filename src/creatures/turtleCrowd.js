@@ -108,7 +108,7 @@ export class TurtleCrowd {
   setWet(v) {
     if (Math.abs(v - (this._wet ?? -1)) < 0.01) return;
     this._wet = v;
-    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v; m.specularIntensity = 0.1 + 0.5 * v; }
+    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v; m.specularIntensity = 0.1 + 0.26 * v; }
   }
 
   setPart(mesh, idx, body, p, rot, s) {

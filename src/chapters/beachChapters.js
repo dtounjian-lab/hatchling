@@ -288,6 +288,7 @@ export class Run extends Chapter {
     G.eggs.clear();
     G.beachLife.setVisible(true);
     G.beachLife.reset();
+    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.visible = true;
     G.sys.shells = 'land';
     this.checkpoint = new THREE.Vector3(NEST.x, 0, NEST.z - 2);
     if (G.crowd.activeCount < 4) {
@@ -533,6 +534,8 @@ export class Nesting extends Chapter {
     G.beach.shimmer.visible = true;
     G.beach.shimmerMat.uniforms.uA.value = 0;
     G.beach.pit.visible = false;
+    // (no stakes yet: the volunteers mark her nest after she has gone)
+    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.visible = false;
     G.hud({ meters: false, growth: false, diet: false });
     G.ui.compass(null);
     G.ui.setObjective('Return to the sand where you were born');
@@ -561,7 +564,8 @@ export class Nesting extends Chapter {
         const side = new THREE.Vector3(f.z, 0, -f.x);
         const S = P.size;
         const pit = P.pos.clone().addScaledVector(f, -S * 0.55);
-        G.rig.override = { pos: P.pos.clone().addScaledVector(side, S * 2.6).addScaledVector(f, -S * 1.6).add(new THREE.Vector3(0, S * 1.2, 0)), look: pit, fov: 50, follow: 1.5, lambda: 1.2 };
+        // low and close behind her shoulder: the pit, her working flippers, the dunes and the sky beyond
+        G.rig.override = { pos: P.pos.clone().addScaledVector(side, S * 1.5).addScaledVector(f, -S * 2.0).add(new THREE.Vector3(0, S * 0.62, 0)), look: pit.clone().add(new THREE.Vector3(0, S * 0.12, 0)).addScaledVector(f, S * 0.5), fov: 46, follow: 1.5, lambda: 1.2 };
         P.control = false;
         G.ui.setObjective('Dig a nest in the warm sand');
         G.runTime(MOMENT.moonrise + 10 * 60e3, 55);
@@ -577,10 +581,13 @@ export class Nesting extends Chapter {
       const behind = P.pos.clone().addScaledVector(P.forward(), -P.size * 0.55);
       behind.y = groundHeight(behind.x, behind.z);
       if (this.stage === 'dig') {
-        G.beach.pit.visible = true;
-        G.beach.pit.position.set(behind.x, behind.y + 0.04, behind.z);
-        G.beach.pit.scale.setScalar(0.3 + this.prog * 2.2);
-        G.beach.pitMat.uniforms.uA.value = this.prog;
+        // the sand itself gives way: a body pit under her, and behind it the egg chamber her rear flippers scoop
+        this.pitT = (this.pitT || 0) - dt;
+        if (held && this.pitT <= 0 && G.tracks && G.tracks.pit) {
+          this.pitT = 0.25;
+          G.tracks.pit(P.pos.x, P.pos.z, P.size * 0.95, 0.12 + 0.2 * this.prog, 0.5);
+          G.tracks.pit(behind.x, behind.z, P.size * (0.2 + 0.24 * this.prog), 0.25 + 0.7 * this.prog, 0.7);
+        }
       }
       if (held) {
         this.digSound -= dt;
@@ -606,7 +613,6 @@ export class Nesting extends Chapter {
         }
         if (this.stage === 'cover') {
           for (const e of G.eggs.list) if (e.on) e.pos.y -= dt * 0.08;
-          G.beach.pitMat.uniforms.uA.value = 1 - this.prog;
           G.eggs.sync(G.time);
         }
       }
@@ -647,6 +653,7 @@ export class Nesting extends Chapter {
     G.ui.tips('');
     G.ui.setObjective('');
     await G.ui.line('Sixty nights later', 3000);
+    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.visible = true;
     // the 28th of August again: the same setting moon she hatched under
     G.setTime(MOMENT.runStart + 8 * 60e3);
     G.runTime(MOMENT.runEnd, 45);
@@ -674,7 +681,7 @@ export class Nesting extends Chapter {
     G.ui.setObjective('');
     await G.sleep(14);
     G.audio.chime();
-    await G.ui.line('And so the ocean begins again.', 3600);
+    await G.ui.line('And so the ocean begins again', 3600);
     await G.ui.fade(1, 1600);
     G.finish();
   }

@@ -177,8 +177,9 @@ Built on the live takram sky (see the commit "Phase 2: takram atmosphere..."). A
 
 Judge rounds (capture: `tools/shots/judge-sky.js`, one fresh page per set: sunrise, sunset, night). Ours against
 the reference game's four daytime beach frames, with four real sunrise, dusk and sunset photos as the standard:
-- Sunrise: lost 68, lost 78, lost 62, WON 65, lost 60. Round 6 pending.
-- Sunset: WON 58, WON 66, lost 70, lost 65, WON 68. Round 6 pending.
+- Sunrise: lost 68, lost 78, lost 62, WON 65, lost 60, lost 70.
+- Sunset: WON 58, WON 66, lost 70, lost 65, WON 68, lost 60.
+- Six rounds each. Moved on to the rest of the game with the gate open; more rounds if time allows (the brief allows ten).
 The gate (three wins in a row) is not passed for either. What the judges keep naming in ours:
 clouds (soft blobs of one color, stair-stepped edges, a dither grain), the sun never a clean warm disc inside a warm
 glow, the moon a fuzzy ball, foam (flat, too regular), the far sea from the beach (a strip with no wave shapes),

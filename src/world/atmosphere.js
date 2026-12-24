@@ -221,6 +221,10 @@ export class Atmosphere {
           const kl = (0.2126 * fx.keyIrr.r + 0.7152 * fx.keyIrr.g + 0.0722 * fx.keyIrr.b) * 0.55 * this.night;
           this.hemi.color.r += 0.5 * kl; this.hemi.color.g += 0.64 * kl; this.hemi.color.b += 1.0 * kl;
           this.hemi.groundColor.r += 0.2 * kl; this.hemi.groundColor.g += 0.26 * kl; this.hemi.groundColor.b += 0.4 * kl;
+          // (and a floor under it: between sunset's last light and moonrise there is still starlight and
+          // skyglow, and she has work to do on that beach)
+          const fl = 0.26 * this.night;
+          this.hemi.color.r += 0.45 * fl; this.hemi.color.g += 0.6 * fl; this.hemi.color.b += 1.0 * fl;
         }
         // twilight: the whole sky is the lamp. The baked cube carries too little of it, so the measured sky
         // light is added here: without it the run before sunrise happens on a black beach

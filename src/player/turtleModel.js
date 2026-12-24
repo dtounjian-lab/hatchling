@@ -145,7 +145,8 @@ function shellMaterial(id, instanced, wet) {
           transformed += normalize(objectNormal) * knob * 0.075;
         }`,
       fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; float gTurtleAO = 1.0; float gSandy = 0.0;' + GLSL_SANDY,
-      fragRoughness: 'roughnessFactor = mix(0.97, 0.42, uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
+      // (wet, the film of water gives the sheen: the scute itself stays fairly rough, or every groove draws a bright line)
+      fragRoughness: 'roughnessFactor = mix(0.97, 0.6, uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
       fragDiffuse: /* glsl */ `
         {
           vec4 mk = texture2D(uMsk, vTUv);
@@ -178,7 +179,8 @@ function shellMaterial(id, instanced, wet) {
       fragAO: 'reflectedLight.indirectDiffuse *= gTurtleAO; reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.4, 1.0, uWet); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
       fragEmissive: `
         ${RIM_BACK}
-        totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6));
+        // (the warmth of the eggs she carries: a hint under the shell, scaled to the light she is in)
+        totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6)) * (0.1 + 0.9 * uDay);
       `,
     }
   )) - 1];
@@ -434,7 +436,7 @@ export class TurtleModel {
   setWet(v) {
     this.mats.wet.value = v;
     // (only a properly wet shell shines: a dry, sandy one has no gloss at all)
-    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v; m.specularIntensity = 0.1 + 0.5 * v; }
+    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v; m.specularIntensity = 0.1 + 0.26 * v; }
   }
 
   // a: { mode, phase, amp, glide, turn, headYaw, headPitch }
