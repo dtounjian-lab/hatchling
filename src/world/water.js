@@ -7,7 +7,7 @@
 // foam from breaking crests, the swash and the folding Jacobian. From below: Snell's
 // window with dispersion at its rim, and total internal reflection outside it.
 import * as THREE from 'three';
-import { U, GLSL_NOISE, GLSL_SWASH } from '../core/shared.js';
+import { U, GLSL_NOISE, GLSL_SWASH, FOG_UNIFORMS } from '../core/shared.js';
 import { smoothstep, lerp } from '../core/util.js';
 import { groundHeight } from './terrain.js';
 import { ZONE } from './atmosphere.js';
@@ -569,7 +569,7 @@ export function createWater(scene) {
     uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 },
   });
-  for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes']) uniforms[k] = U[k];
+  for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);
 
   const mat = new THREE.ShaderMaterial({

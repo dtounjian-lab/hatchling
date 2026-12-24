@@ -25,7 +25,66 @@ export const U = {
   uCausticL: { value: 11.3 },
   uCausticLod: { value: 8 },
   uDetail: { value: 1 }, // triplanar micro-detail normals (off on Low)
+  // the water column as a diver sees it (set by the atmosphere while the camera is under the sea):
+  // light dies with distance at a different rate per color, and the haze it fades into is bright toward
+  // the surface, dim toward the depths, with a glow around the sun
+  uFogExt: { value: new THREE.Vector4(0, 0, 0, 0) }, // rgb = extinction per unit, w = 1 under water
+  uFogUp: { value: new THREE.Color(0, 0, 0) },
+  uFogDn: { value: new THREE.Color(0, 0, 0) },
+  uFogSun: { value: new THREE.Vector4(0, 1, 0, 0) }, // toward the sun as refracted into the water, w = glow strength
+  uFogSunCol: { value: new THREE.Color(0, 0, 0) },
 };
+export const FOG_UNIFORMS = ['uFogExt', 'uFogUp', 'uFogDn', 'uFogSun', 'uFogSunCol'];
+export const fogUniforms = (sh) => { if (sh && sh.uniforms) for (const k of FOG_UNIFORMS) if (!sh.uniforms[k]) sh.uniforms[k] = U[k]; };
+
+export const GLSL_WATERFOG = /* glsl */ `
+uniform vec4 uFogExt; uniform vec3 uFogUp; uniform vec3 uFogDn; uniform vec4 uFogSun; uniform vec3 uFogSunCol;
+vec3 waterFogColor(vec3 mid, vec3 dir){
+  float up = dir.y;
+  vec3 c = up > 0.0 ? mix(mid, uFogUp, pow(up, 0.8)) : mix(mid, uFogDn, pow(-up, 0.65));
+  float s = max(dot(dir, uFogSun.xyz), 0.0);
+  return c + uFogSunCol * (pow(s, 5.0) * 0.3 + pow(s, 28.0) * 0.5) * uFogSun.w;
+}
+`;
+
+// Every material that takes fog takes the water column instead while the camera is under the sea.
+// (Above the sea the stock fog runs as before; the uniforms default to zero, which selects it.)
+THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
+#ifdef USE_FOG
+  varying float vFogDepth; varying vec3 vFogDir;
+#endif`;
+THREE.ShaderChunk.fog_vertex = /* glsl */ `
+#ifdef USE_FOG
+  vFogDepth = - mvPosition.z;
+  vFogDir = mvPosition.xyz * mat3(viewMatrix);
+#endif`;
+THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
+#ifdef USE_FOG
+  uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogDir;
+  #ifdef FOG_EXP2
+    uniform float fogDensity;
+  #else
+    uniform float fogNear; uniform float fogFar;
+  #endif
+  ${GLSL_WATERFOG}
+#endif`;
+THREE.ShaderChunk.fog_fragment = /* glsl */ `
+#ifdef USE_FOG
+  if (uFogExt.w > 0.5) {
+    float wfD = length(vFogDir);
+    vec3 wfT = exp(-uFogExt.rgb * wfD);
+    gl_FragColor.rgb = gl_FragColor.rgb * wfT + waterFogColor(fogColor, vFogDir / max(wfD, 1e-4)) * (1.0 - wfT);
+  } else {
+    #ifdef FOG_EXP2
+      float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+    #else
+      float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+    #endif
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+  }
+#endif`;
+// (materials without a hook of their own get the uniforms here; patched ones add them in their hook)
+THREE.Material.prototype.onBeforeCompile = function (sh) { fogUniforms(sh); };
 
 export const CAUSTIC_DEPTH = 4.0; // meters below the surface where the caustics map is sharpest
 
@@ -100,7 +159,9 @@ vec3 causticsAt(vec3 wp, vec3 n){
     float blur = log2(1.0 + abs(depth - ${CAUSTIC_DEPTH.toFixed(1)}) * 0.7) + 0.25;
     vec3 c = textureLod(uCausticTex, s / uCausticL, min(blur, uCausticLod)).rgb;
     c = mix(min(c, vec3(12.0)), vec3(1.0), isnan(c));
-    return max(c - 0.8, 0.0) * 1.35 * k;
+    // (the colors of the spectrum separate only at the very edge of a bright line: a hint, not confetti)
+    c = mix(vec3(dot(c, vec3(0.3333))), c, 0.2);
+    return max(c - 0.8, 0.0) * 1.2 * k;
   }
   vec2 p1 = mod(wp.xz * 0.21, 6.2831853) - 250.0;
   vec2 p2 = mod(wp.xz * 0.13 + 1.7, 6.2831853) - 250.0;
@@ -160,6 +221,7 @@ export function patchMaterial(mat, opts = {}) {
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime', 'uDay', 'uCaustic', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
     Object.assign(sh.uniforms, CS);
+    fogUniforms(sh);
     if (clipped()) injectClip(sh);
     Object.assign(sh.uniforms, mat.userData.uniforms);
     sh.vertexShader = sh.vertexShader

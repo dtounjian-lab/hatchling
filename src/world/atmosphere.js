@@ -1,7 +1,7 @@
 // Per-zone fog, light and color grading. Water color shifts with depth and zone:
 // turquoise shallows, sapphire open ocean, emerald kelp, indigo to black in the deep.
 import * as THREE from 'three';
-import { U } from '../core/shared.js';
+import { U, FOG_UNIFORMS, GLSL_WATERFOG } from '../core/shared.js';
 import { smoothstep, lerp, clamp } from '../core/util.js';
 import { MOON_DIR, SUN_DIR, SUNSET_DIR, sunTransmittance } from './sky.js';
 import { skylineLit } from './skyfx.js';
@@ -9,12 +9,16 @@ import { skylineLit } from './skyfx.js';
 const C = (h) => new THREE.Color(h);
 export const ZONE = [
   // shore, reef, kelp, open, deep
-  { day: C('#3cc8c2'), night: C('#05202a'), dens: 0.03, grade: { sat: 1.12, con: 1.04, gain: [0.96, 1.04, 1.04], lift: [0, 0.01, 0.02] } },
-  { day: C('#22a8bf'), night: C('#052433'), dens: 0.017, grade: { sat: 1.12, con: 1.07, gain: [1.05, 1.02, 0.96], lift: [0.0, 0.01, 0.018] } },
-  { day: C('#23907f'), night: C('#041d1a'), dens: 0.019, grade: { sat: 1.16, con: 1.05, gain: [1.05, 1.05, 0.9], lift: [0.01, 0.015, 0.0] } },
-  { day: C('#1756b3'), night: C('#031236'), dens: 0.0115, grade: { sat: 1.12, con: 1.04, gain: [0.9, 1.0, 1.12], lift: [0.0, 0.005, 0.02] } },
-  { day: C('#0b1447'), night: C('#050a2a'), dens: 0.02, grade: { sat: 1.28, con: 1.14, gain: [0.86, 0.95, 1.15], lift: [0.0, 0.0, 0.018] } },
+  // day: the haze a diver sees looking level; dens: how fast things fade (per unit, for green light);
+  // ext: how much faster red and blue fade than green (coastal water is green, the open Gulf blue)
+  { day: C('#5fb7a2'), night: C('#05202a'), dens: 0.03, ext: [2.4, 1, 1.3], grade: { sat: 1.03, con: 1.04, gain: [1.0, 1.02, 1.0], lift: [0, 0.006, 0.01] } },
+  { day: C('#2f97a0'), night: C('#052433'), dens: 0.017, ext: [2.5, 1, 1.22], grade: { sat: 1.04, con: 1.06, gain: [1.04, 1.01, 0.97], lift: [0.0, 0.006, 0.012] } },
+  { day: C('#22828f'), night: C('#041d1f'), dens: 0.019, ext: [2.7, 1, 1.12], grade: { sat: 1.05, con: 1.05, gain: [1.03, 1.02, 0.96], lift: [0.004, 0.008, 0.006] } },
+  { day: C('#1a5cab'), night: C('#031236'), dens: 0.0115, ext: [3.4, 1.18, 1], grade: { sat: 1.06, con: 1.04, gain: [0.94, 1.0, 1.08], lift: [0.0, 0.004, 0.014] } },
+  { day: C('#0b1447'), night: C('#050a2a'), dens: 0.02, ext: [3.4, 1.2, 1], grade: { sat: 1.2, con: 1.12, gain: [0.88, 0.95, 1.12], lift: [0.0, 0.0, 0.016] } },
 ];
+// stock squared fog at density d and the water column at extinction c fade a thing equally at about this ratio
+const EXT_K = 1.9;
 const BEACH_NIGHT = { sat: 0.86, con: 1.06, gain: [0.9, 0.97, 1.12], lift: [0.0, 0.008, 0.03] };
 const ABOVE_DAY = { sat: 1.08, con: 1.03, gain: [1.03, 1.0, 0.97], lift: [0, 0, 0] };
 const NEAR_BLACK = C('#020309');
@@ -70,6 +74,20 @@ export class Atmosphere {
     this.sunset = false;
     this.sunW = 0;
     this.moonVis = 1;
+    this.gloom = 0; // 0..1: how deep in the trench the camera is (the light there is nearly gone)
+    // the water column behind everything: the same haze the fog fades things into, so nothing has a hard edge
+    this.dome = new THREE.Mesh(
+      new THREE.SphereGeometry(900, 24, 16),
+      new THREE.ShaderMaterial({
+        uniforms: { uMid: { value: this.fog.color }, ...Object.fromEntries(FOG_UNIFORMS.map((k) => [k, U[k]])) },
+        vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.9999; }',
+        fragmentShader: `uniform vec3 uMid; varying vec3 vDir; ${GLSL_WATERFOG} void main(){ gl_FragColor = vec4(waterFogColor(uMid, normalize(vDir)), 1.0); }`,
+        side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
+      })
+    );
+    this.dome.renderOrder = -1e5; this.dome.frustumCulled = false; this.dome.visible = false;
+    scene.add(this.dome);
+    this.extW = new THREE.Vector3();
   }
 
   update(dt, cam, surfaceY, day, playerSize = 1, sky = null, fx = null) {
@@ -140,9 +158,11 @@ export class Atmosphere {
     const uc = this.tmp.setRGB(0, 0, 0);
     let dens = 0;
     const gr = { sat: 0, con: 0, gain: [0, 0, 0], lift: [0, 0, 0] };
+    const ex = this.extW.set(0, 0, 0);
     for (let i = 0; i < 5; i++) {
       if (w[i] <= 0) continue;
       const Z = ZONE[i];
+      ex.x += Z.ext[0] * w[i]; ex.y += Z.ext[1] * w[i]; ex.z += Z.ext[2] * w[i];
       const zc = Z.night.clone().lerp(Z.day, day);
       uc.r += zc.r * w[i]; uc.g += zc.g * w[i]; uc.b += zc.b * w[i];
       dens += Z.dens * w[i];
@@ -154,12 +174,30 @@ export class Atmosphere {
     uc.multiplyScalar(lerp(0.25, 1, dk));
     uc.lerp(NEAR_BLACK, smoothstep(90, 175, depth) * 0.85);
     uc.lerp(C('#2f8f95'), warm * 0.18);
+    // in the trench the daylight is all but gone: what is left is deep blue, and the jellyfish
+    const gloom = (this.gloom += (clamp(this.gloomTarget || 0, 0, 1) - this.gloom) * Math.min(1, dt * 1.6));
+    if (gloom > 0.001) uc.lerp(this.tmp3.setRGB(0.008, 0.02, 0.055), gloom * 0.93);
     U.uUnderColor.value.copy(uc);
+    this.dome.visible = under;
+    U.uFogExt.value.w = under ? 1 : 0;
 
     if (under) {
       this.fog.color.copy(uc);
       this.fog.density = dens * (1 + (1 - day) * 0.25) * (1 + this.fogBoost);
-      const lightK = Math.exp(-depth * 0.028);
+      {
+        // the water column: per-color fading, and haze that is bright above, dim below, glowing toward the sun
+        const c = this.fog.density * EXT_K * (1 - 0.35 * gloom);
+        U.uFogExt.value.set(c * ex.x, c * ex.y, c * ex.z, 1);
+        const shallow = Math.exp(-depth * 0.02);
+        U.uFogUp.value.copy(uc).multiplyScalar(lerp(1.25, 1.9, shallow)).lerp(sunCol, 0.1 * shallow * day);
+        U.uFogDn.value.setRGB(uc.r * 0.22, uc.g * 0.3, uc.b * 0.4);
+        // (the sun as bent into the water: it never appears lower than about 48 degrees from straight up)
+        const L = this.lightDir, h = Math.hypot(L.x, L.z) / 1.333, vy = Math.sqrt(Math.max(0, 1 - h * h)), hk = h / Math.max(1e-4, Math.hypot(L.x, L.z));
+        U.uFogSun.value.set(L.x * hk, vy, L.z * hk, day * Math.exp(-depth * 0.035) * smoothstep(0.02, 0.25, L.y) * (1 - gloom));
+        U.uFogSunCol.value.copy(sunCol).lerp(uc, 0.55).multiplyScalar(1.1);
+        this.dome.position.copy(cam.position);
+      }
+      const lightK = Math.exp(-depth * 0.028) * (1 - 0.9 * gloom);
       // red light is absorbed first with depth, then green
       this.sun.color.copy(sunCol).lerp(uc, 0.2);
       this.sun.color.r *= Math.exp(-depth * 0.07); this.sun.color.g *= Math.exp(-depth * 0.022); this.sun.color.b *= Math.exp(-depth * 0.016);
@@ -169,7 +207,7 @@ export class Atmosphere {
       const abyss = smoothstep(60, 140, depth);
       this.hemi.color.lerp(C('#24346e'), abyss * 0.6);
       this.hemi.groundColor.lerp(C('#141a3a'), abyss * 0.6);
-      this.hemi.intensity = lerp(0.5, 0.95, day) * lerp(0.35, 1, lightK) + 0.15;
+      this.hemi.intensity = (lerp(0.5, 0.95, day) * lerp(0.35, 1, lightK) + 0.15) * (1 - 0.72 * gloom);
       // caustics are focused sunlight: as strong as the light that makes them
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1);
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
