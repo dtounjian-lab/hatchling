@@ -135,7 +135,26 @@ only, staging worker only with `-c wrangler.next.jsonc`, silent tests, never `ma
    turtle and cloud fixes give a real reason to retest.
 
 Status of this list is kept here: update the line when an item is done.
-- [ ] 1 turtle models (agent running, `?turtle=v2` switch while it compares)  - [x] 2 surfacing wash  - [ ] 3 co-op world  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
+- Item 1 is with an agent (tag `[turtle]`): it builds `turtle_parts_v2.glb` and `tex/turtle_v2/` beside the old
+  files, compares turntables and in-game portraits through a `?turtle=v2` switch, and only replaces the old files
+  if v2 is clearly better. When it reports: look at its side-by-side images myself, run the playthrough, re-shoot
+  `docs/after` frames that show her, commit, deploy.
+- Item 3 is with an agent (tag `[world]`): host-simulated clock, clutch, gulls, crabs and sharks, host migration, a
+  `world` part in `tools/coop-test.mjs`, note at `tools/notes/coop-world.md`. It runs its own local room server on
+  8787 and must stop it. When it reports: run the whole `tools/coop-test.mjs` locally and on staging after deploy.
+- Item 4, plan (start only when 3 is in and tested):
+  - Daily missions for two: a "Today" card on the title, three small missions picked by the date (the same for
+    both players of a room and for a solo player), about ten minutes: one find in the freighter, one tune on the
+    trench jellyfish, a swim through marked places on the reef together, free the tangled ridley, a photograph of a
+    named animal (photo mode), eat so many of her diet. A free-roam day at sea (chapter IV rules without the growth
+    gates), stamps kept in localStorage and in the room.
+  - Shared reef: a garden site on the reef where the two plant cuttings earned from missions and the hunt; kept in
+    the room's Durable Object (it persists by room code) and in localStorage for solo; grows by real days.
+  - Follower hatchlings: two to four named hatchlings that trail the pair like ducklings, their look a mix of both
+    turtles' species. No chores.
+  - Field guide (shells, shark teeth, creatures met), photo scrapbook (photo mode keeps thumbnails), accessories.
+- Item 5 notes: boats kit is placed (`Boats.loadModels`) but only the shrimper; `boats.glb` has more hulls.
+- [ ] 1 turtle models (agent running, `?turtle=v2` switch while it compares)  - [x] 2 surfacing wash (deployed, bundle `index-af1BQYkV.js`)  - [ ] 3 co-op world (agent running)  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
 
 ## Phases
 
