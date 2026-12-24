@@ -1031,8 +1031,11 @@ class Game {
       const sp = P.vel.length();
       const f = P.forward();
       const side = new THREE.Vector3(f.z, 0, -f.x).normalize();
-      if ((sp > P.maxSpeed * 0.85 && P.pitch < -0.25) || P.dashT > 0 || P.inCurrent) {
-        for (let k = 0; k < 3; k++) {
+      // (a swimming turtle leaves no string of bubbles beside her: only the first beat of a dash tears a few loose,
+      // and a current carries the odd one past. A steady trail read as beads glued to her flippers)
+      const tear = P.dashT > 0 ? 0.5 : P.inCurrent ? 0.06 : 0;
+      if (tear > 0 && Math.random() < tear) {
+        for (let k = 0; k < 1; k++) {
           const s = k % 2 ? 1 : -1;
           const p = P.pos.clone().addScaledVector(side, s * P.size * rand(0.4, 0.7)).addScaledVector(f, -P.size * rand(0, 0.5));
           this.particles.bubbles.spawn(p.x, p.y, p.z, -f.x * sp * 0.3, -f.y * sp * 0.3, -f.z * sp * 0.3, rand(0.6, 1.2), rand(0.03, 0.06) + P.size * 0.02);

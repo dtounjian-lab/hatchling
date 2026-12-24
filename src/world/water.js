@@ -336,7 +336,9 @@ const FRAG = /* glsl */ `
     // (where there is little foam the walls of the cells go too: thin cover leaves scattered flecks, not the whole lattice)
     // (old foam never closes over: at its thickest it is still strands with dark water showing through. Only the
     // white of a wave that has just broken is solid, and that is drawn on its own)
-    #define LACE(a) mix(smoothstep(mix(1.0, 0.3, clamp((a) * raft, 0.0, 0.6)) - 0.16, mix(1.0, 0.3, clamp((a) * raft, 0.0, 0.6)) + 0.05, laceRaw), (a) * (a) * 0.18 * clamp(raft, 0.0, 1.0), laceFar)
+    // (a soft edge: foam thins away over a wide band of the pattern instead of being cut out of it, so a patch
+    // fades as its cover drops rather than breaking into shards from one frame to the next)
+    #define LACE(a) mix(smoothstep(mix(1.0, 0.3, clamp((a) * raft, 0.0, 0.6)) - 0.3, mix(1.0, 0.3, clamp((a) * raft, 0.0, 0.6)) + 0.12, laceRaw), (a) * (a) * 0.18 * clamp(raft, 0.0, 1.0), laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;

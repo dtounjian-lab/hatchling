@@ -132,7 +132,8 @@ export function createPost(renderer, scene, camera, skyfx) {
       G.get('uCon').value += (g.con - G.get('uCon').value) * Math.min(1, dt * 2);
       G.get('uGain').value.lerp(g.gain, Math.min(1, dt * 2));
       G.get('uLift').value.lerp(g.lift, Math.min(1, dt * 2));
-      G.get('uWobble').value += (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);
+      // (rises at once when the lens comes up through the surface, settles at its own pace)
+      G.get('uWobble').value = g.wobble > G.get('uWobble').value && g.wobble > 1 ? g.wobble : G.get('uWobble').value + (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);
       G.get('uGrain').value += ((g.grain || 0) - G.get('uGrain').value) * Math.min(1, dt * 2);
       G.get('uT').value = time;
       // a little less bloom underwater, where the shafts already glow

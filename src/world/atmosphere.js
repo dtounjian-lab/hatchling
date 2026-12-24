@@ -94,7 +94,13 @@ export class Atmosphere {
     // the real sky (SkyFX) supplies the sun, the moon and their light in one consistent set of units
     const real = (this.real = !!(sky && fx && fx.ready));
     const under = cam.position.y < surfaceY;
-    if (under !== this.underwater && this.grade) this.grade.cut = 2;
+    if (under !== this.underwater && this.grade) {
+      this.grade.cut = 2;
+      // (coming up, water runs off the lens for a moment: the picture swims and then steadies, instead of a clean
+      // cut from one world to the other)
+      if (!under) this.sheetT = 1;
+    }
+    this.sheetT = Math.max(0, (this.sheetT || 0) - dt / 0.55);
     this.underwater = under;
     U.uCamUnder.value = under ? 1 : 0;
     const z = cam.position.z;
@@ -253,7 +259,7 @@ export class Atmosphere {
       this.grade.sat = mixv(g0.sat, SUNSET.sat); this.grade.con = mixv(g0.con, SUNSET.con);
       this.grade.gain.set(mixv(g0.gain[0], SUNSET.gain[0]), mixv(g0.gain[1], SUNSET.gain[1]), mixv(g0.gain[2], SUNSET.gain[2]));
       this.grade.lift.set(mixv(g0.lift[0], SUNSET.lift[0]), mixv(g0.lift[1], SUNSET.lift[1]), mixv(g0.lift[2], SUNSET.lift[2]));
-      this.grade.wobble = 0; this.grade.grain = 0;
+      this.grade.wobble = 2.6 * this.sheetT * this.sheetT; this.grade.grain = 0;
       this.grade.exp = lerp(0.72, 1, smoothstep(0.1, 0.45, day));
       if (real) {
         // haze now comes from aerial perspective, ambient from the sky cube

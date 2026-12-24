@@ -72,7 +72,9 @@ export class Player {
   get breathCap() { return lerp(40, 115, this.growth) * this.species.stats.dive * 10; }
   get maxHealth() { return 100 * this.species.stats.health; }
   // (a hatchling's crawl is a scramble of a few body lengths a second: the beach is a long way for her)
-  get landMax() { return lerp(2.05, 2.1, this.growth) * Math.sqrt(this.species.stats.speed) * (this.eggs ? 0.85 : 1) * (this.trait ? this.trait.speed : 1); }
+  // (a grown turtle hauls a hundred kilos up the beach: slower than a hatchling's scramble in units a second, and far
+  // slower in body lengths. Still several times a real crawl, or the last chapter would be ten minutes of sand)
+  get landMax() { return lerp(2.05, 1.3, smoothstep(0.3, 1, this.growth)) * Math.sqrt(this.species.stats.speed) * (this.eggs ? 0.85 : 1) * (this.trait ? this.trait.speed : 1); }
 
   forward(out = new THREE.Vector3()) {
     const cp = Math.cos(this.pitch);
@@ -167,7 +169,12 @@ export class Player {
     }
     if (!(I.sprint && len > 0.01)) this.stamina = Math.min(1, this.stamina + dt / 2.5);
     this.landSpeed = damp(this.landSpeed, target, 7, dt);
-    const sp = this.landSpeed;
+    // a grown turtle does not glide: she heaves herself forward on each stroke and all but stops between them
+    // (a hatchling's quick scramble stays even). The pace over a whole stride is unchanged
+    const grownK = smoothstep(0.35, 1, this.growth);
+    const beat = this.species.gaitSync ? 1 : 2;
+    const heave = 1 + grownK * 0.62 * Math.sin(this.stroke * TAU * beat - 0.6);
+    const sp = this.landSpeed * heave;
     this.pos.x += Math.sin(this.yaw) * sp * dt + this.landDrift.x * dt;
     this.pos.z += Math.cos(this.yaw) * sp * dt + this.landDrift.z * dt;
     this.landDrift.set(0, 0, 0);
@@ -193,9 +200,10 @@ export class Player {
     this.pitch = damp(this.pitch, clamp(slopeA, -0.6, 0.6), 10, dt);
     this.climb = clamp(slopeA, -0.5, 0.7); // uphill is slow going, downhill a little quicker
     this.vel.set(Math.sin(this.yaw) * sp, 0, Math.cos(this.yaw) * sp);
-    const freq = this.digging ? 1.4 : sp / (this.size * 1.0);
-    this.stroke += dt * (freq + 0.2);
-    this.amp = damp(this.amp, this.digging ? 1 : clamp(sp / (this.landMax * 0.45), 0, 1), 8, dt);
+    // (strides a second: a hatchling takes three or four, a grown turtle one every two seconds or so)
+    const freq = this.digging ? 1.4 : this.landSpeed / (this.size * lerp(1.0, 1.15, grownK));
+    this.stroke += dt * (freq + 0.2 * (1 - 0.7 * grownK));
+    this.amp = damp(this.amp, this.digging ? 1 : clamp(this.landSpeed / (this.landMax * 0.45), 0, 1), 8, dt);
     this.roll = Math.sin(this.stroke * TAU * (this.species.gaitSync ? 1 : 2)) * 0.1 * this.amp;
     this.yawRate = 0;
     this.atSurface = true;

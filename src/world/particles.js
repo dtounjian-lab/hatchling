@@ -98,8 +98,9 @@ export class ParticlePool {
         varying float vA; varying vec3 vC;
         void main(){
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSize * uScale / max(0.1, -mv.z);
-          vA = aAlpha; vC = aColor;
+          // (a bubble drifting past the lens fades out instead of swelling into a ring that fills a corner of the frame)
+          gl_PointSize = min(aSize * uScale / max(0.1, -mv.z), 44.0);
+          vA = aAlpha * smoothstep(0.3, 1.4, -mv.z); vC = aColor;
           gl_Position = projectionMatrix * mv;
         }
       `,
