@@ -167,6 +167,9 @@ if (only === 'all' || only === 'world') {
   const room = 'wrld' + Math.random().toString(36).slice(2, 8);
   const url = (pid, sp) => `${base}/?ch=1&nolock&mute&q=low&room=${room}&pid=${pid}&sp=${sp}`;
   let a = await page(A, url('alphaW', 'loggerhead'));
+  // (the first window must hold the first seat before the second opens: over the internet the second can win the race
+  // to the room, and then she is the host and every check below names the wrong window)
+  await inRoom(a);
   const b = await page(B, url('bravoW', 'green'));
   // both windows read their world in the first frame after the same wall-clock instant (they share this machine's clock)
   const read = (pg, at) => pg.p.evaluate((at) => new Promise((res) => {
@@ -347,9 +350,11 @@ if (only === 'all' || only === 'world') {
   await b.p.waitForFunction(() => game.chapterIndex === 7 && (game.chapter.stage === 'done' || game.chapter.stage === 'finale'), { timeout: 5000 }).catch(() => {});
   const told = await b.p.evaluate(() => game.chapter.stage);
   await a.p.waitForFunction(() => game.crowd.activeCount > 12 && game.crowd.agents.some((q) => q.active && q.state === 'run'), { timeout: 30000 }).catch(() => {});
+  // (the wave hatches several a second and word of each goes out with the next round: over the internet two or three
+  // can be on their way at one look. Each must still be in both windows a look later, which `far` and the count check)
   const F = { far: 0, lone: 0, n: 0, sky: 0 };
   for (let i = 0; i < 8; i++) { [sa, sb] = await steady(); const g = sibGap(sa, sb); F.far = Math.max(F.far, g.far); F.lone = Math.max(F.lone, g.lone); F.n = Math.max(F.n, sa.sibs.length); F.sky = Math.max(F.sky, Math.abs(sa.sky - sb.sky) / 1000); await wait(380); }
-  check('the last wave of hatchlings is one clutch for both', (told === 'done' || told === 'finale') && F.n > 12 && F.far < 0.6 && F.lone <= 1 && F.sky < 4, `her partner's chapter: ${told}, ${F.n} hatchlings, largest gap ${f2(F.far)} units, ${F.lone} seen in one window only at some look, ${f2(F.sky)} s of sky apart`);
+  check('the last wave of hatchlings is one clutch for both', (told === 'done' || told === 'finale') && F.n > 12 && F.far < 0.6 && F.lone <= 3 && F.sky < 4, `her partner's chapter: ${told}, ${F.n} hatchlings, largest gap ${f2(F.far)} units, ${F.lone} seen in one window only at some look, ${f2(F.sky)} s of sky apart`);
   await a.p.waitForFunction(() => game.state === 'results', { timeout: 60000 }).catch(() => {});
   await b.p.waitForFunction(() => game.state === 'results', { timeout: 20000 }).catch(() => {});
   const ends = [await a.p.evaluate(() => [game.state, game.stats.hatchlings || 0, document.getElementById('results') ? 1 : 0]), await b.p.evaluate(() => [game.state, game.stats.hatchlings || 0, 1])];

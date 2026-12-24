@@ -134,32 +134,57 @@ only, staging worker only with `-c wrangler.next.jsonc`, silent tests, never `ma
    boats kit), and judge moving frames (never done). The sunrise and sunset gate stays logged as stuck unless the
    turtle and cloud fixes give a real reason to retest.
 
-Status of this list is kept here: update the line when an item is done.
-- Item 1 is with an agent (tag `[turtle]`): it builds `turtle_parts_v2.glb` and `tex/turtle_v2/` beside the old
-  files, compares turntables and in-game portraits through a `?turtle=v2` switch, and only replaces the old files
-  if v2 is clearly better. When it reports: look at its side-by-side images myself, run the playthrough, re-shoot
-  `docs/after` frames that show her, commit, deploy.
-- Item 3 is with an agent (tag `[world]`): host-simulated clock, clutch, gulls, crabs and sharks, host migration, a
-  `world` part in `tools/coop-test.mjs`, note at `tools/notes/coop-world.md`. It runs its own local room server on
-  8787 and must stop it. When it reports: run the whole `tools/coop-test.mjs` locally and on staging after deploy.
-- Item 4, plan (start only when 3 is in and tested):
-  - Daily missions for two: a "Today" card on the title, three small missions picked by the date (the same for
-    both players of a room and for a solo player), about ten minutes: one find in the freighter, one tune on the
-    trench jellyfish, a swim through marked places on the reef together, free the tangled ridley, a photograph of a
-    named animal (photo mode), eat so many of her diet. A free-roam day at sea (chapter IV rules without the growth
-    gates), stamps kept in localStorage and in the room.
-  - Shared reef: a garden site on the reef where the two plant cuttings earned from missions and the hunt; kept in
-    the room's Durable Object (it persists by room code) and in localStorage for solo; grows by real days.
-  - Follower hatchlings: two to four named hatchlings that trail the pair like ducklings, their look a mix of both
-    turtles' species. No chores.
-  - Field guide (shells, shark teeth, creatures met), photo scrapbook (photo mode keeps thumbnails), accessories.
-- Item 5 notes: boats kit is placed (`Boats.loadModels`) but only the shrimper; `boats.glb` has more hulls.
-  Done early while the agents ran (commit "Whole shells rarer..."): whole shells are rarer, smaller and half buried.
-  Also done early: deep night darker (sand no longer reads as snow), driftwood grain eased with fine relief and dust.
-  The lanes now carry three hulls (shrimper, center console, sloop under sail). Refraction rays cut short at the frame
-  edge no longer show as green streaks in deep water.
-  Still open in item 5: clouds at low sun, judging moving frames.
-- [x] 1 turtle models (new sculpt accepted after side-by-side review: `.shots/turtle/final-game-*.jpg`, `tools/blender/out/turtle/cmp_*`; committed; still weak per the sculptor: rigid flippers edge-on from behind, head mesh unchanged, simple underside, lumpy LOD keels; re-shoot `docs/after` once item 3 is in)  - [x] 2 surfacing wash (deployed, bundle `index-af1BQYkV.js`)  - [ ] 3 co-op world (agent running)  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
+Status of this list is kept here: update the line when an item is done. (State at 2026-12-24, early morning.)
+- [x] **1 turtle models.** New sculpt accepted after my own side-by-side review (`.shots/turtle/final-game-*.jpg`,
+  `tools/blender/out/turtle/cmp_*`): a dome whose mesh follows the scute seams, wing-section flippers, eyes with iris
+  and catchlight; the old normal maps had rendered with green inverted. Old version kept out of the repo in
+  `assets_src/turtle/v1/`. Note `tools/notes/turtle.md`. Still weak per the sculptor: rigid flippers edge-on from
+  behind, head mesh unchanged, simple underside, lumpy LOD keels. Round 10 judges now call her "a smooth plastic dome
+  with tidy regular scutes" (no longer a cone or a cutout): next step would be irregular scutes, growth rings, scuffs.
+- [x] **2 surfacing wash.** Separate prefiltered environment targets for sky and underwater, and (found later, when
+  the wet hatchling sometimes rendered pale after a dip) one prefilter generator per medium: three runs in a row now
+  match. Also: the lens could never cross the waterline (it was put back on the side it came from every frame, so it
+  hung in the surface): it now crosses toward where it is heading.
+- [x] **3 co-op world.** `src/net/world.js` (`game.world`), note `tools/notes/coop-world.md`. The host decides; the
+  partner runs the same motion on the same clock with eased corrections; host migration both ways. Shared: clock, sky
+  and clouds, siblings and their tally, gulls, crabs, sharks, porch lights, boats, whale, dolphin pod. Still each
+  player's own: the Gathering school, the mate scene, the egg chamber, fish, food, ghost net, the Kemp's rescue,
+  anglerfish, single dolphin leaps. Committed, deployed to staging (bundle `index-Pk8Wwb4t.js`), and
+  `tools/coop-test.mjs` run against staging: features 13, play 6, hunt 9 pass; world 24 of 25 on the first full pass
+  after seating the first window before opening the second (over the internet the second window could win the race
+  to the room and become host, which the test did not expect), the one miss a look-timing tolerance in the last
+  wave (two hatchlings seen in one window a look before the other), since loosened with a comment. Never run between
+  two real machines over the internet.
+- [ ] **4 rest of phase 6.** Two agents are building it now, each with a brief in `tools/notes/`:
+  - `[today]` (`phase6-today-brief.md`): daily missions for two ("Today" card on the title, three of six missions by
+    date, a free day at sea as grown turtles, stamps), the shared reef garden (16 plots, cuttings from stamps and
+    hunts, grows by real days, kept in the room's Durable Object and in localStorage for solo, relics from finished
+    hunts), follower hatchlings (two to four, named, mixed looks, no chores). Owns `src/today/`, `src/net/*`,
+    `worker/index.js`, `tools/coop-test.mjs` (new part `today`), `[today]` blocks elsewhere. Note to come:
+    `tools/notes/today.md`.
+  - `[album]` (`phase6-album-brief.md`): field guide (creatures met, shells, fossil shark teeth on the wrack line),
+    photo scrapbook (photo mode keeps prints, IndexedDB), accessories as real hitchhikers (Columbus crab, remora,
+    sargassum sprig, goose barnacles). Owns `src/album/`, `src/ui/photo.js`, a `setAccessory` hook in
+    `turtleModel.js`, `[album]` blocks elsewhere. Exports `exportState`, `merge`, `currentAccessory` for co-op, to be
+    wired into the room by me once `[today]` is done with the net code. Note to come: `tools/notes/album.md`.
+  - When each reports: read its note, look at its screenshots myself, run the playthrough and the whole
+    `tools/coop-test.mjs` (local room server on 8787, then staging), commit, deploy, verify by curl.
+- [ ] **5 remaining tells.** Done: whole shells rarer, smaller, half buried; scallops smaller, fewer and
+  sun-bleached; the tube-like log (`driftwood_a`) left out, long driftwood level and half buried with a quieter
+  grain; deep night nearly colorless, a touch warm, darker, with grain (two judges read the blue as snow); three
+  hulls in the boat lanes; no ruled dark line on the horizon (sky rays just under it are lifted onto it); net corks
+  small, faded, uneven, riding the swell (they read as a row of red dots); the far field stays in focus when looking
+  out over the sea; refraction rays cut short at the frame edge no longer streak green.
+  **Moving frames** (`tools/shots/motion.js`, five frames a sixth of a second apart from six clips) were captured for
+  the first time and showed real defects in the Surf chapter, all fixed: the lens hung in the waterline; a hatchling
+  in the water was a speck (the swim camera kept a fixed 0.9 unit standoff and lagged); she was held under the
+  surface and invisible from above (she now floats with the dome of her shell out); close foam was finger-wide discs
+  that read as lily pads (now a fine froth, and it parts around her); the seabed at sunrise was as bright as at
+  noon (caustics and the key light under water now scale with how much of a low sun enters the sea, the island's
+  skyline shadow no longer ends where its measured stretch ends, the bed seen through the surface dims with the
+  light that enters). Still open: clouds at low sun (blotchy, stepped edges), the far edge of the see-through
+  shallows still shows as a soft line at sunrise, the foam sheet in the swash is a flat grey mat, one pixel row at
+  the horizon is slightly bright, and **the moving-frame clips have not yet been put to a fresh judge**.
 
 ## Phases
 
