@@ -223,12 +223,13 @@ const STAGES = [
     for (let i = 0; i < 16; i++) { I.keys.add('Space'); await run(1); if (G.chapter.stage === 'done') break; }
     I.keys.delete('Space');
   },
-  async (G, P, I, run) => { for (let i = 0; i < 14 && G.state !== 'results'; i++) { await run(3); await real(1500); } },
+  async (G, P, I, run) => { for (let i = 0; i < 40 && G.state !== 'results'; i++) { await run(3); await real(1000); } },
 ];
 export async function play(game, budgetMs = 35000) {
   const G = game, P = G.player, I = G.input;
   const st = (window.__play = window.__play || { stage: 0, log: [] });
-  const run = async (sec) => { for (let t = 0; t < sec; t += 0.25) { G.step(0.25); await real(3); } };
+  // (between chapters the screen is dark and the game settles by itself: wait for it, as a player would)
+  const run = async (sec) => { for (let t = 0; t < sec; t += 0.25) { while (G.frozen) await real(50); G.step(0.25); await real(3); } };
   const tap = async () => { I.pressed.add('Space'); G.step(1 / 60); await real(5); await run(0.2); };
   // step until the given chapter is active (fades run on wall time, so give them real time too)
   const until = async (ch, each) => { for (let i = 0; i < 160 && G.chapterIndex !== ch; i++) { if (each) each(); await run(0.25); await real(40); } };

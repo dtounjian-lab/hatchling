@@ -253,7 +253,7 @@ if (only === 'all' || only === 'world') {
   const secs = (Date.now() - t0) / 1000;
   check('the swash front is at the same place at the same moment', W.swash < 0.25, `largest gap ${f2(W.swash)} units over ${W.n} looks, clocks at most ${Math.round(W.clock * 1000)} ms apart`);
   // (the sky runs about a minute for every second of her crawl, in pulses with her strokes: a tenth of a second is six seconds of sky)
-  check('the sky turns with the run in both windows alike', W.sky < 12 && sa.sky - sky0 > 60000, `${Math.round((sa.sky - sky0) / 1000)} s of sky went by, the two at most ${f2(W.sky)} s apart`);
+  check('the sky drifts slowly, and alike in both windows', W.sky < 2 && sa.sky - sky0 > 0 && sa.sky - sky0 < 120000, `${Math.round((sa.sky - sky0) / 1000)} s of sky went by, the two at most ${f2(W.sky)} s apart`);
   // (one that a gull has just flown off with is gone a twentieth of a second sooner in the window that decides: never for two looks running)
   check('every sibling is within 0.6 units in both windows through ten seconds of the run', W.sib < 0.6 && !W.lone.some((n, i) => n > 1 || (n && W.lone[i + 1])), `largest gap ${f2(W.sib)} units, ${sa.sibs.length} siblings, in another state ${W.sibState} of ${W.sibN} looks, in one window only ${W.lone.filter(Boolean).length} of ${W.lone.length} looks`);
   {
