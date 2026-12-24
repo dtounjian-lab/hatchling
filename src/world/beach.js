@@ -448,5 +448,5 @@ export function createBeach(scene) {
     return true;
   }
 
-  return { group, obstacles, pit, pitMat, shimmer, shimmerMat, lures, setLure, loadBackdrop, hideOldGrass() { grass.visible = false; } };
+  return { group, obstacles, pit, pitMat, shimmer, shimmerMat, lures, setLure, loadBackdrop, hideOldGrass() { grass.visible = false; }, hideOldSeagrass() { sg.visible = false; } };
 }

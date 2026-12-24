@@ -146,7 +146,8 @@ float causticPattern(vec2 p, float t){
 }
 uniform sampler2D uCausticTex; uniform float uCausticMode; uniform vec3 uCausticDir; uniform float uCausticL; uniform float uCausticLod;
 vec3 causticsAt(vec3 wp, vec3 n){
-  if (wp.y > -0.06) return vec3(0.0);
+  // (nothing to compute above the water, or on a tier that has switched them off)
+  if (wp.y > -0.06 || uCaustic < 0.002) return vec3(0.0);
   float depth = max(0.0, -wp.y);
   // sunlight loses red first, then green, on its way down
   // (and only below the swash line, so dry sand at the water's edge stays clean)

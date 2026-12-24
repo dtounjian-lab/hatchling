@@ -445,6 +445,8 @@ class Game {
         await this.reef.load(T, this.worldSeed, { terrain: this.terrain, camera: this.camera, players: this.players, renderer: R }); // [reef]
         // her rock is solid: the turtle, the camera, the fish and the food all keep out of it
         for (const c of this.reef.solids || []) addCollider(c.x, c.y, c.z, c.r);
+        // (the reef brings its own meadows: the old stand-in blades go)
+        this.beach.hideOldSeagrass();
         if (this.food.settle) this.food.settle();
       }],
       ['boats', () => this.boats.loadModels()],
@@ -774,6 +776,8 @@ class Game {
   }
 
   applyTier(t) {
+    // (the Low tier has no caustics map, and the procedural stand-in costs more than the whole reef: none at all there)
+    if (this.atmos) this.atmos.causticK = t.caustics ? 1 : 0;
     this.tier = t;
     this.ocean.configure(t.cascades, t.fftN);
     this.caustics.configure(t);
@@ -867,6 +871,15 @@ class Game {
     if (this.wreck) this.wreck.update(dt, camPos); // [wreck]
     const realSky = this.skyClock.on && this.skyfx.ready;
     if (realSky) this.skyfx.update(dt, this.skyClock.ms, camPos.y < surfY);
+    // under the sea and away from the shore nothing that stands on the beach can be seen: do not draw it
+    // (dune plants, driftwood, shells and houses are a million triangles on High)
+    {
+      const land = !(camPos.y < surfY - 0.4 && camPos.z < -45);
+      if (land !== this.landShown) {
+        this.landShown = land;
+        for (const g of [this.beach && this.beach.group, this.debris && this.debris.group, this.landmarks && this.landmarks.group]) if (g) g.visible = land;
+      }
+    }
     this.atmos.gloomTarget = camPos.y < -18 ? gloomAt(camPos.x, camPos.y, camPos.z) : 0;
     if (this.jellyLamps) {
       const gl = this.atmos.gloom || 0, L = gl > 0.05 && this.jellies && this.jellies.lights ? this.jellies.lights(camPos, 2) : null;
