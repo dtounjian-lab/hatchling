@@ -95,8 +95,8 @@ Co-op design notes to honor while building phases 1 to 4:
 - [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
 - [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water (built; 5 judge rounds each, gate not passed: see status)
 - [ ] 3. Hatching and the beach run, playable and fun (in progress: lantern egg, climb toward a growing circle of sky, clutch of 44, slower crawl, breather after an escape)
-- [ ] 4. Sunset return, dusk, nesting
-- [ ] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows)
+- [ ] 4. Sunset return, dusk, nesting (basics in: body pit and egg chamber pressed into the sand, closer camera, readable night; polish list in Known problems)
+- [x] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows). Live on staging and tested there: see "Phase 4b status"
 - [ ] 5. Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, coral, tight spaces) and the dark jellyfish stretch leading to it
 - [ ] 6. In order: (1) two-player treasure hunt, (2) jellyfish music, then (3) daily missions, (4) shared reef, (5) follower hatchlings, (6) field guide / scrapbook / accessories
 - [ ] 7. Performance, all species, final polish (plus fun pass, audio, photo mode where not already done)
@@ -145,13 +145,45 @@ Loading gotchas learned the hard way:
 
 - Staging: https://hatchling-next.my-labs.workers.dev (first deploy 2026-12-23 22:05, pipeline check only; phase 1 deploy verified:
   root and assets 200, private paths 404, live `hatchling` still on its old bundle).
-  Once co-op ships, deploy with the room server config instead: `npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`.
+  **Since 2026-12-24 staging is deployed with the room server config, always:**
+  `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
+  (the plain `--name hatchling-next` deploy would drop the co-op server). Last deploy: commit 5d43e15, bundle `index-CPn22qSG.js`;
+  `/` and `/room/health` 200; `/.wrangler/...`, `/wrangler.jsonc`, `/wrangler.next.jsonc`, `/worker/index.js`, `/.ref/1.webp`, `/PROGRESS.md` 404;
+  live `hatchling` still `index-fZxJQt2t.js`.
 - Co-op plumbing exists and passes `node tools/coop-test.mjs` against `npx wrangler dev -c wrangler.next.jsonc --port 8787`
   (worker/index.js Durable Object `Room`, src/net/net.js, src/net/remotePlayer.js, `?room=<code>` in the URL). Chapter, world and
   rescue syncing are phase 4b work.
   `npm run build && npx --yes wrangler@latest deploy --name hatchling-next`, then curl `/`, an asset, and confirm
   `/.wrangler/...`, `/wrangler.jsonc`, `/.ref/1.webp` return 404. The live `hatchling` worker must keep its old bundle
   (`assets/index-fZxJQt2t.js` as of 2026-12-23).
+
+## Phase 4b status: co-op slice (done, on staging)
+
+How it works (`src/net/coop.js`, on top of `net.js`, `remotePlayer.js` and the `Room` Durable Object in `worker/index.js`):
+- **Invitation.** "Play together" on the title makes an 8 character room code, puts it in the address bar and shows the
+  link with a copy button. Whoever opens that link is in the same private room. No accounts. Two seats; a third visitor
+  is told the room is full. "Live it again" on the results screen keeps the room.
+- **Each player owns her own turtle** (15 Hz snapshots, drawn 110 ms in the past and interpolated). Name and species are
+  sent again when the game begins, so a change on the title screen reaches the partner.
+- **One chapter for the room.** The room stores `ch`. Whoever moves on takes the other along; a late joiner or a reload
+  starts in the room's chapter (never backward). When one life ends, the other sees the ending too.
+- **Rescue.** Grabbed by a crab or gull, or tangled in a net: her partner gets a toast, swims or crawls to her and taps
+  Space. A grab lasts 2.4 times longer when a partner is in the room, so there is time to get there.
+- **Hold flippers.** Both hold F while close in the water: 32 percent faster, with a bubble heart the first time.
+- **Talk.** 1 chirp, 2 spin (a barrel roll), 3 a heart drawn in bubbles. These work alone too.
+- Solo play runs the same code with the room switched off; the solo scripted playthrough still passes.
+
+Test: `node tools/coop-test.mjs <base>` opens two real Chrome windows. 19 checks, all pass against
+`npx wrangler dev -c wrangler.next.jsonc --port 8787` and against https://hatchling-next.my-labs.workers.dev
+(2026-12-24): each sees the other as her species, side by side at the start, smooth remote motion (largest step per frame
+0.04 units over 3 s), heart and spin cross over, crab rescue, net seen, chapter follow, flippers, reload into the same
+seat and chapter, clean leave, then one window plays all eight chapters while the other is carried to the results
+screen, zero page errors.
+
+Not done in this slice (honest list): the world itself is not host-simulated yet, so crabs, gulls, boats, sharks and
+siblings are each player's own (the two see different predators); sky type and clock are per player (seeded the same,
+but not synced after a reload); no voice or text; the second window in the test follows rather than plays; touch
+controls have no F or emote buttons.
 
 ## Phase 2 status: sky, sunrise, sunset (integrated; judge gate not yet passed)
 
@@ -255,7 +287,7 @@ First load on staging (chapter 1, High): 74 requests, 33.7 MB transferred (budge
 - Triangle count on High at the beach is far too high (11.75 M measured before the chips and backdrop went in): phase 7.
 - `public/assets` is about 55 MB in total; first-load budget (40 MB) needs the underwater kits and unused species
   textures deferred (turtle textures alone are 15 MB, only the chosen species loads at start).
-- README still tells the old moonlit story and says everything is procedural: rewrite with the chapter texts in phase 2/3.
+- Title screen on Medium at night: the clouds are noisy and blocky behind the wordmark (first impression). Check High and pick a calmer sky for the title.
 - Crab legs have no visible joints up close (model); gulls far away smear under the focus blur.
 - Dusk and blue hour are still too purple.
 - Boats kit (`boats.glb`) is not placed yet: the ocean chapters still use the old box boats.
