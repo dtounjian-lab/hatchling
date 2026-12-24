@@ -161,7 +161,7 @@ export class Debris {
         const x = (ix + rnd()) * cell, z = (iz + rnd()) * cell;
         const pick = rnd() * totalW, r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
         // far cells keep only the first few of the same sequence, so nothing pops as she nears
-        if (z < 2.2 || z > 82 || Math.abs(x) > 60) continue;
+        if (z < 2.2 || z > 82 || Math.abs(x) > 60 || (x * x + (z - 58) * (z - 58) < 5.5)) continue;
         const sh = shellMask(x, z), wr = wrackMask(x, z), dm = dampMask(x, z);
         let acc = 0, ti = 0;
         for (; ti < this.types.length - 1; ti++) { acc += this.types[ti].w; if (pick < acc) break; }
@@ -189,3 +189,85 @@ export class Debris {
   }
 }
 const smoothZ = (z) => clamp((z - 40) / 20, 0, 1);
+
+// ---------------------------------------------------------------- landmarks
+// Scanned rocks, driftwood and the best shells, placed once from the world seed. To a
+// hatchling they are terrain: cover from the air, things to go around, places to rest.
+// [file, how many, longest side in world units (min, max), where, buried fraction]
+const LANDMARKS = [
+  ['rock_a', 9, [0.9, 2.6], 'outcrop', 0.22], ['rock_b', 9, [0.8, 2.2], 'outcrop', 0.22], ['rock_c', 8, [0.7, 2.4], 'outcrop', 0.25],
+  ['driftwood_a', 5, [3.0, 6.5], 'wrack', 0.18], ['driftwood_b', 5, [2.4, 5.5], 'upper', 0.2], ['driftwood_c', 5, [2.0, 4.5], 'wrack', 0.15],
+  ['shell_cockle', 7, [0.38, 0.6], 'shells', 0.18], ['shell_scallop', 7, [0.34, 0.55], 'shells', 0.12], ['shell_scallop_b', 6, [0.3, 0.5], 'shells', 0.12],
+  ['shell_olive', 6, [0.3, 0.45], 'shells', 0.25], ['shell_crown_conch', 5, [0.5, 0.8], 'shells', 0.2], ['shell_junonia', 2, [0.55, 0.75], 'shells', 0.2],
+  ['shell_sand_dollar', 5, [0.45, 0.6], 'damp', 0.3], ['shell_starfish', 4, [0.7, 1.0], 'damp', 0.15], ['shell_sea_biscuit', 3, [0.6, 0.8], 'shells', 0.25],
+  ['shell_spider_conch', 2, [0.8, 1.1], 'shells', 0.2], ['shell_thorny_oyster', 3, [0.5, 0.7], 'shells', 0.2], ['horseshoe_crab', 2, [1.4, 1.9], 'wrack', 0.12],
+];
+
+export class Landmarks {
+  constructor(scene, seed = 1) {
+    this.scene = scene;
+    this.seed = seed;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.items = []; // { x, z, r, h, cover }
+  }
+
+  // obstacles and cover are the game's shared lists; both are appended to
+  async build(obstacles, cover) {
+    const rnd = mulberry32(this.seed * 31 + 7);
+    const r = (a, b) => a + (b - a) * rnd();
+    // rock outcrops along the run (never on the nest)
+    const outcrops = [];
+    for (let i = 0; i < 7; i++) outcrops.push([r(-26, 26), 9 + i * 6.2 + r(-2, 2)]);
+    let oi = 0;
+    for (const [file, count, size, where, sink] of LANDMARKS) {
+      if (!(await Assets.exists(`models/${file}.glb`))) continue;
+      const g = await Assets.model(file);
+      let src = null;
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+      if (!src) continue;
+      const geo = src.geometry.clone().applyMatrix4(src.matrixWorld);
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox;
+      // rest on its base, centered
+      geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+      const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, ly = bb.max.y - bb.min.y, len = Math.max(lx, lz);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : 0.3, h: ly * 0.3 }), count);
+      mesh.frustumCulled = false;
+      mesh.userData.shadowDone = true; mesh.castShadow = true; mesh.receiveShadow = true;
+      for (let i = 0; i < count; i++) {
+        let x = 0, z = 0;
+        for (let tries = 0; tries < 30; tries++) {
+          if (where === 'outcrop') { const c = outcrops[oi++ % outcrops.length]; const a = r(0, 6.28), d = r(0, 2.4); x = c[0] + Math.cos(a) * d; z = c[1] + Math.sin(a) * d; }
+          else if (where === 'wrack') { x = r(-46, 46); z = 12.5 + r(-1.6, 1.6); for (let k = 0; k < 8 && wrackMask(x, z) < 0.5; k++) z = 9 + r(0, 8); }
+          else if (where === 'upper') { x = r(-46, 46); z = r(28, 68); }
+          else if (where === 'damp') { x = r(-44, 44); z = r(4.5, 9.5); }
+          else { x = r(-44, 44); z = r(6, 56); for (let k = 0; k < 10 && shellMask(x, z) < 0.55; k++) { x = r(-44, 44); z = r(6, 56); } }
+          // keep the nest and its first few meters clear
+          if (Math.hypot(x, z - 58) < 5) continue;
+          if (!this.items.some((it) => Math.hypot(it.x - x, it.z - z) < it.r + 0.4)) break;
+        }
+        const s = r(size[0], size[1]) / len;
+        const yaw = r(0, 6.28);
+        const y = beachY(x, z) - ly * s * sink;
+        _q.setFromEuler(_e.set(r(-0.12, 0.12), yaw, r(-0.12, 0.12), 'YXZ'));
+        _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s));
+        mesh.setMatrixAt(i, _m);
+        const rad = Math.max(lx, lz) * s * 0.5, h = ly * s * (1 - sink);
+        this.items.push({ x, z, r: rad, h, file });
+        if (h > 0.14) {
+          // collision: circles along the long axis
+          const long = lx > lz ? [Math.cos(yaw), -Math.sin(yaw)] : [Math.sin(yaw), Math.cos(yaw)];
+          const half = Math.max(lx, lz) * s * 0.5, wide = Math.min(lx, lz) * s * 0.5;
+          const n = Math.max(1, Math.round(half / Math.max(wide, 0.2)));
+          for (let k = -n + 1; k <= n - 1; k++) obstacles.push({ x: x + long[0] * (k / n) * (half - wide * 0.5), z: z + long[1] * (k / n) * (half - wide * 0.5), r: wide * 0.8 });
+          if (h > 0.3) cover.push({ x, z, r: rad + 0.45 });
+        }
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      this.group.add(mesh);
+    }
+    return this.items.length;
+  }
+}

@@ -51,7 +51,7 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(shafts);
   const exposure = new ExposurePass();
   composer.addPass(exposure);
-  const dof = new DepthOfFieldEffect(camera, { focusDistance: 4, focusRange: 6, bokehScale: 1.2, resolutionScale: 0.5 });
+  const dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 4, worldFocusRange: 30, bokehScale: 1.0, resolutionScale: 0.5 });
   dof.target = new THREE.Vector3();
   const bloom = new BloomEffect({ intensity: 1.05, luminanceThreshold: 0.72, luminanceSmoothing: 0.28, mipmapBlur: true, radius: 0.72 });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
@@ -91,7 +91,8 @@ export function createPost(renderer, scene, camera) {
       const eu = exposure.uniforms.uComp;
       eu.value += ((g.exp ?? 1) - eu.value) * Math.min(1, dt * 1.5);
       dof.target.copy(focusPos);
-      dof.cocMaterial.focusRange = focusRange;
+      // world units: everything within this range of her stays sharp; only the far background softens
+      dof.cocMaterial.worldFocusRange = focusRange;
     },
     render(dt) { composer.render(dt); },
     setSize(w, h) { composer.setSize(w, h); },

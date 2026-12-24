@@ -132,6 +132,20 @@ Co-op design notes to honor while building phases 1 to 4:
 
 ## Next
 
+- Also done since: surf rework in `src/world/water.js` (oblique crests `crestOffset(x)`, per-wave height `setAmp(n)`,
+  `surfWave(x,z,t)`; swash reach follows wave size; fine surf strip mesh 160 x 75 m at 0.25 m rows; bubble foam texture;
+  stranded foam lines on the sand; caustics no longer draw at the waterline; slope-biased reflections). JS and GLSL
+  wave functions were changed together: keep them in sync (GLSL_WAVES in water.js, GLSL_SWASH in shared.js, swashWet in terrain.js).
+- Hatching (ch 0) rewritten in first person: `src/world/nestInterior.js` (egg interior with tear, nest chamber with
+  roof hole), head camera (`rig.view = 'first'`, `rig.noClip` underground, `atmos.interior` cuts sky light).
+  Needs an art pass once the new turtle, eggs and eggshell props are in.
+- `src/creatures/beachLife.js` rewritten: no people; crabs (hidden, peek, threat, charge, hold/drag, retreat) at
+  the burrows stamped in the sand; gulls (away, patrol, hover, dive, balk, hold, rise, plus loafers at the waterline
+  that flush); cover list defeats gulls; rigged GLB actors when `gull.glb` / `ghost_crab.glb` exist, primitives otherwise.
+  Run chapter shows "Siblings N of M" and reports losses nearby.
+- `Landmarks` (debris.js): scanned rocks, driftwood and big shells placed from the world seed; they add obstacles and cover.
+- `game.players` exists (local first); `game.worldSeed` seeds dressing; new code takes target lists, not "the player".
+
 - Phase 1 remaining: swap in props kit, rocks/driftwood/shell scans; new turtle parts; gull and crab models and a
   rewritten beachLife (no people); dune line (sea oats, fence, nest stakes); shoreline (camera above swash, foam lines);
   sparkle on sand; then judge rounds (5+) with fresh image-only subagents against .ref.

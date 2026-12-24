@@ -76,18 +76,7 @@ export function createBeach(scene) {
     [-3.5, 44, 6.5, 0.4], [4.8, 31, 5.0, -0.5], [-6, 20, 7, 0.2], [2.4, 12, 4.2, 1.2], [9, 52, 8, -0.2], [-10, 36, 5.5, 0.9],
   ];
   const obstacles = [];
-  const logMesh = new THREE.InstancedMesh(logGeo, woodMat, logs.length);
-  logs.forEach(([x, z, len, rot], i) => {
-    _p.set(x, groundHeight(x, z) + 0.05, z);
-    _q.setFromEuler(_e.set(0, rot, 0.05));
-    _m.compose(_p, _q, _s.set(len, 1, 1));
-    logMesh.setMatrixAt(i, _m);
-    // collision: a few circles along the log
-    const dx = Math.cos(rot), dz = -Math.sin(rot);
-    for (let k = -2; k <= 2; k++) obstacles.push({ x: x + dx * (k / 4) * len, z: z + dz * (k / 4) * len, r: 0.5 });
-  });
-  logMesh.computeBoundingSphere();
-  group.add(logMesh);
+  // (driftwood is now scanned: see Landmarks in debris.js)
 
   // Decorative seagrass meadows in the shallows and reef sand
   const sgMat = std({ color: 0xffffff, roughness: 0.7, side: THREE.DoubleSide }, { key: 'seagrassDecor', caustics: 0.9, vertexTransform: sway(0.35, 1.4) });

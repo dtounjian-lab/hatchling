@@ -12,7 +12,7 @@ import { SPECIES, speciesById, FOODS, dietGuide } from './species.js';
 import { createTerrain, groundHeight, beachY, setPitSource, WORLD, ZONES, zoneIndexAt } from './world/terrain.js';
 import { loadSand, setSandScale, TrackMap } from './world/sand.js';
 import { Assets } from './core/assets.js';
-import { Debris } from './world/debris.js';
+import { Debris, Landmarks } from './world/debris.js';
 import { NestInterior } from './world/nestInterior.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
@@ -166,6 +166,8 @@ class Game {
       await nextFrame();
     }
     await this.debris.loadKit();
+    this.landmarks = new Landmarks(S, this.worldSeed);
+    await this.landmarks.build(this.obstacles, this.cover);
     await this.beachLife.loadModels();
     this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
@@ -688,7 +690,9 @@ class Game {
       u.uColor.value.copy(U.uSunColor.value).multiplyScalar(0.62 * sunK * lerp(0.55, 1, smoothstep(2, 9, depth)));
     }
     this.godrays.update(cam, sh.active ? 0 : rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size);
-    this.post.update(dt, time, this.atmos.grade, P.pos, P.size * 6 + 5, under ? 0.72 : lerp(0.72, 1.15, this.day));
+    const onLand = P.mode === 'land' || P.mode === 'locked';
+    this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? 26 + P.size * 30 : P.size * 12 + 14, under ? 0.72 : lerp(0.72, 1.15, this.day));
+    this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? 0.7 : 1.0;
     this.post.ao.radius = clamp(P.size * 0.55, 0.14, 1.4);
 
     const underPlayer = P.mode === 'swim';
