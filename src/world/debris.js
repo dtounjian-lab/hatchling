@@ -72,8 +72,10 @@ const SCATTER = [
   ['shell_coquina_a', 5, 'damp', 0.1, 0.4], ['shell_coquina_b', 6, 'shell', 0.1, 0.4],
   ['shell_broken_a', 3, 'shell', 0.4, 0.2, 0.55], ['shell_broken_b', 3, 'shell', 0.4, 0.2, 0.55], ['shell_broken_c', 2.5, 'shell', 0.4, 0.25, 0.65],
   ['pebble_e', 1.0, 'any', 0.45, 0.25, 0.7], ['pebble_f', 1.2, 'any', 0.45, 0.25, 0.8], ['pebble_c', 0.4, 'shell', 0.5, 0.25, 0.5], ['pebble_d', 0.3, 'shell', 0.5, 0.25, 0.5],
-  ['shell_jingle', 1.6, 'shell', 0.1, 0.4], ['shell_cockle', 0.5, 'shell', 0.2, 0.6, 0.8], ['shell_scallop', 0.5, 'shell', 0.15, 0.5, 0.8],
-  ['shell_auger', 0.8, 'shell', 0.2, 1.2], ['shell_olive', 0.5, 'shell', 0.25, 1.2],
+  // (whole shells are the rare find among the hash, and the sand has half swallowed most of them: several big
+  // clean shells lying proud in one frame read as props set out on a table)
+  ['shell_jingle', 1.2, 'shell', 0.2, 0.4], ['shell_cockle', 0.28, 'shell', 0.42, 0.6, 0.72], ['shell_scallop', 0.28, 'shell', 0.4, 0.5, 0.72],
+  ['shell_auger', 0.45, 'shell', 0.4, 1.2, 0.85], ['shell_olive', 0.3, 'shell', 0.42, 1.2, 0.85],
   ['shell_whelk', 0.12, 'wrack', 0.25, 0.8, 0.8], ['shell_conch', 0.08, 'wrack', 0.25, 0.8, 0.8], ['sand_dollar', 0.15, 'damp', 0.3, 0.1, 0.8],
   ['eggshell_piece_a', 0, 'none', 0.1, 0.5],
   ['sargassum_sprig', 2.2, 'wrack', 0.05, 0.1],
