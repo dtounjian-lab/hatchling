@@ -11,6 +11,9 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+// on the sand a hatchling carries her head high
+const HEAD_UP = { x: -0.34, y: 0, z: 0 };
+const _hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.34, 0, 0, 'YZX')), _ev = new THREE.Vector3();
 const _c = new THREE.Color();
 
 export class TurtleCrowd {
@@ -136,19 +139,23 @@ export class TurtleCrowd {
       flipperPose(a.mode, a.phase, a.amp, a.glide, a.turn, a.sp.gaitSync, P);
       this.setPart(this.shells[this.shells[a.sp.id] ? a.sp.id : 'loggerhead'], i, _b, r.shell.p, null, r.shell.s);
       this.setPart(M.flesh, i, _b, r.shell.p, null, r.shell.s);
-      this.setPart(this.heads[a.sp.headType === 'hooked' ? 'hooked' : 'normal'], i, _b, r.head.p, null, r.head.s);
+      const hp0 = r.head.p, land = a.mode === 'land' ? 1 : 0;
+      this.setPart(this.heads[a.sp.headType === 'hooked' ? 'hooked' : 'normal'], i, _b, land ? [hp0[0], hp0[1] + 0.035, hp0[2] - 0.01] : hp0, land ? HEAD_UP : null, r.head.s);
       this.setPart(M.tail, i, _b, r.tail.p, null, r.tail.s);
-      this.setPart(M.ffR, i, _b, r.ff.p, P.fR, r.ff.s);
+      this.setPart(M.ffR, i, _b, r.ff.p, P.fR, [r.ff.s, r.ff.s * r.ff.thick, r.ff.s]);
       _e.set(P.fL.x, -P.fL.y, -P.fL.z);
-      this.setPart(M.ffL, i, _b, [-r.ff.p[0], r.ff.p[1], r.ff.p[2]], _e.clone(), r.ff.s);
-      this.setPart(M.rfR, i, _b, r.rf.p, P.rR, r.rf.s);
+      this.setPart(M.ffL, i, _b, [-r.ff.p[0], r.ff.p[1], r.ff.p[2]], _e.clone(), [r.ff.s, r.ff.s * r.ff.thick, r.ff.s]);
+      this.setPart(M.rfR, i, _b, r.rf.p, P.rR, [r.rf.s, r.rf.s * r.rf.thick, r.rf.s]);
       _e.set(P.rL.x, -P.rL.y, -P.rL.z);
-      this.setPart(M.rfL, i, _b, [-r.rf.p[0], r.rf.p[1], r.rf.p[2]], _e.clone(), r.rf.s);
+      this.setPart(M.rfL, i, _b, [-r.rf.p[0], r.rf.p[1], r.rf.p[2]], _e.clone(), [r.rf.s, r.rf.s * r.rf.thick, r.rf.s]);
       // eyeballs in the head's sockets: head offset and scale applied to the socket center and radius
-      const hp = r.head.p, hs = r.head.s, E = EYE[a.sp.headType === 'hooked' ? 'hooked' : 'normal'];
+      const hp = land ? [hp0[0], hp0[1] + 0.035, hp0[2] - 0.01] : hp0, hs = r.head.s, E = EYE[a.sp.headType === 'hooked' ? 'hooked' : 'normal'];
       const es = [hs[0] * E[3], hs[1] * E[3], hs[2] * E[3]];
-      this.setPart(M.eye, i * 2, _b, [hp[0] + hs[0] * E[0], hp[1] + hs[1] * E[1], hp[2] + hs[2] * E[2]], null, es);
-      this.setPart(M.eye, i * 2 + 1, _b, [hp[0] - hs[0] * E[0], hp[1] + hs[1] * E[1], hp[2] + hs[2] * E[2]], null, es);
+      for (let side = 0; side < 2; side++) {
+        _ev.set((side ? -1 : 1) * hs[0] * E[0], hs[1] * E[1], hs[2] * E[2]);
+        if (land) _ev.applyQuaternion(_hq);
+        this.setPart(M.eye, i * 2 + side, _b, [hp[0] + _ev.x, hp[1] + _ev.y, hp[2] + _ev.z], land ? HEAD_UP : null, es);
+      }
       if (a.sp.id === 'leatherback') M.flesh.setMatrixAt(i, ZERO);
     }
     // only draw up to the highest active agent

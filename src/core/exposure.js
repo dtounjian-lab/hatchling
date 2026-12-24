@@ -16,6 +16,8 @@ const METER = /* glsl */ `
   layout(location = 0) out vec4 o;
   void main(){
     vec3 c = texture(tInput, vUv).rgb;
+    // (one bad pixel must never poison the meter)
+    c = mix(c, vec3(0.2), isnan(c));
     float l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4, 24.0);
     float w = 1.0 + 2.0 * (1.0 - smoothstep(0.08, 0.55, length((vUv - 0.5) * vec2(1.4, 1.0))));
     o = vec4(log(l) * w, w, 0.0, 1.0);
@@ -44,8 +46,12 @@ const APPLY = /* glsl */ `
     float La = texture(tAdapted, vec2(0.5)).r;
     // partial adaptation: bright scenes still read brighter than dark ones
     float e = clamp(pow(uKey / max(La, 1e-4), uStrength), uMinE, uMaxE) * uComp;
+    if (!(e > 0.0)) e = 1.0;
     vec4 c = texture(tInput, vUv);
-    o = vec4(c.rgb * e, c.a);
+    // every frame passes through here before the blurs (focus, bloom): keep it finite, so a
+    // single NaN or infinite pixel can never be smeared into a black frame
+    vec3 rgb = clamp(c.rgb * e, 0.0, 380.0);
+    o = vec4(mix(rgb, vec3(0.0), isnan(rgb)), c.a);
   }
 `;
 

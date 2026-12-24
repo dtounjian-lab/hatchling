@@ -8,15 +8,16 @@
 #           render (turntables; --subject hatch|green|qa, --views front34,side,top,rear34,face),
 #           preview (single part in clay, dev only: --part head_normal)
 #
-# Needs: Blender 5.x, cwebp/dwebp (libwebp) on PATH, npx (for @gltf-transform/cli) for the export stage.
-import math
+# Needs: Blender 5.x (its glTF exporter writes EXT_meshopt_compression itself) and cwebp/dwebp (libwebp) on PATH.
+# Writes: public/assets/models/turtle_parts.glb, public/assets/tex/turtle/*.webp, tools/blender/out/turtle/*.png.
+# Sources and caches (PNG masters of every map) go to assets_src/turtle/.
 import os
-import subprocess
 import sys
 import time
 
 import numpy as np
 
+sys.dont_write_bytecode = True      # keep tools/blender free of __pycache__
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -27,11 +28,10 @@ import turtle_bake as tb  # noqa: E402
 import turtle_rig as rig  # noqa: E402
 import turtle_scene as ts  # noqa: E402
 from turtle_head import HEAD_SCALE, Head  # noqa: E402
-from turtle_limbs import (ATTACH, FRONT_UNIT, REAR_UNIT, TAIL_SCALE, Body, Flipper, build_eye, build_tail,  # noqa: E402
-                          tail_pattern)
+from turtle_limbs import TAIL_SCALE, Body, Flipper, build_eye, build_tail, tail_pattern  # noqa: E402
 from turtle_mesh import MeshData  # noqa: E402
 from turtle_shell import SHELL_SCALE, make_shell  # noqa: E402
-from turtle_util import cwebp, smoothstep, write_png  # noqa: E402
+from turtle_util import cwebp, write_png  # noqa: E402
 
 OUT_TEX = os.path.join(ROOT, 'public/assets/tex/turtle')
 OUT_GLB = os.path.join(ROOT, 'public/assets/models/turtle_parts.glb')
@@ -323,12 +323,14 @@ def stage_export(parts):
             counts[md.name] = md.ntris
     raw = os.path.join(SRC, 'turtle_parts_raw.glb')
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=raw, export_format='GLB', export_yup=True, export_apply=False,
-                              export_texcoords=True, export_normals=True, export_tangents=True,
-                              export_materials='NONE', export_cameras=False, export_lights=False,
-                              export_animations=False, export_extras=False, use_selection=False)
-    subprocess.run(['npx', '--yes', '@gltf-transform/cli', 'meshopt', raw, OUT_GLB, '--level', 'medium'], check=True,
-                   cwd=SRC)
+    common = dict(export_format='GLB', export_yup=True, export_apply=False, export_texcoords=True,
+                  export_normals=True, export_tangents=True, export_materials='NONE', export_cameras=False,
+                  export_lights=False, export_animations=False, export_extras=False, use_selection=False)
+    bpy.ops.export_scene.gltf(filepath=raw, **common)
+    # Blender's own meshopt writer keeps float attributes, so every node stays at the origin with no
+    # de-quantization transform (gltf-transform's `meshopt` quantizes positions and moves the nodes).
+    bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_meshopt_compression_enable=True,
+                              export_meshopt_extension='EXT_meshopt_compression', **common)
     print('[export] raw %.0f KB -> %.0f KB' % (os.path.getsize(raw) / 1024, os.path.getsize(OUT_GLB) / 1024))
     for k, v in counts.items():
         print(f'[export] {k}: {v} tris')

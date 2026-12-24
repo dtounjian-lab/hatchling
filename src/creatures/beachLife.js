@@ -5,6 +5,7 @@
 // a sprint, or the crowd of siblings defeats a crab. Targets are any hatchlings:
 // every player (local or remote) and every sibling.
 import * as THREE from 'three';
+import { patchMaterial } from '../core/shared.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -127,6 +128,39 @@ function crabGeo() {
   return g;
 }
 
+// The creature models join the world's lighting (cloud shadows, shared sun) and get the last of their look in the shader.
+function dress(gltf, kind) {
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh || o.material.userData.dressed) return;
+    const m = o.material;
+    m.userData.dressed = true;
+    if (kind === 'crab') {
+      patchMaterial(m, {
+        key: 'ghostcrab', caustics: 0,
+        // a ghost crab is the color of the sand it lives on: pale straw-gray, freckled, never glossy
+        fragDiffuse: /* glsl */ `
+          {
+            vec3 c0 = diffuseColor.rgb;
+            float lum = dot(c0, vec3(0.3, 0.55, 0.15));
+            vec3 sandy = mix(vec3(lum), c0, 0.42) * vec3(0.84, 0.8, 0.72);
+            float fr = vnoise(vObj.xz * 820.0) * 0.6 + vnoise(vObj.xy * 390.0 + 3.1) * 0.4;
+            float blotch = vnoise(vObj.xz * 95.0 + 7.0);
+            sandy *= (0.74 + 0.36 * smoothstep(0.34, 0.66, fr)) * (0.86 + 0.24 * blotch);
+            // sand clings to the legs and the underside
+            sandy = mix(sandy, vec3(0.62, 0.57, 0.47), smoothstep(0.55, 0.8, vnoise(vObj.xy * 260.0) ) * smoothstep(0.012, 0.0, vObj.y) * 0.6);
+            diffuseColor.rgb = sandy;
+          }`,
+        fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.66);',
+      });
+    } else {
+      // feathers: soft, and the spread wing glows a little when the sun is behind it
+      patchMaterial(m, { key: 'gull', caustics: 0, translucency: 0.3, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.72);' });
+    }
+    m.needsUpdate = true;
+  });
+  return gltf;
+}
+
 // ------------------------------------------------------------------ rigged actors
 // One instance of a rigged GLB with named clips. Falls back to nothing if the model is missing.
 class Actor {
@@ -184,7 +218,7 @@ export class BeachLife {
 
   async loadModels() {
     for (const [k, f] of [['gull', 'gull'], ['crab', 'ghost_crab']]) {
-      if (await Assets.exists(`models/${f}.glb`)) { try { this.models[k] = await Assets.model(f); } catch (e) { console.warn('model failed', f, e); } }
+      if (await Assets.exists(`models/${f}.glb`)) { try { this.models[k] = dress(await Assets.model(f), k); } catch (e) { console.warn('model failed', f, e); } }
     }
     this.build(this.burrowList);
     return this.models;

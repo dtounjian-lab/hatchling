@@ -43,17 +43,19 @@ function propMaterial(src, key, opts = {}) {
     params.roughness = src.roughness ?? 0.9;
     if (src.normalScale) params.normalScale = src.normalScale.clone();
     if (src.alphaTest > 0 || opts.alpha) { params.alphaTest = Math.max(src.alphaTest || 0, 0.4); params.side = THREE.DoubleSide; }
-    if (src.side === THREE.DoubleSide) params.side = THREE.DoubleSide;
+    // (closed scans stay single sided: a lens that strays inside one sees through it, not a black wall)
+    if (src.side === THREE.DoubleSide && !opts.closed) params.side = THREE.DoubleSide;
   } else params.color = new THREE.Color(opts.color ?? 0x8d8676);
   return std(params, {
     key: 'prop_' + key, caustics: 0.6,
-    uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 } },
-    fragHead: 'uniform float uDust; uniform float uH;',
+    uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 }, uTint: { value: new THREE.Color(opts.tint ?? 0xffffff) } },
+    fragHead: 'uniform float uDust; uniform float uH; uniform vec3 uTint;',
     fragDiffuse: /* glsl */ `
       {
         vec3 nP = normalize(vWNrm);
         // wind-blown sand settles in the hollows and on the tops; the base sits in shadow
         float dust = smoothstep(0.35, 0.95, nP.y) * smoothstep(0.35, 0.75, vnoise(vWPos.xz * 55.0) * 0.6 + vnoise(vWPos.xz * 13.0) * 0.5) * uDust * step(0.0, vWPos.y);
+        diffuseColor.rgb *= uTint;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.69, 0.58), dust);
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, uH, vObj.y);
       }`,
@@ -62,19 +64,51 @@ function propMaterial(src, key, opts = {}) {
 
 // What can be scattered. size = real length in meters (min, max); where: which band it favors.
 const SCATTER = [
-  // name, weight, where, sink (fraction of height buried), tilt (rad)
-  ['pebble_a', 6, 'any', 0.3, 0.3], ['pebble_b', 6, 'any', 0.3, 0.3], ['pebble_c', 5, 'any', 0.3, 0.3],
-  ['pebble_d', 5, 'shell', 0.3, 0.3], ['pebble_e', 4, 'shell', 0.3, 0.3], ['pebble_f', 4, 'any', 0.3, 0.3],
-  ['shell_broken_a', 7, 'shell', 0.15, 0.5], ['shell_broken_b', 7, 'shell', 0.15, 0.5], ['shell_broken_c', 6, 'shell', 0.15, 0.5],
-  ['shell_coquina_a', 6, 'damp', 0.1, 0.4], ['shell_coquina_b', 6, 'shell', 0.1, 0.4],
-  ['shell_cockle', 3, 'shell', 0.15, 0.6], ['shell_scallop', 3, 'shell', 0.12, 0.5], ['shell_jingle', 3, 'shell', 0.1, 0.4],
-  ['shell_auger', 1.5, 'shell', 0.2, 1.2], ['shell_olive', 1.2, 'shell', 0.25, 1.2],
-  ['shell_whelk', 0.5, 'wrack', 0.2, 0.8], ['shell_conch', 0.4, 'wrack', 0.2, 0.8], ['sand_dollar', 0.5, 'damp', 0.25, 0.1],
+  // name, weight, where, sink (fraction of height buried), tilt (rad), size factor
+  // shell hash: chips a few millimeters across, by far the most common thing on a Gulf beach
+  ['chip_a', 30, 'any', 0.3, 0.5], ['chip_b', 26, 'shell', 0.3, 0.5], ['chip_c', 20, 'any', 0.3, 0.6], ['chip_d', 12, 'shell', 0.3, 0.6],
+  ['shell_coquina_a', 5, 'damp', 0.1, 0.4], ['shell_coquina_b', 6, 'shell', 0.1, 0.4],
+  ['shell_broken_a', 3, 'shell', 0.15, 0.5, 0.6], ['shell_broken_b', 3, 'shell', 0.15, 0.5, 0.6], ['shell_broken_c', 2.5, 'shell', 0.15, 0.5, 0.7],
+  ['pebble_e', 2.5, 'any', 0.3, 0.3], ['pebble_f', 1.6, 'any', 0.3, 0.3], ['pebble_a', 1.0, 'shell', 0.35, 0.3, 0.7],
+  ['pebble_c', 0.7, 'shell', 0.35, 0.3, 0.6], ['pebble_d', 0.6, 'shell', 0.35, 0.3, 0.6], ['pebble_b', 0.35, 'shell', 0.4, 0.2, 0.6],
+  ['shell_jingle', 1.6, 'shell', 0.1, 0.4], ['shell_cockle', 0.5, 'shell', 0.2, 0.6, 0.8], ['shell_scallop', 0.5, 'shell', 0.15, 0.5, 0.8],
+  ['shell_auger', 0.8, 'shell', 0.2, 1.2], ['shell_olive', 0.5, 'shell', 0.25, 1.2],
+  ['shell_whelk', 0.12, 'wrack', 0.25, 0.8, 0.8], ['shell_conch', 0.08, 'wrack', 0.25, 0.8, 0.8], ['sand_dollar', 0.15, 'damp', 0.3, 0.1, 0.8],
   ['eggshell_piece_a', 0, 'none', 0.1, 0.5],
   ['sargassum_sprig', 2.2, 'wrack', 0.05, 0.1],
-  ['sea_grape_leaf_litter', 0.6, 'dry', 0.0, 0.05], ['driftwood_small_a', 0.5, 'wrack', 0.2, 0.15], ['driftwood_small_b', 0.5, 'wrack', 0.2, 0.15],
-  ['bottle_cap', 0.15, 'wrack', 0.2, 0.3],
+  ['sea_grape_leaf_litter', 0.6, 'dry', 0.0, 0.05], ['driftwood_small_a', 0.4, 'wrack', 0.2, 0.15], ['driftwood_small_b', 0.4, 'wrack', 0.2, 0.15],
+  ['bottle_cap', 0.08, 'wrack', 0.2, 0.3],
 ];
+
+// A chip of broken shell: a thin, slightly cupped polygon with a worn edge. Real size in meters.
+function chipGeometry(seed, sides, size) {
+  const rnd = mulberry32(seed);
+  const pos = [], idx = [], col = [];
+  const tone = 0.82 + rnd() * 0.18;
+  pos.push(0, size * 0.16, 0); col.push(tone, tone, tone);
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2 + (rnd() - 0.5) * 0.5, r = size * 0.5 * (0.6 + rnd() * 0.55);
+    pos.push(Math.cos(a) * r, size * 0.07 * rnd(), Math.sin(a) * r * (0.6 + 0.4 * rnd())); const t = tone * (0.86 + rnd() * 0.14); col.push(t, t, t);
+  }
+  for (let i = 0; i < sides; i++) {
+    const a = 1 + i, b = 1 + ((i + 1) % sides);
+    idx.push(0, b, a);
+  }
+  // a skirt down into the sand, so no chip floats
+  const base = pos.length / 3;
+  for (let i = 0; i < sides; i++) { pos.push(pos[(1 + i) * 3] * 0.9, -size * 0.2, pos[(1 + i) * 3 + 2] * 0.9); col.push(0.55, 0.55, 0.55); }
+  for (let i = 0; i < sides; i++) { const a = 1 + i, b = 1 + ((i + 1) % sides); idx.push(a, b, base + i, b, base + ((i + 1) % sides), base + i); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+// [name, sides, real size (m), color]
+const CHIPS = [['chip_a', 6, 0.007, 0xd9cdb6], ['chip_b', 5, 0.011, 0xc9b79a], ['chip_c', 7, 0.005, 0xa8a097], ['chip_d', 6, 0.009, 0xc7a68e]];
+
 
 export class Debris {
   constructor(scene, seed = 1) {
@@ -117,14 +151,25 @@ export class Debris {
     for (const t of this.types) { this.group.remove(t.mesh); t.mesh.dispose(); }
     this.types = [];
     this.kit = found;
-    for (const [name, w, where, sink, tilt] of SCATTER) {
+    const chips = Object.fromEntries(CHIPS.map((c, i) => [c[0], { geo: chipGeometry(31 + i * 7, c[1], c[2]), color: c[3] }]));
+    for (const [name, w, where, sink, tilt, k = 1] of SCATTER) {
+      if (!w) continue;
+      if (chips[name]) {
+        const c = chips[name];
+        const mat = propMaterial(null, name, { color: c.color, dust: 0.25, h: 0.001 });
+        mat.vertexColors = true;
+        this.addType({ name, geo: c.geo, mat, w, where, sink, tilt, h: 0.003, vary: [0.6, 1.7], max: 9000, k: 1, chip: true });
+        continue;
+      }
       const m = found[name];
-      if (!m || !w) continue;
+      if (!m) continue;
       const g = m.geometry.clone();
       g.computeBoundingBox();
       const bb = g.boundingBox, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), h = bb.max.y - bb.min.y;
       const flat = /wrack|sargassum|litter/.test(name);
-      this.addType({ name, geo: g, mat: propMaterial(m.material, name, { alpha: flat || m.material.transparent, dust: flat ? 0.15 : 0.35, h: h * 0.35 }), w, where, sink, tilt, real: len, h, vary: flat ? [0.8, 1.3] : [0.7, 1.35], max: flat ? 500 : w >= 4 ? 5000 : 1500 });
+      // (sun-bleached shell is chalky, not paper white)
+      const tint = /^shell_|sand_dollar/.test(name) ? 0xc9c2b4 : /^pebble_/.test(name) ? 0xd8d2c8 : 0xffffff;
+      this.addType({ name, geo: g, mat: propMaterial(m.material, name, { alpha: flat || m.material.transparent, dust: flat ? 0.15 : 0.4, h: h * 0.35, tint }), w, where, sink, tilt, real: len, h, k, vary: flat ? [0.8, 1.3] : [0.7, 1.3], max: flat ? 500 : w >= 4 ? 5000 : 1500 });
     }
     this.key = '';
     return true;
@@ -154,7 +199,7 @@ export class Debris {
     for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
       const ring = Math.max(Math.abs(dx), Math.abs(dz));
       // items per square meter (in the turtle's scale), thinning with distance
-      const dens = (ring <= 1 ? 42 : ring === 2 ? 14 : ring === 3 ? 5 : 2) * this.density;
+      const dens = (ring <= 1 ? 110 : ring === 2 ? 30 : ring === 3 ? 8 : 2.5) * this.density;
       const ix = cx + dx, iz = cz + dz;
       const rnd = mulberry32(hash2(ix, iz, this.seed));
       const n = Math.round(dens * this.cell * this.cell);
@@ -168,12 +213,16 @@ export class Debris {
         for (; ti < this.types.length - 1; ti++) { acc += this.types[ti].w; if (pick < acc) break; }
         const t = this.types[ti];
         // chance to exist here, by the band the type belongs to
-        const base = 0.05 + 0.05 * (1 - dm);
-        const pr = t.where === 'shell' ? base * 0.6 + sh * 0.95 : t.where === 'wrack' ? wr * 0.9 : t.where === 'damp' ? dm * 0.35 + sh * 0.3 : t.where === 'dry' ? (1 - dm) * 0.08 * smoothZ(z) : base * 1.6 + sh * 0.5;
+        const base = 0.1 + 0.08 * (1 - dm);
+        let pr = t.where === 'shell' ? base * 0.5 + sh * 0.95 : t.where === 'wrack' ? wr * 0.9 : t.where === 'damp' ? dm * 0.3 + sh * 0.3 : t.where === 'dry' ? (1 - dm) * 0.08 * smoothZ(z) : base * 1.5 + sh * 0.5;
+        // the swash sweeps its own zone nearly clean; the finds pile up at the lines the tide leaves
+        pr *= 0.12 + 0.88 * clamp((z - 5) / 8, 0, 1);
+        // (only the nearest cells carry the fine hash)
+        if (t.chip && ring > 2) continue;
         if (r1 > pr) continue;
         const k = counts[ti];
         if (k >= t.max) continue;
-        const sc = (t.vary ? t.vary[0] + (t.vary[1] - t.vary[0]) * r2 : 0.7 + 0.7 * r2) * (t.len ? (t.len[0] + (t.len[1] - t.len[0]) * r2) / 1 : 1) * this.scale * this.shrink;
+        const sc = (t.vary ? t.vary[0] + (t.vary[1] - t.vary[0]) * r2 : 0.7 + 0.7 * r2) * (t.len ? (t.len[0] + (t.len[1] - t.len[0]) * r2) / 1 : 1) * this.scale * (t.chip ? 1 : this.shrink) * (t.k || 1);
         const y = beachY(x, z);
         groundNormal(x, z, _n);
         _q.setFromUnitVectors(UP, _n);
@@ -196,8 +245,9 @@ const smoothZ = (z) => clamp((z - 40) / 20, 0, 1);
 // hatchling they are terrain: cover from the air, things to go around, places to rest.
 // [file, how many, longest side in world units (min, max), where, buried fraction]
 const LANDMARKS = [
-  ['rock_a', 9, [0.9, 2.6], 'outcrop', 0.22], ['rock_b', 9, [0.8, 2.2], 'outcrop', 0.22], ['rock_c', 8, [0.7, 2.4], 'outcrop', 0.25],
-  ['driftwood_a', 5, [3.0, 6.5], 'wrack', 0.18], ['driftwood_b', 5, [2.4, 5.5], 'upper', 0.2], ['driftwood_c', 5, [2.0, 4.5], 'wrack', 0.15],
+  // (a Gulf barrier island is sand and shell: only a few worn stones, half buried)
+  ['rock_a', 2, [0.7, 1.5], 'outcrop', 0.42], ['rock_b', 4, [0.7, 1.6], 'outcrop', 0.4], ['rock_c', 4, [0.6, 1.6], 'outcrop', 0.42],
+  ['driftwood_a', 7, [3.0, 6.5], 'wrack', 0.18], ['driftwood_b', 7, [2.4, 5.5], 'upper', 0.2], ['driftwood_c', 8, [2.0, 4.5], 'wrack', 0.15],
   ['shell_cockle', 7, [0.38, 0.6], 'shells', 0.18], ['shell_scallop', 7, [0.34, 0.55], 'shells', 0.12], ['shell_scallop_b', 6, [0.3, 0.5], 'shells', 0.12],
   ['shell_olive', 6, [0.3, 0.45], 'shells', 0.25], ['shell_crown_conch', 5, [0.5, 0.8], 'shells', 0.2], ['shell_junonia', 2, [0.55, 0.75], 'shells', 0.2],
   ['shell_sand_dollar', 5, [0.45, 0.6], 'damp', 0.3], ['shell_starfish', 4, [0.7, 1.0], 'damp', 0.15], ['shell_sea_biscuit', 3, [0.6, 0.8], 'shells', 0.25],
@@ -295,7 +345,7 @@ export class Landmarks {
       // rest on its base, centered
       geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, ly = bb.max.y - bb.min.y, len = Math.max(lx, lz);
-      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : 0.3, h: ly * 0.3 }), count);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : 0.3, h: ly * 0.3, closed: true }), count);
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = true; mesh.receiveShadow = true;
       for (let i = 0; i < count; i++) {

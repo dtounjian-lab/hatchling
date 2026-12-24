@@ -37,7 +37,8 @@ const FRAG = /* glsl */ `
     vec2 ox = dFdx(vOld), oy = dFdy(vOld), nx = dFdx(vNew), ny = dFdy(vNew);
     float a0 = abs(ox.x * oy.y - ox.y * oy.x);
     float a1 = abs(nx.x * ny.y - nx.y * ny.x);
-    o = vec4(uMask * (a0 / max(a1, a0 * 0.025)), 1.0);
+    // (a degenerate triangle has no area on either side: 0 / 0 must not reach the map)
+    o = vec4(uMask * (a0 / max(a1, max(a0 * 0.025, 1e-9))), 1.0);
   }
 `;
 const FOLD = /* glsl */ `

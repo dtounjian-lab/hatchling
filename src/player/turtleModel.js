@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { std, phys } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { speciesColors } from '../species.js';
-import { lerp, TAU } from '../core/util.js';
+import { lerp, smoothstep, TAU } from '../core/util.js';
 
 // ---------------------------------------------------------------- assets
 // Parts sculpted and baked in Blender (tools/blender/turtle_parts.py): each sits in the unit
@@ -95,10 +95,11 @@ const UV_VERT = 'vTUv = uv; vTUv1 = uv1;';
 // grains of sand stuck to her while she is dry (x: how sandy this part gets)
 const GLSL_SANDY = /* glsl */ `
   float sandStuck(vec3 p, float bias, float wet){
-    // sparse clumps of grains, not a coat: fine speckle gated by broad patches
-    float fine = vnoise(p.xz * 150.0 + p.y * 97.0) * 0.6 + vnoise(p.zy * 71.0 + p.x * 83.0) * 0.4;
-    float clump = vnoise(p.xz * 9.0 + p.y * 6.0) * 0.6 + vnoise(p.xy * 21.0 + 3.0) * 0.4;
-    return (1.0 - wet) * smoothstep(0.66, 0.8, fine) * smoothstep(0.62 - bias, 0.8 - bias * 0.5, clump);
+    // dry sand clings in patches (the seams, the low flanks, the flippers), as a grainy dusting
+    float clump = vnoise(p.xz * 7.0 + 1.7) * 0.45 + vnoise(p.xy * 9.0 + 5.1) * 0.3 + vnoise(p.zy * 17.0) * 0.25;
+    float grain = (vnoise(p.xz * 58.0) + vnoise(p.xy * 51.0 + 3.3) + vnoise(p.zy * 64.0 + 7.7)) / 3.0;
+    float m = smoothstep(0.65 - bias, 0.8 - bias * 0.6, clump);
+    return (1.0 - wet) * m * (0.35 + 0.65 * smoothstep(0.38, 0.58, grain));
   }
 `;
 
@@ -118,16 +119,21 @@ function shellMaterial(id, instanced, wet) {
     : 'vColA = uColA; vColB = uColB; vColC = uColC; vPat = uPat;';
   // keratin scutes: matte and dusty when dry, glossy under a film of seawater
   return tx.mats[tx.mats.push(phys(
-    { roughness: 0.7, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.18, normalMap: tx.nor, specularIntensity: 0.6 },
+    { roughness: 0.7, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.18, normalMap: tx.nor, specularIntensity: 0.45 },
     {
       key: 'shell2' + (instanced ? 'I' : 'S'),
       uniforms: u,
-      rim: 0.12,
+      rim: 0.05,
       caustics: 1.0,
-      vertexHead: vHead + UV_VERT_HEAD + 'varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat;',
-      vertexTransform: vAssign + UV_VERT,
-      fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; float gTurtleAO = 1.0;' + GLSL_SANDY,
-      fragRoughness: 'roughnessFactor = mix(0.86, 0.42, uWet);',
+      vertexHead: vHead + UV_VERT_HEAD + 'uniform sampler2D uMsk; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat;',
+      // a hatchling's scutes are keeled: small knobs down the spine and the flanks, worn smooth with age
+      vertexTransform: vAssign + UV_VERT + `
+        if (!(vPat.x > 1.5 && vPat.x < 2.5)) {
+          float knob = texture2D(uMsk, uv).a * (1.0 - smoothstep(0.08, 0.55, vPat.y));
+          transformed += normalize(objectNormal) * knob * 0.075;
+        }`,
+      fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; float gTurtleAO = 1.0; float gSandy = 0.0;' + GLSL_SANDY,
+      fragRoughness: 'roughnessFactor = mix(0.93, 0.42, uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
       fragDiffuse: /* glsl */ `
         {
           vec4 mk = texture2D(uMsk, vTUv);
@@ -135,11 +141,13 @@ function shellMaterial(id, instanced, wet) {
           float pat = vPat.x, young = 1.0 - smoothstep(0.08, 0.55, vPat.y);
           bool leather = pat > 1.5 && pat < 2.5;
           float kPlate = pat < 0.5 ? 0.55 : pat < 1.5 ? 0.5 : pat < 2.5 ? 0.6 : pat < 3.5 ? 0.9 : 0.3;
-          vec3 col = mix(vColA, vColB, mk.g * kPlate);
+          // (a hatchling's scutes are nearly one dark tone: the pattern and the pale seams come in with age)
+          vec3 col = mix(vColA, vColB, mk.g * kPlate * (1.0 - 0.45 * young));
           vec3 seamCol = (pat < 0.5 || (pat > 2.5 && pat < 3.5)) ? vColB * 1.15 : leather ? vColA * 0.8 : vColA * 0.45;
-          col = mix(col, seamCol, mk.r * (pat < 0.5 ? 0.5 : leather ? 0.3 : 0.8));
-          // hatchlings: a pale trim around the margin
-          col = mix(col, vColC * 0.8, smoothstep(0.955, 1.0, ring) * young * 0.6);
+          seamCol = mix(seamCol, vColA * 0.62, young * (leather ? 0.0 : 1.0));
+          col = mix(col, seamCol, mk.r * (pat < 0.5 ? 0.5 : leather ? 0.3 : 0.8) * (1.0 - 0.35 * young));
+          // hatchlings: a slightly paler trim around the margin
+          col = mix(col, mix(vColB, vColC, 0.3), smoothstep(0.965, 1.0, ring) * young * 0.5);
           // leatherback hatchlings: pale stripes along the seven ridges
           if (leather) col = mix(col, vColB, mk.a * (0.25 + 0.6 * young));
           // the plastron
@@ -147,8 +155,9 @@ function shellMaterial(id, instanced, wet) {
           under = mix(under, vColC * 0.8, clamp((mk.g - 0.5) * 0.3, 0.0, 1.0));
           col = mix(col, under, smoothstep(1.0, 1.04, ring));
           // dry on the beach: sand settles in the seams and on the low flanks
-          float sandy = sandStuck(vObj, 0.1 + 0.25 * mk.r + 0.2 * smoothstep(0.75, 1.0, ring), uWet);
-          col = mix(col, vec3(0.66, 0.6, 0.47), sandy * 0.7);
+          float sandy = sandStuck(vObj, 0.06 + 0.22 * mk.r + 0.26 * smoothstep(0.6, 1.0, ring), uWet);
+          col = mix(col, vec3(0.6, 0.55, 0.45), sandy * 0.8);
+          gSandy = sandy;
           gTurtleAO = mk.b;
           diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
         }
@@ -176,7 +185,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
     {
       key: 'skin2_' + kind + (instanced ? 'I' : 'S'),
       uniforms: u,
-      rim: 0.1,
+      rim: 0.05,
       caustics: 0.8,
       // light scattering under the skin: thin flipper edges glow when backlit
       translucency: kind === 1 ? 0.5 : 0.22,
@@ -184,7 +193,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
       vertexTransform: vAssign + UV_VERT + (bend ? `
         { float t = clamp(abs(position.x), 0.0, 1.0); float k = t * t; transformed.y += uBend * k * 0.34; transformed.z -= abs(uBend) * k * 0.05; }` : ''),
       fragHead: 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0;' + GLSL_SANDY,
-      fragRoughness: 'roughnessFactor = mix(0.86, 0.4, uWet) + gSeam * 0.08;',
+      fragRoughness: 'roughnessFactor = mix(0.9, 0.4, uWet) + gSeam * 0.08;',
       fragDiffuse: /* glsl */ `
         {
           vec4 mk = texture2D(uMsk, vTUv);
@@ -198,10 +207,10 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           vec3 pale = mix(B * 0.96, mix(B, A, 0.45), mk.r * 0.4);
           col = mix(col, pale, under * 0.92);
           ${kind === 0 ? 'col = mix(col, mix(A, vec3(0.42, 0.36, 0.27), 0.14 + 0.31 * mature) * 1.1, mk.a * 0.85);' : ''}
-          ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4), mk.a * (0.15 + 0.75 * young));' : ''}
+          ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.92), 0.4 * mature), mk.a * (0.15 + 0.5 * young));' : ''}
           // dry on the beach she is dusted with sand, most of all on the flippers that throw it
-          float sandy = sandStuck(vObj * ${kind === 1 ? '2.2' : '1.0'}, ${kind === 1 ? '0.22' : kind === 0 ? '0.02' : '0.14'} + 0.2 * mk.r, uWet);
-          col = mix(col, vec3(0.66, 0.6, 0.47), sandy * 0.7);
+          float sandy = sandStuck(vObj * ${kind === 1 ? '2.2' : '1.0'}, ${kind === 1 ? '0.2' : kind === 0 ? '0.0' : '0.14'} + 0.2 * mk.r, uWet);
+          col = mix(col, vec3(0.6, 0.55, 0.45), sandy * 0.8);
           gTurtleAO = mk.b; gSeam = mk.r;
           diffuseColor.rgb = col * mix(1.0, mk.b, 0.7);
         }
@@ -253,21 +262,22 @@ export function makeTurtleMaterials(instanced) {
 // ---------------------------------------------------------------- rig
 // Local transforms for each part at maturity m (0 hatchling .. 1 adult).
 export function computeRig(m, shape) {
-  const hs = lerp(1.32, 1.0, m) * shape.head;
+  const hs = lerp(1.42, 1.0, m) * shape.head;
   const es = lerp(1.8, 1.0, m);
   const fl = lerp(1.1, 1.0, m) * shape.flipper;
   const sw = shape.shellW, sl = shape.shellL;
   const headR = 0.105 * hs;
   const eyeR = 0.03 * es * Math.sqrt(shape.head);
   const r = {
-    shell: { p: [0, 0.04, 0], s: [0.4 * sw, lerp(0.25, 0.19, m) * (shape.shellH ?? 1), 0.5 * sl] },
+    shell: { p: [0, 0.04, 0], s: [0.4 * sw, lerp(0.21, 0.19, m) * (shape.shellH ?? 1), 0.5 * sl] },
     // the head sits a little out from the shell on a short neck (pivot at the neck's base)
     head: { p: [0, 0.03 + 0.03 * (hs - 1), 0.5 * sl + headR * 1.05], s: [headR * 0.95 * (shape.headW ?? 1), headR * 0.88, headR * (1.1 + shape.snout)] },
     neck: { p: [0, 0.02 + 0.02 * (hs - 1), 0.5 * sl - headR * 0.15] },
     eye: { p: [headR * 0.5 * (shape.headW ?? 1), headR * 0.3, headR * 0.46], r: eyeR },
     hi: { p: [headR * 0.5 * (shape.headW ?? 1) + eyeR * 0.42, headR * 0.3 + eyeR * 0.5, headR * 0.46 + eyeR * 0.68], r: eyeR * 0.17 },
-    ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl },
-    rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m) },
+    // (thick: a hatchling's flippers are soft, fleshy paddles, an adult's are thin blades)
+    ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl, thick: lerp(2.1, 1.0, smoothstep(0.0, 0.5, m)) },
+    rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m), thick: lerp(2.4, 1.0, smoothstep(0.0, 0.5, m)) },
     tail: { p: [0, -0.01, -0.44 * sl], s: [0.035, 0.028, 0.11 * lerp(0.7, 1.0, m)] },
   };
   return r;
@@ -280,9 +290,9 @@ export function flipperPose(mode, phase, amp, glide, turn, sync, out) {
   if (mode === 'land') {
     const pr = ph, pl = sync ? ph : ph + Math.PI;
     for (const [k, p] of [['R', pr], ['L', pl]]) {
-      out['f' + k].x = 0.25;
-      out['f' + k].y = -0.05 + 0.6 * Math.sin(p) * amp;
-      out['f' + k].z = -0.14 + 0.3 * Math.max(0, Math.cos(p)) * amp;
+      out['f' + k].x = 0.5 + 0.2 * Math.cos(p) * amp;
+      out['f' + k].y = 0.32 + 0.62 * Math.sin(p) * amp;
+      out['f' + k].z = -0.2 + 0.34 * Math.max(0, Math.cos(p)) * amp;
       out['r' + k].x = 0.0;
       out['r' + k].y = 1.05 + 0.35 * Math.sin(p + Math.PI) * amp;
       out['r' + k].z = -0.12 + 0.12 * Math.max(0, Math.cos(p + Math.PI)) * amp;
@@ -394,10 +404,10 @@ export class TurtleModel {
     this.head.scale.fromArray(r.head.s);
     this.ffR.position.set(r.ff.p[0], r.ff.p[1], r.ff.p[2]);
     this.ffL.position.set(-r.ff.p[0], r.ff.p[1], r.ff.p[2]);
-    this.ffR.scale.setScalar(r.ff.s); this.ffL.scale.setScalar(r.ff.s);
+    this.ffR.scale.set(r.ff.s, r.ff.s * r.ff.thick, r.ff.s); this.ffL.scale.copy(this.ffR.scale);
     this.rfR.position.set(r.rf.p[0], r.rf.p[1], r.rf.p[2]);
     this.rfL.position.set(-r.rf.p[0], r.rf.p[1], r.rf.p[2]);
-    this.rfR.scale.setScalar(r.rf.s); this.rfL.scale.setScalar(r.rf.s);
+    this.rfR.scale.set(r.rf.s, r.rf.s * r.rf.thick, r.rf.s); this.rfL.scale.copy(this.rfR.scale);
     this.tail.position.fromArray(r.tail.p); this.tail.scale.fromArray(r.tail.s);
   }
 

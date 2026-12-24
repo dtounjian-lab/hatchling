@@ -344,7 +344,8 @@ export class Player {
     m.body.position.y = bob;
     m.body.rotation.x = isLand ? 0 : -Math.cos(this.stroke * TAU) * 0.04 * this.amp;
     const headYaw = clamp(wrapAngle(this.aimYaw - this.yaw), -0.6, 0.6) * 0.6;
-    const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25;
+    // (on the sand she carries her head high, looking for the brightest horizon)
+    const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25 + (isLand ? 0.34 + 0.06 * Math.sin(this.stroke * TAU * 2) * this.amp : 0);
     m.headPivot.position.z = m.rig.neck.p[2] + this.chomp * 0.09;
     // wet and glossy in the water; out on the sand she dries and picks up grains
     const inWater = this.mode === 'swim' || this.pos.y < surfaceHeight(this.pos.x, this.pos.z, this.game.time) + size * 0.1;

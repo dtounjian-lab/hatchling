@@ -320,7 +320,9 @@ const FRAG = /* glsl */ `
     vec4 f2 = texture(uFoam, q * 0.29 + fw.yx * 0.3 + vec2(-uTime * 0.01, -uTime * 0.045));
     // foam is white water full of round holes: tiny when it is fresh, opening into a lace of
     // strands as it ages (R = distance from each bubble's center)
-    #define LACE(a) (smoothstep(mix(0.66, 0.1, a) - 0.08, mix(0.66, 0.1, a), f1.r) * smoothstep(mix(0.74, 0.06, a) - 0.1, mix(0.74, 0.06, a), f2.r))
+    // (far away the cells are smaller than a pixel: there the lace is just its average cover, never a solid white sheet)
+    float laceFar = smoothstep(12.0, 55.0, dist);
+    #define LACE(a) mix(smoothstep(mix(0.66, 0.1, a) - 0.08, mix(0.66, 0.1, a), f1.r) * smoothstep(mix(0.74, 0.06, a) - 0.1, mix(0.74, 0.06, a), f2.r), (a) * (a) * 0.75, laceFar)
     if (vEnv > 0.002 || q.y > -14.0) {
       vec2 wv = surfWave(vBase, uTime);
       float u = wv.x;
@@ -353,6 +355,20 @@ const FRAG = /* glsl */ `
     float caps = (smoothstep(0.3, 0.75, jf * (0.4 + 1.2 * lacy)) + smoothstep(0.6, 0.8, lacy) * smoothstep(0.05, 0.25, jf) * 0.4) * uWhitecaps;
     caps += smoothstep(0.16, 0.22, vCrest) * smoothstep(0.55, 0.7, vnoise(q * 0.8 + uTime * 0.3)) * 0.35 * uWhitecaps;
     foam = clamp(foam + caps, 0.0, 1.0);
+    // ---- up close foam is bubbles: packed solid where it is thick, scattered rafts where it thins
+    float foamShade = 1.0;
+    float nearF = smoothstep(11.0, 1.2, dist);
+    if (nearF > 0.0 && foam > 0.002) {
+      vec4 f3 = texture(uFoam, q * 0.93 + fw * 0.5 + vec2(uTime * 0.004, -uTime * 0.02));
+      vec4 f4 = texture(uFoam, q * 3.1 + fw.yx * 0.8 + vec2(-uTime * 0.006, -uTime * 0.012));
+      float rad = mix(0.2, 0.86, foam);
+      float b3 = smoothstep(rad, rad - 0.1, f3.r), b4 = smoothstep(rad * 0.85, rad * 0.85 - 0.14, f4.r);
+      float bub = max(b3, b4 * 0.9);
+      // each bubble is a little dome: brighter toward its crown, a dark seam where two meet
+      float dome = max((1.0 - f3.r / rad) * b3, (1.0 - f4.r / (rad * 0.85)) * b4);
+      foamShade = mix(1.0, 0.72 + 0.34 * dome, nearF);
+      foam = mix(foam, bub * smoothstep(0.0, 0.2, foam), nearF);
+    }
     vec3 skyIrr = sky(vec3(0.0, 1.0, 0.0), uSkyLod) * 0.85 + sky(normalize(vec3(V.x, 0.25, V.z)), uSkyLod - 1.0) * 0.15;
 
     vec3 col;
@@ -404,7 +420,8 @@ const FRAG = /* glsl */ `
       // ---- foam, lit like any rough white surface
       vec3 foamCol = 0.9 * (uSunColor * uSunE * max(dot(Nm, L), 0.0) * sunUp / PI + skyIrr);
       foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0);
-      col = mix(col, foamCol, foam);
+      // (a thin raft of bubbles lets the water and the sand show through)
+      col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam));
     } else {
       // ---- from below: Snell's window, total internal reflection outside it
       vec3 Dv = -V;

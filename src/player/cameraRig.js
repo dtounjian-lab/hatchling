@@ -51,14 +51,14 @@ export class CameraRig {
         this.lambda = 16;
         this.baseFov = 74;
       } else {
-        const dist = size * lerp(2.7, 3.0, g) * this.distScale;
-        const el = clamp(0.2 - player.aimPitch * 0.85, 0.03, 1.0);
+        const dist = size * lerp(2.1, 2.8, g) * this.distScale;
+        const el = clamp(0.22 - player.aimPitch * 0.85, 0.03, 1.0);
         _t.copy(player.pos); _t.y += size * 0.22;
         des.set(_t.x - sy * Math.cos(el) * dist, _t.y + Math.sin(el) * dist, _t.z - cy * Math.cos(el) * dist);
         // look past her toward where she is heading; the horizon sits in the upper third
         dl.set(_t.x + sy * size * 2.4, _t.y + size * 0.15 + Math.max(0, player.aimPitch) * dist * 1.6, _t.z + cy * size * 2.4);
-        this.lambda = 7;
-        this.baseFov = 56;
+        this.lambda = 11;
+        this.baseFov = 52;
       }
     } else {
       const sp = player.vel.length();

@@ -40,7 +40,7 @@ export const SPECIES = [
     colors: {
       shellA: '#7c3d1c', shellB: '#c47a3a', plastron: '#f2d6a0', skinA: '#6e3f20', skinB: '#e8bc7a',
     },
-    hatch: { shellA: '#3a2a1f', shellB: '#5b4433', plastron: '#cdb89c', skinA: '#3b2b20', skinB: '#a8957c' },
+    hatch: { shellA: '#2b2521', shellB: '#40372f', plastron: '#b7a58c', skinA: '#2c2622', skinB: '#8f8271' },
     pattern: 1, skinPattern: 0, shellType: 'dome', headType: 'normal',
     stats: { speed: 1.0, agility: 0.95, size: 1.08, dive: 1.1, health: 1.25, accel: 1.0 },
     pips: { Speed: 3, Agility: 2, Size: 4, Diving: 3 },
@@ -104,11 +104,11 @@ export const SPECIES = [
     colors: {
       shellA: '#3b1d0c', shellB: '#df922e', plastron: '#f0d89e', skinA: '#4a2d16', skinB: '#ecc37c',
     },
-    hatch: { shellA: '#352214', shellB: '#5e3f25', plastron: '#d9c5a4', skinA: '#352316', skinB: '#ab9070' },
+    hatch: { shellA: '#2e2118', shellB: '#4a3524', plastron: '#c2ae90', skinA: '#2f2219', skinB: '#96806a' },
     pattern: 3, skinPattern: 0, shellType: 'serrated', headType: 'hooked',
     stats: { speed: 1.0, agility: 1.38, size: 0.9, dive: 0.95, health: 0.95, accel: 1.1 },
     pips: { Speed: 3, Agility: 5, Size: 2, Diving: 2 },
-    shape: { head: 0.95, flipper: 1.02, shellW: 0.96, shellL: 1.04, shellH: 1.05, snout: 0.45 },
+    shape: { head: 0.95, flipper: 1.02, shellW: 0.96, shellL: 1.04, shellH: 1.05, snout: 0.1 },
     gaitSync: false,
     diet(type) {
       return { sponge: 1, squirt: 1, algae: 0.3 }[type] ?? 0.1;

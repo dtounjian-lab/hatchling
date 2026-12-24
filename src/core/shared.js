@@ -99,6 +99,7 @@ vec3 causticsAt(vec3 wp, vec3 n){
     // sharpest a few meters down, softer above and below the focal depth
     float blur = log2(1.0 + abs(depth - ${CAUSTIC_DEPTH.toFixed(1)}) * 0.7) + 0.25;
     vec3 c = textureLod(uCausticTex, s / uCausticL, min(blur, uCausticLod)).rgb;
+    c = mix(min(c, vec3(12.0)), vec3(1.0), isnan(c));
     return max(c - 0.8, 0.0) * 1.35 * k;
   }
   vec2 p1 = mod(wp.xz * 0.21, 6.2831853) - 250.0;

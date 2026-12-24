@@ -585,6 +585,9 @@ class Leatherback:
         yb = -depth
         prof = (1.0 - np.abs(u) ** 3.6) ** 0.4
         y = ys + (yb - ys) * prof
+        # meet the lateral ridge of the top surface exactly (same crest height at |u| = 1)
+        amp = 0.085 * smoothstep(-1.0, -0.8, z) * (1.0 - 0.5 * smoothstep(0.75, 0.97, z))
+        y = y + amp * 0.55 * np.exp(-np.abs((1.0 - np.abs(u)) / 0.055) ** 1.5)
         return np.stack([u * w, y, np.broadcast_to(z, np.shape(u * w)).copy()], axis=-1)
 
     def build(self, rows=60, sub=4, nb=14, name=None):
@@ -627,6 +630,9 @@ class Leatherback:
             m = len(ring)
             Pc = np.concatenate([ring, cen[None]], axis=0)
             UVc = np.concatenate([uvr, cuv[None]], axis=0)
+            if zi == 0:
+                # the blunt front (the neck comes out of it) gets its own small island above the belly island
+                UVc = np.stack([0.83 + Pc[:, 0] * 0.15, 0.86 + (Pc[:, 1] - 0.15) * 0.15], -1)
             tris = [(i, (i + 1) % m, m) for i in range(m)]
             prc = np.concatenate([prm[zi], prmb[zi][::-1][1:-1], prm[zi][len(us) // 2][None]], axis=0)
             mb.add_tris(Pc, UVc, tris, region=3, attrs={'prm': prc}, ref=(0, 0, 0))
@@ -674,7 +680,7 @@ class Leatherback:
         b = 0.0
         for r in LB_RIDGES:
             b = np.maximum(b, np.exp(-((u - r) / 0.06) ** 2))
-        A = np.where(top | (np.abs(u) > 0.9), b, 0.0) * smoothstep(-1.0, -0.85, P[:, 2])
+        A = np.where((top | (np.abs(u) > 0.9)) & (reg != 3), b, 0.0) * smoothstep(-1.0, -0.85, P[:, 2])
         # faint ventral ridges
         if (reg == 2).any():
             vb = 0.0

@@ -33,7 +33,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 // drivers write infinity there, which bloom would smear across the screen.
 class ClampEffect extends Effect {
   constructor() {
-    super('ClampEffect', 'void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { vec3 c = inputColor.rgb; outputColor = vec4(mix(clamp(c, 0.0, 380.0), vec3(0.0), vec3(isnan(c))), inputColor.a); }');
+    super('ClampEffect', 'void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { vec3 c = inputColor.rgb; outputColor = vec4(mix(clamp(c, 0.0, 380.0), vec3(0.0), isnan(c)), inputColor.a); }');
   }
 }
 
@@ -70,7 +70,7 @@ export function createPost(renderer, scene, camera, skyfx) {
   const bloom = new BloomEffect({ intensity: 1.05, luminanceThreshold: 0.72, luminanceSmoothing: 0.28, mipmapBlur: true, radius: 0.72 });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const grade = new GradeEffect();
-  const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.58 });
+  const vignette = new VignetteEffect({ offset: 0.34, darkness: 0.42 });
   const dofPass = new EffectPass(camera, dof);
   composer.addPass(dofPass);
   const finalPass = new EffectPass(camera, bloom, tone, grade, vignette);
