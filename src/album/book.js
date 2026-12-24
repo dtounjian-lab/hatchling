@@ -116,7 +116,7 @@ export class Album {
       }
       if (this.toasts.length) {
         this.toastT -= dt;
-        if (this.toastT <= 0) { this.toastT = 1.5; const [text, kind] = this.toasts.shift(); this.game.ui.toast(text, kind); }
+        if (this.toastT <= 0 && !(this.game.play && this.game.play.on)) { this.toastT = 1.5; const [text, kind] = this.toasts.shift(); this.game.ui.toast(text, kind); }
       }
       if (this.isOpen) {
         if (this.dirty) { this.dirty = false; this.render(); }

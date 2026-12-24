@@ -91,8 +91,6 @@ export class KeepAway {
     this.kelp.reset(this.at, _f.copy(this.pod.list[0].fwd));
     this.kelp.show(true); this.ring.show(1); this.ringK = 1; this.live = true;
     G.dolphins.lend(() => play.guard('late'));
-    // (a hoop of today's list may hang in the pool: it is not part of this)
-    for (const m of G.today.missions || []) for (const h of m.hoops || []) if (h.m && Math.hypot(h.m.position.x - K.x, h.m.position.z - K.z) < K.r + 30) h.m.visible = false;
     this.bots = [this.bot(), this.bot()];
     P.aimPitch = 0.02;
   }
