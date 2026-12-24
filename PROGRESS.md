@@ -162,7 +162,13 @@ Status of this list is kept here: update the line when an item is done. (State a
     hunts), follower hatchlings (two to four, named, mixed looks, no chores). Owns `src/today/`, `src/net/*`,
     `worker/index.js`, `tools/coop-test.mjs` (new part `today`), `[today]` blocks elsewhere. Note to come:
     `tools/notes/today.md`.
-  - `[album]` (`phase6-album-brief.md`): field guide (creatures met, shells, fossil shark teeth on the wrack line),
+  - **`[album]` is done and committed** (note `tools/notes/album.md`, screenshots `.shots/album/`, my review: the
+    book reads as a field notebook, rows centered, the crab on the hatchling is the best rider, the barnacles the
+    weakest). Its own results: scripted run 16 creatures, 7 shells, 5 tooth kinds, 11 photographs, zero errors;
+    reload keeps everything; playthrough ends in results with no errors; cost with the book shut under 0.002 ms a
+    frame. Unverified: pointer lock behavior (headless never locks the mouse), no human hand, no sound. Not yet
+    wired into the room (shared guide, partner's rider): do that after `[today]`.
+  - `[album]` brief (`phase6-album-brief.md`): field guide (creatures met, shells, fossil shark teeth on the wrack line),
     photo scrapbook (photo mode keeps prints, IndexedDB), accessories as real hitchhikers (Columbus crab, remora,
     sargassum sprig, goose barnacles). Owns `src/album/`, `src/ui/photo.js`, a `setAccessory` hook in
     `turtleModel.js`, `[album]` blocks elsewhere. Exports `exportState`, `merge`, `currentAccessory` for co-op, to be
