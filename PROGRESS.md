@@ -59,9 +59,26 @@ Phase 4b (right after phase 4): a small, solid co-op slice.
   talk with chirps, spins and bubble hearts.
 - Smooth remote movement, clean disconnect and rejoin. Test with two real browser windows through a full playthrough.
 
-Phase 6 is now, in this order: (1) ten minute daily missions for two, (2) a shared reef we plant that grows
-between visits, (3) hatchlings that follow us like ducklings, named, with a mix of our looks, no parenting chores,
-(4) shared shell and creature field guide, photo scrapbook, turtle accessories.
+Priority update (Devon, 2026-12-23, second note): Christine picked three favorites: treasure hunts, shipwrecks and
+jellyfish music. They move from IDEAS.md into the plan as ONE connected adventure for two. Phases 1 to 4 and 4b are
+not reordered or restarted.
+
+Phase 5 (underwater) now includes a showpiece: one beautiful, explorable shipwreck with air pockets to breathe in,
+light shafts through the hull, fish living inside, coral growth and tight spaces, plus a dark stretch of glowing
+jellyfish on the way to it.
+
+Phase 6, new order (finish and polish items 1 and 2 before starting 3):
+1. The treasure hunt. One player sees the map, the other sees the clues, and they need each other to solve it.
+   It leads through the jellyfish to treasure in the wreck. Clues and treasure spot vary each time (seeded).
+   In solo play she finds both halves herself.
+2. Jellyfish music. Each jellyfish lights up and plays a note when touched. The notes always sound good together
+   (one scale), two players can make a song at once, and one short melody opens part of the wreck.
+3. Ten minute daily missions for two, reusing the hunt, the wreck and the jellyfish.
+4. Our shared reef. Treasure found in the wreck can decorate it.
+5. Hatchlings that follow us around, named, no parenting chores.
+6. Field guide, photo scrapbook, accessories.
+Rules for all of it: getting stuck must never be possible. Gentle hints after a minute or two, and the next air
+pocket is always easy to find. Test the whole hunt with two real browser windows, and once solo.
 (The earlier phase 6 items, fun pass, audio and photo mode, fold into phases 3 to 5 and 7.)
 
 Roadmap ideas are saved in IDEAS.md and only get built if everything above is polished.
@@ -80,8 +97,8 @@ Co-op design notes to honor while building phases 1 to 4:
 - [ ] 3. Hatching and the beach run, playable and fun
 - [ ] 4. Sunset return, dusk, nesting
 - [ ] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows)
-- [ ] 5. Underwater chapters
-- [ ] 6. Daily missions for two, shared reef, duckling hatchlings, field guide / scrapbook / accessories
+- [ ] 5. Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, coral, tight spaces) and the dark jellyfish stretch leading to it
+- [ ] 6. In order: (1) two-player treasure hunt, (2) jellyfish music, then (3) daily missions, (4) shared reef, (5) follower hatchlings, (6) field guide / scrapbook / accessories
 - [ ] 7. Performance, all species, final polish (plus fun pass, audio, photo mode where not already done)
 
 ## Done
