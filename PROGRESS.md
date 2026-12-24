@@ -97,8 +97,8 @@ Co-op design notes to honor while building phases 1 to 4:
 - [ ] 3. Hatching and the beach run, playable and fun (lantern egg, climb toward a growing circle of sky, clutch of 44, slower crawl, breather after an escape; choices that carry into the next life are in: see "Lineage")
 - [ ] 4. Sunset return, dusk, nesting (basics in: body pit and egg chamber pressed into the sand, closer camera, readable night; polish list in Known problems)
 - [x] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows). Live on staging and tested there: see "Phase 4b status"
-- [ ] 5. (in progress, four agents plus the lead: see "Phase 5 status") Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, coral, tight spaces) and the dark jellyfish stretch leading to it
-- [ ] 6. In order: (1) two-player treasure hunt, (2) jellyfish music, then (3) daily missions, (4) shared reef, (5) follower hatchlings, (6) field guide / scrapbook / accessories
+- [x] 5. Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, growth, tight spaces) and the dark jellyfish trench leading to it. Built and on staging: see "Phase 5 status" for what is still fake
+- [ ] 6. In order: (1) two-player treasure hunt: built, tested in two windows and solo; (2) jellyfish music: built (the trench rings, the choir's tune opens the captain's door); (3) daily missions, (4) shared reef, (5) follower hatchlings, (6) field guide / scrapbook / accessories: not started (kept in IDEAS.md)
 - [ ] 7. Performance, all species, final polish (plus fun pass, audio, photo mode where not already done)
 
 ## Done
@@ -185,48 +185,77 @@ siblings are each player's own (the two see different predators); sky type and c
 but not synced after a reload); no voice or text; the second window in the test follows rather than plays; touch
 controls have no F or emote buttons.
 
-## Phase 5 status: underwater (in progress, 2026-12-24)
+## Phase 5 status: underwater (built and on staging, 2026-12-24)
 
-Plan: the lead owns the light and the site, four agents own the content, each with its own files
-(`tools/notes/phase5-brief.md` is the shared brief; each agent leaves a note in `tools/notes/`).
+The lead owned the light, the site and the gameplay; four agents each rebuilt one part of the content from the kits
+(`tools/notes/phase5-brief.md` is the shared brief; their notes: `wreck-game.md`, `reef-game.md`, `drifters-game.md`,
+`sealife-game.md` in `tools/notes/`).
 
-- **Done by the lead.** The wreck site is carved into the seabed (`WRECK_SITE`, `TRENCH`, `siteMask`, `gloomAt` in
-  terrain.js, a finer 208 x 208 grid over it). The water column replaces the flat fog under the sea for every
-  material (`fog_fragment` override in shared.js): each color fades at its own rate, the haze is bright toward the
-  surface, dim toward the depths and glows around the refracted sun; a dome of the same haze sits behind everything;
-  caustics lost their rainbow; zone colors are less saturated; the trench is dark (`atmos.gloom`).
-  Gameplay for the wreck is written and waiting for the wreck module: `src/chapters/wreckHunt.js` (treasure hunt with
-  chart and bosun's list, the five-note song on a choir of jellyfish that opens the captain's door, air and hints
-  inside the hull, co-op events and room state).
-- **[drift] done** (`tools/notes/drifters-game.md`): `src/creatures/jellies.js` (glass jellyfish, 19 swarms, the
-  trench river of 220 glowing animals, `nearest`, `touch`, `lights`, `addSwarm`), sargassum rafts in `kelp.js`
-  (kelp removed: there is none in the Gulf), food and plastic drawn from the kit. Playthrough clean.
-- **[wreck], [reef], [sealife]**: running. Their hooks in main.js are marked with their tag.
-- **Wired by the lead while they run** (all against the wreck module as it stands):
-  - `WreckHunt` is live: the hunt begins when she comes within 52 units of the ship. Five of sixteen hiding places
-    hold something, different every life (seeded; in co-op by the room). Alone she holds the chart (M) and the
-    bosun's list; together the first seat holds the chart and the second the list. Each find rings a note; five
-    finds make a tune; a choir of five jellyfish at the break sings it when touched in order (a wrong note only starts
-    the tune again, after 75 s the next singer shows herself); the captain's door swings open; the ship's log on his
-    desk ends it. Scripted solo run: found 5, song, door open, done, zero errors.
-  - Air: inside the hull a breath lasts about 80 s (measured drain 0.0127 per second), pockets refill it, under 38
-    percent a trail of lights leads to the nearest air or way out, at empty she comes to in the nearest pocket with a
-    full breath (never a death in the ship), and after 100 s with nothing found golden lights lead to the nearest thing.
-    Every room has a route to air and to open water (checked from all 21 open rooms).
+**What is in**
+- **Light and water** (lead): the water column replaces flat fog under the sea for every material (`fog_fragment`
+  override in shared.js): each color fades at its own rate into haze that is bright toward the surface, dim toward
+  the depths and glows around the refracted sun; a dome of the same haze behind everything; caustics without their
+  rainbow; calmer zone colors.
+- **The wreck site** (lead): a scour basin at the shelf edge and the trench that leads to it (`WRECK_SITE`, `TRENCH`,
+  `siteMask`, `gloomAt` in terrain.js). The trench is dark blue (`atmos.gloom`, exposure held down), two lamps ride on
+  the nearest glowing jellyfish.
+- **The freighter** ([wreck], `src/world/wreck.js`): 65 units long, listing 9 degrees, solid (371 boxes; self-test:
+  386 nav links clear, 1,993 random walks never in a solid, never through a plate at 12 units a second, sealed cabin
+  holds), seven air pockets with level surfaces, 72 light shafts in one draw, motes, 311 growth instances, rusticles.
+  27 draw calls and 320 k triangles on High.
+- **The reef** ([reef], `src/world/reef.js`, `reefkit.js`): 35 limestone ledge formations with undercut scarps and a
+  swim-through arch, 20 outcrops under the Sargassum Line, rock walls and overhangs for the trench, nine stony corals,
+  sponges, sea fans, plumes and whips that sway and retract, about 45,000 seagrass tufts in meadows, bottom animals.
+  27 draw calls and 206 k triangles at `reefFloor` (the old reef: 135 calls, 4.3 M). Its 440 rock spheres feed the
+  collider grid, so turtle, camera, fish and food keep out of rock.
+- **Drifters** ([drift], `jellies.js`, `kelp.js`, `food.js`): glass jellyfish with a real swimming stroke, 19 swarms, the
+  river of 220 glowing animals in the trench; sargassum rafts that ride the swell and glow amber from below (the kelp
+  is gone: there is none in the Gulf); food and plastic drawn from the kit.
+- **Sea life** ([sealife], `sealife.js`, `fish.js`, `predators.js`, `dolphins.js`, `whale.js`): 2,465 schooling fish
+  of 11 species with boid schools and species habits, barracuda, tarpon, goliath grouper, moray, stingrays, cownose
+  rays, a manta, blacktip, bull, tiger, nurse and sixgill sharks, a dolphin pod with a calf, manatees in the grass,
+  the Rice's whale (25 units). Residents move into the wreck's rooms by themselves.
+- **Gameplay in and around the ship** (lead, `src/chapters/wreckHunt.js`):
+  - The hunt begins when she comes within 52 units of the ship. Five of sixteen hiding places hold something,
+    different every life (seeded; in co-op by the room). Alone she holds the chart (M) and the bosun's list; together
+    the first seat holds the chart and the second the list. Each find rings a note; five finds make a tune; a choir of
+    five jellyfish at the break sings it when touched in order (a wrong note only starts the tune again, after 75 s
+    the next singer shows herself); the captain's door swings open; the ship's log on his desk ends it.
+  - Air: inside the hull a breath lasts about 80 s, pockets refill it, under 38 percent a trail of lights leads to the
+    nearest air or way out, at empty she comes to in the nearest pocket with a full breath (nobody drowns in the
+    ship), and after 100 s with nothing found golden lights lead to the nearest thing. Every room has a route to air
+    and to open water.
   - Jellyfish music: brushing a jellyfish in the trench rings its note on the same five-note scale (D E F sharp A B)
     and it flashes; in co-op the partner sees and hears it.
-  - The trench is dark blue (exposure held down in the gloom), two lamps ride on the nearest glowing jellyfish, the
-    ghost net keeps out of the trench and the wreck site, the Growing Up chapter's compass points to the trench and
-    then the wreck until the hunt has begun, the camera stays out of the ship's plates and hides her body when a wall
-    presses it against her.
-  - Two-window test of the hunt (`node tools/coop-test.mjs <base> hunt`): 9 checks pass against a local build
-    (same hunt in both windows, chart and list split, finds shared, rejoin restores, notes shared, door opens for
-    both, the log ends it for both, no page errors).
-- **All five species finish all eight chapters** (scripted playthrough on Low, 2026-12-24: loggerhead, green,
-  leatherback, hawksbill, Kemp's ridley: `"state": "results"`, `"errs": []` each).
-- Still to do after they land: wire `Wreck` + `WreckHunt` + reef solids into the player and the chapters, wreck
-  residents from the sea life module, route the Growing Up chapter through the trench to the ship, co-op test of
-  the hunt in two windows and once solo, before and after captures, numbers.
+  - The Growing Up chapter's compass points to the trench and then the wreck until the hunt has begun; the ghost net
+    keeps out of the trench and the wreck site; the camera stays out of the ship's plates and hides her body when a
+    wall presses it against her.
+- **Loading**: the sea (about 20 MB) loads behind the title and the first two chapters (`Game.loadSea`); each kit is
+  optional (a failed kit is left out, the game goes on); a water chapter that arrives first waits with "Gathering the
+  sea". First visit: 32.9 MB and 160 requests to the title, 53.0 MB with the sea (`node tools/loadsize.mjs`).
+
+**Checked**
+- Scripted solo hunt: 5 found, song, door open, done, zero errors. Air: drain 0.0127 per second, trail, rescue to a
+  pocket, hint, routes from all 21 open rooms.
+- Two-window hunt (`node tools/coop-test.mjs <base> hunt`): 9 checks pass on a local build (same hunt in both windows,
+  chart and list split, finds shared, rejoin restores, notes shared, door opens for both, the log ends it for both).
+- Full scripted playthrough on High after everything landed: `"state": "results"`, `"errs": []`.
+- **All five species finish all eight chapters** (scripted playthrough on Low: loggerhead, green, leatherback,
+  hawksbill, Kemp's ridley: `"state": "results"`, `"errs": []` each).
+
+**Still fake or unfinished under the sea** (from the agents' notes and my own look)
+- The hull is boxy (vertical sides, wedge bow); interiors are lit flat; sun pools are round; no meniscus on the air
+  sheets. Turtle and fish inside the ship are lit as in open water; marine snow and stray jellyfish drift into rooms.
+- Ledge silhouettes are smooth like clay; far pictures of the reef flatten barrel sponges at the handover; grass seen
+  from straight above has gaps; nothing on the reef casts shadows; hard bottom under the Sargassum Line is dim.
+- Moon jellies pop between two meshes at about 15 units; far weed mats are flat cards from below; nettles and comb
+  jellies blur against open water (depth of field).
+- Reef swims still have empty stretches of about ten seconds; fish in the wreck know walls, not cargo; lanternfish
+  read as blue lights.
+- Food placement ignores the wreck site and still hangs some sponges and crabs in mid water in the far zones.
+- The basin floor is level while the ship lists: the wreck module banks sand against her starboard foot instead.
+- The hunt's things are simple brass shapes; the chart is a plain cutaway.
+- Not yet judged by a fresh judge against real underwater footage.
 
 ## Photo mode (done)
 
