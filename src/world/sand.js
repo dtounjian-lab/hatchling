@@ -14,10 +14,10 @@ export const TRACK_RECT = { x0: -52, z0: -8, w: 104, h: 104 };
 // Shared uniforms (one object, referenced by every sand material).
 export const SAND = {
   uSandCH: { value: null }, uSandNA: { value: null },
-  uSandS: { value: 2.6 }, // world meters per tile of the scans
+  uSandS: { value: 1.5 }, // world meters per tile of the fine scan (others are multiples)
   uSandK: { value: 1 }, // relief scale: 1 for a hatchling's beach, larger when she is grown
-  uSandAmp: { value: new THREE.Vector4(0.022, 0.05, 0.012, 0.03) }, // displacement per layer (m at K = 1)
-  uMeso: { value: null }, uMesoS: { value: new THREE.Vector2(7, 0.05) }, // period (m), amplitude (m)
+  uSandAmp: { value: new THREE.Vector4(0.014, 0.05, 0.012, 0.03) }, // displacement per layer (m at K = 1)
+  uMeso: { value: null }, uMesoS: { value: new THREE.Vector2(7, 0.085) }, // period (m), amplitude (m)
   uGrain: { value: null }, uGrainS: { value: 0.12 },
   uTrack: { value: null },
   uTrackRect: { value: new THREE.Vector4(TRACK_RECT.x0, TRACK_RECT.z0, 1 / TRACK_RECT.w, 1 / TRACK_RECT.h) },
@@ -139,9 +139,30 @@ export async function loadSand(tier) {
 // Scale everything to the turtle on the sand: k = 1 for a hatchling, about 2.6 for a nesting adult.
 export function setSandScale(k) {
   SAND.uSandK.value = k;
-  SAND.uSandS.value = 2.6 * (k > 1.5 ? 0.62 : 1);
-  SAND.uMesoS.value.set(7 * (k > 1.5 ? 2.2 : 1), 0.05 * (k > 1.5 ? 2.0 : 1));
+  SAND.uSandS.value = 1.5 * (k > 1.5 ? 0.7 : 1);
+  SAND.uMesoS.value.set(7 * (k > 1.5 ? 2.2 : 1), 0.085 * (k > 1.5 ? 2.0 : 1));
   SAND.uGrainS.value = 0.12 * (k > 1.5 ? 0.6 : 1);
+}
+
+// CPU twin of the shader's shell-line mask (0..1) and damp zone, for scattering debris on the same bands.
+const sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export function shellMask(x, z) {
+  const wa = 2.2 * Math.sin(x * 0.071 + 1.3) + 1.1 * Math.sin(x * 0.173 + 4.1) + 0.5 * Math.sin(x * 0.41 + z * 0.13);
+  const wb = 1.6 * Math.sin(x * 0.053 + 2.9) + 0.8 * Math.sin(x * 0.211 + 0.7);
+  const l1 = sst(2.4, 0.3, Math.abs(z + wa - 12.5));
+  const l2 = sst(1.5, 0.2, Math.abs(z + wb - 27)) * 0.85;
+  const l3 = sst(1.3, 0.2, Math.abs(z + wb * 0.6 - 5.5)) * 0.7;
+  const pt = sst(0.5, 0.85, Math.sin(x * 0.21 + Math.sin(z * 0.17) * 1.7) * Math.sin(z * 0.19 + 1.0 + Math.sin(x * 0.13) * 1.3));
+  return Math.max(l1, l2, l3, pt) * (1 - sst(60, 80, z));
+}
+// 1 on the wrack line itself (the newest high-tide mark), where seaweed and the best shells lie
+export function wrackMask(x, z) {
+  const wa = 2.2 * Math.sin(x * 0.071 + 1.3) + 1.1 * Math.sin(x * 0.173 + 4.1) + 0.5 * Math.sin(x * 0.41 + z * 0.13);
+  return sst(1.6, 0.2, Math.abs(z + wa - 12.5));
+}
+export function dampMask(x, z) {
+  const wa = 2.2 * Math.sin(x * 0.071 + 1.3) + 1.1 * Math.sin(x * 0.173 + 4.1) + 0.5 * Math.sin(x * 0.41 + z * 0.13);
+  return sst(9.5, 4.5, z + wa * 0.55);
 }
 
 // ---------------------------------------------------------------- GLSL
@@ -154,22 +175,24 @@ uniform sampler2D uMeso; uniform vec2 uMesoS;
 uniform sampler2D uTrack; uniform vec4 uTrackRect; uniform vec3 uTrackAmp;
 const mat2 SAND_R = mat2(0.7986, 0.6018, -0.6018, 0.7986);
 // where each sand lies: x = shell hash, y = damp intertidal sand, z = rippled seabed
+// (sums of sines, so the same bands can be evaluated on the CPU to scatter real shells along them)
 vec3 sandMasks(vec2 p, float y){
-  float n1 = vnoise(p * 0.21 + 3.1), n2 = vnoise(p * 0.057 + 9.7);
-  float z = p.y + (n2 - 0.5) * 6.0 + (n1 - 0.5) * 1.8;
+  float wa = 2.2 * sin(p.x * 0.071 + 1.3) + 1.1 * sin(p.x * 0.173 + 4.1) + 0.5 * sin(p.x * 0.41 + p.y * 0.13);
+  float wb = 1.6 * sin(p.x * 0.053 + 2.9) + 0.8 * sin(p.x * 0.211 + 0.7);
+  float z = p.y + wa;
   // shells gather where tides stopped: the wrack line, an older storm line, the swash edge, stray patches
   float l1 = smoothstep(2.4, 0.3, abs(z - 12.5));
-  float l2 = smoothstep(1.5, 0.2, abs(z - 27.0)) * 0.85;
-  float l3 = smoothstep(1.3, 0.2, abs(z - 5.5)) * 0.7;
-  float pt = smoothstep(0.66, 0.82, n2 * 0.55 + n1 * 0.45);
+  float l2 = smoothstep(1.5, 0.2, abs(p.y + wb - 27.0)) * 0.85;
+  float l3 = smoothstep(1.3, 0.2, abs(p.y + wb * 0.6 - 5.5)) * 0.7;
+  float pt = smoothstep(0.5, 0.85, sin(p.x * 0.21 + sin(p.y * 0.17) * 1.7) * sin(p.y * 0.19 + 1.0 + sin(p.x * 0.13) * 1.3));
   float sh = max(max(l1, l2), max(l3, pt)) * smoothstep(-1.5, 0.3, y) * (1.0 - smoothstep(60.0, 80.0, p.y));
-  float damp = smoothstep(9.5, 4.5, p.y + (n1 - 0.5) * 2.6);
+  float damp = smoothstep(9.5, 4.5, p.y + wa * 0.55);
   float rip = smoothstep(-0.25, -1.1, y);
   return vec3(sh, damp * (1.0 - rip), rip);
 }
 struct SandS { vec3 col; float h; vec2 n; float ao; float rough; float amp; };
-void sandLobes(float L, vec2 p, vec2 gx, vec2 gy, float w, out vec4 c, out vec4 na){
-  float s = 1.0 / uSandS;
+void sandLobes(float L, float ls, vec2 p, vec2 gx, vec2 gy, float w, out vec4 c, out vec4 na){
+  float s = 1.0 / (uSandS * ls);
   vec4 cA = SAND_TEX(uSandCH, vec3(p * s, L), gx * s, gy * s);
   vec4 nA = SAND_TEX(uSandNA, vec3(p * s, L), gx * s, gy * s);
   nA.xy = (nA.xy * 2.0 - 1.0) * vec2(1.0, -1.0);
@@ -190,22 +213,22 @@ void sandLobes(float L, vec2 p, vec2 gx, vec2 gy, float w, out vec4 c, out vec4 
 SandS sandEval(vec2 p, float y, vec2 gx, vec2 gy){
   vec3 m = sandMasks(p, y);
   float w = smoothstep(0.3, 0.7, vnoise(p * (0.83 / uSandS) + 5.0));
-  vec4 c, n; sandLobes(0.0, p, gx, gy, w, c, n);
+  vec4 c, n; sandLobes(0.0, 1.0, p, gx, gy, w, c, n);
   float amp = uSandAmp.x;
   if (m.x > 0.01) {
-    vec4 c1, n1; sandLobes(1.0, p, gx, gy, w, c1, n1);
+    vec4 c1, n1; sandLobes(1.0, 1.7, p, gx, gy, w, c1, n1);
     float b = clamp((m.x * 2.0 - 1.0) * 1.6 + (c1.a - c.a) * 0.9 + 0.5, 0.0, 1.0);
     c = mix(c, c1, b); n = mix(n, n1, b); amp = mix(amp, uSandAmp.y, b);
   }
   if (m.y > 0.01) {
-    vec4 c2, n2; sandLobes(2.0, p, gx, gy, w, c2, n2);
+    vec4 c2, n2; sandLobes(2.0, 1.3, p, gx, gy, w, c2, n2);
     float b = clamp((m.y * 2.0 - 1.0) * 1.3 + (c2.a - c.a) * 0.5 + 0.5, 0.0, 1.0);
     // damp sand keeps the shells lying on it
     b *= 1.0 - 0.55 * smoothstep(0.3, 0.8, m.x);
     c = mix(c, c2, b); n = mix(n, n2, b); amp = mix(amp, uSandAmp.z, b);
   }
   if (m.z > 0.01) {
-    vec4 c3, n3; sandLobes(3.0, p, gx, gy, w, c3, n3);
+    vec4 c3, n3; sandLobes(3.0, 1.5, p, gx, gy, w, c3, n3);
     c = mix(c, c3, m.z); n = mix(n, n3, m.z); amp = mix(amp, uSandAmp.w, m.z);
   }
   SandS s; s.col = c.rgb; s.h = c.a; s.n = n.xy; s.ao = n.b; s.rough = n.a; s.amp = amp * uSandK;
@@ -307,7 +330,7 @@ export class TrackMap {
           gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
         }`,
       fragmentShader: STAMP_FRAG,
-      depthTest: false, depthWrite: false,
+      depthTest: false, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
     });
@@ -316,7 +339,7 @@ export class TrackMap {
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.n = 0;
     this.statics = [];
-    this.pits = []; // analytic copies of the big static stamps, for gameplay heights
+    this.grid = new Map(); // spatial hash of the big static stamps, for gameplay heights
     this.needClear = true;
   }
 
@@ -328,8 +351,49 @@ export class TrackMap {
     this.aB.setXYZW(i, halfW, halfL, depth, lip);
     this.aC.setX(i, freq);
   }
-  addStatic(...a) { this.statics.push(a); }
+  addStatic(...a) {
+    this.statics.push(a);
+    // big static pits also shape the ground for gameplay (see heightAt)
+    const [x, z, yaw, hw, hl, depth, lip, kind = 0, freq = 1] = a;
+    if (kind === 1 || depth * SAND.uTrackAmp.value.x < 0.02) return;
+    const r = Math.hypot(hw, hl) * 1.5;
+    const p = { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw, hl, depth, lip, kind, freq };
+    const G = 4;
+    for (let gx = Math.floor((x - r) / G); gx <= Math.floor((x + r) / G); gx++)
+      for (let gz = Math.floor((z - r) / G); gz <= Math.floor((z + r) / G); gz++) {
+        const k = gx * 4096 + gz;
+        (this.grid.get(k) || this.grid.set(k, []).get(k)).push(p);
+      }
+  }
+  // Signed height change (m) from the static stamps at a world point: mirrors STAMP_FRAG.
+  heightAt(x, z) {
+    const cell = this.grid.get(Math.floor(x / 4) * 4096 + Math.floor(z / 4));
+    if (!cell || z < 1) return 0;
+    const A = SAND.uTrackAmp.value, ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    let d = 0, l = 0;
+    for (const p of cell) {
+      const dx = x - p.x, dz = z - p.z;
+      const qx = (dx * p.c - dz * p.s) / p.hw, qy = (dx * p.s + dz * p.c) / p.hl;
+      if (Math.abs(qx) > 1.5 || Math.abs(qy) > 1.5) continue;
+      const r = Math.hypot(qx, qy);
+      let dd = 0, ll = 0;
+      if (p.kind < 0.5) { dd = ss(1, 0.25, r); ll = ss(0.55, 0.82, r) * ss(1, 0.85, r); }
+      else if (p.kind < 2.5) {
+        const heel = Math.hypot((qx) * 1.9, (qy + 0.62) * 1.5), ball = Math.hypot((qx + 0.06) * 1.45, (qy - 0.32) * 1.6), arch = Math.hypot((qx - 0.14) * 2.6, (qy + 0.12) * 1.3);
+        const f = Math.min(heel, ball, arch + 0.25);
+        dd = ss(1, 0.45, f); ll = ss(0.75, 1.05, f) * ss(1.5, 1.05, f) * 0.5;
+      } else if (p.kind < 3.5) {
+        const fr = (qy * p.freq + Math.abs(qx) * 0.9); const lug = fr - Math.floor(fr) >= 0.5 ? 1 : 0;
+        dd = ss(1, 0.82, Math.abs(qx)) * (0.45 + 0.55 * lug) * (Math.abs(qy) <= 1 ? 1 : 0);
+        ll = ss(0.86, 0.96, Math.abs(qx)) * ss(1, 0.96, Math.abs(qx)) * 0.6 * (Math.abs(qy) <= 1 ? 1 : 0);
+      } else { dd = ss(0.34, 0.2, r); ll = Math.exp(-(qx * qx + (qy + 0.55) * (qy + 0.55)) * 6) * 0.9; }
+      d = Math.max(d, dd * p.depth); l = Math.max(l, ll * p.lip);
+    }
+    const fade = ss(1.0, 4.5, z);
+    return (l * A.y - d * A.x) * fade;
+  }
   clear() { this.needClear = true; this.n = 0; }
+  clearStatics() { this.statics.length = 0; this.grid.clear(); this.needClear = true; }
 
   flush() {
     if (!this.n && !this.needClear) return;

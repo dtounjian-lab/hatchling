@@ -197,7 +197,7 @@ export class Hatching extends Chapter {
       G.audio.dig();
       G.particles.sand.burst(P.pos.clone().add(new THREE.Vector3(0, 0.05, 0.1)), 14, 1.6, 0.8, 0.05, null, 1.2);
       P.stroke += 0.5;
-      G.tracks.step(P.pos, P.yaw, P.size, 60, 0.7);
+      G.tracks.step(P.pos, P.yaw, P.size, 0);
       if (this.digTaps === 1) G.rig.override.pos.set(this.eggPos.x + 0.7, this.eggPos.y + 0.85, this.eggPos.z - 1.6);
       const n = Math.floor((this.digTaps / 4) * this.sibEggs.length);
       for (let i = 0; i < n; i++) this.hatchSibling(this.sibEggs[i], rand(0.2, 0.9));

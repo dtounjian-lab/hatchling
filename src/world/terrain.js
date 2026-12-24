@@ -77,6 +77,14 @@ export function groundHeight(x, z) {
   else h += fbm2(x * 0.08, z * 0.08, 2) * aMid;
   // sandbar in the surf
   h += 0.55 * Math.exp(-Math.pow((z + 32 + 4 * Math.sin(x * 0.05)) / 6, 2));
+  // the beach face: a berm crest above the wrack line with a shallow runnel behind it,
+  // and cusps scalloping the foreshore (to a hatchling these are a ridge and a valley)
+  if (z > -6 && z < 70) {
+    const cusp = Math.sin(x * 0.19 + Math.sin(x * 0.043) * 1.5);
+    const zb = z - 16.5 - cusp * 1.3;
+    h += 0.2 * Math.exp(-zb * zb / 14) - 0.1 * Math.exp(-Math.pow(zb - 7.5, 2) / 18);
+    h += 0.05 * cusp * Math.exp(-Math.pow(z - 6, 2) / 30);
+  }
   // dunes
   h += smoothstep(80, 110, z) * (1.2 * fbm2(x * 0.04 + 5, z * 0.04, 3));
   // nest hollow
@@ -115,8 +123,10 @@ function buildGrid(x0, x1, z0, z1, nx, nz, sink) {
 }
 
 // Height of the sand surface for things that walk on the beach: the terrain plus its meso relief.
+let pitFn = null;
+export function setPitSource(fn) { pitFn = fn; }
 export function beachY(x, z) {
-  return groundHeight(x, z) + (z > 1.5 ? sandMeso(x, z) : 0);
+  return groundHeight(x, z) + (z > 1.5 ? sandMeso(x, z) + (pitFn ? pitFn(x, z) : 0) : 0);
 }
 
 // ---------------------------------------------------------------- material
@@ -187,7 +197,9 @@ const FRAG_DIFFUSE = /* glsl */ `
     if (gk > 0.01) {
       vec4 g = texture(uGrain, sp / uGrainS);
       c *= mix(1.0, 0.7 + 0.42 * g.b, gk);
-      gSandN += (g.rg * 2.0 - 1.0) * 0.5 * gk;
+      // (a second, rotated fetch breaks the grain's own repeat)
+      vec4 g2 = texture(uGrain, (SAND_R * sp) / (uGrainS * 1.37) + 0.31);
+      gSandN += ((g.rg * 2.0 - 1.0) * 0.3 + ((g2.rg * 2.0 - 1.0) * SAND_R) * 0.22) * gk;
       gGrain = gk; gSpark = g.a;
     }
   }

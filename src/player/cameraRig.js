@@ -1,7 +1,7 @@
 // Third-person camera: spring follow with slight lag, FOV widening on dash,
 // terrain and surface avoidance, footstep shake and cinematic overrides.
 import * as THREE from 'three';
-import { groundHeight } from '../world/terrain.js';
+import { groundHeight, beachY } from '../world/terrain.js';
 import { resolve as resolveColliders } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, dampV3, smoothstep, noise2 } from '../core/util.js';
@@ -107,14 +107,14 @@ export class CameraRig {
     dampV3(this.look, this.desiredLook, lambda * 1.6, dt);
 
     // hard constraints: never inside the ground; stay on the player's side of the surface
-    const gh = groundHeight(this.pos.x, this.pos.z) + (player.mode === 'land' || player.mode === 'locked' ? player.size * 0.16 + 0.012 : 0.2 + player.size * 0.12);
+    const gh = player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
     if (this.pos.y < gh) this.pos.y = gh;
     const sy = surfaceHeight(this.pos.x, this.pos.z, time);
     const pSurf = surfaceHeight(player.pos.x, player.pos.z, time);
     const playerUnder = player.mode === 'swim' && player.pos.y < pSurf - player.size * 0.6;
     if (!this.override || this.blend < 0.5) {
       if (playerUnder && this.pos.y > sy - 0.3) this.pos.y = sy - 0.3;
-      if (player.mode === 'land' && this.pos.y < sy + 0.05 + player.size * 0.15 && this.pos.z < 6) this.pos.y = sy + 0.05 + player.size * 0.15;
+      if (player.mode === 'land' && this.pos.y < sy + 0.05 + player.size * 0.2 && this.pos.z < 13) this.pos.y = sy + 0.05 + player.size * 0.2;
     }
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);

@@ -89,6 +89,21 @@ Co-op design notes to honor while building phases 1 to 4:
 - Branch `next` created and pushed; `.ref/` saved and gitignored.
 - Before set captured (docs/before).
 - tools/shot.mjs headless capture tool.
+- Phase 1 engine (commit "Phase 1: scanned sand..." and after):
+  - `src/core/assets.js` loader (WebP PBR sets packed into 2 array textures, meshopt GLB).
+  - `src/world/sand.js`: 4 scanned sand layers (fine, shelly, wet, ripple) with rotated second lobe, tiling meso relief
+    (CPU twin `sandMeso`), grain layer, `TrackMap` (persistent RG8 4096 deformation map, MAX-blended stamps: pits,
+    flipper commas, footprints, tire lugs, crab burrows; `heightAt` mirrors static stamps for gameplay).
+  - `src/world/terrain.js`: new terrain material on the scans; near-field patch = 2 nested displaced grids
+    (1 cm and 4 cm cells at hatchling size) with a depth twin so relief casts shadows; `beachY(x,z)` = terrain + meso + pits.
+    Beach profile got a berm, runnel and cusps.
+  - `src/world/tracks.js`: crawl tracks stamped into the deformation map (they stay for the whole scene), plus
+    seeded static footprints, ATV ruts, a child's hole, sandcastle moat, crab burrows (`layStatics(seed)`).
+  - `src/core/ao.js`: half-res depth AO applied before the water draws (radius follows player size).
+  - Camera rides at hatchling height on land (`cameraRig.view = 'third' | 'first'`), near plane follows size.
+  - Sun vs sky balance fixed above water (direct sun about 2x, hemisphere and IBL cut), shadow biases follow texel size.
+  - `src/world/debris.js`: seeded cell-streamed scatter on the same bands as the sand shader (CPU `shellMask`,
+    `wrackMask`, `dampMask`), placeholder pebbles until `beach_props.glb` lands (then `loadKit`).
 
 ## In flight (parallel agents, started in phase 1)
 
@@ -100,8 +115,10 @@ Co-op design notes to honor while building phases 1 to 4:
 
 ## Next
 
-- Phase 1 engine work: hatchling-height camera, scanned triplanar sand with near-field displacement, debris scatter,
-  SSAO/contact shadows, lighting for the judging rounds.
+- Phase 1 remaining: swap in props kit, rocks/driftwood/shell scans; new turtle parts; gull and crab models and a
+  rewritten beachLife (no people); dune line (sea oats, fence, nest stakes); shoreline (camera above swash, foam lines);
+  sparkle on sand; then judge rounds (5+) with fresh image-only subagents against .ref.
+- Water notes for later phases: the surf has no real breaker shape; sea looks hazy from the beach.
 
 ## Numbers
 

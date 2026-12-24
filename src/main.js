@@ -9,9 +9,10 @@ import { clamp, lerp, smoothstep, rand } from './core/util.js';
 import { UI, wait } from './ui/ui.js';
 import { AudioEngine } from './audio/audio.js';
 import { SPECIES, speciesById, FOODS, dietGuide } from './species.js';
-import { createTerrain, groundHeight, WORLD, ZONES, zoneIndexAt } from './world/terrain.js';
+import { createTerrain, groundHeight, beachY, setPitSource, WORLD, ZONES, zoneIndexAt } from './world/terrain.js';
 import { loadSand, setSandScale, TrackMap } from './world/sand.js';
 import { Assets } from './core/assets.js';
+import { Debris } from './world/debris.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
@@ -78,6 +79,7 @@ class Game {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.whaleT = 10;
     this.breathBubbleT = 2;
+    this.worldSeed = 20260828; // shared by both players in co-op: dressing, clutch, sky type
   }
 
   async init() {
@@ -100,7 +102,7 @@ class Game {
       () => { this.atmos = new Atmosphere(S, R); this.sky = createSky(S); this.water = createWater(S); },
       () => { this.terrain = createTerrain(S); },
       () => { this.reef = createReef(S); },
-      () => { this.kelp = createKelp(S); this.beach = createBeach(S); this.obstacles = this.beach.obstacles; },
+      () => { this.kelp = createKelp(S); this.beach = createBeach(S); this.obstacles = this.beach.obstacles; this.debris = new Debris(S, this.worldSeed); },
       () => {
         this.snow = createMarineSnow(S);
         this.godrays = createGodRays(S);
@@ -133,7 +135,9 @@ class Game {
         this.eggs = new Eggs(S);
         this.crowd = new TurtleCrowd(S, 64);
         this.blobs = new BlobShadows(S, 120);
-        this.tracks = new Tracks(S, 900);
+        this.tracks = new Tracks(this.trackMap);
+        setPitSource((x, z) => this.trackMap.heightAt(x, z));
+        this.tracks.layStatics(this.worldSeed);
       },
       () => {
         this.species = speciesById(params.get('sp') || 'loggerhead');
@@ -158,6 +162,8 @@ class Game {
       this.ui.setLoading(0.5 + 0.5 * (i + 1) / (steps.length + 1));
       await nextFrame();
     }
+    await this.debris.loadKit();
+    this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
     this.setDay(0);
@@ -203,7 +209,7 @@ class Game {
       for (let i = 0; i < 26; i++) {
         yaw += Math.sin(i * 0.7 + k * 2) * 0.08;
         x += Math.sin(yaw) * 0.22; z += Math.cos(yaw) * 0.22;
-        this.tracks.step({ x, z }, yaw, 0.34, 1e7, 0.6);
+        this.tracks.step({ x, z }, yaw, 0.34, i % 2 ? 1 : -1);
       }
     }
     this.rig.blend = 1;
@@ -564,6 +570,7 @@ class Game {
     this.caustics.configure(t);
     this.sunShadow.setTier(t, this.scene);
     this.terrain.setTier(t);
+    if (this.debris) this.debris.setTier(t);
     U.uDetail.value = t.detail ? 1 : 0;
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
@@ -653,6 +660,9 @@ class Game {
     // the displaced sand patch follows whoever the camera is with, while they are on the beach
     const onBeach = (P.mode === 'land' || P.mode === 'locked' || this.state === 'title') && camPos.y > -0.5 && camPos.z > -6;
     this.terrain.updatePatch(onBeach, onBeach ? this.rig.look : camPos, P.size);
+    // things on the sand are scaled to her: world units per real meter (a hatchling is 5 cm, an adult about 1 m)
+    this.debris.group.visible = camPos.z > -30;
+    if (onBeach) { this.debris.setScale(P.size / lerp(0.05, 1.0, Math.pow(P.growth, 0.85))); this.debris.update(this.rig.look); }
     const snowCol = this.atmos.fog.color.clone().multiplyScalar(2.2).addScalar(0.12);
     this.snow.update(cam, under, snowCol, zi === 4 ? 1 : (1 - this.day) * 0.6, P.size);
     const depth = Math.max(0, -camPos.y);
@@ -777,12 +787,12 @@ class Game {
     // flipper tracks in the sand
     if (P.mode === 'land' && P.landSpeed > 0.15) {
       const k = Math.floor(P.stroke * 2);
-      if (k !== this.lastPrint) { this.lastPrint = k; this.tracks.step(P.pos, P.yaw, P.size, 45, 0.7); }
+      if (k !== this.lastPrint) { this.lastPrint = k; const sync = this.species.gaitSync; if (!sync || k % 2 === 0) this.tracks.step(P.pos, P.yaw, P.size, sync ? 0 : k % 2 ? 1 : -1); }
     }
     for (const a of this.crowd.agents) {
       if (!a.active || a.mode !== 'land' || a.state !== 'run') continue;
       const k = Math.floor(a.phase * 2);
-      if (k !== a.data.print) { a.data.print = k; this.tracks.step(a.pos, a.yaw, a.size, 30, 0.55); }
+      if (k !== a.data.print) { a.data.print = k; const sync = a.sp && a.sp.gaitSync; if (!sync || k % 2 === 0) this.tracks.step(a.pos, a.yaw, a.size, sync ? 0 : k % 2 ? 1 : -1); }
     }
     this.tracks.update(dt);
     // contact shadows

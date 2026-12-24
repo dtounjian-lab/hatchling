@@ -2,7 +2,7 @@
 // breaching, breath, health and continuous growth.
 import * as THREE from 'three';
 import { TurtleModel } from './turtleModel.js';
-import { groundHeight } from '../world/terrain.js';
+import { groundHeight, beachY } from '../world/terrain.js';
 import { resolve as resolveColliders } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, wrapAngle, TAU, rand, smoothstep } from '../core/util.js';
@@ -161,7 +161,7 @@ export class Player {
       this.yaw += clamp(diff, -tr * dt, tr * dt);
       let factor = 1;
       if (I.sprint && this.stamina > 0.05) { factor = 1.5; this.stamina = Math.max(0, this.stamina - dt / 2.8); }
-      target = this.landMax * factor * Math.max(0.25, Math.cos(diff));
+      target = this.landMax * factor * Math.max(0.25, Math.cos(diff)) * (1 - 0.9 * Math.max(0, this.climb || 0) + 0.3 * Math.max(0, -(this.climb || 0)));
     }
     if (!(I.sprint && len > 0.01)) this.stamina = Math.min(1, this.stamina + dt / 2.5);
     this.landSpeed = damp(this.landSpeed, target, 7, dt);
@@ -180,12 +180,15 @@ export class Player {
       this.pos.x = clamp(this.pos.x, this.bounds.minX, this.bounds.maxX);
       this.pos.z = clamp(this.pos.z, this.bounds.minZ, this.bounds.maxZ);
     }
-    const g = groundHeight(this.pos.x, this.pos.z);
-    this.pos.y = g + this.size * 0.1;
+    // she rides the real sand surface: hummocks, footprints and ruts tip and slow her
+    const g = beachY(this.pos.x, this.pos.z);
+    this.pos.y = damp(this.pos.y, g + this.size * 0.1, 30, dt);
     const e = this.size * 0.5;
-    const ha = groundHeight(this.pos.x + Math.sin(this.yaw) * e, this.pos.z + Math.cos(this.yaw) * e);
-    const hb = groundHeight(this.pos.x - Math.sin(this.yaw) * e, this.pos.z - Math.cos(this.yaw) * e);
-    this.pitch = damp(this.pitch, Math.atan2(ha - hb, 2 * e), 10, dt);
+    const ha = beachY(this.pos.x + Math.sin(this.yaw) * e, this.pos.z + Math.cos(this.yaw) * e);
+    const hb = beachY(this.pos.x - Math.sin(this.yaw) * e, this.pos.z - Math.cos(this.yaw) * e);
+    const slopeA = Math.atan2(ha - hb, 2 * e);
+    this.pitch = damp(this.pitch, clamp(slopeA, -0.6, 0.6), 10, dt);
+    this.climb = clamp(slopeA, -0.5, 0.7); // uphill is slow going, downhill a little quicker
     this.vel.set(Math.sin(this.yaw) * sp, 0, Math.cos(this.yaw) * sp);
     const freq = this.digging ? 1.4 : sp / (this.size * 1.0);
     this.stroke += dt * (freq + 0.2);

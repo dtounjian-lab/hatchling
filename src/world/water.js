@@ -326,7 +326,10 @@ const FRAG = /* glsl */ `
       vec2 suv = gl_FragCoord.xy * uInvRes;
       vec3 Tr = refract(-V, N, 0.75);
       float along = min(max(depthHere, 0.0) / max(-Tr.y, 0.2), 24.0);
-      vec2 ruv = clamp(uvOf(vW + Tr * along), vec2(0.002), vec2(0.998));
+      vec2 ruv = uvOf(vW + Tr * along);
+      // rays that leave the screen ease back to the straight-through view (no smeared edge texels)
+      vec2 edge = smoothstep(vec2(0.0), vec2(0.04), ruv) * smoothstep(vec2(1.0), vec2(0.96), ruv);
+      ruv = mix(suv, ruv, edge.x * edge.y);
       float rd = texture(uOpaqueDepth, ruv).r;
       float wz = viewAt(suv, gl_FragCoord.z).z;
       // anything in front of the water (above the surface) must not leak into the refraction

@@ -1,6 +1,6 @@
 // Chapter base + shared helpers for crowd behaviours.
 import * as THREE from 'three';
-import { groundHeight } from '../world/terrain.js';
+import { groundHeight, beachY } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { rand, clamp, wrapAngle, damp, dampAngle, TAU } from '../core/util.js';
 
@@ -24,7 +24,7 @@ export function updateRunner(a, dt, time, obstacles) {
     a.phase += dt * 1.5;
     a.amp = 0.8;
     if (a.t > a.data.delay) { a.state = 'run'; a.t = 0; }
-    a.pos.y = groundHeight(a.pos.x, a.pos.z) + a.size * 0.1;
+    a.pos.y = beachY(a.pos.x, a.pos.z) + a.size * 0.1;
     return;
   }
   if (a.state === 'run') {
@@ -40,8 +40,10 @@ export function updateRunner(a, dt, time, obstacles) {
       if (d < m && d > 1e-4) { a.pos.x = o.x + (dx / d) * m; a.pos.z = o.z + (dz / d) * m; a.yaw += 0.05; }
     }
     a.vel.set(Math.sin(a.yaw) * sp, 0, Math.cos(a.yaw) * sp);
-    const g = groundHeight(a.pos.x, a.pos.z);
-    a.pos.y = g + a.size * 0.1;
+    const g = beachY(a.pos.x, a.pos.z);
+    a.pos.y = damp(a.pos.y, g + a.size * 0.1, 30, dt);
+    const eA = a.size * 0.5;
+    a.pitch = damp(a.pitch || 0, clamp(Math.atan2(beachY(a.pos.x + Math.sin(a.yaw) * eA, a.pos.z + Math.cos(a.yaw) * eA) - beachY(a.pos.x - Math.sin(a.yaw) * eA, a.pos.z - Math.cos(a.yaw) * eA), 2 * eA), -0.6, 0.6), 10, dt);
     a.mode = 'land';
     a.phase += dt * (sp / (a.size * 1.0) + 0.2);
     a.amp = 1;
@@ -56,7 +58,7 @@ export function updateRunner(a, dt, time, obstacles) {
     const sp = a.data.speed * 0.8;
     a.pos.x += Math.sin(a.yaw) * sp * dt;
     a.pos.z += Math.cos(a.yaw) * sp * dt;
-    a.pos.y = groundHeight(a.pos.x, a.pos.z) + a.size * 0.1;
+    a.pos.y = beachY(a.pos.x, a.pos.z) + a.size * 0.1;
     a.mode = 'land';
     a.phase += dt * (sp / a.size + 0.2);
     a.amp = 1;
