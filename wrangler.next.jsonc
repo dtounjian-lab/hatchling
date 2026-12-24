@@ -1,0 +1,11 @@
+// Staging worker for the "next" branch: static assets plus the co-op room server.
+// This file must never be used for the live game: its name is hatchling-next.
+// Deploy: npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next
+{
+  "name": "hatchling-next",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-09-27",
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}
