@@ -135,7 +135,7 @@ only, staging worker only with `-c wrangler.next.jsonc`, silent tests, never `ma
    turtle and cloud fixes give a real reason to retest.
 
 Status of this list is kept here: update the line when an item is done.
-- [ ] 1 turtle models  - [ ] 2 surfacing wash  - [ ] 3 co-op world  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
+- [ ] 1 turtle models (agent running, `?turtle=v2` switch while it compares)  - [x] 2 surfacing wash  - [ ] 3 co-op world  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
 
 ## Phases
 
@@ -476,11 +476,14 @@ First load on staging (chapter 1, High): 74 requests, 33.7 MB transferred (budge
 
 ## Known problems
 
-- **Surfacing wash.** For about half a second after the lens breaks the sea surface, everything above water is washed
-  pale with bright edges, and a band of smeared sand can show along the bottom of the frame while the lens sits in the
-  surface. Seen in chapter III after each dive under a wave. The exposure and grade now cut at the crossing (that part
-  is fixed); what remains looks like the live sky pass re-accumulating its history after being switched off under
-  water. Not fixed.
+- (Fixed 2026-12-24) Surfacing wash. For about a second after the lens broke the sea surface everything above water
+  was washed pale. Cause: the underwater light field and the sky are cubes of different sizes, and both were
+  prefiltered into one shared target, so the first sky environment after a dive came out several times too bright
+  until its next refresh 0.9 s later. Each now has its own target (`skycube.js`). The band of vertical streaks along
+  the bottom while the lens rides in the surface was refraction lookups clamped at the frame edge: rays that would
+  land off screen are now shortened instead (`water.js`). The exposure and grade also cut at the crossing. Checked
+  five frames after surfacing against the settled frame: the same. A faint dark streak texture can still be seen
+  at the very bottom edge in that position.
 - **The turtle models are the weakest thing on screen** (every judge round names them): the adult shell reads as
   faceted with drawn scute lines and flippers like paddles; the hatchling as a dark cutout. Material work helped
   (matte, algae, sand, quieter seams) but the shapes need a sculptor's pass.

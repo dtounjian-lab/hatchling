@@ -419,7 +419,21 @@ const FRAG = /* glsl */ `
       // itself: that fold was a band of vertically smeared sand along the bottom of the frame.
       vec2 es = smoothstep(vec2(0.0), vec2(0.14), suv) * smoothstep(vec2(1.0), vec2(0.86), suv);
       along *= es.x * es.y;
-      vec2 ruv = clamp(uvOf(vW + Tr * along), vec2(0.002), vec2(0.998));
+      // (and water within a hand's width of the lens is not bent at all: with the lens riding in the surface
+      // the lookups there run off in long vertical streaks along the bottom of the frame)
+      along *= smoothstep(0.1, 0.55, dist);
+      vec2 ruv0 = uvOf(vW + Tr * along);
+      // (a bent ray that lands beyond the frame has nothing to show: shorten it until it lands inside, rather
+      // than clamp it to the edge, which repeated the last row of pixels as a band of vertical streaks)
+      {
+        vec2 dlt = ruv0 - suv; float tk = 1.0;
+        if (ruv0.y < 0.004) tk = min(tk, (suv.y - 0.004) / max(suv.y - ruv0.y, 1e-5));
+        if (ruv0.y > 0.996) tk = min(tk, (0.996 - suv.y) / max(ruv0.y - suv.y, 1e-5));
+        if (ruv0.x < 0.004) tk = min(tk, (suv.x - 0.004) / max(suv.x - ruv0.x, 1e-5));
+        if (ruv0.x > 0.996) tk = min(tk, (0.996 - suv.x) / max(ruv0.x - suv.x, 1e-5));
+        ruv0 = suv + dlt * clamp(tk, 0.0, 1.0) * (tk < 1.0 ? 0.85 : 1.0);
+      }
+      vec2 ruv = clamp(ruv0, vec2(0.002), vec2(0.998));
       float rd = texture(uOpaqueDepth, ruv).r;
       float wz = viewAt(suv, gl_FragCoord.z).z;
       // anything in front of the water (above the surface) must not leak into the refraction

@@ -57,7 +57,12 @@ export class SkyCube {
       this.render(camPos, 1, this.camUnder);
       src = this.rtUnder.texture;
     }
-    this.envRT = this.pmrem.fromCubemap(src, this.envRT);
+    // (the light field under the sea and the sky above it each keep their own prefiltered target: the two cubes
+    // are different sizes, and filtering one into the other's target left the first second after surfacing lit
+    // by a far too bright environment)
+    const slot = under ? 'envUnder' : 'envSky';
+    this[slot] = this.pmrem.fromCubemap(src, this[slot] || null);
+    this.envRT = this[slot];
     this.scene.environment = this.envRT.texture;
   }
 
