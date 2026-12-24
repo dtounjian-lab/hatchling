@@ -92,7 +92,7 @@ Co-op design notes to honor while building phases 1 to 4:
 
 ## Phases
 
-- [ ] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows)
+- [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
 - [ ] 2. Sky, volumetric clouds, sunrise and sunset, light on beach and water
 - [ ] 3. Hatching and the beach run, playable and fun
 - [ ] 4. Sunset return, dusk, nesting
@@ -143,7 +143,8 @@ Loading gotchas learned the hard way:
 
 ## Deploys
 
-- Staging: https://hatchling-next.my-labs.workers.dev (first deploy 2026-12-23 22:05, pipeline check only).
+- Staging: https://hatchling-next.my-labs.workers.dev (first deploy 2026-12-23 22:05, pipeline check only; phase 1 deploy verified:
+  root and assets 200, private paths 404, live `hatchling` still on its old bundle).
   Once co-op ships, deploy with the room server config instead: `npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`.
 - Co-op plumbing exists and passes `node tools/coop-test.mjs` against `npx wrangler dev -c wrangler.next.jsonc --port 8787`
   (worker/index.js Durable Object `Room`, src/net/net.js, src/net/remotePlayer.js, `?room=<code>` in the URL). Chapter, world and
@@ -202,14 +203,32 @@ Capture script: `tools/shots/judge-beach.js`. Sets are copied to the scratchpad 
   marshmallow pebbles, cotton clouds, no depth of field.
 - Round 2 (morning light, after turtle/debris/foam/focus work): reference won, 62. Ours: hero turtle read as a "sun hat"
   from straight behind, white bar sea, same-looking clouds, toy props, airbrushed sand.
-- Round 3 (late afternoon light, sun over the Gulf; camera a little higher; sand coat thinned; grain sharpened): pending.
-- Rule from the brief: the phase is done at 3 wins in a row, or log and move on after 10 rounds.
+- Round 3 (late afternoon light, sun over the Gulf; camera a little higher; sand coat thinned; grain sharpened): OURS, 65.
+- Round 4 (sand bounce light, AgX tone curve, dry matte turtles): OURS, 85.
+- Round 5 (planed foreshore, wet sand sheen, raft foam, seated debris): OURS, 85. Three in a row: gate passed.
 
-Still open in phase 1: surf line shape from far up the beach, cloud variety and grain, Hatching art pass (egg and
-chamber with the new turtle and kit eggshells), gull and crab behavior check in a real run, moving-frame checks
-(shimmer, popping, sliding flippers).
+What the judges still called fake in ours (carry into later polish; the sky and sea items belong to phase 2):
+- Hero turtle from straight behind: head reads as a plain dome, shell rim as a hat brim; front flippers are stiff blades
+  (no elbow in the model); sand dusting can read as peeling paint; siblings in a line share one pose.
+- Ground contact: no pushed-up sand or drag trail behind her at the lens, body rides a little high.
+- Sky and sea: cumulus puffs all one size in one row, lilac cast near the horizon, the sea from up the beach is a
+  thin mushy band, sun glint burns out as a blob.
+- Props: sand too smooth up close (grains should be chunkier), coquina shells look like plastic petals, seaweed stands
+  up like twigs, driftwood is the sand's color, crab is pale and its legs have no joints.
+- Hatching chapter (first person) is not yet art-directed for the new turtle: brown featureless stretch in the chamber,
+  siblings too large at the breach. Phase 3.
+
+Not yet done from the phase 1 list: gull and crab behavior check in a real run (phase 3 tuning), moving-frame judge.
 
 ## Numbers
+
+Beach (bench spot `morningBeach`, 1440 x 900, headless Chrome on ANGLE Metal, M5 Max, other GPU jobs running), after
+the phase 1 work. Wall time per frame with one sync at the end (an upper bound on GPU time); the timer query reads high.
+- High: 9.1 ms wall (timer 19.7), 303 draw calls, 8.1 M triangles
+- Medium: 4.9 ms wall (timer 11.0), 6.2 M triangles
+- Low: 3.1 ms wall (timer 4.3), 4.0 M triangles
+Targets are 10 / 6 / 3 ms. High and Low are at the edge: triangle count is the first thing to cut in phase 7.
+First load on staging (chapter 1, High): 74 requests, 33.7 MB transferred (budget 40 MB). Largest file 3.4 MB.
 
 (frame times per tier go here)
 

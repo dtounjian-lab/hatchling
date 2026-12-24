@@ -398,6 +398,10 @@ const FRAG = /* glsl */ `
       vec2 suv = gl_FragCoord.xy * uInvRes;
       vec3 Tr = refract(-V, N, 0.75);
       float along = min(max(depthHere, 0.0) / max(-Tr.y, 0.2), 24.0);
+      // (where the sheet thins to a film against the sand there is nothing to bend the view through:
+      // without this its edge drags a smeared band of sand along with it)
+      float film = distance(worldAt(suv, texture(uOpaqueDepth, suv).r), vW);
+      along *= smoothstep(0.0, 0.14, film);
       vec2 ruv = uvOf(vW + Tr * along);
       // rays that leave the screen ease back to the straight-through view (no smeared edge texels)
       vec2 edge = smoothstep(vec2(0.0), vec2(0.04), ruv) * smoothstep(vec2(1.0), vec2(0.96), ruv);
