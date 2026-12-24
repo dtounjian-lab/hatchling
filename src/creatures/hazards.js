@@ -198,7 +198,7 @@ export class Nets {
         void main(){
           vec2 g = vUv * vec2(120.0, 24.0);
           vec2 f = abs(fract(g) - 0.5);
-          float line = 1.0 - smoothstep(0.0, 0.07, min(f.x, f.y));
+          float line = 1.0 - smoothstep(0.012, 0.034, min(f.x, f.y));
           float torn = step(0.2, fract(sin(dot(floor(g), vec2(12.9898, 78.233))) * 43758.5453));
           float a = line * torn * 0.8 * smoothstep(0.0, 0.08, vUv.y);
           if (a < 0.02) discard;

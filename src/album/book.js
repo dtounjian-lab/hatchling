@@ -70,14 +70,8 @@ export class Album {
     this.toasts = []; this.toastT = 0;
     this.dirty = false;
 
-    this.guide.onNew = (section, def) => {
-      const G = this.game;
-      // (the very first page of a new book says where the book is)
-      const p = this.guide.progress, first = p.creatures + p.shells + p.kinds === 1;
-      if (section === 'c') this.say(`${def.name}  ·  new in her field guide`);
-      else if (section === 's') { this.say(`${def.name}  ·  new in her field guide`); if (G.audio.pickup) G.audio.pickup(); }
-      else if (section === 't' && !this.guide.quiet) this.say(`${def.name}  ·  new in her field guide`); // (a tooth she crawls over says its own line)
-      if (first) this.say('G opens her field guide', 'meh');
+    this.guide.onNew = () => {
+      // (the book fills quietly: it is there to be found in, and a line for every shell and fish buried what mattered)
       this.changed();
     };
     this.guide.onMerge = (n) => { this.say(`${n} ${n === 1 ? 'page' : 'pages'} from her partner's notes`); this.changed(); };

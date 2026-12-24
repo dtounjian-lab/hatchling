@@ -47,9 +47,9 @@ export const LIGHT = {
   hatching: [at('firstLight', -3), 1],
   run: [at('firstLight', -1), 1],
   surf: [at('sunrise', 40), 2],
-  growing: [at('morning', 70), 6],
+  growing: [at('morning', 100), 6],
   gathering: [at('gathering', 0), 4],
-  journey: [at('sunset', -48), 3],
+  journey: [at('sunset', -105), 3],
   nesting: [at('sunset', 26), 1],
   finale: [at('firstLight', 0), 1],
 };

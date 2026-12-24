@@ -741,8 +741,8 @@ class Game {
     if (match >= 0.25) this.stats.eaten++;
     if (this.chapterIndex === 3) {
       const zi = { reef: 1, kelp: 2, open: 3, deep: 4 }[it.zone];
-      const cap = [0.3, 0.3, 0.55, 0.8, 1.0][zi];
-      const mult = [1, 1, 1.15, 1.3, 1.45][zi];
+      const cap = [0.3, 0.3, 0.55, 1.0, 1.0][zi];
+      const mult = [1, 1, 1.15, 1.45, 1.45][zi];
       const gain = FOODS[it.type].base * match * mult * 1.6;
       if (P.growth < cap) P.growth = Math.min(cap, P.growth + gain);
       else P.growth = Math.min(1, P.growth + gain * 0.1);
@@ -1022,7 +1022,7 @@ class Game {
       u.uCaus.value = this.caustics.texture;
       const sunK = (this.day + warm * 0.6) * (zi === 4 ? 0.2 : 1) + this.godrayBoost * 0.4;
       // shallow water is already bright with sand and caustics; ease the shafts off there
-      u.uColor.value.copy(U.uSunColor.value).multiplyScalar(0.62 * sunK * lerp(0.55, 1, smoothstep(2, 9, depth)));
+      u.uColor.value.copy(U.uSunColor.value).multiplyScalar(0.34 * sunK * lerp(0.55, 1, smoothstep(2, 9, depth)));
       // (no sun haze drawn across the ship's dark rooms: her own shafts do that work where the light really enters)
       if (this.wreck && this.wreck.ready) u.uColor.value.multiplyScalar(1 - 0.95 * (this.wreck.darkness || 0));
     }
@@ -1226,7 +1226,10 @@ class Game {
       const zi = zoneIndexAt(P.pos.z, P.pos.y);
       ui.setZone(`${ZONES[zi].name}  ·  ${Math.round(Math.max(0, -P.pos.y) * 0.9)} m`);
     }
-    ui.setShells(this.sys.shells ? `Shark teeth ${this.shells.teeth}  ·  Sea glass ${this.shells.glass}` : '');
+    // (one line, one owner: on the run it is her siblings, and the tally of finds waits until there is something in it. The
+    // two used to write over each other several times a second)
+    const teeth = this.shells.teeth, glass = this.shells.glass;
+    if (this.chapterIndex !== 1) ui.setShells(this.sys.shells && teeth + glass > 0 ? `Shark teeth ${teeth}  ·  Sea glass ${glass}` : '');
   }
 }
 

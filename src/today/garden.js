@@ -352,7 +352,8 @@ export class Garden {
     const G = this.game, P = G.player, cam = G.camera;
     if (!this.built) { if (G.seaLoaded) { try { this.build(); } catch (e) { if (!this.failed) { this.failed = true; console.warn('the reef garden could not be laid out', e); } } } if (!this.built) return; }
     const S = this.site, dCam = Math.hypot(cam.position.x - S.x, cam.position.z - S.z);
-    const show = dCam < 150 && cam.position.z < -60;
+    // (in a life it is only there once something grows in it: an empty ring of stones on the reef means nothing to anyone)
+    const show = dCam < 150 && cam.position.z < -60 && (G.chapterIndex === 8 || this.planted > 0);
     if (show !== this.shown) { this.shown = show; this.group.visible = show; }
     // (things a hand across are not drawn from across the reef)
     if (show) {

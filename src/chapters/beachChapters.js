@@ -289,7 +289,8 @@ export class Run extends Chapter {
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
     G.ui.setObjective('Reach the Gulf. Head for the moonlit surf');
-    G.ui.tips('<b>W A S D</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble<br><b>V</b> her eyes / over her shell<br>Crabs rear up before they charge<br>A tightening shadow means a gull: get beside cover<br>Grabbed? Tap <b>Space</b> fast');
+    G.ui.tips('<b>W A S D</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble');
+    G.later(14, () => G.ui.tips(''));
     for (const l of G.beach.lures) G.beach.setLure(l, true);
     this.lureWarned = false;
     this.lightsOff = 0;

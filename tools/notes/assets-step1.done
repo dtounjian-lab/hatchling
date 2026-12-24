@@ -1,0 +1,1 @@
+step 1 done: public/assets/tex/sand_{fine,shelly,wet,ripple}_{col,nor,arh}.webp, 2048 px, seamless. Tile size in meters: fine 1.6 (estimate), shelly 3.0, wet 2.0, ripple 1.5. Normals are OpenGL (green up). arh = R AO, G roughness, B height 0..255. Details in public/assets/tex/textures.json, full note follows in tools/notes/assets.md

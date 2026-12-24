@@ -172,7 +172,8 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .hud-hold { position: absolute; left: 50%; bottom: 236px; width: 58px; height: 58px; transform: translateX(-50%); }
 .hud-hold .fill { fill: none; stroke: var(--moon); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 252; stroke-dashoffset: 252; }
 
-.toasts { position: absolute; left: 50%; top: 112px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+/* (a column of its own under the place name: nothing else is ever written there) */
+.toasts { position: absolute; right: 30px; top: 96px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 340px; text-align: right; }
 .toast { font-size: 14px; padding: 7px 14px; border-radius: 999px; background: rgba(6,20,26,0.72); border: 1px solid rgba(255,255,255,0.1); animation: toast 2.6s ease forwards; white-space: nowrap; }
 .toast.good { color: #c9ffe9; border-color: rgba(143,227,207,0.4); }
 .toast.meh { color: var(--ink-dim); }

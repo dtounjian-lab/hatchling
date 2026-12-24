@@ -5,7 +5,7 @@ import { groundHeight, WORLD, ZONES, zoneIndexAt, siteMask, WRECK_SITE, TRENCH }
 import { surfaceHeight, surfEnvelope, surfPhase } from '../world/water.js';
 import { TurtleModel } from '../player/turtleModel.js';
 import { GhostNet } from '../creatures/hazards.js';
-import { SPECIES } from '../species.js';
+import { SPECIES, dietGuide } from '../species.js';
 import { rand, clamp, lerp, smoothstep, damp, dampAngle, wrapAngle, TAU } from '../core/util.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -142,8 +142,10 @@ const ZONE_SUBS = [
   'Blue water, jellyfish blooms and the long horizon',
   'Where the shelf drops into the dark. Only bioluminescence lights the way',
 ];
-const CAPS = [0.3, 0.3, 0.55, 0.8, 1.0];
-const MULTS = [1, 1, 1.15, 1.3, 1.45];
+// (she can finish growing in the open Gulf. The escarpment is there for whoever wants the dark: it used to be compulsory,
+// four minutes of empty blue water)
+const CAPS = [0.3, 0.3, 0.55, 1.0, 1.0];
+const MULTS = [1, 1, 1.15, 1.45, 1.45];
 const ZONE_START = [-80, -80, -420, -720, -1050];
 
 export class Growing extends Chapter {
@@ -158,7 +160,7 @@ export class Growing extends Chapter {
     P.bounds = { minX: -215, maxX: 215, minZ: -415, maxZ: -40 };
     G.sys.food = true; G.sys.shells = 'sea'; G.sys.sharks = true; G.sys.currents = true;
     G.hud({ meters: true, growth: true, diet: true });
-    G.ui.tips('Eat what your species eats<br>Look for the sparkles: that is your food<br>Avoid plastic<br>Ride currents to go faster');
+    G.ui.tips('Follow the compass to food<br>It sparkles when you are close<br>Avoid plastic<br><b>Space</b> up for air');
     setTimeout(() => G.ui.tips(''), 18000);
     G.showCard(Growing.meta);
     this.lastStage = -1;
@@ -195,7 +197,7 @@ export class Growing extends Chapter {
       if (this.lastStage >= 0 && st > this.lastStage) {
         G.ui.toast(`${G.turtleName || 'She'} has grown: ${STAGES[st]}`, 'gold');
         G.audio.chime();
-        const opened = ['', 'The Sargassum Line is open to you', 'The open Gulf is open to you', 'The Florida Escarpment is open to you'][st];
+        const opened = ['', 'The Sargassum Line is open to you', 'The open Gulf is open to you', ''][st];
         if (opened) setTimeout(() => G.ui.toast(opened, 'gold'), 1400);
       }
       this.lastStage = st;
@@ -205,43 +207,37 @@ export class Growing extends Chapter {
     const zk = Math.max(1, zi);
     if (!this.visited.has(zk)) {
       this.visited.add(zk);
-      G.ui.banner(ZONES[zk].name, ZONE_SUBS[zk]);
+      if (this.t > 8) G.ui.banner(ZONES[zk].name, ZONE_SUBS[zk]);
     }
-    // objective: how many meals to the next stage, or where to go next
-    const cap = CAPS[zi];
+    // One goal at a time, held until it is met: find food (the compass leads to the nearest), or the next waters, or, once,
+    // the trench. The line changes only when the goal does.
+    const cap = CAPS[zi], H = G.hunt;
+    const point = (x, z, label) => G.ui.compass(-wrapAngle(Math.atan2(x - P.pos.x, z - P.pos.z) - P.yaw), `${label}  ·  ${Math.round(Math.hypot(x - P.pos.x, z - P.pos.z) * 0.9)} m`);
+    const trenchOn = H && H.wreck && H.wreck.ready && H.state === 'idle' && g >= 0.28 && g < 0.999 && zi === 2;
+    if (!this.trenchSeen && (G.atmos.gloom || 0) > 0.35) { this.trenchSeen = true; G.ui.banner('The Jellyfish Trench', 'A river of light runs down into the dark'); }
+    let goal = this.goal || 'eat';
+    if (g >= 0.999) goal = 'grown';
+    else if (goal === 'trench') { if (!trenchOn && zi !== 2) goal = 'eat'; else if (this.trenchSeen) { goal = 'river'; this.riverT = 0; } }
+    else if (goal === 'river') { this.riverT += dt; if (!trenchOn || (this.riverT > 20 && (G.atmos.gloom || 0) < 0.05)) goal = 'eat'; }
+    else if (trenchOn && !this.trenchSeen && P.pos.z < -450) goal = 'trench';
+    else if (g >= cap - 0.001) goal = 'on';
+    else if (goal !== 'eat' && g < cap - 0.02) goal = 'eat';
+    this.goal = goal;
     let obj;
-    if (g >= 0.999) { obj = 'Fully grown'; G.ui.compass(null); }
-    else if (g >= cap - 0.001) {
-      const next = Math.min(4, zk + 1);
-      obj = `You have outgrown these waters. Head for ${ZONES[next].name}`;
-      const tz = ZONE_START[next] - 25, tx = P.pos.x;
-      const ty = next === 4 ? -110 : P.pos.y;
-      const ang = Math.atan2(tx - P.pos.x, tz - P.pos.z);
-      G.ui.compass(-wrapAngle(ang - P.yaw), `${ZONES[next].name}  ·  ${Math.round(Math.max(0, Math.hypot(tz - P.pos.z, ty - P.pos.y)) * 0.9)} m`);
+    if (goal === 'grown') { obj = 'Fully grown'; G.ui.compass(null); }
+    else if (goal === 'trench') { obj = 'Something glows beyond the weed. Follow the compass'; point(TRENCH.pts[0][0], TRENCH.pts[0][1], 'The glow'); }
+    else if (goal === 'river') { obj = 'Follow the river of jellyfish'; point(WRECK_SITE.x, WRECK_SITE.z, 'The wreck'); }
+    else if (goal === 'on') {
+      const next = Math.min(3, zk + 1);
+      obj = `Nothing big enough for her here. Swim on to ${ZONES[next].name}`;
+      point(P.pos.x, ZONE_START[next] - 25, ZONES[next].name);
     } else {
-      const stageT = (Math.floor(g * 4) + 1) / 4;
-      const perMeal = 0.027 * 1.6 * MULTS[zi];
-      if (stageT <= cap) {
-        const meals = Math.max(1, Math.ceil((stageT - g) / perMeal));
-        obj = `Eat and grow  ·  about ${meals} more ${meals === 1 ? 'meal' : 'meals'} to ${STAGES[Math.min(3, Math.floor(g * 4) + 1)]}`;
-      } else {
-        const meals = Math.max(1, Math.ceil((cap - g) / perMeal));
-        obj = `Eat  ·  about ${meals} more ${meals === 1 ? 'meal' : 'meals'} here, then head for ${ZONES[Math.min(4, zk + 1)].name}`;
-      }
-      G.ui.compass(null);
-    }
-    // the beautiful surprise of this chapter: out past the weed a trench full of glowing jellyfish leads down
-    // to a wreck. Until she has found it, the compass says so (eating and growing go on as before)
-    {
-      const H = G.hunt;
-      if (H && H.wreck && H.wreck.ready && H.state === 'idle' && zi === 2 && g >= 0.28 && g < 0.999) {
-        const inTrench = (G.atmos.gloom || 0) > 0.2 || siteMask(P.pos.x, P.pos.z) > 0.5;
-        const tx = inTrench ? WRECK_SITE.x : TRENCH.pts[0][0], tz = inTrench ? WRECK_SITE.z : TRENCH.pts[0][1];
-        obj = inTrench ? 'Follow the river of jellyfish' : 'Something glows beyond the weed. Find the trench';
-        const ang = Math.atan2(tx - P.pos.x, tz - P.pos.z);
-        G.ui.compass(-wrapAngle(ang - P.yaw), `${inTrench ? 'The wreck' : 'The trench'}  ·  ${Math.round(Math.hypot(tx - P.pos.x, tz - P.pos.z) * 0.9)} m`);
-      }
-      if (!this.trenchSeen && (G.atmos.gloom || 0) > 0.35) { this.trenchSeen = true; G.ui.banner('The Jellyfish Trench', 'A river of light runs down into the dark'); }
+      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[zi];
+      const meals = Math.max(1, Math.ceil((to - g) / perMeal));
+      obj = `Eat and grow  ·  ${meals} more ${meals === 1 ? 'meal' : 'meals'}`;
+      this.foodT = (this.foodT || 0) - dt;
+      if (this.foodT <= 0 || (this.meal && !this.meal.alive)) { this.foodT = 1.5; const m = G.food.nearestOfTypes(P.pos, G.species ? dietGuide(G.species, g).full : [], 90); if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 6) this.meal = m; }
+      if (this.meal) point(this.meal.pos.x, this.meal.pos.z, 'Food'); else G.ui.compass(null);
     }
     G.ui.setObjective(obj);
     this.updateGhostNet(dt, zi);
@@ -370,11 +366,16 @@ export class Gathering extends Chapter {
     P.bounds = { minX: -215, maxX: 215, minZ: -1370, maxZ: -60 };
     G.sys.food = true; G.sys.sharks = false;
     G.crowd.clear();
+    // (years later, in clear sunlit water over the open Gulf, wherever it was that she finished growing: left where she was,
+    // the gathering and all that follows played out in the black of the deep)
+    P.placeAt(new THREE.Vector3(0, -13, -840), Math.PI, 'swim');
+    P.breath = 1; P.health = P.maxHealth;
+    G.rig.override = null; G.rig.snap(P);
     const fwd = P.forward(new THREE.Vector3()); fwd.y = 0; fwd.normalize();
     const center = P.pos.clone().addScaledVector(fwd, 70);
     center.x = clamp(center.x, -150, 150);
     center.z = clamp(center.z, -1300, -120);
-    center.y = clamp(P.pos.y, -45, -8);
+    center.y = clamp(P.pos.y, -20, -8);
     const gh = groundHeight(center.x, center.z);
     if (center.y < gh + 8) center.y = Math.min(-6, gh + 8);
     this.center = center;

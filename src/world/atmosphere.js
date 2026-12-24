@@ -11,14 +11,15 @@ export const ZONE = [
   // shore, reef, kelp, open, deep
   // day: the haze a diver sees looking level; dens: how fast things fade (per unit, for green light);
   // ext: how much faster red and blue fade than green (coastal water is green, the open Gulf blue)
-  { day: C('#5fb7a2'), night: C('#05202a'), dens: 0.03, ext: [2.4, 1, 1.3], grade: { sat: 1.03, con: 1.04, gain: [1.0, 1.02, 1.0], lift: [0, 0.006, 0.01] } },
-  { day: C('#2f97a0'), night: C('#052433'), dens: 0.017, ext: [2.5, 1, 1.22], grade: { sat: 1.04, con: 1.06, gain: [1.04, 1.01, 0.97], lift: [0.0, 0.006, 0.012] } },
-  { day: C('#22828f'), night: C('#041d1f'), dens: 0.019, ext: [2.7, 1, 1.12], grade: { sat: 1.05, con: 1.05, gain: [1.03, 1.02, 0.96], lift: [0.004, 0.008, 0.006] } },
-  { day: C('#1a5cab'), night: C('#031236'), dens: 0.0115, ext: [3.4, 1.18, 1], grade: { sat: 1.06, con: 1.04, gain: [0.94, 1.0, 1.08], lift: [0.0, 0.004, 0.014] } },
+  { day: C('#52c0b2'), night: C('#05202a'), dens: 0.03, ext: [2.0, 1, 1.2], grade: { sat: 1.09, con: 1.04, gain: [1.0, 1.02, 1.0], lift: [0, 0.006, 0.01] } },
+  { day: C('#2aa2b3'), night: C('#052433'), dens: 0.017, ext: [2.0, 1, 1.15], grade: { sat: 1.1, con: 1.06, gain: [1.04, 1.01, 0.97], lift: [0.0, 0.006, 0.012] } },
+  { day: C('#23919a'), night: C('#041d1f'), dens: 0.019, ext: [2.1, 1, 1.08], grade: { sat: 1.1, con: 1.05, gain: [1.03, 1.02, 0.96], lift: [0.004, 0.008, 0.006] } },
+  { day: C('#1a5fb8'), night: C('#031236'), dens: 0.0115, ext: [3.4, 1.18, 1], grade: { sat: 1.06, con: 1.04, gain: [0.94, 1.0, 1.08], lift: [0.0, 0.004, 0.014] } },
   { day: C('#0b1447'), night: C('#050a2a'), dens: 0.02, ext: [3.4, 1.2, 1], grade: { sat: 1.2, con: 1.12, gain: [0.88, 0.95, 1.12], lift: [0.0, 0.0, 0.016] } },
 ];
 // stock squared fog at density d and the water column at extinction c fade a thing equally at about this ratio
-const EXT_K = 1.9;
+// (and then thinned: clear Gulf water, in which a reef can be seen before she is on top of it)
+const EXT_K = 1.15;
 const BEACH_NIGHT = { sat: 0.86, con: 1.06, gain: [0.9, 0.97, 1.12], lift: [0.0, 0.008, 0.03] };
 const ABOVE_DAY = { sat: 1.08, con: 1.03, gain: [1.03, 1.0, 0.97], lift: [0, 0, 0] };
 const NEAR_BLACK = C('#020309');
@@ -228,7 +229,7 @@ export class Atmosphere {
       const enter = real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1;
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
-      this.fillK = lerp(0.4, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
+      this.fillK = lerp(3.2, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
       this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);

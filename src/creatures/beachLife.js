@@ -536,7 +536,8 @@ export class BeachLife {
         }
         g.pos.lerp(_v2.set(g.strike.x, g.strike.y + 6.5, g.strike.z + 4.5), 1 - Math.exp(-2.4 * dt));
         clip = 'hover'; flapAmp = 0.9; speed = 1.2;
-        if (L && (g.t > 1.7 || !g.target.alive())) {
+        if (L && !g.target) { g.state = 'rise'; g.t = 0; }
+        else if (L && (g.t > 1.7 || !g.target.alive())) {
           if (!g.target.alive()) { g.state = 'rise'; g.t = 0; }
           else if (this.covered(g.target.pos)) { g.state = 'balk'; g.t = 0; ev.onMiss && ev.onMiss(g.target, 'gull'); }
           else { g.state = 'dive'; g.t = 0; g.from = g.pos.clone(); }
@@ -644,7 +645,8 @@ export class BeachLife {
         clip = 'threat';
         const tp = c.target ? c.target.pos : c.pos;
         if (c.target) c.yaw = dampAngle(c.yaw, Math.atan2(tp.x - c.pos.x, tp.z - c.pos.z), 6, dt);
-        if (L && c.t > 0.75) { c.state = c.target.alive() ? 'charge' : 'retreat'; c.t = 0; c.lucky = !c.target.isPlayer && R() < 0.45; }
+        if (L && !c.target) { c.state = 'retreat'; c.t = 0; } // (she took the world over in the middle of its threat, and its mark had left)
+        else if (L && c.t > 0.75) { c.state = c.target.alive() ? 'charge' : 'retreat'; c.t = 0; c.lucky = !c.target.isPlayer && R() < 0.45; }
       } else if (c.state === 'charge') {
         // (a follower that has not found the mark yet stands where it is until it has)
         const tp = c.target ? c.target.pos : c.pos;
@@ -654,6 +656,7 @@ export class BeachLife {
         if (c.target) c.yaw = dampAngle(c.yaw, Math.atan2(dx, dz) - Math.PI / 2, 8, dt);
         if (d > 0.01) { c.pos.x += (dx / d) * mv * dt; c.pos.z += (dz / d) * mv * dt; }
         if (!L) { /* told whether it caught her */ }
+        else if (!c.target) { c.state = 'retreat'; c.t = 0; c.tired = 5; }
         else if (d < 0.42 && c.target.alive() && !(c.target.invuln && c.target.invuln()) && !c.lucky) {
           c.carry = c.target;
           ev.onCatch && ev.onCatch(c.target, 'crab', c.pos);

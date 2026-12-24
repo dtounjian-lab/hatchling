@@ -542,6 +542,17 @@ export function createReef(scene) {
 
     const spaced = (x, z, need) => forms.every((F) => Math.hypot(F.x - x, F.z - z) > need + Math.max(F.r, 14));
     const MIXES = ['mixed', 'mixed', 'whips', 'whips', 'plumes', 'sponges', 'fans', 'mixed'];
+    // (the way she takes: low coral gardens on both sides of it, near enough together that there is always reef in sight.
+    // Left to chance, her first minutes on the reef were a swim over bare sand)
+    {
+      const rW = mulberry32(seed * 13 + 77);
+      const WAY = [[-13, -98], [21, -104], [-22, -126], [17, -140], [-9, -158], [27, -168], [-31, -178], [13, -204], [-34, -210], [31, -232], [4, -238], [-14, -262], [20, -272], [-30, -296], [3, -306], [-9, -338], [24, -342], [6, -372], [34, -388], [-6, -400]];
+      WAY.forEach(([x, z], i) => {
+        const o = { x, z, mix: ['mixed', 'fans', 'sponges', 'plumes', 'whips'][i % 5], corals: CORAL_SETS[i % CORAL_SETS.length].slice(), horn: i % 2 ? 'coral_elkhorn' : 'coral_staghorn' };
+        if (i % 4 === 3) ledge(rW, { ...o, head: rW() * 3.1, n: 3, L: [4.5, 7], D: [4, 6], H: [1.1, 1.9], gap: 0.3, dens: 1.5 });
+        else plateau(rW, { ...o, n: 4 + Math.floor(rW() * 3), R: 7 + rW() * 3, L: [5, 8], H: [0.5, 0.95], edge: 0.25, dens: 1.6 });
+      });
+    }
     for (let i = 0, tries = 0; i < 31 && tries < 900; tries++) {
       const z = lerp(-128, -408, rL()), x = lerp(-178, 178, rL());
       const kind = rL(), size = rL(), head = (rL() - 0.5) * 1.5 + (rL() < 0.5 ? 0 : Math.PI), mix = MIXES[Math.floor(rL() * MIXES.length)];
