@@ -111,6 +111,32 @@ Open: the phase 2 judge gate (stuck after nine rounds each: logged), phase 6 ite
 surfacing wash in chapter III, the turtle models. Not verified by a person: everything was driven by scripts in
 headless Chrome; nobody has played it with hands, and no sound was ever played in testing.
 
+## Work order from here (second message from the starting session, 2026-12-24, after the first report)
+
+"Keep going: the brief isn't finished... Devon asked for this to run through the night." Nothing is new scope; the
+phase 6 order (hunt and jellyfish first) was confirmed. Finish and polish each item before the next, commit and
+deploy to staging after each, end with a report as honest as the last one. All safety rules stand (branch `next`
+only, staging worker only with `-c wrangler.next.jsonc`, silent tests, never `main` or the live site).
+
+1. **The turtle models.** Fix the shape, not only the material: a smooth curved carapace with modelled scutes,
+   flippers with real thickness and taper, a hatchling that shows form in low light. Keep her cute. Compare
+   turntables side by side and keep whichever version is better. (Assets: `public/assets/models/turtle_parts.glb`,
+   `public/assets/tex/turtle/*`, built by `tools/blender/` scripts, note `tools/notes/turtle.md`; game side
+   `src/player/turtleModel.js`, `src/creatures/turtleCrowd.js`, `bench.portrait`.)
+2. **The surfacing wash** after the lens breaks the sea surface (see Known problems; the exposure and grade already
+   cut at the crossing; suspect the live sky pass re-accumulating history, and the smeared band while the lens sits
+   in the surface).
+3. **Co-op world**: share predators, siblings, tide phase and clock so both players see the same world (host
+   simulates: `net.world(data)` and `on.world` exist in `src/net/net.js` and are unused so far).
+4. **Rest of phase 6** in order: daily missions for two, shared reef, follower hatchlings, then field guide, photo
+   scrapbook and accessories (details in IDEAS.md).
+5. **Remaining tells** from Known problems (clouds at low sun, driftwood, shell size and spacing, night sand, the
+   boats kit), and judge moving frames (never done). The sunrise and sunset gate stays logged as stuck unless the
+   turtle and cloud fixes give a real reason to retest.
+
+Status of this list is kept here: update the line when an item is done.
+- [ ] 1 turtle models  - [ ] 2 surfacing wash  - [ ] 3 co-op world  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
+
 ## Phases
 
 - [x] 1. Beach at hatchling height (sand, debris, turtle, gulls, crabs, contact shadows). Judge gate passed: rounds 3, 4, 5 picked ours (65, 85, 85). Residual list below.
