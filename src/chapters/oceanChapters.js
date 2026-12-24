@@ -285,8 +285,9 @@ export class Growing extends Chapter {
       gh.size += (P.size * 1.15 - gh.size) * Math.min(1, dt * 3);
       P.breath = Math.max(0, P.breath - dt * 0.07);
       G.ui.prompt('Tap Space to break free');
-      if (G.input.action) {
-        gh.taps++;
+      const freedG = G.coop.takeRescue();
+      if (G.input.action || freedG) {
+        gh.taps += freedG ? 10 : 1;
         G.rig.shake(0.12);
         G.particles.bubbles.burst(P.pos, 6, 1.5, 0.8, 0.08);
         G.audio.dig();
@@ -720,8 +721,9 @@ export class Journey extends Chapter {
       G.ui.prompt('Tap Space to break free');
       P.health -= 5 * dt;
       if (P.health <= 0 && P.alive) { P.health = 0; P.alive = false; G.onPlayerHurt(0); }
-      if (I.action) {
-        this.netTaps++;
+      const freed = G.coop.takeRescue();
+      if (I.action || freed) {
+        this.netTaps += freed ? 8 : 1;
         G.rig.shake(0.12);
         G.particles.bubbles.burst(P.pos, 6, 1.5, 0.8, 0.08);
         G.audio.dig();

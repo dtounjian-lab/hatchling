@@ -66,7 +66,7 @@ export class Player {
   }
   get maxSpeed() {
     const airBoost = 1 + 0.15 * smoothstep(0.75, 1, this.breath);
-    return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1);
+    return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1);
   }
   get turnRate() { return lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1); }
   get breathCap() { return lerp(40, 115, this.growth) * this.species.stats.dive * 10; }
@@ -345,6 +345,8 @@ export class Player {
     const bob = isLand ? Math.abs(Math.sin(this.stroke * TAU)) * 0.035 * this.amp : Math.sin(this.stroke * TAU) * 0.02 * this.amp;
     m.body.position.y = bob;
     m.body.rotation.x = isLand ? 0 : -Math.cos(this.stroke * TAU) * 0.04 * this.amp;
+    // a spin for joy (an emote): one full barrel roll
+    if (this.spinT > 0) { this.spinT = Math.max(0, this.spinT - dt); const k = 1 - this.spinT / 0.9; m.body.rotation.z += (k * k * (3 - 2 * k)) * TAU; }
     // on the sand she waddles: the body swings toward whichever front flipper is reaching
     const sync = this.species.gaitSync;
     m.body.rotation.y = isLand && !sync ? Math.sin(this.stroke * TAU) * 0.13 * this.amp : 0;

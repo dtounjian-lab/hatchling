@@ -1,0 +1,253 @@
+// Co-op, the first slice: two turtles in one private room. Each player is the authority
+// over her own turtle; the room keeps what they share (which chapter they are in), and a
+// handful of events carry the rest: a rescue, a chirp, a spin, a heart of bubbles.
+//
+//   share a link      "Play together" on the title makes a room and puts its code in the URL
+//   same chapter      whoever moves on takes the other along; a late joiner starts where her partner is
+//   rescue            when one is grabbed or netted, the other can swim to her and tap to free her
+//   hold flippers     both hold F while close in the water: they swim faster together
+//   talk              1 chirp, 2 spin, 3 a heart of bubbles
+//
+// With no room, none of this runs and the game is the solo game.
+import * as THREE from 'three';
+import { Net } from './net.js';
+import { TAU } from '../core/util.js';
+import { SPECIES } from '../species.js';
+
+const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
+const ICON = { chirp: '\u266A', spin: '\u21BB', heart: '\u2665', rescue: '\u2665' };
+
+export class Coop {
+  constructor(game) {
+    this.game = game;
+    this.net = game.net;
+    this.following = false;
+    this.rescue = false; // a rescue has arrived and has not been used yet
+    this.linkK = 0; // 0..1 how firmly flippers are held
+    this.pops = [];
+    this.askT = 0;
+    this.partnerCaught = false;
+    this.bind();
+  }
+
+  get partner() { return this.game.players.find((p) => p.remote) || null; }
+  get on() { return this.net.active; }
+
+  bind() {
+    const N = this.net, G = this.game;
+    N.on.ev = (kind, data, from) => {
+      const who = this.partner;
+      if (kind === 'emote' && who) this.show(data && data.k, who);
+      else if (kind === 'rescue') {
+        this.rescue = true;
+        G.ui.toast(`${who ? who.name : 'Your partner'} pulled you free`, 'good');
+        if (who) this.show('rescue', G.player);
+      } else if (kind === 'done') {
+        // her life is told: the two of them see the ending together
+        this.partnerDone = true;
+        if (G.state === 'play') G.later(1.5, () => { if (G.state === 'play') G.finish(); });
+      }
+    };
+    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); };
+    N.on.welcome = (m) => {
+      this.refreshPanel();
+      // a late joiner (or a rejoin) goes to the chapter the room is in
+      if (m.shared && m.shared.ch !== undefined && G.state === 'play') this.follow(m.shared.ch);
+    };
+    const st = N.on.status;
+    N.on.status = (s) => { if (st) st(s); this.refreshPanel(); };
+    const jn = N.on.join, lv = N.on.leave;
+    N.on.join = (slot, info) => {
+      if (jn) jn(slot, info);
+      const p = G.players.find((q) => q.slot === slot);
+      if (p && info.name) p.name = info.name;
+      // (she may have chosen another species on her title screen since she opened the room)
+      if (p && info.species && p.species.id !== info.species) { const sp = SPECIES.find((x) => x.id === info.species); if (sp) p.setSpecies(sp); }
+      this.refreshPanel();
+    };
+    N.on.leave = (slot, lost) => { if (lv) lv(slot, lost); this.linkK = 0; this.refreshPanel(); };
+  }
+
+  // ---------------------------------------------------------------- the title panel
+  bindUI() {
+    const $ = (id) => document.getElementById(id);
+    this.el = { btn: $('togetherBtn'), panel: $('coopPanel'), link: $('coopLink'), copy: $('coopCopy'), status: $('coopStatus') };
+    if (!this.el.btn) return;
+    const room = new URLSearchParams(location.search).get('room');
+    this.el.btn.onclick = () => this.host();
+    this.el.copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(this.el.link.value); this.el.copy.textContent = 'Copied'; } catch (e) { this.el.link.select(); }
+      setTimeout(() => { this.el.copy.textContent = 'Copy link'; }, 1600);
+    };
+    if (room) { this.join(room.toLowerCase()); }
+  }
+
+  hello() {
+    const G = this.game, el = document.getElementById('turtleName');
+    return { name: (G.turtleName || (el && el.value) || 'Nokomis').trim().slice(0, 16), species: G.species.id };
+  }
+
+  // make a room and put its code in the address bar: that address is the invitation
+  host() {
+    const code = Net.newCode(8);
+    const u = new URL(location.href);
+    u.searchParams.set('room', code);
+    try { history.replaceState(null, '', u.toString()); } catch (e) { /* file: or sandboxed */ }
+    this.join(code);
+  }
+
+  join(code) {
+    if (this.net.status === 'off') this.net.connect(code, this.hello());
+    this.refreshPanel();
+  }
+
+  // name or species changed on the title screen: tell the room
+  rename() { if (this.net.ws && this.net.status === 'open') this.net.sendJSON({ t: 'hello', ...this.hello() }); }
+
+  refreshPanel() {
+    const E = this.el;
+    if (!E || !E.btn) return;
+    const N = this.net, inRoom = N.status !== 'off' || !!N.code;
+    E.btn.classList.toggle('hidden', inRoom);
+    E.panel.classList.toggle('hidden', !inRoom);
+    if (!inRoom) return;
+    E.link.value = N.link();
+    const who = this.partner;
+    const ch = N.shared && N.shared.ch;
+    E.status.textContent = N.status === 'open'
+      ? (who ? `${who.name} is here${ch !== undefined && this.game.state === 'title' ? ' and has begun. Begin to join her' : ''}` : 'Room open. Send the link, then begin whenever you like')
+      : N.status === 'full' ? 'That room already has two turtles' : 'Opening the room';
+    E.status.classList.toggle('ok', N.status === 'open' && !!who);
+  }
+
+  // ---------------------------------------------------------------- chapters together
+  // the chapter the game should start in: the room's, if her partner is already out there
+  startChapter(ch) {
+    const s = this.net.shared && this.net.shared.ch;
+    return this.on && s !== undefined && s > ch ? s : ch;
+  }
+
+  // called by the game whenever a chapter begins here
+  onGoto(i) {
+    if (!this.on) return;
+    const P = this.game.player;
+    // side by side, not inside each other
+    const side = (this.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.9);
+    if (P.mode === 'land' || P.mode === 'swim') { P.pos.x += side; this.game.rig.snap(P); }
+    if (!this.following && (this.net.shared.ch === undefined || i !== this.net.shared.ch)) this.net.setShared({ ch: i });
+  }
+
+  follow(ch) {
+    const G = this.game;
+    if (G.state !== 'play' || ch === G.chapterIndex || typeof ch !== 'number') { this.refreshPanel(); return; }
+    // never backward: a rejoin must not drag the room back
+    if (ch < G.chapterIndex) { this.net.setShared({ ch: G.chapterIndex }); return; }
+    const who = this.partner;
+    this.following = true;
+    try {
+      if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0);
+      this.rescue = false;
+      G.goto(ch);
+      G.ui.toast(who ? `${who.name} leads the way` : 'Catching up with the room', 'good');
+    } finally { this.following = false; }
+  }
+
+  onFinish() { if (this.on) this.net.event('done', {}); }
+
+  // ---------------------------------------------------------------- rescue
+  // one use per rescue: the chapter's own escape code asks, and frees her if it is true
+  takeRescue() { const r = this.rescue; this.rescue = false; return r; }
+  // how long a grab lasts before it is fatal: longer with a partner on the way
+  get patience() { return this.on && this.partner ? 2.4 : 1; }
+
+  // ---------------------------------------------------------------- talking
+  emote(k) {
+    const G = this.game, P = G.player;
+    if (this.emoteT > 0) return;
+    this.emoteT = 0.7;
+    this.show(k, P);
+    if (this.on) this.net.event('emote', { k });
+  }
+
+  show(k, who) {
+    const G = this.game;
+    if (!who) return;
+    const near = who.pos.distanceTo(G.player.pos) < 60;
+    if (k === 'chirp') { if (near) G.audio.chirp(); }
+    else if (k === 'spin') { who.spinT = 0.9; if (near) G.audio.chirp(); }
+    else if (k === 'heart' || k === 'rescue') this.heart(who);
+    this.pops.push({ who, k, t: 0, el: this.popEl(ICON[k] || '') });
+  }
+
+  // a heart drawn in bubbles above her, facing the lens
+  heart(who) {
+    const G = this.game, cam = G.camera;
+    _r.setFromMatrixColumn(cam.matrixWorld, 0); _u.setFromMatrixColumn(cam.matrixWorld, 1);
+    const s = Math.max(0.05, who.size * 0.045), c = _v.copy(who.pos).addScaledVector(_u, who.size * 0.9);
+    const B = G.particles.bubbles;
+    for (let i = 0; i < 22; i++) {
+      const t = (i / 22) * TAU;
+      const hx = 16 * Math.pow(Math.sin(t), 3), hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+      const x = c.x + (_r.x * hx + _u.x * hy) * s, y = c.y + (_r.y * hx + _u.y * hy) * s, z = c.z + (_r.z * hx + _u.z * hy) * s;
+      if (B.spawn) B.spawn(x, y, z, 0, 0.25 + who.size * 0.2, 0, 1.6, Math.max(0.03, who.size * 0.07));
+    }
+    if (who.pos.distanceTo(G.player.pos) < 60) G.audio.chime && G.audio.chirp();
+  }
+
+  popEl(text) {
+    const d = document.createElement('div');
+    d.className = 'coop-pop';
+    d.textContent = text;
+    document.body.appendChild(d);
+    return d;
+  }
+
+  // ---------------------------------------------------------------- every frame
+  update(dt) {
+    const G = this.game, P = G.player, I = G.input, who = this.partner;
+    this.emoteT = Math.max(0, this.emoteT - dt);
+    // floating marks above whoever spoke
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const p = this.pops[i];
+      p.t += dt;
+      _v.copy(p.who.pos); _v.y += p.who.size * (0.8 + p.t * 0.5);
+      _v.project(G.camera);
+      const vis = _v.z < 1 && p.t < 1.4;
+      p.el.style.opacity = vis ? String(Math.min(1, (1.4 - p.t) * 2.5)) : '0';
+      p.el.style.transform = `translate(${((_v.x + 1) / 2) * innerWidth}px, ${((1 - _v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+      if (p.t >= 1.4) { p.el.remove(); this.pops.splice(i, 1); }
+    }
+    if (G.state !== 'play') return;
+    // anyone can chirp, spin and blow a heart, alone too
+    if (I.tap('Digit1')) this.emote('chirp');
+    if (I.tap('Digit2')) this.emote('spin');
+    if (I.tap('Digit3')) this.emote('heart');
+    P.reach = this.on && I.down('KeyF');
+    if (!this.on || !who || !who.visible) { this.linkK = Math.max(0, this.linkK - dt * 3); P.linkBoost = 1 + 0.32 * this.linkK; this.partnerCaught = false; return; }
+    // (generous, and sticky once held: each sees the other a tenth of a second in the past)
+    const d = P.pos.distanceTo(who.pos), reachD = ((P.size + who.size) * 1.5 + 1.6) * (this.linkK > 0.5 ? 1.6 : 1);
+    // ---- hold flippers: both reaching, close, in the water
+    const linked = P.reach && who.reach && d < reachD && P.mode === 'swim' && who.mode === 'swim';
+    const was = this.linkK > 0.5;
+    this.linkK = Math.max(0, Math.min(1, this.linkK + (linked ? dt * 2.5 : -dt * 3)));
+    P.linkBoost = 1 + 0.32 * this.linkK;
+    if (!was && this.linkK > 0.5) { G.ui.toast('Flipper in flipper: faster together', 'good'); this.heart(P); }
+    if (linked && Math.random() < dt * 5) G.particles.bubbles.burst(_v.copy(P.pos).lerp(who.pos, 0.5), 1, 0.4, 0.9, 0.04);
+    // ---- she is caught: go to her
+    const caught = !!(who.grabbed || who.entangled);
+    if (caught && !this.partnerCaught) { G.ui.toast(`${who.name} is caught. Get to her and tap Space`, 'bad'); G.audio.hurt && G.audio.chirp(); }
+    this.partnerCaught = caught;
+    if (caught) {
+      const close = d < (P.size + who.size) * 1.2 + 1.6;
+      this.askT -= dt;
+      if (close && this.askT <= 0) { G.ui.prompt(`Tap Space to free ${who.name}`); this.asked = true; }
+      if (close && I.action && this.askT <= 0) {
+        this.askT = 1.2;
+        this.net.event('rescue', {});
+        this.heart(who);
+        G.ui.prompt('');
+        G.stats.rescues = (G.stats.rescues || 0) + 1;
+      }
+    } else if (this.asked) { this.asked = false; G.ui.prompt(''); }
+  }
+}

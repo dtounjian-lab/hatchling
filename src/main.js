@@ -17,6 +17,7 @@ import { NestInterior } from './world/nestInterior.js';
 import { SkyClock, MOMENT } from './world/ephemeris.js';
 import { SkyFX } from './world/skyfx.js';
 import { Net } from './net/net.js';
+import { Coop } from './net/coop.js';
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
@@ -173,6 +174,7 @@ class Game {
         this.player.setSpecies(this.species);
         this.players = [this.player]; // co-op: the local turtle first, remote turtles after
         this.bindNet();
+        this.coop = new Coop(this);
         this.rig = new CameraRig(this.camera);
         this.post = createPost(R, S, this.camera, this.skyfx);
         this.ocean = new Ocean();
@@ -306,6 +308,7 @@ class Game {
     this.species = SPECIES[this.speciesIdx];
     this.player.setSpecies(this.species);
     this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length);
+    this.coop.rename();
     this.hop = 1;
     this.look = 1;
     this.audio.chirp();
@@ -316,6 +319,7 @@ class Game {
     document.getElementById('spPrev').onclick = () => { this.audio.init(); this.cycleSpecies(-1); };
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
     document.getElementById('beginBtn').onclick = () => this.startGame(0, 0);
+    this.coop.bindUI();
     const nameEl = document.getElementById('turtleName');
     const suggestions = ['Nokomis', 'Casey', 'Luna', 'Shelly', 'Marina', 'Pearl', 'Coral', 'Sandy', 'Venice', 'Myakka'];
     let saved = '';
@@ -324,7 +328,8 @@ class Game {
     nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { nameEl.blur(); this.startGame(0, 0); } });
     document.getElementById('resumeBtn').onclick = () => this.resume();
     document.getElementById('capture').onclick = () => this.resume();
-    document.getElementById('againBtn').onclick = () => { window.onbeforeunload = null; location.href = location.pathname; };
+    // (a room's link keeps its room: playing again is playing together again)
+    document.getElementById('againBtn').onclick = () => { window.onbeforeunload = null; const room = new URLSearchParams(location.search).get('room'); location.href = location.pathname + (room ? `?room=${encodeURIComponent(room)}` : ''); };
     document.getElementById('optInvert').onchange = (e) => (this.input.invertY = e.target.checked);
     document.getElementById('optVol').oninput = (e) => this.audio.setVolume(parseFloat(e.target.value));
     document.getElementById('optSens').oninput = (e) => (this.input.sensitivity = parseFloat(e.target.value));
@@ -356,6 +361,8 @@ class Game {
 
   startGame(ch, growth = 0) {
     if (this.state === 'play') return;
+    // (joining a partner who is already out there: start in her chapter)
+    const ch0 = ch; ch = this.coop.startChapter(ch); if (ch !== ch0 && ch >= 3) growth = Math.max(growth, ch >= 4 ? 1 : 0.2);
     this.audio.init();
     this.ui.showTitle(false);
     this.state = 'play';
@@ -381,8 +388,9 @@ class Game {
       this.rig.snap(P);
     }
     if (ch === 5) this.goto(5); else this.goto(ch);
-    const room = params.get('room');
-    if (room) this.net.connect(room.toLowerCase(), { name: this.turtleName, species: this.species.id });
+    // in a room: tell it who she is now (name and species are final), or open the room if the title did not
+    const room = params.get('room') || new URLSearchParams(location.search).get('room');
+    if (room) { if (this.net.status === 'off') this.net.connect(room.toLowerCase(), { name: this.turtleName, species: this.species.id }); else this.coop.rename(); }
   }
 
   pause() {
@@ -414,6 +422,7 @@ class Game {
     this.ui.prompt('');
     this.ui.hold(null);
     this.chapter.enter();
+    this.coop.onGoto(i);
   }
 
   showCard(m) {
@@ -562,6 +571,7 @@ class Game {
 
   // ------------------------------------------------------------------ results
   finish() {
+    this.coop.onFinish();
     this.state = 'results';
     window.onbeforeunload = null;
     this.input.unlock();
@@ -725,6 +735,7 @@ class Game {
       P.update(dt, this.input);
       for (let i = 1; i < this.players.length; i++) this.players[i].update(dt);
       this.net.update(dt, P);
+      this.coop.update(dt);
     }
     if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? 2.5 : 0;
     this.updateWorld(dt);

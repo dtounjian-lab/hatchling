@@ -421,6 +421,7 @@ export class Run extends Chapter {
     const G = this.game, P = G.player;
     if (this.grab || this.caughtLock) return;
     this.grab = { by, t: 0, taps: 0, target: t };
+    P.grabbed = true; // (her partner sees this and can come to free her)
     P.control = false;
     P.landSpeed = 0;
     G.audio.hurt();
@@ -441,8 +442,10 @@ export class Run extends Chapter {
       G.audio.chirp();
       G.particles.sand.burst(P.pos, 6, 1.4, 0.5, 0.04, null, 1);
     }
+    if (G.coop.takeRescue()) gr.taps = 5;
     G.ui.hold(Math.min(1, gr.taps / 5));
     if (gr.taps >= 5) {
+      P.grabbed = false;
       G.beachLife.release(this.grab.target);
       this.grab = null;
       P.control = true;
@@ -452,9 +455,10 @@ export class Run extends Chapter {
       G.ui.prompt(''); G.ui.hold(null);
       G.stats.closeCalls = (G.stats.closeCalls || 0) + 1;
       G.ui.toast('You wriggled free!', 'good');
-    } else if (gr.t > 2.8) {
+    } else if (gr.t > 2.8 * G.coop.patience) {
       const by = gr.by;
       this.grab = null;
+      P.grabbed = false;
       G.ui.prompt(''); G.ui.hold(null);
       this.caught(by);
     }
@@ -501,8 +505,12 @@ export class Run extends Chapter {
   }
 
   exit() {
+    const P = this.game.player;
+    // (leaving mid-grab, as when a partner leads on: nothing is left holding her)
+    if (this.grab) { this.game.beachLife.release(this.grab.target); this.grab = null; P.control = true; P.roll = 0; this.game.ui.hold(null); }
+    P.grabbed = false;
     this.game.beachLife.setVisible(false);
-    this.game.player.bounds = null;
+    P.bounds = null;
   }
 }
 

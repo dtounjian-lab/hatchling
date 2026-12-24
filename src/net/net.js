@@ -120,7 +120,7 @@ export class Net {
     if (this.acc < RATE) return;
     this.acc %= RATE;
     const P = player, r = (v) => Math.round(v * 1000) / 1000;
-    const flags = (P.visible ? 1 : 0) | (P.alive ? 2 : 0) | (P.entangled ? 4 : 0) | (P.grabbed ? 8 : 0) | (P.digging ? 16 : 0) | (P.eggs ? 32 : 0) | (P.atSurface ? 64 : 0);
+    const flags = (P.visible ? 1 : 0) | (P.alive ? 2 : 0) | (P.entangled ? 4 : 0) | (P.grabbed ? 8 : 0) | (P.digging ? 16 : 0) | (P.eggs ? 32 : 0) | (P.atSurface ? 64 : 0) | (P.reach ? 128 : 0);
     const modes = { land: 0, swim: 1, air: 2, locked: 3 };
     this.ws.send(JSON.stringify([
       this.seq++, Math.round(performance.now()), r(P.pos.x), r(P.pos.y), r(P.pos.z), r(P.yaw), r(P.pitch), r(P.roll),
