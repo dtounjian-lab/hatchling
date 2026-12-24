@@ -9,7 +9,7 @@ import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
 import { UI, wait } from './ui/ui.js';
 import { AudioEngine } from './audio/audio.js';
 import { SPECIES, speciesById, FOODS, dietGuide } from './species.js';
-import { createTerrain, groundHeight, beachY, setPitSource, WORLD, ZONES, zoneIndexAt } from './world/terrain.js';
+import { createTerrain, groundHeight, beachY, setPitSource, WORLD, ZONES, zoneIndexAt, gloomAt } from './world/terrain.js';
 import { loadSand, setSandScale, TrackMap } from './world/sand.js';
 import { Assets } from './core/assets.js';
 import { Debris, Landmarks } from './world/debris.js';
@@ -18,6 +18,10 @@ import { SkyClock, MOMENT } from './world/ephemeris.js';
 import { SkyFX } from './world/skyfx.js';
 import { Net } from './net/net.js';
 import { Coop } from './net/coop.js';
+import { PhotoMode } from './ui/photo.js';
+import { addCollider } from './world/colliders.js';
+import { WreckHunt } from './chapters/wreckHunt.js';
+import { loadLineage, saveLineage, clearLineage, clutchOf, describe, SITES, SIRES } from './lineage.js';
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
@@ -29,13 +33,15 @@ import { Atmosphere } from './world/atmosphere.js';
 import { createMarineSnow, ParticlePool } from './world/particles.js';
 import { createGodRays } from './world/godrays.js';
 import { createReef } from './world/reef.js';
+import { Wreck } from './world/wreck.js'; // [wreck]
 import { createKelp } from './world/kelp.js';
 import { createBeach } from './world/beach.js';
 import { Eggs, Shells, Currents, Vents } from './world/extras.js';
 import { BlobShadows } from './world/shadows.js';
 import { Tracks } from './world/tracks.js';
 import { FishSchools } from './creatures/fish.js';
-import { Food, AmbientJellies } from './creatures/food.js';
+import { Food } from './creatures/food.js'; // [drift]
+import { Jellies } from './creatures/jellies.js'; // [drift]
 import { Shark, Anglers } from './creatures/predators.js';
 import { Whale } from './creatures/whale.js';
 import { Dolphins } from './creatures/dolphins.js';
@@ -88,6 +94,10 @@ class Game {
     this.skyClock = new SkyClock(); // the world's real date and time (shared state in co-op)
     this.net = new Net(this); // co-op: inactive unless the link carries a room
     this.worldSeed = 20260828; // shared by both players in co-op: dressing, clutch, sky type
+    // what her mother left her (see lineage.js). The nest site has to be known before the beach is built.
+    this.lineage = params.has('fresh') ? null : loadLineage();
+    const site = params.get('site') || (this.lineage && this.lineage.site);
+    if (SITES[site]) WORLD.nest.z = SITES[site].z;
   }
 
   // Can this browser run the game at all? Returns a plain reason if not.
@@ -122,7 +132,7 @@ class Game {
     this.skyfx = new SkyFX(R, S, this.camera);
     await this.skyfx.init(this.quality.tier);
     this.sandSet = await loadSand(this.quality.tier);
-    await loadTurtle(speciesById(params.get('sp') || 'loggerhead'));
+    await loadTurtle(speciesById(params.get('sp') || (this.lineage && this.lineage.species) || 'loggerhead'));
     this.trackMap = new TrackMap(R, this.quality.tier.trackRes || 4096);
     setSandScale(1);
     const steps = [
@@ -140,7 +150,7 @@ class Game {
           glow: new ParticlePool(S, 1400, 'glow', { color: 0x66e0ff, additive: true, size: 1 }),
         };
       },
-      () => { this.fish = new FishSchools(S); this.jellies = new AmbientJellies(S); this.whale = new Whale(S); this.dolphins = new Dolphins(S); },
+      () => { this.fish = new FishSchools(S); this.jellies = new Jellies(S); /* [drift] */ this.whale = new Whale(S); this.dolphins = new Dolphins(S); },
       () => { this.food = new Food(S); this.shells = new Shells(S); this.currents = new Currents(S); this.vents = new Vents(S); },
       () => {
         this.sharks = [
@@ -168,13 +178,16 @@ class Game {
         this.blobs = new BlobShadows(S, 120);
       },
       () => {
-        this.species = speciesById(params.get('sp') || 'loggerhead');
+        this.species = speciesById(params.get('sp') || (this.lineage && this.lineage.species) || 'loggerhead');
         this.speciesIdx = SPECIES.indexOf(this.species);
         this.player = new Player(this, this.species);
         this.player.setSpecies(this.species);
         this.players = [this.player]; // co-op: the local turtle first, remote turtles after
         this.bindNet();
         this.coop = new Coop(this);
+        this.photo = new PhotoMode(this);
+        // two small lamps that ride on the nearest glowing jellyfish in the trench, so the rock around them is lit by them
+        this.jellyLamps = [0, 1].map(() => { const l = new THREE.PointLight(0x9fe8ff, 0, 16, 1.5); S.add(l); return l; });
         this.rig = new CameraRig(this.camera);
         this.post = createPost(R, S, this.camera, this.skyfx);
         this.ocean = new Ocean();
@@ -202,7 +215,16 @@ class Game {
     this.rig.avoid = this.cover;
     await this.beachLife.loadModels();
     await this.beach.loadBackdrop(this.quality.tier);
-    await this.boats.loadModels();
+    // The sea (reef, weed, jellyfish, fish, the wreck, about 20 MB) is not needed on the beach. It loads behind the
+    // title and the first two chapters; a visit that starts in the water waits for it here.
+    this.wreck = new Wreck(S, { seed: this.worldSeed, sand: this.terrain.mat, depth: this.post.scenePass.opaque.depthTexture }); // [wreck]
+    // what there is to do in the ship (treasure hunt, the song, air), and a lens that respects her plates
+    this.hunt = new WreckHunt(this);
+    this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out);
+    // (it starts once the title is up, so the beach is on screen as early as it can be)
+    const seaNow = parseInt(params.get('ch') || '0', 10) >= 2 || params.has('sea');
+    this.seaReady = new Promise((done) => { this.startSea = () => { this.startSea = () => {}; this.loadSea().then(done); }; });
+    if (seaNow) { this.startSea(); await this.seaReady; }
     this.debris.setTier(this.quality.tier);
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
@@ -219,6 +241,7 @@ class Game {
     this.loop();
     await wait(200);
     this.ui.hideLoading();
+    this.startSea();
     const ch = params.get('ch');
     if (ch !== null) {
       const g = parseFloat(params.get('g') || '0');
@@ -265,6 +288,8 @@ class Game {
     P.growth = 0;
     this.titleT = 0;
     this.hop = 0;
+    // (a thin moonlit veil behind the wordmark: heaped clouds read as noise in the blue hour)
+    this.setSky('veil');
     this.rig.override = { pos: new THREE.Vector3(n.x - 0.15, groundHeight(n.x, n.z) + 0.5, n.z + 1.85), look: new THREE.Vector3(n.x + 0.2, groundHeight(n.x, n.z) + 0.36, n.z - 0.5), fov: 38, follow: 3, lambda: 60 };
     if (!this.keyLight) {
       this.keyLight = new THREE.PointLight(0xd6e4ff, 2.5, 6, 1.2);
@@ -309,6 +334,7 @@ class Game {
     this.player.setSpecies(this.species);
     this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length);
     this.coop.rename();
+    this.showLineage();
     this.hop = 1;
     this.look = 1;
     this.audio.chirp();
@@ -320,6 +346,8 @@ class Game {
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
     document.getElementById('beginBtn').onclick = () => this.startGame(0, 0);
     this.coop.bindUI();
+    this.showLineage();
+    document.getElementById('lineageNew').onclick = () => { clearLineage(); this.lineage = null; this.showLineage(); };
     const nameEl = document.getElementById('turtleName');
     const suggestions = ['Nokomis', 'Casey', 'Luna', 'Shelly', 'Marina', 'Pearl', 'Coral', 'Sandy', 'Venice', 'Myakka'];
     let saved = '';
@@ -344,7 +372,10 @@ class Game {
         if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.audio.init(); this.cycleSpecies(1); }
         if (e.code === 'Enter') this.startGame(0, 0);
       } else if (this.state === 'play' && e.code === 'KeyP') {
-        this.paused ? this.resume() : this.pause();
+        // P is the camera: photo mode (Esc pauses)
+        if (!this.paused) this.photo.toggle();
+      } else if (this.state === 'play' && e.code === 'Escape' && this.photo.on) {
+        this.photo.exit();
       } else if (this.state === 'play' && e.code === 'KeyV' && !this.rig.noClip) {
         this.rig.view = this.rig.view === 'first' ? 'third' : 'first';
       }
@@ -370,6 +401,18 @@ class Game {
     this.turtleName = (nameEl.value || '').trim().slice(0, 16) || 'Nokomis';
     try { localStorage.setItem('hatchling.name', this.turtleName); } catch (e) { /* storage unavailable */ }
     this.ui.setName(`${this.turtleName}  ·  ${this.species.name}`);
+    // her mother's choices, if this is her mother's species (another species starts a new line)
+    this.heritage = this.lineage && this.lineage.species === this.species.id ? this.lineage : null;
+    const sire = this.heritage && SIRES[this.heritage.sire];
+    this.player.trait = { speed: sire ? sire.speed : 1, grit: sire ? sire.grit : 1 };
+    this.stats.clutch = this.heritage ? this.heritage.siblings : 44;
+    // which skies this life gets
+    if (this.net.active && this.net.seed !== null) this.skySeed = this.net.seed >>> 0;
+    else if (!params.has('nolock')) {
+      let lives = 0;
+      try { lives = (parseInt(localStorage.getItem('hatchling.lives') || '0', 10) || 0) + 1; localStorage.setItem('hatchling.lives', String(lives)); } catch (e) { /* storage unavailable */ }
+      this.skySeed = (this.worldSeed ^ Math.imul(lives, 2654435761)) >>> 0;
+    }
     this.player.displayScale = 1;
     this.tracks.clear();
     this.player.setSpecies(this.species);
@@ -393,6 +436,45 @@ class Game {
     if (room) { if (this.net.status === 'off') this.net.connect(room.toLowerCase(), { name: this.turtleName, species: this.species.id }); else this.coop.rename(); }
   }
 
+  // Everything under the sea, one kit after another. A kit that fails to load is left out (the old stand-ins or
+  // an emptier sea remain) rather than stopping the game.
+  async loadSea() {
+    const T = this.quality.tier, S = this.scene, R = this.renderer;
+    const steps = [
+      ['reef', async () => {
+        await this.reef.load(T, this.worldSeed, { terrain: this.terrain, camera: this.camera, players: this.players, renderer: R }); // [reef]
+        // her rock is solid: the turtle, the camera, the fish and the food all keep out of it
+        for (const c of this.reef.solids || []) addCollider(c.x, c.y, c.z, c.r);
+        if (this.food.settle) this.food.settle();
+      }],
+      ['boats', () => this.boats.loadModels()],
+      ['fish', () => this.fish.load(T, this.worldSeed, this)], // [sealife]
+      ['hunters', () => Promise.all([Shark.load(T), this.dolphins.load(T, this.worldSeed, this), this.whale.load(T, this.player)])], // [sealife]
+      ['wreck', () => this.wreck.load(T)], // [wreck]
+      ['jellies', () => this.jellies.load(T, this.worldSeed)], // [drift]
+      ['weed', () => this.kelp.load(T, this.worldSeed)], // [drift]
+      ['food', () => this.food.loadKit()], // [drift]
+    ];
+    for (const [name, fn] of steps) {
+      try { await fn(); } catch (e) { console.warn(`the sea: ${name} did not load`, e); }
+      await nextFrame();
+    }
+    classifyLayers(S, this.water.mesh);
+    this.sunShadow.classify(S);
+    this.seaLoaded = true;
+    // (compile what just arrived while nothing depends on it yet, so the first dive does not stutter)
+    try { await R.compileAsync(S, this.camera); } catch (e) { /* not critical */ }
+  }
+
+  // the line under the name field: whose daughter this is, if anyone's
+  showLineage() {
+    const el = document.getElementById('lineageLine'), l = this.lineage;
+    if (!el) return;
+    const mine = l && l.species === this.species.id;
+    el.classList.toggle('hidden', !l);
+    document.getElementById('lineageText').textContent = mine ? describe(l) : l ? `${SPECIES.find((x) => x.id === l.species)?.name || 'Another'} line of ${l.mother} · choosing this species starts a new line` : '';
+  }
+
   pause() {
     if (this.state !== 'play') return;
     this.paused = true;
@@ -412,6 +494,16 @@ class Game {
 
   // ------------------------------------------------------------------ chapters
   goto(i) {
+    // the water chapters need the sea: if it is still arriving, the chapter begins the moment it has
+    if (i >= 2 && !this.seaLoaded && this.seaReady) {
+      this.pendingGoto = i;
+      if (!this.seaWait) {
+        this.seaWait = true;
+        this.ui.toast('Gathering the sea', 'meh');
+        this.seaReady.then(() => { this.seaWait = false; const j = this.pendingGoto; this.pendingGoto = null; if (j !== null && j !== undefined) this.goto(j); });
+      }
+      return;
+    }
     if (this.chapter) this.chapter.exit();
     const C = CHAPTERS[i];
     this.chapterIndex = i;
@@ -441,8 +533,10 @@ class Game {
   // Which of the good skies this stretch of her life has. Chosen from the world seed, so every
   // run differs and both players of a room see the same clouds.
   setSky(slot) {
-    const pools = { dawn: ['veil', 'cirrus', 'veil', 'fair'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'towering', 'cirrus', 'veil', 'broken'] };
-    const r = mulberry32(this.worldSeed ^ (slot.length * 7919 + slot.charCodeAt(0) * 104729));
+    // (heaped cloud before dawn reads as cotton wool under the moon: the dawn sky is high cloud or a veil)
+    const pools = { dawn: ['veil', 'cirrus', 'veil', 'cirrus'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'towering', 'cirrus', 'veil', 'broken'] };
+    // a different sky each life (the same one for both players of a room; fixed in test runs)
+    const r = mulberry32((this.skySeed ?? this.worldSeed) ^ (slot.length * 7919 + slot.charCodeAt(0) * 104729));
     const name = pools[slot] ? pools[slot][Math.floor(r() * pools[slot].length)] : slot;
     // a rare evening: an open horizon and the right air for the green flash
     this.skyfx.flashOn = slot === 'dusk' && ['veil', 'cirrus', 'clear'].includes(name) && r() < 0.3;
@@ -475,7 +569,7 @@ class Game {
     const P = this.player;
     P.control = false;
     this.stats.deaths++;
-    this.ui.toast('Life is fragile. Try again.', 'bad');
+    this.ui.toast('Life is fragile. Try again', 'bad');
     await this.ui.fade(1, 900);
     this.chapter.onDeath();
     await this.sleep(0.4);
@@ -548,7 +642,7 @@ class Game {
       P.hurt(14);
       P.slowT = 6;
       if (this.chapterIndex === 3) P.growth = Math.max(0, P.growth - 0.012);
-      this.ui.toast('Plastic. It fills the belly but feeds nothing.', 'bad');
+      this.ui.toast('Plastic. It fills the belly but feeds nothing', 'bad');
       return;
     }
     const match = this.species.diet(it.type, P.growth);
@@ -593,6 +687,17 @@ class Game {
         ['Second chances', s.deaths + s.caught],
       ],
     });
+    // what she hands on
+    if (s.nested) {
+      const siteId = s.site || 'dunes', sib = clutchOf(siteId, s.plastic);
+      const next = { gen: this.heritage ? this.heritage.gen + 1 : 1, mother: name, species: this.species.id, sire: s.sire || 'swift', site: siteId, plastic: s.plastic || 0, siblings: sib, eggs: s.eggs || 108 };
+      saveLineage(next);
+      const why = [];
+      why.push(siteId === 'beach' ? 'She nested on the open beach: a short dash for her hatchlings, though the spring tide took part of the clutch' : 'She nested by the dunes: every egg stayed dry, and her hatchlings have a long crawl ahead');
+      why.push(next.sire === 'strong' ? 'Their father was the big old male: they will be hard to hold' : 'Their father was the swift young male: they will be quick');
+      if (next.plastic) why.push(`The plastic she swallowed cost her ${3 * Math.min(6, next.plastic)} eggs`);
+      this.ui.legacy(`${why.join('. ')}. ${sib} of them will hatch together`, `Begin her daughter's life`);
+    }
     const total = s.siblingsTotal || 12;
     const saved = Math.min(total, s.siblingsSaved || 0);
     let lineage = `${saved} of her ${total} siblings reached the sea with her. The rest were taken by gulls and ghost crabs, or lured inland by porch lights.`;
@@ -620,6 +725,8 @@ class Game {
     if (visible) this.adaptResolution(dt);
     const t0 = performance.now();
     if (this.paused) { if (visible) this.renderFrame(0, dt, t0); return; }
+    // photo mode: nothing moves but the camera
+    if (this.photo && this.photo.on) { this.photo.update(dt); if (visible) this.renderFrame(0, dt, t0); this.input.endFrame(); return; }
     this.update(dt);
     if (visible) this.renderFrame(dt, dt, t0);
     this.input.endFrame();
@@ -736,6 +843,7 @@ class Game {
       for (let i = 1; i < this.players.length; i++) this.players[i].update(dt);
       this.net.update(dt, P);
       this.coop.update(dt);
+      if (this.hunt) this.hunt.update(dt);
     }
     if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? 2.5 : 0;
     this.updateWorld(dt);
@@ -756,8 +864,19 @@ class Game {
     const floraRange = camPos.y < 0.5 ? 140 : 70;
     this.reef.update(camPos, floraRange);
     this.kelp.update(camPos, floraRange);
+    if (this.wreck) this.wreck.update(dt, camPos); // [wreck]
     const realSky = this.skyClock.on && this.skyfx.ready;
     if (realSky) this.skyfx.update(dt, this.skyClock.ms, camPos.y < surfY);
+    this.atmos.gloomTarget = camPos.y < -18 ? gloomAt(camPos.x, camPos.y, camPos.z) : 0;
+    if (this.jellyLamps) {
+      const gl = this.atmos.gloom || 0, L = gl > 0.05 && this.jellies && this.jellies.lights ? this.jellies.lights(camPos, 2) : null;
+      this.jellyLamps.forEach((lamp, i) => {
+        const j = L && L[i];
+        const want = j && j.power > 0 ? j.power * 13 * gl : 0;
+        lamp.intensity += (want - lamp.intensity) * Math.min(1, dt * 4);
+        if (j && j.power > 0) { lamp.position.lerp(j.pos, lamp.intensity < 0.05 ? 1 : Math.min(1, dt * 6)); lamp.color.copy(j.color); }
+      });
+    }
     const zi = this.atmos.update(dt, cam, surfY, this.day, P.size, this.skyClock.on ? this.skyClock.now : null, this.skyfx);
     this.zone = zi;
     const under = this.atmos.underwater;
@@ -793,6 +912,8 @@ class Game {
       const sunK = (this.day + warm * 0.6) * (zi === 4 ? 0.2 : 1) + this.godrayBoost * 0.4;
       // shallow water is already bright with sand and caustics; ease the shafts off there
       u.uColor.value.copy(U.uSunColor.value).multiplyScalar(0.62 * sunK * lerp(0.55, 1, smoothstep(2, 9, depth)));
+      // (no sun haze drawn across the ship's dark rooms: her own shafts do that work where the light really enters)
+      if (this.wreck && this.wreck.ready) u.uColor.value.multiplyScalar(1 - 0.95 * (this.wreck.darkness || 0));
     }
     this.godrays.update(cam, sh.active ? 0 : rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size);
     const onLand = P.mode === 'land' || P.mode === 'locked';
@@ -808,7 +929,7 @@ class Game {
     const threats = [{ pos: P.pos, r: 2.5 + P.size * 3 }];
     for (const s of this.sharks) if (s.pos.distanceToSquared(camPos) < 80 * 80) threats.push({ pos: s.pos, r: 8 });
     this.fish.update(dt, time, camPos, threats);
-    this.jellies.update(time);
+    this.jellies.update(dt, time, camPos, underPlayer ? P.pos : null); // [drift]
     this.whale.update(dt);
     if (this.state === 'play' && underPlayer) {
       this.whaleT -= dt;

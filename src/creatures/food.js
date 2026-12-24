@@ -1,6 +1,10 @@
 // Everything a turtle might eat (and the plastic she must not), spread through
-// every zone. Each type is one InstancedMesh.
+// every zone. Each type is one InstancedMesh: it keeps the books (where each item is, its color).
+// What is drawn comes from the reef kit once that has loaded: a second set of meshes, filled every
+// frame with the items near her, so the rules of the game never see the difference.
 import * as THREE from 'three';
+import { Assets } from '../core/assets.js';
+import { glassMaterial, glassGeometry, JELLY_KINDS } from './jellies.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { groundHeight, zoneIndexAt } from '../world/terrain.js';
@@ -204,6 +208,8 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export class Food {
+  // (again once the reef's rock exists: the reef arrives after the food is laid out)
+  settle() { for (const it of this.items) { resolveColliders(it.home, it.size * 0.4); it.pos.copy(it.home); } }
   constructor(scene) {
     this.types = makeTypes();
     this.items = [];
@@ -246,7 +252,7 @@ export class Food {
       }
     }
     // nothing edible hides inside a rock
-    for (const it of this.items) { resolveColliders(it.home, it.size * 0.4); it.pos.copy(it.home); }
+    this.settle();
     for (const m of Object.values(this.meshes)) m.instanceColor.needsUpdate = true;
     // twinkles that mark food in her diet, so it is easy to spot
     this.glintMax = 72;
@@ -266,12 +272,132 @@ export class Food {
     scene.add(this.glint);
     this.enabled = true;
     this.visible = true;
+    this.scene = scene;
+    this.kit = null; // the drawn meshes, per type (see loadKit)
   }
 
   setVisible(v) {
     this.visible = v;
     this.glint.visible = v;
     for (const m of Object.values(this.meshes)) m.visible = v;
+    if (this.kit) for (const list of Object.values(this.kit)) for (const k of list) k.mesh.visible = v;
+  }
+
+  // Swap the stand-in shapes for the reef kit. The old meshes stay as the books (matrices and colors by item),
+  // off the scene; each type gets one or more drawn meshes, and every item picks the one that suits where it is.
+  async loadKit() {
+    let D, P, A;
+    try { [D, P, A] = await Promise.all([Assets.meshes('reef_drifters'), Assets.meshes('reef_plants'), Assets.meshes('reef_animals')]); } catch (e) { return false; }
+    const M = 2.1; // world units per meter for sea life
+    // an item of middling size on the reef is drawn at its real size; the zones further out scale theirs up
+    // with the turtle, as they always have
+    const K = M / 0.42;
+    const solid = (src, key, o = {}) => {
+      const p = { color: 0xffffff, roughness: src.roughness ?? 0.8, metalness: o.metal ?? src.metalness ?? 0 };
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (src[k]) p[k] = src[k];
+      if (src.alphaTest > 0) { p.alphaTest = 0.5; p.side = THREE.DoubleSide; }
+      const mat = std(p, {
+        key, caustics: o.caustics ?? 0.6, rim: o.rim ?? 0, translucency: o.thru ?? 0,
+        uniforms: { uFk: { value: new THREE.Vector2(o.sway ?? 0, o.wiggle ?? 0) } },
+        vertexHead: 'attribute vec4 aW; uniform vec2 uFk;',
+        // kit weight r: 0 where a part is held, 1 at its free end. Blades and fronds lean with the surge;
+        // legs, feelers and eye stalks fidget.
+        vertexTransform: /* glsl */ `
+          { vec3 ip = instanceMatrix[3].xyz; float fr = aW.r; float ph = uTime * 1.2 + ip.x * 0.3 + ip.z * 0.2;
+            transformed.x += sin(ph) * fr * fr * uFk.x; transformed.z += cos(ph * 1.2) * fr * fr * uFk.x * 0.6;
+            transformed.y += sin(uTime * 5.0 + ip.x * 3.0 + position.x * 60.0 + position.z * 40.0) * fr * uFk.y; }`,
+        fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);',
+      });
+      mat.vertexColors = false;
+      return mat;
+    };
+    const geo = (src) => {
+      const g = new THREE.BufferGeometry();
+      g.setIndex(src.index);
+      for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, src.attributes[k]);
+      g.setAttribute('aW', src.attributes.color);
+      return g;
+    };
+    const mats = {
+      green: solid(P.seagrass_turtle_a.material, 'f_green', { sway: 0.05, thru: 0.5, caustics: 0.8 }),
+      weed: solid(D.sargassum_frond_a.material, 'f_weed', { sway: 0.03, thru: 0.6, caustics: 0.5 }),
+      animal: solid(A.crab_blue.material, 'f_animal', { wiggle: 0.0025 }),
+      sponge: solid(P.sponge_tube_yellow.material, 'f_soft', { sway: 0.004 }),
+      // (foil with nothing bright to mirror goes black under water: keep it mostly paint)
+      foil: solid(D.balloon_with_ribbon.material, 'f_foil', { sway: 0.05, caustics: 0.3, metal: 0.3, rim: 0.3 }),
+      jelly: glassMaterial(D.jelly_moon.material, JELLY_KINDS.moon),
+      squirt: glassMaterial(P.tunicate_cluster.material, { mode: 4, pulse: 0, trail: 0.0015, bell: 0.02, tint: [0.45, 0.6, 1.0], look: [1.0, 1.1, 0.3, 0], light: [0.9, 0.5, 0.2, 0.3] }),
+      salp: glassMaterial(D.salp_chain.material, JELLY_KINDS.salp),
+      // the drifting bag is cut like a bell and beats like one: from a little way off it is a jellyfish
+      bag: glassMaterial(D.plastic_bag_drifting.material, { mode: 0, pulse: 0.75, trail: 0.12, bell: 0.17, tint: [0.8, 0.85, 0.9], look: [0.9, 1.1, 0.5, 0], light: [0.55, 0, 0, 0.5] }),
+      film: glassMaterial(D.plastic_bag_torn.material, { mode: 4, pulse: 0, trail: 0.05, bell: 0.1, tint: [0.8, 0.85, 0.9], look: [1.0, 1.2, 0.5, 0], light: [0.55, 0, 0, 0.6] }),
+    };
+    // [mesh, material, size against the old stand-in (1 = real size on the reef), glass, how far it is drawn]
+    const V = (src, mat, k = 1, o = {}) => ({ src, mat, k: K * k, glass: !!o.glass, rate: o.rate ?? 0, far: o.far ?? 70, tint: o.tint ?? 0.12 });
+    const table = {
+      seagrass: { list: [V(P.seagrass_turtle_a, mats.green, 0.67, { tint: 0.3 }), V(P.seagrass_manatee, mats.green, 0.67, { tint: 0.3 })], pick: (it) => it.idx % 3 === 0 ? 1 : 0 },
+      // on the bottom, green feather algae and red weed; adrift near the surface it is sargassum
+      algae: { list: [V(P.algae_caulerpa, mats.green, 1, { tint: 0.2 }), V(P.algae_red, mats.green, 1, { tint: 0.15 }), V(D.sargassum_frond_b, mats.weed, 1.1, { tint: 0.15 })], pick: (it) => (it.float || !it.onFloor ? 2 : it.idx % 2) },
+      // blue crabs on the bottom; up in the weed, the little sargassum crab
+      crab: { list: [V(A.crab_blue, mats.animal, 1, { far: 60 }), V(D.sargassum_crab, mats.weed, 1.7, { far: 40 })], pick: (it) => (it.onFloor || it.zone !== 'kelp' ? 0 : 1) },
+      shrimp: { list: [V(A.shrimp_pink, mats.animal, 1, { far: 50 })], pick: () => 0 },
+      conch: { list: [V(A.conch_queen, mats.animal, 1, { far: 60 }), V(A.conch_fighting, mats.animal, 1.5, { far: 50 })], pick: (it) => it.idx % 3 === 0 ? 1 : 0 },
+      jelly: { list: [V(D.jelly_moon, mats.jelly, 1 / 1.4, { glass: true, rate: 0.75, far: 100 })], pick: () => 0 },
+      sponge: { list: [V(P.sponge_tube_yellow, mats.sponge, 0.8, { far: 80, tint: 0.06 }), V(P.sponge_vase_azure, mats.sponge, 0.9, { far: 80, tint: 0.06 })], pick: (it) => it.idx % 2 },
+      // sea squirts on the bottom; out in the blue their drifting cousins, a chain of salps
+      squirt: { list: [V(P.tunicate_cluster, mats.squirt, 2.0, { glass: true, far: 45 }), V(D.salp_chain, mats.salp, 1, { glass: true, rate: 1.2, far: 55 })], pick: (it) => (it.onFloor ? 0 : 1) },
+      plastic: { list: [
+        V(D.plastic_bag_drifting, mats.bag, 0.9, { glass: true, rate: 0.7, far: 90 }), V(D.plastic_bag_torn, mats.film, 0.9, { glass: true, far: 80 }),
+        V(D.six_pack_ring, mats.film, 1.2, { glass: true, far: 60 }), V(D.bottle_plastic, mats.film, 1.2, { glass: true, far: 60 }), V(D.balloon_with_ribbon, mats.foil, 0.6, { far: 80, tint: 0 }),
+      ], pick: (it) => [0, 0, 1, 0, 2, 3, 0, 4][it.idx % 8] },
+    };
+    for (const [t, T] of Object.entries(table)) {
+      const cap = this.types[t].max;
+      for (const v of T.list) {
+        v.mesh = new THREE.InstancedMesh(v.glass ? glassGeometry(v.src.geometry, cap) : geo(v.src.geometry), v.mat, cap);
+        v.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        v.mesh.count = 0;
+        v.mesh.frustumCulled = false;
+        v.mesh.visible = this.visible;
+        if (v.glass) v.mesh.renderOrder = 6;
+        else { v.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); v.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+        this.scene.add(v.mesh);
+      }
+      this.scene.remove(this.meshes[t]); // (still written to every frame: it is the ledger now)
+    }
+    this.kit = Object.fromEntries(Object.entries(table).map(([t, T]) => [t, Object.assign(T.list, { pick: T.pick })]));
+    return true;
+  }
+
+  // Fill the drawn meshes with the living items near her (the ledger holds every item, most of them far away).
+  drawKit(pp, time) {
+    for (const list of Object.values(this.kit)) for (const v of list) v.n = 0;
+    for (const it of this.items) {
+      if (!it.alive) continue;
+      const list = this.kit[it.type], v = list[list.pick(it)];
+      const dx = it.pos.x - pp.x, dy = it.pos.y - pp.y, dz = it.pos.z - pp.z;
+      if (dx * dx + dy * dy + dz * dz > v.far * v.far || v.n >= v.mesh.instanceMatrix.count) continue;
+      const book = this.meshes[it.type], src = book.instanceMatrix.array, o = it.idx * 16;
+      const dst = v.mesh.instanceMatrix.array, q = v.n * 16;
+      for (let j = 0; j < 12; j++) dst[q + j] = src[o + j] * v.k;
+      dst[q + 12] = src[o + 12]; dst[q + 13] = src[o + 13]; dst[q + 14] = src[o + 14]; dst[q + 15] = 1;
+      if (v.glass) {
+        const aJ = v.mesh.geometry.attributes.aJ.array, aF = v.mesh.geometry.attributes.aFx.array, e = v.n * 4;
+        aJ[e] = it.phase % 1; aJ[e + 1] = v.rate * (0.85 + 0.3 * ((it.phase * 7.13) % 1)); aJ[e + 2] = (it.phase * 3.7) % 1; aJ[e + 3] = 1;
+        aF[e] = 0; aF[e + 1] = it.type === 'plastic' ? 0 : 1; aF[e + 2] = 0; aF[e + 3] = 0;
+      } else {
+        // a hint of the old color, so no two are quite alike
+        const c = book.instanceColor.array, d = v.mesh.instanceColor.array, e = v.n * 3, k = v.tint;
+        d[e] = 1 - k + c[it.idx * 3] * k; d[e + 1] = 1 - k + c[it.idx * 3 + 1] * k; d[e + 2] = 1 - k + c[it.idx * 3 + 2] * k;
+      }
+      v.n++;
+    }
+    for (const list of Object.values(this.kit)) for (const v of list) {
+      v.mesh.count = v.n;
+      if (!v.n) continue;
+      v.mesh.instanceMatrix.needsUpdate = true;
+      if (v.glass) { v.mesh.geometry.attributes.aJ.needsUpdate = true; v.mesh.geometry.attributes.aFx.needsUpdate = true; } else v.mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   // Returns the item eaten this frame (at most one), or null.
@@ -334,6 +460,7 @@ export class Food {
     }
     this._first = false;
     for (const m of Object.values(this.meshes)) m.instanceMatrix.needsUpdate = true;
+    if (this.kit) this.drawKit(pp, time);
     // glints on the nearest edible items
     let g = 0;
     const R2 = 55 * 55;
@@ -406,50 +533,6 @@ export class Food {
       if (d < bd) { bd = d; best = it; }
     }
     return best;
-  }
-}
-
-// Ambient (non-food) jellyfish that glow in the deep.
-export class AmbientJellies {
-  constructor(scene) {
-    const geo = jellyGeo();
-    const mat = std({ color: 0xffffff, roughness: 0.2, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }, {
-      key: 'amb_je', rim: 1.0, caustics: 0.2,
-      vertexTransform: /* glsl */ `
-        { vec3 ip = instanceMatrix[3].xyz; float ph = uTime * 1.6 + ip.x * 0.7 + ip.z * 0.3; float pulse = sin(ph);
-          if (position.y > -0.02) { transformed.xz *= 1.0 + pulse * 0.14; transformed.y *= 1.0 - pulse * 0.1; }
-          else { float d = -position.y; transformed.x += sin(ph * 0.7 - d * 3.0) * d * 0.2; transformed.z += cos(ph * 0.6 - d * 2.5) * d * 0.2; } }`,
-      fragEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * (0.2 + 2.6 * smoothstep(-70.0, -140.0, vWPos.y));',
-    });
-    const N = 150;
-    this.mesh = new THREE.InstancedMesh(geo, mat, N);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 6;
-    this.list = [];
-    const col = new THREE.Color();
-    for (let i = 0; i < N; i++) {
-      const deep = i < 95;
-      const z = deep ? rand(-1360, -1060) : rand(-1040, -740);
-      const x = rand(-180, 180);
-      const g = groundHeight(x, z);
-      const y = deep ? rand(g + 5, -70) : rand(-60, -8);
-      this.list.push({ home: new THREE.Vector3(x, y, z), s: rand(0.8, deep ? 3.2 : 2.2), ph: rand(0, 100) });
-      col.set(pick(deep ? ['#4fd6ff', '#b06bff', '#4dffb8', '#ff6bd6'] : ['#cfe0ff', '#e6d0ff', '#ffd6ec'])).multiplyScalar(deep ? 1 : 0.9);
-      this.mesh.setColorAt(i, col);
-    }
-    this.mesh.instanceColor.needsUpdate = true;
-    scene.add(this.mesh);
-  }
-  update(time) {
-    let i = 0;
-    for (const j of this.list) {
-      const t = time * 0.2 + j.ph;
-      _p.set(j.home.x + Math.sin(t * 0.5) * 4, j.home.y + Math.sin(t) * 2, j.home.z + Math.cos(t * 0.4) * 4);
-      _q.setFromEuler(_e.set(Math.sin(t) * 0.2, 0, Math.cos(t * 0.8) * 0.2));
-      _m.compose(_p, _q, _s.setScalar(j.s));
-      this.mesh.setMatrixAt(i++, _m);
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

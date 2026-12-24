@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { groundHeight } from '../world/terrain.js';
 import { GpuTimer } from './gputimer.js';
 import { MOMENT } from '../world/ephemeris.js';
+import { stageSpot } from '../creatures/sealife.js'; // [sealife]
 
 export const SPOTS = {
   // the judged views: hatchling height on the real beach under the real sky
@@ -44,11 +45,49 @@ export const SPOTS = {
   beachDay: { ch: 1, day: 1, pos: [4, null, 22], yaw: Math.PI * 1.15, pitch: 0.2, mode: 'land', growth: 0 },
   shallows: { ch: 3, day: 1, pos: [6, -3.2, -70], yaw: Math.PI * 0.85, pitch: -0.35, mode: 'swim', growth: 0.3 },
   reefFloor: { ch: 3, day: 1, pos: [-8, -6.5, -160], yaw: Math.PI * 1.1, pitch: -0.3, mode: 'swim', growth: 0.4 },
+  reefGrassTop: { ch: 3, day: 1, pos: [14, -0.9, -50], yaw: Math.PI, pitch: -0.75, mode: 'swim', growth: 0.25 }, // [reef]
+  reefGrassBlade: { ch: 3, day: 1, pos: [12, -4.3, -58], yaw: Math.PI * 0.9, pitch: 0.06, mode: 'swim', growth: 0.15 }, // [reef]
+  reefFirstLedge: { ch: 3, day: 1, pos: [8, -6.0, -98], yaw: Math.PI, pitch: -0.14, mode: 'swim', growth: 0.3 }, // [reef]
+  reefCloseUp: { ch: 3, day: 1, pos: [2.6, -6.3, -103.0], yaw: Math.PI * 0.9, pitch: -0.15, mode: 'swim', growth: 0.25 }, // [reef]
+  reefArch: { ch: 3, day: 1, pos: [-45, -8.6, -221], yaw: Math.PI, pitch: -0.04, mode: 'swim', growth: 0.6 }, // [reef]
+  reefSpongeGarden: { ch: 3, day: 1, pos: [63, -8.0, -287], yaw: Math.PI, pitch: -0.55, mode: 'swim', growth: 0.6 }, // [reef]
+  reefPlumeField: { ch: 3, day: 1, pos: [-20, -10.4, -361], yaw: Math.PI, pitch: -0.42, mode: 'swim', growth: 0.6 }, // [reef]
+  reefTrenchWall: { ch: 3, day: 1, pos: [-6, -30.5, -596], yaw: Math.PI * 0.8, pitch: 0.12, mode: 'swim', growth: 0.6 }, // [reef]
+  reefHardBottom: { ch: 3, day: 1, pos: [-117, -15.0, -503], yaw: Math.PI, pitch: -0.38, mode: 'swim', growth: 0.7 }, // [reef]
+  jellyTrench: { ch: 3, day: 1, pos: [-16, -29.2, -582], yaw: Math.PI * 0.75, pitch: 0.06, mode: 'swim', growth: 0.6 }, // [drift] in the river of light, at her eye level
+  jellyRim: { ch: 3, day: 1, pos: [-38, -18.5, -550], yaw: Math.PI * 0.765, pitch: -0.42, mode: 'swim', growth: 0.6 }, // [drift] the trench from its rim
+  jellyBloom: { ch: 3, day: 1, pos: [-62, -15, -786], yaw: Math.PI, pitch: 0.32, mode: 'swim', growth: 0.8 }, // [drift] a moon jelly bloom against the surface light
+  jellyClose: { ch: 3, day: 1, pos: [-60, -9, -800], yaw: Math.PI, pitch: 0.1, mode: 'swim', growth: 0.8 }, // [drift] in the thick of the bloom, for scale
+  sargUnder: { ch: 3, day: 1, pos: [-30, -4.5, -470], yaw: Math.PI, pitch: 0.75, mode: 'swim', growth: 0.25 }, // [drift] under a sargassum raft, looking up
+  sargSide: { ch: 3, day: 1, pos: [-30, -0.35, -452], yaw: Math.PI, pitch: 0.06, mode: 'swim', growth: 0.25 }, // [drift] a windrow from the side, at the surface
+  // [wreck] the ship: `wreck.at` and `wreck.look` are in ship space (+Z bow, +Y up, +X port) and become pos, yaw and pitch in setupSpot
+  wreckApproach: { ch: 3, day: 1, wreck: { at: [-17, 8, -24], look: [-2, 8, -12] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.6 }, // [wreck] coming in from the trench end, onto her starboard quarter
+  wreckBow: { ch: 3, day: 1, wreck: { at: [-15, 9, 42], look: [-3, 8, 24] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.6 }, // [wreck] the bow from the starboard quarter
+  wreckOverDeck: { ch: 3, day: 1, wreck: { at: [-2.5, 19, 30], look: [-2, 10, 12] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.6 }, // [wreck] over the forecastle, looking aft along the deck to the bridge
+  wreckBreak: { ch: 3, day: 1, wreck: { at: [-11, 7, 0.4], look: [2, 5, -2.5] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.6 }, // [wreck] the break amidships, from the starboard side
+  wreckHold1: { ch: 3, day: 1, wreck: { at: [-1.6, 2.4, 18.2], look: [-6, 2.6, 15.3] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.3 }, // [wreck] the forward hold under its open hatch
+  wreckBoiler: { ch: 3, day: 1, wreck: { at: [-1.8, 2.2, -10.6], look: [0.6, 4.6, -12.0] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.3 }, // [wreck] the boiler room, up the light well
+  wreckEngine: { ch: 3, day: 1, wreck: { at: [2.2, 3.2, -17.5], look: [-3.3, 4.3, -23.2] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.3 }, // [wreck] the engine room
+  wreckCorridor: { ch: 3, day: 1, wreck: { at: [-0.5, 6.4, -7.6], look: [-0.5, 6.7, -13] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.3 }, // [wreck] the crew corridor, toward the light well
+  wreckWheelhouse: { ch: 3, day: 1, wreck: { at: [-0.6, 15.6, -5.0], look: [-2.5, 16.1, -2.7] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.3 }, // [wreck] the wheelhouse, out through its windows
+  wreckAir: { ch: 3, day: 1, wreck: { at: [-2, 5.8, 6.0], look: [-2, 9.0, 9.0] }, pos: [0, 0, 0], yaw: 0, pitch: 0, mode: 'swim', growth: 0.3 }, // [wreck] the air pocket under the hatch cover of the after hold, from below
+  seaSchool: { ch: 3, day: 1, sea: 'school', pos: [0, -7, -230], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.4 }, // [sealife] a reef school at her eye level (`sea` moves her to the nearest one: see stageSpot)
+  seaGrunts: { ch: 3, day: 1, sea: 'grunts', pos: [0, -8, -200], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.35 }, // [sealife] grunts hanging at the foot of a ledge
+  seaBaitBall: { ch: 3, day: 1, sea: 'baitball', pos: [0, -15, -880], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.8 }, // [sealife] a sardine bait ball in open water
+  seaTiger: { ch: 3, day: 1, sea: 'tiger', pos: [0, -26, -850], yaw: Math.PI, pitch: 0.04, mode: 'swim', growth: 0.9 }, // [sealife] a tiger shark passing close
+  seaBarracuda: { ch: 3, day: 1, sea: 'barracuda', pos: [0, -8, -350], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.5 }, // [sealife] the barracuda watching
+  seaStingray: { ch: 3, day: 1, sea: 'stingray', pos: [0, -8, -200], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.4 }, // [sealife] a stingray on the sand
+  seaMoray: { ch: 3, day: 1, sea: 'moray', pos: [0, -8, -200], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.35 }, // [sealife] the moray in its hole
+  seaDolphins: { ch: 3, day: 1, sea: 'dolphins', pos: [0, -4.5, -300], yaw: Math.PI, pitch: 0.22, mode: 'swim', growth: 0.7 }, // [sealife] the dolphin pod
+  seaWhale: { ch: 3, day: 1, sea: 'whale', pos: [0, -18, -860], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.95 }, // [sealife] the whale beside her, for scale (not quite full grown: at 1 the chapter ends)
+  seaManatee: { ch: 3, day: 1, sea: 'manatee', pos: [20, -3, -60], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.4 }, // [sealife] a manatee in the grass
+  seaLantern: { ch: 3, day: 1, sea: 'lanternfish', pos: [0, -125, -1200], yaw: Math.PI, pitch: 0, mode: 'swim', growth: 0.9 }, // [sealife] lanternfish in the dark
 };
 
 export async function setupSpot(game, name) {
   const S = SPOTS[name];
   const G = game, P = G.player;
+  if (S.wreck && G.wreck) G.wreck.spot(S); // [wreck] ship-space spots become world space here
   if (G.chapterIndex !== S.ch) {
     G.goto(S.ch);
     // let the chapter's async enter() finish (fades run on wall time, sleeps on game time)
@@ -69,6 +108,7 @@ export async function setupSpot(game, name) {
   G.rig.override = null;
   G.rig.snap(P);
   for (let i = 0; i < 6; i++) { G.step(0.1); P.aimPitch = S.pitch; if (!S.time) G.setDay(S.day); }
+  if (S.sea) stageSpot(G, S.sea); // [sealife] bring her to the animal, or the animal past her
 }
 
 let timer = null;

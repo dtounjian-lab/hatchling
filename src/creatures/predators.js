@@ -1,9 +1,12 @@
 // Sharks that hunt turtles smaller than themselves, and deep-sea anglerfish.
+// The sharks are the modelled animals of the sea life kit (sealife.js). What they do (patrol, stalk, charge,
+// how far they see, how hard they bite) is unchanged from the prototype; only the body and its swimming are new.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { groundHeight } from '../world/terrain.js';
 import { rand, clamp, wrapAngle, damp, dampAngle } from '../core/util.js';
+import { M, loadSeaKit, swimSolo, beatHz } from './sealife.js';
 
 const _cv = new THREE.Vector3();
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
@@ -17,69 +20,36 @@ function finGeo(pts) {
   return g;
 }
 
-function sharkGeo() {
-  const prof = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24; // 0 tail .. 1 nose
-    let r = 0.15 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.75);
-    if (t > 0.92) r *= 1 - (t - 0.92) * 4;
-    prof.push(new THREE.Vector2(Math.max(0.004, r), t * 2 - 1));
-  }
-  const body = new THREE.LatheGeometry(prof, 16);
-  body.rotateX(Math.PI / 2);
-  body.scale(0.85, 1.05, 1);
-  const parts = [NI(body)];
-  parts.push(finGeo([[0, 0.12, 0.2], [0, 0.42, -0.12], [0, 0.12, -0.18]])); // dorsal
-  parts.push(finGeo([[0, 0.02, -0.86], [0, 0.42, -1.18], [0, 0.0, -1.0]])); // upper tail lobe
-  parts.push(finGeo([[0, 0.0, -0.9], [0, -0.26, -1.08], [0, 0.0, -1.0]])); // lower tail lobe
-  for (const s of [-1, 1]) {
-    parts.push(finGeo([[s * 0.1, -0.06, 0.35], [s * 0.46, -0.2, 0.05], [s * 0.1, -0.06, 0.12]]));
-  }
-  const g = mergeGeometries(parts);
-  g.computeVertexNormals();
-  return g;
-}
-
-function sharkMat(top, belly, stripes) {
-  return std({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }, {
-    key: 'shark' + (stripes ? 'S' : ''),
-    rim: 0.4, caustics: 1.0,
-    uniforms: { uTop: { value: new THREE.Color(top) }, uBelly: { value: new THREE.Color(belly) }, uSwim: { value: 1 }, uPh: { value: 0 } },
-    vertexHead: 'uniform float uSwim; uniform float uPh;',
-    vertexTransform: /* glsl */ `
-      float tk = smoothstep(0.4, -1.2, position.z);
-      transformed.x += sin(uPh - position.z * 3.0) * 0.16 * tk * uSwim;
-    `,
-    fragHead: 'uniform vec3 uTop; uniform vec3 uBelly;',
-    fragDiffuse: /* glsl */ `
-      float cs = smoothstep(-0.06, 0.05, vObj.y);
-      vec3 c = mix(uBelly, uTop, cs);
-      ${stripes ? 'c *= 1.0 - 0.35 * step(0.6, fract(vObj.z * 7.0 + sin(vObj.y * 20.0) * 0.2)) * cs;' : ''}
-      c *= 0.9 + 0.15 * vnoise(vObj.xz * 30.0);
-      diffuseColor.rgb = c;
-    `,
-    fragEmissive: /* glsl */ `
-      float eye = smoothstep(0.03, 0.015, length(vec2(abs(vObj.x) - 0.075, vObj.y - 0.035) ) ) * step(0.62, vObj.z) * step(vObj.z, 0.7);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0), eye);
-    `,
-  });
-}
-
 const SHARK_TYPES = {
-  reef: { len: 5.5, top: '#6d7f8c', belly: '#e8eef0', stripes: false, speed: 5, detect: 20, threshold: 0.38, dmg: 28 },
-  tiger: { len: 10, top: '#5f6b5c', belly: '#e6e2d4', stripes: true, speed: 7.5, detect: 30, threshold: 0.78, dmg: 34 },
-  sixgill: { len: 12, top: '#3a3f4a', belly: '#6a6f7a', stripes: false, speed: 6.5, detect: 26, threshold: 0.93, dmg: 34 },
+  reef: { len: 5.5, speed: 5, detect: 20, threshold: 0.38, dmg: 28 },
+  tiger: { len: 10, speed: 7.5, detect: 30, threshold: 0.78, dmg: 34 },
+  sixgill: { len: 12, speed: 6.5, detect: 26, threshold: 0.93, dmg: 34 },
 };
+// Which animal plays each type, and how big (a share of the kit's size: a large adult of each).
+// The reef sharks are blacktips, except the one whose beat is the wreck site: a bull shark,
+// the same length the prototype's reef shark always was.
+const LOOKS = {
+  reef: { kind: 'blacktip', scale: 1.15 },
+  bull: { kind: 'bull', scale: 1.0 },
+  tiger: { kind: 'tiger', scale: 1.1 },
+  sixgill: { kind: 'sixgill', scale: 1.25 },
+};
+const HUNTING = { stalk: 0.55, charge: 1, circle: 0.3 };
 
 export class Shark {
   constructor(scene, type, home, range) {
     const T = SHARK_TYPES[type];
     this.T = T;
     this.type = type;
-    this.mat = sharkMat(T.top, T.belly, T.stripes);
-    this.mesh = new THREE.Mesh(Shark.geo || (Shark.geo = sharkGeo()), this.mat);
-    this.mesh.scale.setScalar(T.len / 2);
+    // the body arrives with the sea life kit (Shark.load); until then an empty holder stands in
+    this.mesh = new THREE.Group();
     scene.add(this.mesh);
+    this.scene = scene;
+    const nth = Shark.all.filter((x) => x.type === type).length;
+    this.look = LOOKS[type === 'reef' && nth === 4 ? 'bull' : type];
+    this.body = null;
+    this.hunt = 0; this.bend = 0; this.arch = 0; this.beat = 1;
+    Shark.all.push(this);
     this.home = home.clone();
     this.range = range;
     this.pos = home.clone();
@@ -160,13 +130,57 @@ export class Shark {
     const g = groundHeight(this.pos.x, this.pos.z) + T.len * 0.15;
     if (this.pos.y < g) this.pos.y = g;
     if (this.pos.y > -T.len * 0.12) this.pos.y = -T.len * 0.12;
-    this.ph += dt * (2 + this.speed * 0.9);
-    this.mat.userData.uniforms.uPh.value = this.ph;
-    this.mesh.position.copy(this.pos);
-    this.mesh.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
+    this.animate(dt, dy / Math.max(dt, 1e-4), player);
     return hit;
   }
+
+  // Swap the stand-in for the modelled shark. Call once after the sharks are made: await Shark.load(tier).
+  static async load(tier) {
+    let kit;
+    try { kit = await loadSeaKit(tier); } catch (e) { console.warn('shark models did not load', e); return false; }
+    for (const s of Shark.all) {
+      if (s.body) continue;
+      const b = swimSolo(kit, s.look.kind);
+      b.mesh.scale.setScalar(M * s.look.scale);
+      b.look.set(rand(0, 1), 1, 1, 0);
+      b.mesh.position.copy(s.mesh.position);
+      s.scene.remove(s.mesh);
+      s.scene.add(b.mesh);
+      s.mesh = b.mesh;
+      s.body = b;
+    }
+    return true;
+  }
+
+  // How the body moves for what the shark is doing. A big shark is heavy: the tail sweeps wide and slow,
+  // the head swings a little the other way, the stiff pectorals bank it into a turn. On the hunt
+  // the beat quickens and the back arches, the way a shark shows it has made up its mind.
+  animate(dt, yawRate, player) {
+    const b = this.body;
+    this.mesh.position.copy(this.pos);
+    if (!b) return;
+    // (beyond the haze nothing is drawn)
+    const far = player.pos.distanceToSquared(this.pos) > 190 * 190;
+    this.mesh.visible = !far;
+    if (far) return;
+    const hunt = (this.hunt = damp(this.hunt, HUNTING[this.state] || 0, 2.5, dt));
+    // tail beats follow speed in body lengths; slower and wider when cruising
+    const hz = beatHz(b.sp, this.speed, this.look.scale) * (1 + 0.3 * hunt);
+    this.ph += dt * hz * Math.PI * 2;
+    if (this.ph > 6283.18) this.ph -= 6283.18;
+    const cruise = this.T.speed * 0.45;
+    this.beat = damp(this.beat, clamp(0.55 + 0.45 * this.speed / cruise, 0.5, 1.15) - 0.12 * hunt, 2, dt);
+    // the spine follows the turn, late and smoothly, so a change of course rolls down the body
+    this.bend = damp(this.bend, clamp(yawRate * b.sp.bend, -0.5, 0.5), 3, dt);
+    this.arch = damp(this.arch, hunt * 0.09, 2, dt);
+    b.swim.set(this.ph, this.beat, this.bend, this.arch);
+    // a slow weave of the whole animal, opposite to the tail, keeps the path from looking drawn with a ruler
+    const weave = Math.sin(this.ph - 0.6) * 0.035 * this.beat;
+    this.mesh.rotation.set(-this.pitch, this.yaw + weave, this.roll * 1.15, 'YXZ');
+  }
 }
+Shark.all = [];
+
 
 // --------------------------------------------------------------- anglerfish
 function anglerGeo() {
