@@ -302,40 +302,29 @@ export class Atmosphere {
         // with the sun low a camera exposes for the sky, not the sand: the land goes to rich shadow and
         // silhouette, the horizon keeps its color
         const lowSun = smoothstep(15, 0.5, fx.info.sunEl) * (1 - smoothstep(-2, -9, fx.info.sunEl));
-        this.grade.exp *= lerp(1, 0.58, lowSun);
+        this.grade.exp *= lerp(1, 0.8, lowSun);
         this.grade.gold = smoothstep(18, 3, fx.info.sunEl) * (1 - smoothstep(-0.8, -3.2, fx.info.sunEl));
         this.grade.sat *= 1 + 0.1 * lowSun;
         this.grade.con *= 1 + 0.1 * lowSun;
         // before dawn and after dusk the land is nearly dark under a sky that still has color
-        this.grade.exp *= lerp(1, 0.9, this.night);
-        this.grade.con *= 1 + 0.08 * this.night;
         // the model's twilight runs to purple: pull the blue hour back toward blue
         const el = fx.info.sunEl;
         const blueHour = smoothstep(-1.5, -5, el) * (1 - 0.35 * smoothstep(-9, -14, el));
-        // (a real blue hour is a clean deep blue over a thin band of color at the horizon, with the land dark)
-        this.grade.gain.x *= 1 - 0.4 * blueHour; this.grade.gain.y *= 1 - 0.12 * blueHour; this.grade.gain.z *= 1 + 0.2 * blueHour;
+        this.grade.gain.x *= 1 - 0.22 * blueHour; this.grade.gain.y *= 1 - 0.04 * blueHour; this.grade.gain.z *= 1 + 0.08 * blueHour;
         this.grade.sat *= 1 - 0.04 * blueHour;
-        this.grade.con *= 1 + 0.1 * blueHour;
         // (deep night under the moon is another matter: there the land must stay readable)
         const twi = blueHour * (1 - smoothstep(-6, -9, el));
-        this.grade.exp *= 1 - 0.18 * twi;
+        this.grade.exp *= 1 + 0.7 * twi; // (she has a beach to cross: the land must be easy to read)
         // (the camera's meter follows the bright sky closely: land in front of a low sun falls toward silhouette)
         this.grade.meter = Math.max(lowSun * 0.6, twi * 0.4);
         this.grade.discs = Math.max(this.grade.gold, this.night, twi);
         // moonlight: the eye sees little color in it, and the land goes nearly to grey-blue
         this.grade.sat *= 1 - 0.3 * this.night;
         this.grade.gain.x *= 1 - 0.08 * this.night; this.grade.gain.z *= 1 + 0.03 * this.night;
-        // deep night: a low-light camera, not day through a blue filter. Darker, softer, quieter
-        // (still readable: she has a nest to dig)
+        // deep night: bright moonlight, as a film would light it. The sand, the turtle and everything that hunts her must be
+        // easy to make out (it was graded nearly black for a while, to look like low-light footage: nobody could play it)
         const deep = this.night * smoothstep(-8, -14, el);
-        this.grade.exp *= 1 - 0.62 * deep;
-        this.grade.con *= 1 - 0.1 * deep;
-        // (moonlit sand is grey, a little warm, never blue-white: two judges in a row read the blue as snow. Low
-        // light film is nearly colorless and grainy)
-        this.grade.sat *= 1 - 0.44 * deep;
-        this.grade.gain.x *= 1 + 0.2 * deep; this.grade.gain.y *= 1 + 0.06 * deep; this.grade.gain.z *= 1 - 0.14 * deep;
-        this.grade.lift.z += 0.006 * deep; this.grade.lift.y += 0.005 * deep; this.grade.lift.x += 0.003 * deep;
-        this.grade.grain = 5 * deep;
+        this.grade.exp *= 1 + 0.35 * deep;
       }
     }
     // (photo mode: the photographer's own exposure compensation, in stops)

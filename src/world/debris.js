@@ -89,7 +89,7 @@ const SCATTER = [
   ['shell_whelk', 0.12, 'wrack', 0.25, 0.8, 0.8], ['shell_conch', 0.08, 'wrack', 0.25, 0.8, 0.8], ['sand_dollar', 0.15, 'damp', 0.3, 0.1, 0.8],
   ['eggshell_piece_a', 0, 'none', 0.1, 0.5],
   ['sargassum_sprig', 2.2, 'wrack', 0.05, 0.1],
-  ['sea_grape_leaf_litter', 0.6, 'dry', 0.0, 0.05], ['driftwood_small_a', 0.4, 'wrack', 0.2, 0.15], ['driftwood_small_b', 0.4, 'wrack', 0.2, 0.15],
+  ['sea_grape_leaf_litter', 0, 'dry', 0.0, 0.05] /* (a leaf is a roof to a hatchling: the lens went under them) */, ['driftwood_small_a', 0.4, 'wrack', 0.2, 0.15], ['driftwood_small_b', 0.4, 'wrack', 0.2, 0.15],
   ['bottle_cap', 0.08, 'wrack', 0.2, 0.3],
 ];
 

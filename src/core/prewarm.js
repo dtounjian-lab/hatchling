@@ -49,7 +49,7 @@ function drawAll(G, onlyNew) {
 
 // Build every shader the scene can need, at once and in parallel, for the target the scene is really drawn into.
 // (Compiled for the screen, as three does by default, they come out as different programs and none is ever used.)
-async function build(G) {
+export async function build(G) {
   const R = G.renderer, prev = R.getRenderTarget(), mask = G.camera.layers.mask;
   G.camera.layers.enableAll();
   R.setRenderTarget(G.post.composer.inputBuffer);

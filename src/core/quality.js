@@ -96,7 +96,10 @@ export class Quality {
   judge() {
     if (this.mode === 'auto' && this.time > 20) {
       const fps = this.frames / this.time, i = ORDER.indexOf(this.tier.id);
-      if ((fps < 48 || this.late > this.frames / 3) && i > 0) {
+      // (a chip known to be strong is only doubted when it is far below: an even 30 is what a browser's battery saver
+      // gives, and drawing less would not make it one frame faster)
+      const poor = this.gpu.sure ? fps < 24 : fps < 48 || this.late > this.frames / 3;
+      if (poor && i > 0) {
         this.want = this.auto = ORDER[i - 1];
         try { localStorage.setItem(LEARNED, this.auto); } catch (e) { /* storage blocked */ }
       }

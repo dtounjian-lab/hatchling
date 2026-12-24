@@ -16,6 +16,7 @@ const HEAD_UP = { x: -0.2, y: 0, z: 0 };
 const _hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0, 0, 'YZX')), _ev = new THREE.Vector3();
 const _c = new THREE.Color();
 
+const _at = new THREE.Vector3();
 export class TurtleCrowd {
   constructor(scene, max) {
     this.max = max;
@@ -120,7 +121,26 @@ export class TurtleCrowd {
     mesh.setMatrixAt(idx, _m);
   }
 
-  update() {
+  // Nobody swims or crawls between the lens and the one it follows: whoever would is drawn a little to one side. Only
+  // the drawing moves (where a sibling really is, for the gulls and for a partner's window, does not change).
+  clearLens(cam, who, dt) {
+    const ax = cam.x, az = cam.z, bx = who.pos.x - ax, bz = who.pos.z - az, L = Math.hypot(bx, bz) || 1, fx = bx / L, fz = bz / L;
+    for (const a of this.agents) {
+      if (!a.active) { a.shift = 0; a.sideOf = 0; continue; }
+      const dx = a.pos.x - ax, dz = a.pos.z - az, along = dx * fx + dz * fz, side = dx * fz - dz * fx;
+      const R = a.size * 0.95 + 0.12, y = cam.y + (who.pos.y - cam.y) * Math.min(1, Math.max(0, along / L));
+      let want = 0;
+      if (along > -R && along < L - who.size * 0.1 && Math.abs(a.pos.y - y) < a.size * 1.1 + 0.15) {
+        if (!a.sideOf) a.sideOf = side >= 0 ? 1 : -1;
+        want = Math.max(0, R - a.sideOf * side) * a.sideOf;
+      } else if (Math.abs(a.shift || 0) < 0.02) a.sideOf = 0;
+      a.shift = (a.shift || 0) + (want - (a.shift || 0)) * (1 - Math.exp(-7 * dt));
+      a.sx = fz * a.shift; a.sz = -fx * a.shift;
+    }
+  }
+
+  update(cam, who, dt = 1 / 60) {
+    if (cam && who) this.clearLens(cam, who, dt);
     const M = this.meshes;
     if (!this.visible) {
       if (!this.hiddenApplied) {
@@ -147,7 +167,7 @@ export class TurtleCrowd {
       }
       const r = a.rig;
       _q.setFromEuler(_e.set(-a.pitch, a.yaw, a.roll, 'YXZ'));
-      _b.compose(a.pos, _q, _s.setScalar(a.size));
+      _b.compose(_at.set(a.pos.x + (a.shift ? a.sx : 0), a.pos.y, a.pos.z + (a.shift ? a.sz : 0)), _q, _s.setScalar(a.size));
       flipperPose(a.mode, a.phase, a.amp, a.glide, a.turn, a.sp.gaitSync, P);
       this.setPart(this.shells[this.shells[a.sp.id] ? a.sp.id : 'loggerhead'], i, _b, r.shell.p, null, r.shell.s);
       this.setPart(M.flesh, i, _b, r.shell.p, null, r.shell.s);

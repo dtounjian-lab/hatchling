@@ -5,7 +5,7 @@ import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
 import { Quality } from './core/quality.js';
 import { Pacer } from './core/pacer.js';
-import { prewarm, warmNew, sendTextures } from './core/prewarm.js';
+import { prewarm, warmNew, sendTextures, build } from './core/prewarm.js';
 import { classifyLayers } from './core/scenepass.js';
 import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
 const _flick = new THREE.Vector3();
@@ -489,6 +489,8 @@ class Game {
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
     this.seaLoaded = true;
+    // (while the title is up: the long part of getting ready, so pressing Begin is a short wait even the first time)
+    try { await sendTextures(this); await build(this); } catch (e) { /* the cover does it */ }
   }
 
   // the line under the name field: whose daughter this is, if anyone's
@@ -568,7 +570,7 @@ class Game {
     await warmNew(this);
     const t0 = performance.now(); let n = 0;
     this.calm = 0;
-    while (performance.now() - t0 < max && (n < 24 || this.calm < 12)) { await nextFrame(); n++; }
+    while (performance.now() - t0 < max && (n < 24 || this.calm < 12)) { await nextFrame(); if (++n % 6 === 0) await warmNew(this); }
   }
 
   // The first time out: wait for the sea if it is still arriving, and build everything before anything moves.
@@ -621,7 +623,7 @@ class Game {
     if (this.world && this.world.follows) return this.skyfx.skyType; // [world]
     // (heaped cloud before dawn reads as cotton wool under the moon: the dawn sky is high cloud or a veil.
     // At dusk towering cloud lit from below turned to orange blotches: high cloud, a veil or small fair-weather cumulus)
-    const pools = { dawn: ['veil', 'cirrus', 'veil', 'cirrus'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'fair', 'cirrus', 'veil', 'cirrus'] };
+    const pools = { dawn: ['veil'], day: ['fair', 'towering', 'fair', 'cirrus'], dusk: ['veil', 'fair', 'cirrus', 'veil', 'cirrus'] };
     // a different sky each life (the same one for both players of a room; fixed in test runs)
     const r = mulberry32((this.skySeed ?? this.worldSeed) ^ (slot.length * 7919 + slot.charCodeAt(0) * 104729));
     const name = pools[slot] ? pools[slot][Math.floor(r() * pools[slot].length)] : slot;
@@ -822,6 +824,8 @@ class Game {
         this.net.update(dt, this.player); this.coop.update(dt);
         this.atmos.grade.cut = 2; // (the meter and the grade take the new scene as it is, not eased from the old one)
         this.skyCube.envT = 0;
+        if (this.album) this.album.update(dt);
+        if (this.today) this.today.update(dt);
         this.updateWorld(dt);
         this.rig.update(dt, this.player, this.time);
         if (visible) this.post.render(dt);
@@ -1150,7 +1154,13 @@ class Game {
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
     TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.setWet(TURTLE_WET.value);
-    this.crowd.update();
+    this.crowd.update(camPos, this.player, dt);
+    // (a crab right in front of the lens is only legs: it is not drawn until it is clear of the line to her)
+    if (this.beachLife.group.visible) for (const c of this.beachLife.crabs) {
+      const d = c.node.position.distanceTo(camPos), her = camPos.distanceTo(P.pos);
+      const near = d < her * 0.8 && d < 1.1;
+      if (near !== !!c.tooNear) { c.tooNear = near; c.node.traverse((o) => { if (o.isMesh) o.layers.mask = near ? 0 : 1; }); }
+    }
     // flipper tracks in the sand
     if (P.mode === 'land' && P.landSpeed > 0.15) {
       const k = Math.floor(P.stroke * 2);

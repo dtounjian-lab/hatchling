@@ -5,12 +5,18 @@
 // uploads, tier and resolution changes, sky clock, exposure). Silent.
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
-const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => (v.startsWith('--') ? [...a, [v.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]] : a), []));
+export const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => (v.startsWith('--') ? [...a, [v.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]] : a), []));
 const base = args.base || 'http://localhost:4173', sec = +(args.sec || 45), q = args.q || 'auto';
 const W = +(args.w || 1728), Hh = +(args.h || 1000), dpr = +(args.dpr || 2);
 const chapters = String(args.ch ?? '0,1,2,3,4,5,6,7').split(',');
 const extra = args.extra || '';
 
+// --cold: every shader is made one of a kind, so nothing comes out of the machine's shader cache: a first visit
+export const COLD = () => {
+  const P = WebGL2RenderingContext.prototype, o = P.shaderSource, ty = P.createShader, kinds = new WeakMap(), salt = 1e5 + Math.floor(Math.random() * 8e6);
+  P.createShader = function (t) { const s = ty.call(this, t); kinds.set(s, t); return s; };
+  P.shaderSource = function (s, src) { const frag = kinds.get(s) === this.FRAGMENT_SHADER; return o.call(this, s, src.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => m + (frag ? `if (gl_FragCoord.x < -${salt}.0) discard;` : `if (gl_VertexID == -${salt}) { gl_Position = vec4(0.0); return; }`))); };
+};
 export const HOOK = () => {
   const C = (window.__gl = { link: 0, tex: 0, texBytes: 0, buf: 0, bufBytes: 0, sync: 0, mip: 0, names: [] });
   const P = WebGL2RenderingContext.prototype;
@@ -59,6 +65,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const ch of chapters) {
     const b = await launch(), p = await b.newPage(); const errs = [];
     p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
+    if (args.cold) await p.evaluateOnNewDocument(COLD);
     await p.evaluateOnNewDocument(HOOK);
     await p.goto(`${base}/?ch=${ch}&nolock&mute&fresh${q === 'auto' ? '' : '&q=' + q}${extra}`, { waitUntil: 'load' });
     await p.evaluate(RECORD);

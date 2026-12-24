@@ -402,7 +402,7 @@ export const TURTLE_WET = { value: 1 }; // shared by the crowd (the player has i
 export function shellGloss(mats, v, age = 0) {
   for (const id in mats.shells) {
     const m = mats.shells[id];
-    m.clearcoat = 0.26 * v * v * (1 - 0.8 * age); m.specularIntensity = (0.42 + 0.43 * v) * (1 - 0.5 * age);
+    m.clearcoat = Math.max(0.002, 0.26 * v * v * (1 - 0.8 * age)); /* (never quite nothing: at zero it is another shader, built the moment she dries) */ m.specularIntensity = (0.42 + 0.43 * v) * (1 - 0.5 * age);
   }
 }
 

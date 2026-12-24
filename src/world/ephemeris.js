@@ -44,14 +44,14 @@ export const MOMENT = {
 export const MAX_RATE = 6;
 const at = (m, min) => MOMENT[m] + min * 60e3;
 export const LIGHT = {
-  hatching: [at('firstLight', -2), 1.5],
-  run: [at('firstLight', 0), 1.5],
-  surf: [at('sunrise', 14), 1.5],
+  hatching: [at('firstLight', -3), 1],
+  run: [at('firstLight', -1), 1],
+  surf: [at('sunrise', 40), 2],
   growing: [at('morning', 70), 6],
   gathering: [at('gathering', 0), 4],
   journey: [at('sunset', -48), 3],
-  nesting: [at('sunset', 7), 1],
-  finale: [at('firstLight', 3), 1.5],
+  nesting: [at('sunset', 26), 1],
+  finale: [at('firstLight', 0), 1],
 };
 
 const observer = new Astronomy.Observer(SITE.lat, SITE.lon, SITE.height);

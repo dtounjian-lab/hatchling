@@ -33,8 +33,9 @@ const ADAPT = /* glsl */ `
     float prev = texture(tPrev, vec2(0.5)).r;
     // (a small change is followed like an eye; a jump of several stops, such as the lens breaking the surface
     // into daylight, is taken almost at once, or the first second is burnt out or black)
-    float jump = smoothstep(2.5, 7.0, max(L, prev) / max(min(L, prev), 1e-5));
-    float rate = mix(L > prev ? 2.2 : 0.9, 14.0, jump);
+    // (slow on purpose: turning toward the sun or a patch of foam must not be seen as the picture breathing)
+    float jump = smoothstep(8.0, 20.0, max(L, prev) / max(min(L, prev), 1e-5));
+    float rate = mix(L > prev ? 0.45 : 0.35, 14.0, jump);
     float a = prev + (L - prev) * (1.0 - exp(-uDt * rate));
     if (uReset > 0.5 || !(prev > 0.0) || prev > 1e4) a = L;
     o = vec4(a, L, 0.0, 1.0);

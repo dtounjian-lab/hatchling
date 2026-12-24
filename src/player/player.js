@@ -190,12 +190,15 @@ export class Player {
       this.pos.z = clamp(this.pos.z, this.bounds.minZ, this.bounds.maxZ);
     }
     // she rides the real sand surface: hummocks, footprints and ruts tip and slow her
-    const g = beachY(this.pos.x, this.pos.z);
-    // (her plastron rides on the sand: no daylight under the shell)
-    this.pos.y = damp(this.pos.y, g + this.size * 0.062, 30, dt);
-    const e = this.size * 0.5;
+    // (her plastron rides on the sand: no daylight under the shell. She rests on all the sand under her, not on one grain of
+    // it: taken from a single point, the edge of a footprint lifted her by a sixth of her height in one frame)
+    const e = this.size * 0.5, w = this.size * 0.32;
     const ha = beachY(this.pos.x + Math.sin(this.yaw) * e, this.pos.z + Math.cos(this.yaw) * e);
     const hb = beachY(this.pos.x - Math.sin(this.yaw) * e, this.pos.z - Math.cos(this.yaw) * e);
+    const hs = beachY(this.pos.x + Math.cos(this.yaw) * w, this.pos.z - Math.sin(this.yaw) * w) + beachY(this.pos.x - Math.cos(this.yaw) * w, this.pos.z + Math.sin(this.yaw) * w);
+    const g = (beachY(this.pos.x, this.pos.z) + ha + hb + hs) / 5;
+    this.groundV = damp(this.groundV || 0, clamp((g + this.size * 0.062 - this.pos.y) * 14, -4, 4), 22, dt);
+    this.pos.y += this.groundV * dt;
     const slopeA = Math.atan2(ha - hb, 2 * e);
     this.pitch = damp(this.pitch, clamp(slopeA, -0.6, 0.6), 10, dt);
     this.climb = clamp(slopeA, -0.5, 0.7); // uphill is slow going, downhill a little quicker
