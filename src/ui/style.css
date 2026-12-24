@@ -256,3 +256,21 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .lineage button:hover { color: var(--ink); border-color: var(--accent); }
 .results-legacy { margin: 14px auto 0; max-width: 520px; font-size: 14px; line-height: 1.6; color: #f4e6bd; }
 .coop-pop.key-tag { font-family: var(--ui); font-size: 15px; font-weight: 600; color: #062019; background: #f4e6bd; border-radius: 8px; padding: 5px 10px; text-shadow: none; box-shadow: 0 4px 18px rgba(0,0,0,0.4); transition: opacity 0.4s; }
+
+/* ---- the freighter: the bosun's list (bottom left) and the chart (M) */
+.hunt { position: fixed; left: 28px; bottom: 96px; z-index: 12; width: 300px; padding: 12px 14px; border-radius: 14px; background: rgba(6,20,28,0.42); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; color: var(--ink); }
+.hunt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.hunt-title { font-family: var(--display); font-size: 16px; color: var(--moon); }
+.hunt-pips { display: flex; gap: 5px; }
+.hunt-pips i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--c); opacity: 0.55; }
+.hunt-pips i.on { background: var(--c); opacity: 1; box-shadow: 0 0 10px var(--c); }
+.hunt-body p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.42; color: var(--ink-dim); }
+.hunt-body p.dim { color: var(--ink-faint); }
+.hunt-body p.key { color: var(--ink-faint); letter-spacing: 0.03em; }
+.hunt-body p.key b { color: #f4e6bd; font-weight: 500; }
+.hunt-song { display: flex; align-items: flex-end; gap: 9px; height: 40px; margin-top: 8px; }
+.hunt-song i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--c); margin-bottom: calc(var(--h) * 6px); opacity: 0.6; }
+.hunt-song i.on { background: var(--c); opacity: 1; box-shadow: 0 0 12px var(--c); }
+.hunt-map { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 14; width: min(860px, 86vw); padding: 18px 20px 12px; border-radius: 18px; background: rgba(5,18,26,0.72); border: 1px solid rgba(244,230,189,0.25); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); pointer-events: none; }
+.hunt-map canvas { display: block; width: 100%; height: auto; }
+.hunt-map-foot { margin-top: 8px; text-align: center; font-size: 12px; letter-spacing: 0.04em; color: var(--ink-faint); }

@@ -385,6 +385,15 @@ export class AudioEngine {
     this.tone(t, 'sine', 60, 40, 0.15, 0.5);
     this.tone(t + 0.22, 'sine', 55, 38, 0.15, 0.35);
   }
+  // one note of the wreck's five-note scale (0 lowest): a small bell with a long soft tail.
+  // Everything that rings down there uses this, so any order of notes is in tune.
+  note(k, v = 0.18) {
+    if (!this.ready) return;
+    const t = this.now, f = mtof([62, 64, 66, 69, 71][Math.max(0, Math.min(4, k | 0))]);
+    this.pluck(t, f, v * 0.55);
+    this.pluck(t + 0.004, f * 2, v * 0.22);
+    this.tone(t, 'sine', f * 4.02, f * 4, 0.9, v * 0.05, this.musicBus);
+  }
   chime() {
     if (!this.ready) return;
     const t = this.now;

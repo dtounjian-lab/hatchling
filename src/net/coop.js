@@ -42,13 +42,15 @@ export class Coop {
         this.rescue = true;
         G.ui.toast(`${who ? who.name : 'Your partner'} pulled you free`, 'good');
         if (who) this.show('rescue', G.player);
+      } else if (kind === 'hunt' || kind === 'note') {
+        if (G.hunt) G.hunt.onEvent(kind, data);
       } else if (kind === 'done') {
         // her life is told: the two of them see the ending together
         this.partnerDone = true;
         if (G.state === 'play') G.later(1.5, () => { if (G.state === 'play') G.finish(); });
       }
     };
-    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); };
+    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); };
     N.on.welcome = (m) => {
       this.refreshPanel();
       // a late joiner (or a rejoin) goes to the chapter the room is in
