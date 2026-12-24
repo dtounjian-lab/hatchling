@@ -155,7 +155,18 @@ Status of this list is kept here: update the line when an item is done. (State a
   to the room and become host, which the test did not expect), the one miss a look-timing tolerance in the last
   wave (two hatchlings seen in one window a look before the other), since loosened with a comment. Never run between
   two real machines over the internet.
-- [ ] **4 rest of phase 6.** Two agents are building it now, each with a brief in `tools/notes/`:
+- [x] **4 rest of phase 6.** Built by two agents from briefs in `tools/notes/`, reviewed by me, committed, deployed.
+  `[today]` (note `tools/notes/today.md`, screenshots `.shots/today/`): "Today" card, a ninth chapter that is not
+  part of a life, six missions (three a day by date), stamps, the reef garden kept by the room's Durable Object,
+  followers. Its results: solo script over two dates all six missions, six stamps, six cuttings planted, storage
+  kept on a second page, zero errors; two-window part `today` 26 of 26. Frame times in the outing 3.4 to 5.9 High,
+  2.7 to 4.1 Medium, 1.8 to 2.5 Low. Then by me: the field guide is shared in a room and each sees the other's
+  hitchhiker (`Coop.shareAlbum`, `dressPartner`), with two new checks. Weak or unverified, from both notes: nobody
+  has played any of it by hand, no sound was played, pointer-lock paths only ran without a lock; a wrong singer
+  resets the tune (may be too strict); rings are plain hoops; the portrait counts a half-hidden animal; garden
+  stones look placed and plants cast no shadows; labels draw through things; followers and the garden were never
+  measured over the internet between two machines.
+  The briefs as given:
   - `[today]` (`phase6-today-brief.md`): daily missions for two ("Today" card on the title, three of six missions by
     date, a free day at sea as grown turtles, stamps), the shared reef garden (16 plots, cuttings from stamps and
     hunts, grows by real days, kept in the room's Durable Object and in localStorage for solo, relics from finished
@@ -228,23 +239,8 @@ is dark from the first frame and there is no bright patch: so at least part of i
 after the capture's jump in time, which play only has at a chapter start. Not confirmed in a real continuous run
 from the beach into the surf. Why the ambient light falls fourfold in sixteen units of sea is not understood.
 
-**If the context resets, continue here** (written 04:50 on 2026-12-24):
-1. Two agents are running: `[album]` (field guide, scrapbook, accessories) and `[today]` (daily missions, reef
-   garden, followers). Their reports arrive as hand-backs. For each: read its note in `tools/notes/`, look at its
-   screenshots in `.shots/album/` or `.shots/today/`, run
-   `node tools/shot.mjs --url "/?ch=0&q=high" --run tools/shots/play.js` (must end `"state": "results"`,
-   `"errs": []`), then commit and push on `next`.
-2. After `[today]` reports (it owns the net code until then): wire the album's `exportState`/`merge` and
-   `currentAccessory` into the room (shared guide for a pair, the partner's hitchhiker visible), run the whole
-   `node tools/coop-test.mjs https://hatchling-next.my-labs.workers.dev` after deploying.
-3. Deploy: `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`, then
-   curl: `/` and `/room/health` 200; `/wrangler.jsonc`, `/PROGRESS.md`, `/.ref/1.webp`, `/src/main.js` 404; the live
-   `https://hatchling.my-labs.workers.dev/` must still serve `assets/index-fZxJQt2t.js`.
-4. Before the final report: re-shoot `docs/after` (`tools/shots/after.js`: the turtle changed), measure frame times
-   per tier with nothing else running (`bench.benchAll`), `node tools/loadsize.mjs <staging>` (under 40 MB to the
-   title), all five species through all eight chapters on Low, update README and this file's Numbers and Known
-   problems, then the final report (commit first, URL, before and after shots, frame times, what still looks fake
-   or was not verified, what was and was not built).
+**If the context resets:** the work order of 2026-12-24 is finished and reported (see the status list above, Deploys
+and Numbers). Nothing is running. What is open is listed under "Unresolved" above and in Known problems.
 
 ## Phases
 
@@ -254,8 +250,8 @@ from the beach into the surf. Why the ambient light falls fourfold in sixteen un
 - [ ] 4. Sunset return, dusk, nesting (playable start to finish; judge gate for sunset not passed. Basics in: body pit and egg chamber pressed into the sand, closer camera, readable night; polish list in Known problems)
 - [x] 4b. Co-op slice (Durable Object room, two players, full playthrough in two windows). Live on staging and tested there: see "Phase 4b status"
 - [x] 5. Underwater chapters, with the explorable shipwreck (air pockets, light shafts, fish, growth, tight spaces) and the dark jellyfish trench leading to it. Built and on staging: see "Phase 5 status" for what is still fake
-- [ ] 6. In order: (1) two-player treasure hunt: built, tested in two windows and solo; (2) jellyfish music: built (the trench rings, the choir's tune opens the captain's door); (3) daily missions, (4) shared reef, (5) follower hatchlings, (6) field guide / scrapbook / accessories: not started (kept in IDEAS.md)
-- [ ] 7. Performance (measured, see Numbers), all species (pass), photo mode (in). Not done: a fun pass by a human hand, audio check (tests are silent by rule), moving-frame judging
+- [x] 6. All built, in the agreed order: (1) two-player treasure hunt; (2) jellyfish music; (3) daily missions for two ("Today"); (4) the shared reef garden; (5) follower hatchlings; (6) field guide, photo scrapbook, hitchhikers as accessories. Tested by script solo and in two windows (80 checks); none of it played by a human hand yet
+- [ ] 7. Performance (measured on all three tiers, see Numbers: inside the targets except Low on the line at the open sea), all five species through all eight chapters (pass, rerun 2026-12-24), photo mode (in), moving-frame judging (done, two rounds: motion scored 15 to 62). Not done: a fun pass by a human hand, an audio check (tests are silent by rule)
 
 ## Done
 
@@ -303,7 +299,16 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
-- Last deploy 2026-12-24, commit 3f28fee, bundle `index-BJ3yMmid.js`. Verified by curl: `/`, `/room/health` and
+- **Final deploy of this work order: 2026-12-24 about 06:40, commit 6c6b127, bundle `index-CrOvk_7V.js`.** Verified by
+  curl: `/` and `/room/health` 200; `/wrangler.jsonc`, `/wrangler.next.jsonc`, `/PROGRESS.md`, `/.ref/1.webp`,
+  `/.wrangler/cache/wrangler-account.json`, `/src/main.js`, `/worker/index.js`, `/tools/coop-test.mjs` 404. The live
+  game still serves `index-fZxJQt2t.js`; `origin/main` is still at 5f3f879.
+  Two-window suite on staging (80 checks: features 15, play 6, hunt 9, world 24, today 26), run on the bundle
+  before the last one (`index-4M-SG7y2.js`; the last change only stops drawing beach litter from far out at sea):
+  79 passed on the full pass; the one miss was one sibling 1.16 units apart at one look of the beach run (limit 0.6),
+  and the world part run again alone passed all 24 (largest gap 0.11). First visit on staging: 32.3 MB and 154
+  requests to the title, 53.0 MB with the sea, no errors or warnings.
+- Earlier deploy 2026-12-24, commit 3f28fee, bundle `index-BJ3yMmid.js`. Verified by curl: `/`, `/room/health` and
   `/assets/models/wreck.glb` 200; `/.wrangler/cache/wrangler-account.json`, `/wrangler.jsonc`, `/wrangler.next.jsonc`,
   `/worker/index.js`, `/.ref/1.webp`, `/PROGRESS.md`, `/src/main.js`, `/docs/after/...` 404.
 - The live game https://hatchling.my-labs.workers.dev still serves its old bundle `index-fZxJQt2t.js` (checked after
@@ -556,6 +561,25 @@ Not yet done from the phase 1 list: gull and crab behavior check in a real run (
 over 40 frames with one GPU sync at the end, which is an upper bound on GPU time; the timer query reads two to three
 times higher on this driver and is given in brackets where it matters). Targets: High 10, Medium 6, Low 3 ms.
 
+**Measured again at the end of the work order (2026-12-24 06:35, nothing else running), wall ms per frame:**
+
+| spot | High | Medium | Low |
+| --- | --- | --- | --- |
+| beach, morning (`morningBeach`) | 7.4 | 5.1 | 2.9 |
+| beach, sunset (`sunsetWest`) | 8.9 | 5.2 | 2.5 |
+| reef from above the bed (`reefBelow`) | 3.5 | 2.6 | 2.0 |
+| the trench | 4.7 | 4.0 | 2.9 |
+| the wreck's deck | 4.5 | 3.8 | 3.0 |
+| open sea at the surface (`openSea`) | 4.9 | 4.1 | 3.0 (2.95 to 3.04 between runs: on the line) |
+| sea at sunset | 7.3 | 4.9 | 2.5 |
+
+High is about a millisecond slower on the beach than the earlier table: the live clouds now march every frame at
+three quarters resolution (no stipple in motion), and the shadow map is kept fresh at a grazing sun. All inside
+10 / 6 / 3 except Low at the open sea, which sits on 3.0. The open sea spot now looks from above the surface (she
+floats with her shell out), so it is not the same view as the earlier "open Gulf under water" row.
+
+Earlier table (before the turtle resculpt and tonight's changes):
+
 | spot | High | Medium | Low |
 | --- | --- | --- | --- |
 | beach, morning (`morningBeach`) | 6.5 (timer 20) | 4.8 (13) | 2.6 (4.8) |
@@ -603,11 +627,18 @@ First load on staging (chapter 1, High): 74 requests, 33.7 MB transferred (budge
   land off screen are now shortened instead (`water.js`). The exposure and grade also cut at the crossing. Checked
   five frames after surfacing against the settled frame: the same. A faint dark streak texture can still be seen
   at the very bottom edge in that position.
-- **The turtle models are the weakest thing on screen** (every judge round names them): the adult shell reads as
-  faceted with drawn scute lines and flippers like paddles; the hatchling as a dark cutout. Material work helped
-  (matte, algae, sand, quieter seams) but the shapes need a sculptor's pass.
-- Clouds: low resolution, soft, sometimes banded or blotchy at low sun. Driftwood: stretched painted grain. Shells
-  on the beach: too large and too evenly scattered. Far boats are blurry. Night sand is still pale.
+- **Motion is the weakest thing now** (two moving-frame judge rounds, see the work order status): clips scored 15 to
+  62 out of 100. Land flippers are flat blades that do not drive the body, the adult rides a little above the sand
+  with no drag track, foam dissolves in place and the breaker line does not travel, the gull and the big fish hold
+  one pose, the camera is steadier than a held one.
+- The turtle models were resculpted (2026-12-24) and are better in every side-by-side, but the round 10 judges still
+  call her a smooth plastic dome with tidy regular scutes: she needs irregular scutes, growth rings and scuffs, and
+  a head that shows from behind.
+- Clouds are soft and blotchy at low sun (the stipple in motion is gone). The two remaining driftwood pieces still
+  carry a striped, hole-dotted grain. The foam sheet in the swash is a flat grey mat. One pixel row at the horizon is
+  slightly bright. The see-through shallows end at a soft line.
+- The sunrise and sunset judge gate was not passed: ten rounds each, logged as stuck (round 10: sunrise 30 against
+  the reference's 42, sunset 36 against 40).
 
 - Triangle count on High at the beach is far too high (11.75 M measured before the chips and backdrop went in): phase 7.
 - `public/assets` is about 55 MB in total; first-load budget (40 MB) needs the underwater kits and unused species
