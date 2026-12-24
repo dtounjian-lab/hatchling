@@ -103,21 +103,28 @@ export class Boats {
       patchMaterial(m, { key: cut ? 'boat_cut' : 'boat', caustics: 0.4 });
       m.needsUpdate = true;
     });
-    const src = G.scene.getObjectByName('boat_shrimper');
-    if (!src) return false;
-    const S = 1.75; // a 15 m trawler drawn at the old hull's 27 unit length (the sea is drawn large around a turtle)
-    for (const b of this.boats) {
+    // Three hulls share the lanes: mostly Gulf shrimpers, now and then a center console heading out to fish or a
+    // sloop under sail. Each is drawn at about the old hull's length (the sea is drawn large around a turtle), with
+    // the spinning propeller where the model's own is: [node, scale, prop x, y, z in model meters, prop scale]
+    const KINDS = [['boat_shrimper', 1.75, 0, -1.22, -6.33, 0.36], ['boat_center_console', 3.1, 0, -0.5, -4.3, 0.22], ['boat_sail', 2.6, 0, -0.67, -3.06, 0.2]]
+      .map(([n, ...r]) => [G.scene.getObjectByName(n), ...r]).filter((k) => k[0]);
+    if (!KINDS.length) return false;
+    this.boats.forEach((b, bi) => {
+      const kind = KINDS[bi % 5 === 3 ? Math.min(2, KINDS.length - 1) : bi % 4 === 1 ? Math.min(1, KINDS.length - 1) : 0];
+      const [src, S, px, py, pz, ps] = kind;
       for (const c of b.g.children) if (c !== b.prop) c.visible = false;
       // (the model keeps its own scale node: place it through a parent)
       const w = new THREE.Group();
       w.add(src.clone());
       w.scale.setScalar(S);
-      w.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; if (/cutout/.test(o.material.name)) o.visible = false; } });
+      // (the trawler's nets are stowed, so its net veils are not drawn; the sloop keeps her sails)
+      const stow = src.name === 'boat_shrimper';
+      w.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; if (stow && /cutout/.test(o.material.name)) o.visible = false; } });
       b.g.add(w);
       // the spinning propeller sits where the model's own is
-      b.prop.position.set(0, -1.22 * S, -6.33 * S - 0.25);
-      b.prop.scale.setScalar(0.36);
-    }
+      b.prop.position.set(px * S, py * S, pz * S - 0.25);
+      b.prop.scale.setScalar(ps);
+    });
     return true;
   }
 

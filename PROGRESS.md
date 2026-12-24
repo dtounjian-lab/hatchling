@@ -156,7 +156,9 @@ Status of this list is kept here: update the line when an item is done.
 - Item 5 notes: boats kit is placed (`Boats.loadModels`) but only the shrimper; `boats.glb` has more hulls.
   Done early while the agents ran (commit "Whole shells rarer..."): whole shells are rarer, smaller and half buried.
   Also done early: deep night darker (sand no longer reads as snow), driftwood grain eased with fine relief and dust.
-  Still open in item 5: clouds at low sun, more boat hulls, judging moving frames.
+  The lanes now carry three hulls (shrimper, center console, sloop under sail). Refraction rays cut short at the frame
+  edge no longer show as green streaks in deep water.
+  Still open in item 5: clouds at low sun, judging moving frames.
 - [ ] 1 turtle models (agent running, `?turtle=v2` switch while it compares)  - [x] 2 surfacing wash (deployed, bundle `index-af1BQYkV.js`)  - [ ] 3 co-op world (agent running)  - [ ] 4 phase 6 rest  - [ ] 5 remaining tells
 
 ## Phases

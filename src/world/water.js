@@ -425,6 +425,7 @@ const FRAG = /* glsl */ `
       vec2 ruv0 = uvOf(vW + Tr * along);
       // (a bent ray that lands beyond the frame has nothing to show: shorten it until it lands inside, rather
       // than clamp it to the edge, which repeated the last row of pixels as a band of vertical streaks)
+      float offK = 1.0;
       {
         vec2 dlt = ruv0 - suv; float tk = 1.0;
         if (ruv0.y < 0.004) tk = min(tk, (suv.y - 0.004) / max(suv.y - ruv0.y, 1e-5));
@@ -432,6 +433,7 @@ const FRAG = /* glsl */ `
         if (ruv0.x < 0.004) tk = min(tk, (suv.x - 0.004) / max(suv.x - ruv0.x, 1e-5));
         if (ruv0.x > 0.996) tk = min(tk, (0.996 - suv.x) / max(ruv0.x - suv.x, 1e-5));
         ruv0 = suv + dlt * clamp(tk, 0.0, 1.0) * (tk < 1.0 ? 0.85 : 1.0);
+        offK = clamp(tk, 0.0, 1.0);
       }
       vec2 ruv = clamp(ruv0, vec2(0.002), vec2(0.998));
       float rd = texture(uOpaqueDepth, ruv).r;
@@ -454,6 +456,9 @@ const FRAG = /* glsl */ `
         seen *= 0.55;
       }
       vec3 Tv = exp(-uSigma * path);
+      // (where the bent ray had to be cut short, what it found is not what lies under that water: in deep water
+      // let the sea's own color stand in for the bed, or the stand-in shows as green streaks down the frame)
+      Tv *= mix(1.0, smoothstep(0.25, 0.95, offK), smoothstep(0.6, 3.0, max(depthHere, 0.0)));
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
       // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color
       // is only what the sky puts into it, and the glitter path needs a sun above it)
