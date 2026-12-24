@@ -1,11 +1,38 @@
 # Hatchling "next": progress log
 
-Branch `next`. Deploy only with `npm run build && npx wrangler deploy --name hatchling-next`.
-Never touch `main`, never deploy without `--name hatchling-next`. Tests stay silent (`?nolock`).
+Branch `next`. Deploy only with `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
+(any other command drops the room server or touches the live game). Never touch `main`. Tests stay silent (`?nolock` or `?mute`).
 Reference shots live in `.ref/` (gitignored, never commit or ship).
 
 If context was reset: read this file top to bottom, then `git log --oneline | head -30`, then continue
 with the first unchecked item under "Next".
+
+## Repair job (2026-12-24, after Devon played it: "a downgrade, very buggy, not smooth")
+
+**Standing rules from Devon: no new features, animals, models or art passes until he says it feels good. Do not trust the
+older frame-time tables or judge scores below: they were taken at pixel ratio 1, or stepped by hand.**
+
+How things work now:
+- **Quality** (`core/quality.js`): picked from the graphics chip's name before the world is built. Auto judges real frame pacing over a
+  whole chapter and can only step down, at the fade between chapters. One resolution per tier. Nothing changes in play. The GPU
+  timer query is not used for anything: under Metal it reads two to three times too long.
+- **Chapter changes** (`Game.goto`): always through the dark. Fade out, enter, `settle()` (what is new is drawn once unseen, light and
+  frames go steady), fade in. `Game.unseen(fn)` is the same for a jump inside a chapter. While `frozen`, chapters do not update.
+- **Everything is built before play** (`core/prewarm.js`): textures sent and shaders compiled for the target they are really drawn into, starting
+  while the title is up. Two rules keep it that way: **never add, remove or hide a light** (turn its intensity to 0), and keep both
+  environment maps the same size. Either one rebuilds every shader (0.7 s).
+- **Sky** (`LIGHT` in `world/ephemeris.js`): one moment per chapter, drifting 1 to 6 sky minutes a minute by time only, capped at 6.
+- **Frame pacing** (`core/pacer.js`): steps by whole screen refreshes; draws every second refresh at 120 Hz so motion is an even 60.
+- **Camera** (`player/cameraRig.js`): keeps to one side of the surface with a delay; eases round sand and rock; siblings, crabs and gulls keep
+  out of the line to her.
+
+How to measure (all real loop, pixel ratio 2, 1728 x 1000):
+- `node tools/pace.mjs --base <url> --ch 0,1,2 --sec 45 [--cold]` frame gaps, late shaders, sky speed. `--cold` = a first visit.
+- `node tools/human.mjs --base <url>` plays all eight chapters from the title with real keys and mouse; logs stuck spots, overlapping text, frame times.
+- `node tools/smooth.mjs` how even the motion is. `node tools/look.mjs` pictures from play.
+- On battery at 20 percent or less the browser holds an even 30: plug in before measuring.
+
+Cut or switched off: compulsory trip to the escarpment, field guide pop-ups, leaf litter on the sand, empty reef garden ring during a life, stakes in the finale.
 
 ## How to run and capture
 
