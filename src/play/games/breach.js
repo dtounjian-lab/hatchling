@@ -154,6 +154,7 @@ export class BreachContest {
     this.F = null; this.started = false; this.replayT = -1;
     if (!G.stats.breaches) G.stats.breaches = 1; // (the first breach of a day has a word of its own; not in here)
     this.ownKeys = true;
+    play.hideCard(); // (the last round's card, which comes up once more while the screen goes dark)
     this.set.show(true);
     this.ui.style.display = '';
     this.clearUI();
@@ -622,7 +623,7 @@ export class BreachContest {
   finale([at, slot, k, pts, w]) {
     const { play, set } = this, P = play.P, b = slot < 0 ? null : { s: slot, k, pts, w }; this.F = { at, best: b };
     this.clearUI(); document.body.classList.remove('breach-show'); play.keyHint(''); play.pin(0, null); play.pin(1, null); set.hideBoards(); this.S.show = false;
-    this.shown = [...this.tot]; this.endT = 0; this.snapped = false; this.replayT = -1; this.topY = -9; this.side = null; this.sank = 0; this.fell = false;
+    this.shown = [...this.tot]; this.endT = 0; this.snapped = false; this.replayT = -1; this.topY = -9; this.side = null; this.sank = 0; this.fell = false; this.seen = 0;
     play.score({ v: String(this.tot[0]) }, play.pair ? { v: String(this.tot[1]) } : null, 'The\u00a0best\u00a0leap');
     if (!b) { set.mood('sleep'); play.score({ v: '0' }, play.pair ? { v: '0' } : null, ''); return; }
     set.mood('watch');
@@ -647,7 +648,9 @@ export class BreachContest {
     if (b && h && this.replayT >= 0) {
       this.replayT += dt;
       if (b.s !== play.me) { this.float(P, dt); P.aimPitch = 0.4; }
-      const L = b.s === play.me ? P : h, first = !this.side && L.mode === 'air';
+      // (the other one's turtle needs a moment to get there: her place comes over the wire and is eased)
+      const L = b.s === play.me ? P : h; if (L.mode === 'air') this.seen += dt;
+      const first = !this.side && L.mode === 'air' && (L === P || this.seen > 0.18);
       if (first) { this.side = 1; this.fell = false; this.wasAir = false; }
       if (this.side) {
         const k = this.replayT * 0.07; o.pos.set(L.pos.x + 1.2 - k * 4, Math.max(0.8, L.pos.y * 0.62 + 0.5), L.pos.z + 7.2 - k * 3); o.look.copy(L.pos); o.look.y += 0.2; o.fov = 46; o.follow = 11; this.aim(first);
