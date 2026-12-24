@@ -224,7 +224,8 @@ export class Atmosphere {
       // caustics are focused sunlight: as strong as the light that makes them
       // (and a sun near the horizon barely enters the water at all: at a grazing angle the surface mirrors it. No
       // bright net of light on the seabed at sunrise)
-      const enter = real && fx && fx.info ? smoothstep(1.5, 16, Math.max(fx.info.sunEl, fx.info.moonEl ?? -90)) : 1;
+      // (the height of whichever light is the key: a moon still high at dawn must not stand in for the rising sun)
+      const enter = real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1;
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(0.4, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
@@ -249,7 +250,7 @@ export class Atmosphere {
       this.hemi.color.setRGB(0.3, 0.42, 0.7).lerp(C('#bfe2ff'), day);
       this.hemi.groundColor.setRGB(0.12, 0.1, 0.1).lerp(C('#c7b28a'), day);
       this.hemi.intensity = lerp(0.55, 1.3, day) * lerp(1, 0.4, this.sunW);
-      U.uCaustic.value = 0.4 * (this.causticK ?? 1) * (real && fx && fx.info ? smoothstep(1.5, 16, Math.max(fx.info.sunEl, fx.info.moonEl ?? -90)) : 1);
+      U.uCaustic.value = 0.4 * (this.causticK ?? 1) * (real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1);
       U.uRimColor.value.setRGB(0.32, 0.42, 0.68).lerp(C('#fff0d0'), day * 0.6);
       this.fillK = 0; // above water the sky does the filling
       const g0 = day > 0.5 ? ABOVE_DAY : BEACH_NIGHT;

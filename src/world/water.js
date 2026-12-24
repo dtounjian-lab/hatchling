@@ -469,12 +469,15 @@ const FRAG = /* glsl */ `
         // (and what the straight view finds there is the bed far beyond, sunlit, where the bent ray would have
         // found the bed just below, in the shade of whatever stands in the water: take most of that light away,
         // or the patch reads as a pale ghost of the thing's outline)
-        seen *= 0.55;
+        // (but not so much that the patch reads as a second, larger turtle swimming ahead of her)
+        seen *= 0.82;
       }
       vec3 Tv = exp(-uSigma * path);
       // (where the bent ray had to be cut short, what it found is not what lies under that water: in deep water
       // let the sea's own color stand in for the bed, or the stand-in shows as green streaks down the frame)
-      Tv *= mix(1.0, smoothstep(0.25, 0.95, offK), smoothstep(0.6, 3.0, max(depthHere, 0.0)));
+      // (only where the water is deep: over the shallows the shortened ray still lands on bed close to the true spot,
+      // and cutting it there made the see-through shallows end at straight lines and pop to dark as she swam out)
+      Tv *= mix(1.0, smoothstep(0.25, 0.95, offK), smoothstep(3.5, 9.0, max(depthHere, 0.0)));
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
       // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color
       // is only what the sky puts into it, and the glitter path needs a sun above it)

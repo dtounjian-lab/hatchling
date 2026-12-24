@@ -213,6 +213,17 @@ Status of this list is kept here: update the line when an item is done. (State a
   fish in one rigid pose; cloud rims stair-stepped. Added after this round: rings on the water where she breaks
   the surface, sand flicked back by each flipper stroke, a slight drift in the camera, flippers swept lower.
 
+**Unresolved, found by the moving frames (Surf chapter at sunrise):** swimming out from the beach with the lens above
+the water, the near sea is a bright see-through turquoise with straight edges, and as she passes about 22, 25 and
+28 units offshore it drops to dark in single-frame steps (the turtle herself goes from sunlit to dark at the same
+frames). Logged per frame: nothing in game state changes at the steps (underwater flag, shadow wanted, light
+intensity, land groups, sand rings, strip, exposure). Ruled out by test, each changed and kept because it was wrong
+anyway: caustics at full strength under a sun on the horizon (a high moon at dawn was standing in for the sun), the
+key light reaching the bed at sunrise, the cloud shadow cascades at a grazing sun, gaps in the island's skyline
+shadow, the bed drawn at open-air brightness, the off-screen refraction cut. Still bright with the sun light switched
+off, so it is ambient or environment light, or the refraction lookup. Next thing to try: watch `scene.environment`
+and the hemisphere light across the steps, and the sky cube's bake position.
+
 **If the context resets, continue here** (written 04:50 on 2026-12-24):
 1. Two agents are running: `[album]` (field guide, scrapbook, accessories) and `[today]` (daily missions, reef
    garden, followers). Their reports arrive as hand-backs. For each: read its note in `tools/notes/`, look at its

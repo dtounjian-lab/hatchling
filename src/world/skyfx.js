@@ -65,7 +65,7 @@ export function skylineLit(pos, dir) {
   const t = (P.z - pos.z) / dir.z, hx = pos.x + dir.x * t, hy = pos.y + dir.y * t;
   const u = Math.min(0.97, Math.max(0.03, (hx - P.x) * P.y)); // (the island runs on past the measured stretch)
   const d = tex.image.data, n = tex.image.width, f = Math.min(n - 1.001, Math.max(0, u * n - 0.5)), i = Math.floor(f), k = f - i;
-  const h = ((d[i * 4] * (1 - k) + d[(i + 1) * 4] * k) / 255) * 40;
+  const h = Math.max(2.3, ((d[i * 4] * (1 - k) + d[(i + 1) * 4] * k) / 255) * 40);
   const soft = 0.25 + t * 0.006;
   return Math.min(1, Math.max(0, (hy - h + soft) / (2 * soft)));
 }
@@ -92,6 +92,9 @@ export const GLSL_CLOUD_SHADOW = /* glsl */ `
     // minute, and the cloud shadow's nearest cascade then showed as a bright rectangle of water around her)
     u = clamp(u, 0.03, 0.97);
     float h = texture2D(uSkyline, vec2(u, 0.5)).r * 40.0;
+    // (nowhere does the island lie lower than its dune crest: read as open sky, the gaps between the houses let a
+    // sun still on the horizon through in straight-edged bands, and whatever the shadow map did not cover showed lit)
+    h = max(h, 2.3);
     // the edge of the shadow softens with distance (the sun is a disc, the moon too)
     float soft = 0.45 + t * 0.012;
     return smoothstep(-soft, soft, hit.y - h);
@@ -513,6 +516,10 @@ export class SkyFX {
     const off = getAltitudeCorrectionOffset(cam, ATMOS.bottomRadius, Ellipsoid.WGS84, (this._co ||= new THREE.Vector3()));
     CS.uCsCenter.value.copy(off).negate().applyMatrix4(this.ecefToWorld);
     CS.uCsSunDir.value.copy(this.clouds.sunDirection).applyMatrix3(this.ecefToWorldRot).normalize();
+    // (with the light within a few degrees of the horizon the cloud shadow map is stretched almost edge-on: its
+    // cascades disagree, and the ground under her was lit or shaded in rectangles that jumped as she moved. There the
+    // clouds' shade is left out: the skyline's long shadow and the dim light do that work)
+    CS.uCsStrength.value = 0.86 * smooth(0.035, 0.14, CS.uCsSunDir.value.y);
   }
 
   // The reflection cube: one face every few frames. Returns true when a round of six has finished.
