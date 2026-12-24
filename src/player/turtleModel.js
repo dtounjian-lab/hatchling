@@ -146,7 +146,7 @@ function shellMaterial(id, instanced, wet) {
         }`,
       fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; float gTurtleAO = 1.0; float gSandy = 0.0;' + GLSL_SANDY,
       // (wet, the film of water gives the sheen: the scute itself stays fairly rough, or every groove draws a bright line)
-      fragRoughness: 'roughnessFactor = mix(0.97, 0.6, uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
+      fragRoughness: 'roughnessFactor = mix(0.97, mix(0.6, 0.8, smoothstep(0.08, 0.55, vPat.y)), uWet); roughnessFactor = mix(roughnessFactor, 1.0, gSandy);',
       fragDiffuse: /* glsl */ `
         {
           vec4 mk = texture2D(uMsk, vTUv);
@@ -299,7 +299,8 @@ export function computeRig(m, shape) {
   const headR = 0.105 * hs;
   const eyeR = 0.03 * es * Math.sqrt(shape.head);
   const r = {
-    shell: { p: [0, 0.04, 0], s: [0.4 * sw, lerp(0.21, 0.19, m) * (shape.shellH ?? 1), 0.5 * sl] },
+    // (a grown turtle is low and streamlined: a tall shell reads as a limpet from behind)
+    shell: { p: [0, 0.04, 0], s: [0.4 * sw, lerp(0.21, 0.158, m) * (shape.shellH ?? 1), 0.5 * sl] },
     // the head sits a little out from the shell on a short neck (pivot at the neck's base)
     head: { p: [0, 0.03 + 0.03 * (hs - 1), 0.5 * sl + headR * 1.05], s: [headR * 0.95 * (shape.headW ?? 1), headR * 0.88, headR * (1.1 + shape.snout)] },
     neck: { p: [0, 0.02 + 0.02 * (hs - 1), 0.5 * sl - headR * 0.15] },
@@ -447,7 +448,9 @@ export class TurtleModel {
   setWet(v) {
     this.mats.wet.value = v;
     // (only a properly wet shell shines: a dry, sandy one has no gloss at all)
-    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v; m.specularIntensity = 0.1 + 0.26 * v; }
+    // (and an old shell, scuffed and filmed with algae, shines far less than a hatchling's)
+    const age = this.maturity || 0;
+    for (const id in this.mats.shells) { const m = this.mats.shells[id]; m.clearcoat = 0.3 * v * v * (1 - 0.75 * age); m.specularIntensity = (0.1 + 0.26 * v) * (1 - 0.45 * age); }
   }
 
   // a: { mode, phase, amp, glide, turn, headYaw, headPitch }

@@ -6,6 +6,8 @@ const base = await import('/src/chapters/base.js');
 P.invuln = 999; game.skyClock.hold = true; game.ui.showHUD(false);
 // (keep the run from ending when a capture takes her into the water: the next chapter would reset the clock)
 if (game.chapter) game.chapter.caughtLock = true;
+// (in the nesting chapter the two shimmering nest markers are game interface, not scenery: park the chapter so they fade)
+if (game.chapterIndex === 7 && game.chapter.sites) game.chapter.stage = 'done';
 const land = async (name, ms, x, z, yaw, pitch, sky, sibs = 10, sec = 2.2) => {
   game.setTime(ms); game.skyfx.setSkyType(window.SKY_TYPE || sky); game.skyfx.cutCube && game.skyfx.cutCube();
   const at = game.landmarks.freeNear(x, z, 1.0);
