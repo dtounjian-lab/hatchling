@@ -233,7 +233,9 @@ const FRAG = /* glsl */ `
     vec3 p = (viewMatrix * vec4(wp, 1.0)).xyz;
     vec3 d = normalize((viewMatrix * vec4(dir, 0.0)).xyz);
     if (d.z > 0.55) return vec4(0.0);
-    float stp = 0.2 + dist * 0.015;
+    // (the first steps are short: a hatchling at the surface is a third of a unit long, and steps longer
+    // than she is found her reflection in some pixels and missed it in the next, a grainy smudge)
+    float stp = 0.035 + dist * 0.014;
     p += d * stp * hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0);
     for (int i = 0; i < 26; i++) {
       p += d * stp; stp *= 1.13;
@@ -242,7 +244,7 @@ const FRAG = /* glsl */ `
       if (c.w <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
       float sz = viewAt(uv, texture(uOpaqueDepth, uv).r).z;
       float diff = sz - p.z;
-      if (diff > 0.0 && diff < stp * 2.5 + 0.25) {
+      if (diff > 0.0 && diff < stp * 2.5 + 0.12) {
         vec3 a = p - d * stp, b = p;
         for (int k = 0; k < 4; k++) {
           vec3 m = (a + b) * 0.5;
@@ -372,19 +374,17 @@ const FRAG = /* glsl */ `
     if (nearF > 0.0 && foam > 0.002) {
       vec4 f3 = texture(uFoam, q * 0.93 + fw * 0.5 + vec2(uTime * 0.004, -uTime * 0.02));
       vec4 f4 = texture(uFoam, q * 3.1 + fw.yx * 0.8 + vec2(-uTime * 0.006, -uTime * 0.012));
-      float rad = mix(0.2, 0.86, foam);
-      // (no two bubbles the same size)
-      float r3 = rad * (0.4 + 0.95 * f3.b), r4 = rad * (0.35 + 0.9 * f4.b);
-      float b3 = smoothstep(r3, r3 - 0.1, f3.r), b4 = smoothstep(r4, r4 - 0.14, f4.r);
-      // (froth is mostly small bubbles: the big ones are the exception, or the foam reads as polka dots)
-      b3 *= smoothstep(0.55, 0.8, f3.b);
-      float bub = max(b3, b4 * 0.95);
+      // (froth is small bubbles packed shoulder to shoulder inside the strands of the lace. Drawn as separate
+      // discs on open water they read as polka dots: here the lace keeps its shape and the bubbles only
+      // roughen its edges and give its surface a grain)
+      float r3 = 0.8 * (0.55 + 0.6 * f3.b), r4 = 0.84 * (0.5 + 0.6 * f4.b);
+      float b3 = smoothstep(r3, r3 - 0.12, f3.r), b4 = smoothstep(r4, r4 - 0.16, f4.r);
+      float bub = max(b3 * 0.85, b4);
       // each bubble is a little dome: brighter toward its crown, a dark seam where two meet
       float dome = max((1.0 - f3.r / r3) * b3, (1.0 - f4.r / r4) * b4);
-      foamShade = mix(1.0, 0.72 + 0.34 * dome, nearF);
-      // (and the rafts themselves are ragged: gaps where there are no bubbles at all)
-      bub *= smoothstep(0.22, 0.5, vnoise(q * 5.3 + fw * 2.0) * 0.6 + vnoise(q * 13.0 - fw.yx * 3.0) * 0.4 + foam * 0.35);
-      foam = mix(foam, bub * smoothstep(0.0, 0.2, foam), nearF);
+      foamShade = mix(1.0, 0.74 + 0.3 * dome, nearF);
+      float frothy = smoothstep(0.42, 0.7, foam * 1.04 + (bub - 0.78) * 0.5);
+      foam = mix(foam, frothy, nearF);
     }
     vec3 skyIrr = sky(vec3(0.0, 1.0, 0.0), uSkyLod) * 0.85 + sky(normalize(vec3(V.x, 0.25, V.z)), uSkyLod - 1.0) * 0.15;
 
@@ -407,6 +407,7 @@ const FRAG = /* glsl */ `
       vec2 suv = gl_FragCoord.xy * uInvRes;
       vec3 Tr = refract(-V, N, 0.75);
       float along = min(max(depthHere, 0.0) / max(-Tr.y, 0.2), 24.0);
+      float along0 = along;
       // (where the sheet thins to a film against the sand there is nothing to bend the view through:
       // without this its edge drags a smeared band of sand along with it)
       float film = distance(worldAt(suv, texture(uOpaqueDepth, suv).r), vW);
@@ -420,11 +421,16 @@ const FRAG = /* glsl */ `
       float rd = texture(uOpaqueDepth, ruv).r;
       float wz = viewAt(suv, gl_FragCoord.z).z;
       // anything in front of the water (above the surface) must not leak into the refraction
-      if (viewAt(ruv, rd).z > wz - 0.02) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
+      bool leak = viewAt(ruv, rd).z > wz - 0.02;
+      if (leak) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
       vec3 seen = texture(uOpaque, ruv).rgb;
       vec3 sw = worldAt(ruv, rd);
       float path = rd > 0.99999 ? 1e4 : distance(sw, vW);
       float down = max(vW.y - sw.y, 0.0);
+      // (where the bent ray would have landed on something standing in the water, the straight view is used
+      // instead. At a low angle that straight line runs far longer through the water than the bent one, and
+      // the extra haze drew a pale ghost of the thing just beyond it: keep the length the bent ray had)
+      if (leak) { path = min(path, along0); down = min(down, max(depthHere, 0.0)); }
       vec3 Tv = exp(-uSigma * path);
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
       // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color
