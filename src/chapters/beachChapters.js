@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Chapter, updateRunner, spawnSibling } from './base.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
+import { SITES, clutchOf } from '../lineage.js';
 import { surfaceHeight, swashFront } from '../world/water.js';
 import { rand, clamp, lerp, smoothstep, damp, mulberry32, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
@@ -292,7 +293,7 @@ export class Run extends Chapter {
     G.sys.shells = 'land';
     this.checkpoint = new THREE.Vector3(NEST.x, 0, NEST.z - 2);
     if (G.crowd.activeCount < 4) {
-      for (let i = 0; i < 44; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(NEST.x + rand(-1.6, 1.6), 0, NEST.z + rand(-2.2, 1.2)), rand(0, 5));
+      for (let i = 0, n = G.stats.clutch || 44; i < n; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(NEST.x + rand(-1.6, 1.6), 0, NEST.z + rand(-2.2, 1.2)), rand(0, 5));
     }
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
@@ -455,7 +456,7 @@ export class Run extends Chapter {
       G.ui.prompt(''); G.ui.hold(null);
       G.stats.closeCalls = (G.stats.closeCalls || 0) + 1;
       G.ui.toast('You wriggled free!', 'good');
-    } else if (gr.t > 2.8 * G.coop.patience) {
+    } else if (gr.t > 2.8 * G.coop.patience * (P.trait ? P.trait.grit : 1)) {
       const by = gr.by;
       this.grab = null;
       P.grabbed = false;
@@ -552,6 +553,16 @@ export class Nesting extends Chapter {
     this.prog = 0;
     this.eggCount = 0;
     this.digSound = 0;
+    // two places to nest, a few body lengths apart: the dune foot and the open beach. One of them is where
+    // she was born. Where she digs decides her daughters' first run (lineage.js).
+    const natal = Math.abs(NEST.z - SITES.beach.z) < 1 ? 'beach' : 'dunes', other = natal === 'beach' ? 'dunes' : 'beach';
+    this.sites = [{ id: natal, x: NEST.x, z: NEST.z }, { id: other, x: NEST.x + (other === 'beach' ? -11 : 11), z: SITES[other].z }];
+    this.shimmer2 = G.beach.shimmer.clone();
+    this.shimmer2.position.set(this.sites[1].x, groundHeight(this.sites[1].x, this.sites[1].z), this.sites[1].z);
+    this.shimmer2.visible = true;
+    G.scene.add(this.shimmer2);
+    this.site = null;
+    this.siteTip = 0;
     (async () => {
       await G.ui.fade(0, 1400);
       G.showCard(Nesting.meta);
@@ -563,10 +574,20 @@ export class Nesting extends Chapter {
     const G = this.game, P = G.player, I = G.input;
     const sm = G.beach.shimmerMat.uniforms.uA;
     sm.value = Math.min(1, sm.value + dt * 0.3) * (this.stage === 'crawl' ? 1 : Math.max(0, sm.value - dt));
-    const d = Math.hypot(P.pos.x - NEST.x, P.pos.z - NEST.z);
+    let d = 1e9, near = this.sites[0];
+    for (const st of this.sites) { const ds = Math.hypot(P.pos.x - st.x, P.pos.z - st.z); if (ds < d) { d = ds; near = st; } }
     const held = I.actionHeld;
+    if (this.shimmer2) this.shimmer2.visible = this.stage === 'crawl';
     if (this.stage === 'crawl') {
+      // once she is up the beach, say what the two shimmers mean
+      if (!this.siteTip && P.pos.z > 20) {
+        this.siteTip = 1;
+        G.ui.setObjective('Choose where to nest');
+        G.ui.tips('<b>By the dunes</b> every egg stays dry, but her hatchlings crawl far<br><b>On the open beach</b> a short dash to the sea, but the tide may take some');
+      }
       if (d < 2.4) {
+        this.site = near;
+        G.stats.site = near.id;
         this.stage = 'dig';
         const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
         const side = new THREE.Vector3(f.z, 0, -f.x);
@@ -667,7 +688,10 @@ export class Nesting extends Chapter {
     G.runTime(MOMENT.runEnd, 45);
     G.setSky('dawn');
     this.stage = 'finale';
-    const c = new THREE.Vector3(NEST.x, groundHeight(NEST.x, NEST.z), NEST.z);
+    const sx = this.site ? this.site.x : NEST.x, sz = this.site ? this.site.z : NEST.z;
+    const c = new THREE.Vector3(sx, groundHeight(sx, sz), sz);
+    // (the volunteers stake the nest wherever she left it)
+    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.position.set(sx - NEST.x, c.y - groundHeight(NEST.x, NEST.z), sz - NEST.z);
     G.rig.override = { pos: c.clone().add(new THREE.Vector3(2.2, 1.3, 2.8)), look: c.clone().add(new THREE.Vector3(0, 0.2, -1.5)), fov: 54, follow: 2, lambda: 40 };
     G.rig.blend = 1;
     G.rig.pos.copy(G.rig.override.pos); G.rig.look.copy(G.rig.override.look);
@@ -678,7 +702,7 @@ export class Nesting extends Chapter {
       G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1);
       await G.sleep(0.12);
     }
-    const n = 48;
+    const n = clutchOf(G.stats.site || 'dunes', G.stats.plastic);
     for (let i = 0; i < n; i++) {
       const p = c.clone().add(new THREE.Vector3(rand(-0.7, 0.7), 0, rand(-0.7, 0.7)));
       const a = spawnSibling(G.crowd, G.species, p, rand(0, 0.6));
@@ -694,7 +718,12 @@ export class Nesting extends Chapter {
     G.finish();
   }
 
-  exit() { this.game.player.bounds = null; }
+  exit() {
+    const G = this.game;
+    G.player.bounds = null;
+    if (this.shimmer2) { G.scene.remove(this.shimmer2); this.shimmer2 = null; }
+    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.position.set(0, 0, 0);
+  }
 }
 
 export { SPECIES, lerp, smoothstep };

@@ -505,7 +505,21 @@ export class Mate extends Chapter {
     this.mpos = best ? best.pos.clone() : P.pos.clone().add(new THREE.Vector3(12, 2, -12));
     if (best) best.active = false;
     this.myaw = 0; this.mpitch = 0; this.mroll = 0; this.mph = 0;
-    this.stage = 'approach';
+    // two suitors: a swift young male and a big old one. Her choice is her daughters' inheritance (lineage.js).
+    this.rival = new TurtleModel(G.species);
+    this.rival.setMaturity(1);
+    this.rival.tail.scale.z *= 2.2;
+    G.scene.add(this.rival.group);
+    this.sizes = { swift: P.size * 0.95, strong: P.size * 1.18 };
+    this.msize = this.sizes.swift;
+    this.male.group.scale.setScalar(this.sizes.swift);
+    this.rival.group.scale.setScalar(this.sizes.strong);
+    this.rpos = this.mpos.clone().add(new THREE.Vector3(-7, -1.5, 5));
+    this.ryaw = 0; this.rph = 0.4;
+    this.tags = ['A', 'D'].map((k) => { const d = document.createElement('div'); d.className = 'coop-pop key-tag'; d.textContent = k; document.body.appendChild(d); return d; });
+    G.ui.prompt('Two males turn toward you  ·  A the swift young one  ·  D the big old one');
+    G.ui.setObjective('Choose her mate');
+    this.stage = 'choose';
     this.t = 0;
     this.center = P.pos.clone();
     this.startY = P.pos.y;
@@ -520,7 +534,31 @@ export class Mate extends Chapter {
     const o = G.rig.override;
     this.mph += dt * 0.55;
     let mTarget;
-    if (this.stage === 'approach') {
+    if (this.stage === 'choose') {
+      // she waits; they show themselves: the young one cannot keep still, the old one glides
+      P.vel.multiplyScalar(1 - dt * 1.5);
+      const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
+      const side = new THREE.Vector3(f.z, 0, -f.x);
+      const tA = P.pos.clone().addScaledVector(f, S * 3.2).addScaledVector(side, S * (2.3 + Math.sin(this.t * 1.7) * 0.8)).add(new THREE.Vector3(0, 0.3 + Math.sin(this.t * 2.3) * 0.5, 0));
+      const tD = P.pos.clone().addScaledVector(f, S * 3.6).addScaledVector(side, -S * 2.7).add(new THREE.Vector3(0, -0.2 + Math.sin(this.t * 0.6) * 0.2, 0));
+      this.mpos.lerp(tA, 1 - Math.exp(-1.6 * dt));
+      this.rpos.lerp(tD, 1 - Math.exp(-0.8 * dt));
+      this.myaw = dampAngle(this.myaw, Math.atan2(P.pos.x - this.mpos.x, P.pos.z - this.mpos.z) + Math.sin(this.t * 1.7) * 0.6, 3, dt);
+      this.ryaw = dampAngle(this.ryaw, Math.atan2(P.pos.x - this.rpos.x, P.pos.z - this.rpos.z), 1.5, dt);
+      this.center.copy(P.pos).addScaledVector(f, S * 2.0);
+      o.pos.lerp(P.pos.clone().addScaledVector(f, -S * 4.2).add(new THREE.Vector3(0, S * 1.5, 0)), 1 - Math.exp(-1.5 * dt));
+      o.look.lerp(this.center, 1 - Math.exp(-2 * dt));
+      [this.mpos, this.rpos].forEach((p, i) => {
+        const v = p.clone(); v.y += S * 0.9; v.project(G.camera);
+        const el = this.tags[i];
+        el.style.opacity = v.z < 1 && this.t > 1.2 ? '1' : '0';
+        el.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${((1 - v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+      });
+      const I = G.input;
+      let pick = this.t > 1.2 && I.tap('KeyA', 'ArrowLeft') ? 'swift' : this.t > 1.2 && I.tap('KeyD', 'ArrowRight') ? 'strong' : null;
+      if (!pick && this.t > 11) pick = 'swift';
+      if (pick) this.choose(pick);
+    } else if (this.stage === 'approach') {
       // she slows and waits, he comes to her
       P.vel.multiplyScalar(1 - dt * 1.5);
       mTarget = P.pos.clone().add(new THREE.Vector3(Math.sin(P.yaw + 1.2) * S * 2.2, 0.3, Math.cos(P.yaw + 1.2) * S * 2.2));
@@ -555,24 +593,65 @@ export class Mate extends Chapter {
       o.look.lerp(this.center.clone().add(new THREE.Vector3(0, S * 0.8, 0)), 1 - Math.exp(-2 * dt));
       o.fov = 54;
       G.godrayBoost = smoothstep(2, 10, this.t) * 1.5;
-      // the school rings around them
-      for (const a of G.crowd.agents) {
-        if (!a.active) continue;
-        const ang = Math.atan2(a.pos.x - this.center.x, a.pos.z - this.center.z) + dt * 0.25;
-        const rr = 20 + (a.i % 5) * 3;
-        const tgt = new THREE.Vector3(this.center.x + Math.sin(ang) * rr, this.center.y - 4 + (a.i % 7) * 1.2, this.center.z + Math.cos(ang) * rr);
-        const nv = tgt.sub(a.pos);
-        a.vel.lerp(nv.multiplyScalar(0.8), 1 - Math.exp(-1.5 * dt));
-        a.pos.addScaledVector(a.vel, dt);
-        a.yaw = dampAngle(a.yaw, Math.atan2(a.vel.x, a.vel.z), 3, dt);
-        a.pitch = damp(a.pitch, 0, 2, dt);
-        a.phase += dt * 0.5;
-      }
+      this.ringSchool(dt, this.center);
       if (this.t > 13 && !this.ending) this.end();
+    }
+    // (while the suitors show themselves the school already draws back into its ring: nothing between her and them)
+    if (this.stage !== 'dance') this.ringSchool(dt, P.pos);
+    if (this.rival) {
+      if (this.leaveT !== undefined) {
+        // the one she did not choose turns for open water
+        this.leaveT += dt;
+        this.ryaw = dampAngle(this.ryaw, Math.atan2(this.rpos.x - P.pos.x, this.rpos.z - P.pos.z), 1.2, dt);
+        this.rpos.x += Math.sin(this.ryaw) * dt * 3.2; this.rpos.z += Math.cos(this.ryaw) * dt * 3.2; this.rpos.y -= dt * 0.5;
+        if (this.leaveT > 7) { G.scene.remove(this.rival.group); this.rival = null; }
+      }
+      if (this.rival) {
+        this.rph += dt * (this.leaveT !== undefined ? 0.8 : 0.45);
+        this.rival.group.position.copy(this.rpos);
+        this.rival.group.rotation.set(0, this.ryaw, 0, 'YXZ');
+        this.rival.animate(dt, { mode: 'swim', phase: this.rph % 1, amp: 0.8, glide: 0.15, turn: 0, headYaw: 0, headPitch: 0 });
+      }
     }
     this.male.group.position.copy(this.mpos);
     this.male.group.rotation.set(-this.mpitch, this.myaw, this.mroll, 'YXZ');
     this.male.animate(dt, { mode: 'swim', phase: this.mph % 1, amp: 0.85, glide: this.stage === 'dance' ? 0.2 : 0.1, turn: 0, headYaw: 0, headPitch: 0 });
+  }
+
+  // the school rings around them
+  ringSchool(dt, c) {
+    for (const a of this.game.crowd.agents) {
+      if (!a.active) continue;
+      const ang = Math.atan2(a.pos.x - c.x, a.pos.z - c.z) + dt * 0.25;
+      const rr = 20 + (a.i % 5) * 3;
+      const tgt = new THREE.Vector3(c.x + Math.sin(ang) * rr, c.y - 4 + (a.i % 7) * 1.2, c.z + Math.cos(ang) * rr);
+      const nv = tgt.sub(a.pos);
+      a.vel.lerp(nv.multiplyScalar(0.8), 1 - Math.exp(-1.5 * dt));
+      a.pos.addScaledVector(a.vel, dt);
+      a.yaw = dampAngle(a.yaw, Math.atan2(a.vel.x, a.vel.z), 3, dt);
+      a.pitch = damp(a.pitch, 0, 2, dt);
+      a.phase += dt * 0.5;
+    }
+  }
+
+  choose(pick) {
+    const G = this.game;
+    G.stats.sire = pick;
+    if (pick === 'strong') {
+      // the big one stays: swap who is "the male" for the rest of the scene
+      [this.male, this.rival] = [this.rival, this.male];
+      const p = this.mpos; this.mpos = this.rpos; this.rpos = p;
+      const y = this.myaw; this.myaw = this.ryaw; this.ryaw = y;
+    }
+    this.msize = this.sizes[pick];
+    this.leaveT = 0;
+    for (const e of this.tags) e.remove();
+    this.tags = [];
+    G.ui.prompt('');
+    G.ui.toast(pick === 'strong' ? 'The big old male. Her daughters will be hard to hold' : 'The swift young male. Her daughters will be quick', 'good');
+    G.audio.chirp();
+    this.stage = 'approach';
+    this.t = 0;
   }
 
   async end() {
@@ -593,6 +672,11 @@ export class Mate extends Chapter {
     G.rig.override = null;
     G.player.lockAnim = null;
     G.crowd.clear();
+    for (const e of this.tags || []) e.remove();
+    if (this.rival) G.scene.remove(this.rival.group);
+    if (this.male) G.scene.remove(this.male.group);
+    if (!G.stats.sire) G.stats.sire = 'swift';
+    G.ui.prompt('');
   }
 }
 

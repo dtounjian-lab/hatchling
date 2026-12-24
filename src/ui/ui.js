@@ -61,6 +61,8 @@ export class UI {
     $('warnR').style.opacity = side > 0 ? 1 : 0;
   }
   lineage(text) { $('resLineage').textContent = text; }
+  // what this life hands to the next, and the button that begins it
+  legacy(text, button) { const e = $('resLegacy'); e.textContent = text; e.classList.remove('hidden'); if (button) $('againBtn').textContent = button; }
   chip(t, cls = '', suffix = '') {
     return `<span class="chip ${cls}">${FOOD_ICONS[t]}${FOODS[t].name}${suffix}</span>`;
   }

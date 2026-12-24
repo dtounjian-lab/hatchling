@@ -248,3 +248,11 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .coop-keys { margin-top: 6px; font-size: 12px; color: var(--ink-faint); letter-spacing: 0.03em; }
 .coop-keys b { color: var(--ink-dim); font-weight: 500; }
 .coop-pop { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; font-family: var(--display); font-size: 34px; line-height: 1; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,0.55), 0 0 22px rgba(185,243,227,0.6); opacity: 0; will-change: transform, opacity; }
+
+/* ---- lineage: whose daughter she is (title), and what she hands on (results) */
+.lineage { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12.5px; line-height: 1.4; color: #f4e6bd; }
+.lineage span { flex: 1; min-width: 0; }
+.lineage button { flex: none; font-family: var(--ui); font-size: 11px; letter-spacing: 0.06em; color: var(--ink-dim); background: none; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+.lineage button:hover { color: var(--ink); border-color: var(--accent); }
+.results-legacy { margin: 14px auto 0; max-width: 520px; font-size: 14px; line-height: 1.6; color: #f4e6bd; }
+.coop-pop.key-tag { font-family: var(--ui); font-size: 15px; font-weight: 600; color: #062019; background: #f4e6bd; border-radius: 8px; padding: 5px 10px; text-shadow: none; box-shadow: 0 4px 18px rgba(0,0,0,0.4); transition: opacity 0.4s; }

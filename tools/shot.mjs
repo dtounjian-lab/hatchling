@@ -47,6 +47,17 @@ await page.exposeFunction('__pageshot', async (name) => {
   await page.screenshot({ path: file });
   return file;
 });
+// A capture must not be reloaded under its feet: the dev server pushes a reload whenever a source file is
+// saved (someone else may be editing). Give Vite's client a socket that never speaks.
+await page.evaluateOnNewDocument(() => {
+  const WS = window.WebSocket;
+  window.WebSocket = function (url, protocols) {
+    if (String(protocols || '').startsWith('vite')) return { addEventListener() {}, removeEventListener() {}, send() {}, close() {}, readyState: 0 };
+    return protocols === undefined ? new WS(url) : new WS(url, protocols);
+  };
+  window.WebSocket.prototype = WS.prototype;
+  for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) window.WebSocket[k] = WS[k];
+});
 await page.goto(base + url, { waitUntil: 'load' });
 let result;
 try {
