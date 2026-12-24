@@ -66,8 +66,8 @@ export class RiverRace {
     M.at(-2.6, -this.seat, 0, this.foe.pos); resetRacer(this.o, river, this.foe.pos, -2.6);
     this.stats = this.empty(); this.theirs = this.empty();
     this.fin = [null, null]; // mine, the other's
-    this.laps = []; this.first = 0; this.sendT = 0; this.place = 0; this.lapSaid = 0; this.gapSaid = ''; this.gapT = 0;
-    this.beatT = 0; this.hushT = 0; this.cheer = 0; this.tail = 0; this.rock = 0; this.carried = 0; this.outSaid = false; this.inkedT = 0; this.hinted = 0; this.watch = 0; this.flingSaid = 0;
+    this.laps = []; this.first = 0; this.sendT = 0; this.place = 0; this.gapSaid = ''; this.gapT = 0;
+    this.beatT = 0; this.hushT = 0; this.cheer = 0; this.tail = 0; this.rock = 0; this.outSaid = false; this.inArch = false; this.watch = 0;
     for (const z of this.spots) { z.back = 0; z.k = this.pair ? 1 : 0; }
     this.ink.clear();
     this.bot = null; this.left = false; this.noGhost = false;
@@ -180,7 +180,6 @@ export class RiverRace {
       z.k = damp(z.k, z.back > 0 ? 0 : 1, z.back > 0 ? 18 : 3, dt);
       if (play.phase === 'run' && !q.squid && !this.fin[0] && z.back <= 0 && z.pos.distanceTo(P.pos) < T.squidTake + (P.size - 2) * 0.4) {
         q.squid = 1; z.back = T.squidBack; this.stats.squid++; play.send('sq', i);
-        this.carried = 0.6;
         const A = G.audio; if (A.ready) { A.pop(0.5); A.wriggle(0.4); }
         G.particles.bubbles.burst(z.pos, 10, 1.5, 0.9, 0.06);
         if (!this.saidInk) { this.saidInk = true; play.say('You have a squid', 'good', 1100); }
@@ -262,7 +261,7 @@ export class RiverRace {
     const { play } = this;
     if (res.left) return { title: 'Home', sub: 'You swam the rest of it alone', cells: [[clock(res.t[0]), 'your time']] };
     if (res.win == null) {
-      const next = T.medals[res.medal + 1], cells = [[clock(res.t[0]), res.fresh ? 'your best yet' : 'your time']];
+      const next = T.medals[res.medal + 1], cells = [[clock(res.t[0]), res.fresh ? 'your best' : 'your time']];
       if (res.laps.length > 1) cells.push([clock(res.laps[0]), 'first lap'], [clock(res.laps[1] - res.laps[0]), 'second lap']);
       if (next) cells.push([clock(next), `for ${MEDAL[res.medal + 1].toLowerCase()}`]);
       return {
@@ -320,7 +319,7 @@ export class RiverRace {
     if (this.pair || this.noGhost) return;
     const g = this.ghost, end = this.track ? (this.track.n - 1) * REC : 1e9, k = smoothstep(-4, -2, t) * (1 - smoothstep(end + 0.2, end + 1.2, t));
     this.ghostAt(t, _v); this.ghostAt(t + 0.12, _w);
-    if (t <= 0) _v.x += 0; // (it waits on the line beside her)
+    // (it waits on the line beside her)
     if (t < 1.2) { const M = this.river.main, aside = (1 - smoothstep(-0.2, 1.2, t)) * 2.6; _v.x += M.nx[0] * aside; _v.z += M.nz[0] * aside; _w.x += M.nx[0] * aside; _w.z += M.nz[0] * aside; }
     _w.sub(_v);
     if (_w.length() > 0.05) {
@@ -388,12 +387,12 @@ export class RiverRace {
     // out of the river
     if (live && q.outT > T.outSay && !this.outSaid) { this.outSaid = true; play.say('Out of the river', 'bad', 1500); }
     if (q.outT === 0) this.outSaid = false;
-    if (live && q.outT > T.outSay * 0.6) { const M = this.river.main, L = Math.min(9, 3 + Math.abs(q.st.across)); play.pin(1, M.at(q.st.near + L, 0, 0, _v), 'River', '#8ff0dc'); } else play.pin(1, null);
+    if (live && q.outT > T.outSay * 0.6) play.pin(1, this.river.main.at(q.st.near + 14, 0, 0, _v), 'River', '#8ff0dc'); else play.pin(1, null);
     // the short way, while it can still be taken
     const sf = q.st.s, F = this.river.forkS;
     play.pin(2, live && sf > F - 48 && sf < F + 3 && q.st.way === 0 ? this.mouth : null, 'Short way', '#ffd98a');
     // the other one
-    if (foe && live && Math.abs(g) > 5) play.pin(0, _v.copy(foe.pos).setY(foe.pos.y + 0.6), this.pair ? play.name(1 - this.slot) : this.track ? 'Your best' : 'The pace', this.pair ? play.tint(1 - this.slot) : '#cfeeff'); else play.pin(0, null);
+    if (foe && live && Math.abs(g) > 5 && !(q.outT > T.outSay * 0.6)) play.pin(0, _v.copy(foe.pos).setY(foe.pos.y + 0.6), this.pair ? play.name(1 - this.slot) : this.track ? 'Your best' : 'The pace', this.pair ? play.tint(1 - this.slot) : '#cfeeff'); else play.pin(0, null);
   }
 
   // ---------------------------------------------------------------- what is heard
@@ -418,14 +417,13 @@ export class RiverRace {
     const wide = run && !this.fin[0] ? 6 * q.grip + 17 * clamp(q.slingT / (T.slingFor * 0.5), 0, 1) : 0;
     rig.fov += wide * (1 - Math.exp(-4 * dt));
     rig.distScale = damp(rig.distScale, run && !this.fin[0] ? (q.st.way ? 0.74 : 0.94) : 1, 3, dt);
-    // home: she lets go, and the lens turns round to see who else comes over the line
+    // home: she lets go a little way on, and the lens stays behind the arch, where whoever is second comes past it
     if (this.fin[0] != null) {
       this.watch += dt;
       if (this.tail > 0 && (this.tail -= dt) <= 0) P.auto = { forward: false };
       if (this.watch > 0.7) {
         const M = this.river.main, o = this.view || (this.view = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 58, lambda: 2.2, follow: 2.6 });
-        M.at(27, -2.6, 0.5, o.pos); M.at(1, 0, 0.4, o.look);
-        o.look.lerp(P.pos, 0.6); // (she rests a little way behind the line, with the arch and whoever comes through it at her back)
+        M.at(-8, 1.8, 0.9, o.pos); M.at(4, 0, 0.3, o.look); o.look.lerp(P.pos, 0.4);
         rig.override = o;
       }
     }

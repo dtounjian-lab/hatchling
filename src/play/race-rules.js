@@ -10,13 +10,13 @@ const TRAIL = 18, EVERY = 0.075; // her last second and a bit, for the wake
 
 // What the race knows of one turtle
 export function racer() {
-  const q = { st: {}, dist: 0, had: null, r: 0, grip: 1, outT: 0, out: false, outs: 0, charge: 0, inWake: 0, slingT: 0, slings: 0, sideT: 0, side: 0, sides: 0, shoveT: 0, shove: 0, shoveBy: 0, bumped: 0,
-    squid: 0, catch: 0, speed: 0, fin: null, cuts: 0, loose: 0, clipped: false, trail: [], trailT: 0, trailN: 0 };
+  const q = { st: {}, dist: 0, had: null, r: 0, grip: 1, outT: 0, out: false, outs: 0, charge: 0, inWake: 0, slingT: 0, slings: 0, sideT: 0, side: 0, sides: 0, shoveT: 0, shove: 0,
+    squid: 0, catch: 0, speed: 0, loose: 0, clipped: false, trail: [], trailT: 0, trailN: 0 };
   for (let i = 0; i < TRAIL; i++) q.trail.push(new THREE.Vector3());
   return q;
 }
 export function resetRacer(q, river, pos, dist) {
-  Object.assign(q, { dist, had: null, r: 0, grip: 0, outT: 0, out: false, outs: 0, charge: 0, inWake: 0, slingT: 0, slings: 0, sideT: 0, side: 0, sides: 0, shoveT: 0, shove: 0, bumped: 0, squid: 0, catch: 0, speed: 0, fin: null, cuts: 0, loose: 0, clipped: false, trailT: 0, trailN: 0 });
+  Object.assign(q, { dist, had: null, r: 0, grip: 0, outT: 0, out: false, outs: 0, charge: 0, inWake: 0, slingT: 0, slings: 0, sideT: 0, side: 0, sides: 0, shoveT: 0, shove: 0, squid: 0, catch: 0, speed: 0, loose: 0, clipped: false, trailT: 0, trailN: 0 });
   q.st = {};
   for (const p of q.trail) p.copy(pos);
   river.locate(pos, q.st); q.had = q.st.s;

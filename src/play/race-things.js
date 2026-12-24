@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { std } from '../core/shared.js';
 import { TurtleModel } from '../player/turtleModel.js';
 import { RACE as T } from './tune.js';
-import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
+import { mulberry32, clamp, lerp } from '../core/util.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 
@@ -211,10 +211,10 @@ export class Ink {
 export class Ghost {
   constructor(scene, species) {
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false,
       vertexShader: 'varying vec3 vN, vE; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; vD = length(vE); gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `uniform float uK; varying vec3 vN, vE; varying float vD;
-        void main(){ vec3 n = normalize(vN), e = normalize(vE); float f = 1.0 - abs(dot(n, e)); float a = (0.11 + 0.62 * f * f + 0.10 * max(n.y, 0.0)) * uK * smoothstep(1.5, 4.5, vD) * (0.25 + 0.75 * exp(-vD * 0.022)); gl_FragColor = vec4(vec3(0.62, 0.95, 1.0) * a, a); }`,
+        void main(){ vec3 n = normalize(vN), e = normalize(vE); float f = 1.0 - abs(dot(n, e)); float a = (0.26 + 0.55 * f * f + 0.16 * max(n.y, 0.0)) * uK * smoothstep(1.5, 4.5, vD) * smoothstep(110.0, 50.0, vD); gl_FragColor = vec4(mix(vec3(0.62, 0.90, 0.94), vec3(1.0), 0.35 + 0.65 * f), a); }`, // (white over the water, not added to it: light on bright water is nothing at all)
     });
     this.model = new TurtleModel(species);
     this.pos = new THREE.Vector3(); this.k = 0; this.stroke = 0;
@@ -267,4 +267,3 @@ export class WakeRing {
   }
   hide() { this.on = false; this.el.style.opacity = 0; }
 }
-export { smoothstep };
