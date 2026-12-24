@@ -1,7 +1,7 @@
 // III Breaking the Surf, IV Growing Up, V The Gathering, VI Finding a Mate, VII The Journey Home.
 import * as THREE from 'three';
 import { Chapter, spawnSibling, updateRunner } from './base.js';
-import { groundHeight, WORLD, ZONES, zoneIndexAt, siteMask, WRECK_SITE } from '../world/terrain.js';
+import { groundHeight, WORLD, ZONES, zoneIndexAt, siteMask, WRECK_SITE, TRENCH } from '../world/terrain.js';
 import { surfaceHeight, surfEnvelope, surfPhase } from '../world/water.js';
 import { MOMENT } from '../world/ephemeris.js';
 import { TurtleModel } from '../player/turtleModel.js';
@@ -234,6 +234,19 @@ export class Growing extends Chapter {
         obj = `Eat  ·  about ${meals} more ${meals === 1 ? 'meal' : 'meals'} here, then head for ${ZONES[Math.min(4, zk + 1)].name}`;
       }
       G.ui.compass(null);
+    }
+    // the beautiful surprise of this chapter: out past the weed a trench full of glowing jellyfish leads down
+    // to a wreck. Until she has found it, the compass says so (eating and growing go on as before)
+    {
+      const H = G.hunt;
+      if (H && H.wreck && H.wreck.ready && H.state === 'idle' && zi === 2 && g >= 0.28 && g < 0.999) {
+        const inTrench = (G.atmos.gloom || 0) > 0.2 || siteMask(P.pos.x, P.pos.z) > 0.5;
+        const tx = inTrench ? WRECK_SITE.x : TRENCH.pts[0][0], tz = inTrench ? WRECK_SITE.z : TRENCH.pts[0][1];
+        obj = inTrench ? 'Follow the river of jellyfish' : 'Something glows beyond the weed. Find the trench';
+        const ang = Math.atan2(tx - P.pos.x, tz - P.pos.z);
+        G.ui.compass(-wrapAngle(ang - P.yaw), `${inTrench ? 'The wreck' : 'The trench'}  ·  ${Math.round(Math.hypot(tx - P.pos.x, tz - P.pos.z) * 0.9)} m`);
+      }
+      if (!this.trenchSeen && (G.atmos.gloom || 0) > 0.35) { this.trenchSeen = true; G.ui.banner('The Jellyfish Trench', 'A river of light runs down into the dark'); }
     }
     G.ui.setObjective(obj);
     this.updateGhostNet(dt, zi);

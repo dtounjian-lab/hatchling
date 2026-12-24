@@ -179,7 +179,10 @@ export class WreckHunt {
     this.choirBase = base;
     this.choir = [0, 1, 2, 3, 4].map((n) => {
       const a = (n / 5) * TAU;
-      return { note: n, home: base.clone().add(new THREE.Vector3(Math.cos(a) * 2.6, Math.sin(a * 2) * 0.5, Math.sin(a) * 2.6)), pos: base.clone(), flash: 0, cool: 0, k: -1 };
+      const home = base.clone().add(new THREE.Vector3(Math.cos(a) * 2.8, Math.sin(a * 2) * 0.6, Math.sin(a) * 2.8));
+      // (pulled in toward the middle wherever the ring would touch a plate)
+      if (W.clearCamera) W.clearCamera(base, home, home, 0.9);
+      return { note: n, home, pos: home.clone(), flash: 0, cool: 0, sw: null };
     });
     this.makeChoir();
     if (!quiet) {
@@ -192,43 +195,39 @@ export class WreckHunt {
 
   playSong(delay = 0) {
     const A = this.game.audio;
-    this.song.forEach((n, k) => this.game.later(delay + k * 0.55, () => { A.note && A.note(n, 0.16); const c = this.choir[n]; if (c) { c.flash = 1; if (this.choirSwarm && c.k >= 0 && this.game.jellies.touch) this.game.jellies.touch(this.choirSwarm.index * 1024 + c.k); } }));
+    this.song.forEach((n, k) => this.game.later(delay + k * 0.55, () => { A.note && A.note(n, 0.16); const c = this.choir[n]; if (c) { c.flash = 1; this.touchChoir(c); } }));
   }
 
-  // five jellies, one per note: a small swarm of the jellyfish module's own animals (the biggest sings lowest),
-  // each wreathed in motes of its note's color. Without that module the motes alone stand in.
+  // five jellies, one per note, each a still swarm of one from the jellyfish module (the biggest sings lowest),
+  // wreathed in motes of her note's color. Without that module the motes alone stand in.
   makeChoir() {
-    const J = this.game.jellies, b = this.choirBase;
-    this.choirSwarm = null;
-    if (!J || !J.addSwarm) return;
-    try {
-      this.choirSwarm = J.addSwarm({ kind: 'moon', count: 5, center: [b.x, b.z], radius: 2.6, depth: [b.y - 0.7, b.y + 0.7], scale: [1.5, 2.6], glow: 1, seed: 4242, speed: 0 });
-    } catch (e) { this.choirSwarm = null; }
+    const J = this.game.jellies;
+    for (const c of this.choir) {
+      c.sw = null;
+      if (!J || !J.addSwarm) continue;
+      try {
+        const sc = 2.5 - 0.3 * c.note;
+        c.sw = J.addSwarm({ kind: 'moon', count: 1, center: [c.home.x, c.home.z], radius: 0.01, depth: [c.home.y, c.home.y], scale: [sc, sc], glow: 1, seed: 4242 + c.note, speed: 1, still: true });
+      } catch (e) { c.sw = null; }
+    }
   }
 
-  // where each singer is this frame, and which animal of the swarm she is
+  // where each singer is this frame
   placeChoir(t) {
-    const sw = this.choirSwarm;
-    if (sw && sw.pos && sw.pos.length >= 15 && !this.choirOrder) {
-      const sc = sw.scale && sw.scale.length >= 5 ? Array.from({ length: 5 }, (_, k) => sw.scale[k]) : null;
-      // (biggest first: note 0 is the lowest)
-      this.choirOrder = [0, 1, 2, 3, 4].sort((a, c) => (sc ? sc[c] - sc[a] : a - c));
-    }
     for (const c of this.choir) {
-      const k = this.choirOrder ? this.choirOrder[c.note] : -1;
-      const x = k >= 0 ? sw.pos[k * 3] : NaN, y = k >= 0 ? sw.pos[k * 3 + 1] : NaN, z = k >= 0 ? sw.pos[k * 3 + 2] : NaN;
-      c.k = k;
-      if (k >= 0 && isFinite(x + y + z) && (x !== 0 || z !== 0)) c.pos.set(x, y, z);
+      const p = c.sw && c.sw.pos;
+      if (p && p.length >= 3 && isFinite(p[0] + p[1] + p[2]) && (p[0] !== 0 || p[2] !== 0)) c.pos.set(p[0], p[1], p[2]);
       else { c.pos.copy(c.home); c.pos.y += Math.sin(t * 0.7 + c.note * 1.3) * 0.35; }
     }
   }
+  touchChoir(c) { const J = this.game.jellies; if (c && c.sw && J && J.touch) J.touch(c.sw.index * 1024); }
 
   sing(n, fromNet = false) {
     const G = this.game, c = this.choir[n];
     if (!c || this.state !== 'song') return;
     c.flash = 1; c.cool = 0.9;
     G.audio.note && G.audio.note(n, 0.22);
-    if (this.choirSwarm && c.k >= 0 && G.jellies.touch) G.jellies.touch(this.choirSwarm.index * 1024 + c.k);
+    this.touchChoir(c);
     G.particles.glow.burst(c.pos, 10, 1.2, 1.2, 0.1, new THREE.Color(NOTE_COLORS[n]));
     if (!fromNet && G.net.active) G.net.event('note', { n });
     if (n === this.song[this.songAt]) {
@@ -416,7 +415,7 @@ export class WreckHunt {
     document.body.appendChild(d);
     const m = (this.mapEl = document.createElement('div'));
     m.className = 'hunt-map hidden';
-    m.innerHTML = '<canvas width="1120" height="420"></canvas><div class="hunt-map-foot">Every cross is a place something could lie · M closes the chart</div>';
+    m.innerHTML = '<div class="hunt-map-head">The freighter, cut down her middle · bow to the left</div><canvas width="1120" height="420"></canvas><div class="hunt-map-foot">Every cross is a place something could lie · M closes the chart</div>';
     document.body.appendChild(m);
     this.canvas = m.querySelector('canvas');
   }
@@ -479,7 +478,6 @@ export class WreckHunt {
 
   reset() {
     for (const it of this.items) if (it.mesh) this.group.remove(it.mesh);
-    this.choirSwarm = null; this.choirOrder = null;
     if (this.prize) { this.group.remove(this.prize); this.prize = null; }
     this.items = []; this.choir = []; this.found.clear(); this.state = 'idle'; this.doorK = 0;
     if (this.wreck && this.wreck.setDoor) this.wreck.setDoor(0);

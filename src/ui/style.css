@@ -258,7 +258,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .coop-pop.key-tag { font-family: var(--ui); font-size: 15px; font-weight: 600; color: #062019; background: #f4e6bd; border-radius: 8px; padding: 5px 10px; text-shadow: none; box-shadow: 0 4px 18px rgba(0,0,0,0.4); transition: opacity 0.4s; }
 
 /* ---- the freighter: the bosun's list (bottom left) and the chart (M) */
-.hunt { position: fixed; left: 28px; bottom: 96px; z-index: 12; width: 300px; padding: 12px 14px; border-radius: 14px; background: rgba(6,20,28,0.42); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; color: var(--ink); }
+.hunt { position: fixed; left: 28px; top: 168px; z-index: 12; width: 290px; padding: 12px 14px; border-radius: 14px; background: rgba(6,20,28,0.42); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; color: var(--ink); }
 .hunt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .hunt-title { font-family: var(--display); font-size: 16px; color: var(--moon); }
 .hunt-pips { display: flex; gap: 5px; }
@@ -279,3 +279,4 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .photo-bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 20; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; max-width: 92vw; padding: 9px 18px; border-radius: 999px; background: rgba(6,18,26,0.5); border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-dim); pointer-events: none; }
 .photo-bar em { font-family: var(--display); font-style: normal; font-size: 14px; color: #f4e6bd; }
 .photo-bar b { color: var(--ink); font-weight: 500; }
+.hunt-map-head { margin-bottom: 8px; text-align: center; font-family: var(--display); font-size: 17px; color: #f4e6bd; }

@@ -22,6 +22,7 @@ export class CameraRig {
     this.distScale = 1;
     this.view = 'third'; // 'third' | 'first'
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
+    this.tight = false;
     this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
   }
 
@@ -127,6 +128,8 @@ export class CameraRig {
 
     // (and after the smoothing too: a lens that lags behind a turn must not be left inside a wall)
     if (this.solid && !this.noClip && player.mode === 'swim' && !(this.override && this.blend > 0.5)) this.solid(player.pos, this.pos, this.pos);
+    // (squeezed against her by a wall, the lens would sit inside her shell: tell her to hide her own body, as in first person)
+    { const near = this.pos.distanceTo(player.pos) < player.size * 0.8 && player.mode === 'swim' && this.view !== 'first'; this.tight = near ? true : this.tight && this.pos.distanceTo(player.pos) < player.size * 1.05; }
     // hard constraints: never inside the ground; stay on the player's side of the surface
     const gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
     if (this.pos.y < gh) this.pos.y = gh;
