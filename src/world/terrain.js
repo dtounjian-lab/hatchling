@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { std, GLSL_SWASH, GLSL_NOISE } from '../core/shared.js';
 import { SAND, GLSL_SAND, sandMeso } from './sand.js';
-import { fbm2, ridged2, smoothstep, clamp } from '../core/util.js';
+import { fbm2, ridged2, smoothstep, clamp, lerp } from '../core/util.js';
 
 export const WORLD = {
   nest: new THREE.Vector3(0, 0, 58),
@@ -32,6 +32,67 @@ export function zoneIndexAt(z, y = 0) {
   if (z > -720) return 2;
   if (z > -1050) return y < -95 ? 4 : 3;
   return 4;
+}
+
+// ---- the wreck site: a scour basin at the shelf edge with a freighter in it, and the trench that leads there.
+// The trench is the dark stretch (glowing jellyfish light the way); it opens onto the basin, where the sun
+// comes down in shafts on the ship. Everything that places things on the seabed asks siteMask() first.
+export const WRECK_SITE = { x: 64, z: -668, floor: -33.5, yaw: 0.95, list: 0.157, r: 42 };
+export const TRENCH = { pts: [[-46, -536], [-36, -560], [-14, -584], [6, -604], [16, -628], [30, -648]], half: 7.5, wall: 8, floor0: -27, floor1: -36 };
+const _tr = { d: 0, t: 0 };
+function trenchDist(x, z) {
+  const P = TRENCH.pts;
+  let best = 1e9, bt = 0, acc = 0;
+  if (!TRENCH.len) { let t = 0; for (let i = 0; i < P.length - 1; i++) t += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); TRENCH.len = t; }
+  const total = TRENCH.len;
+  for (let i = 0; i < P.length - 1; i++) {
+    const ax = P[i][0], az = P[i][1], bx = P[i + 1][0], bz = P[i + 1][1];
+    const L = Math.hypot(bx - ax, bz - az);
+    const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (L * L)));
+    const d = Math.hypot(x - (ax + (bx - ax) * u), z - (az + (bz - az) * u));
+    if (d < best) { best = d; bt = (acc + u * L) / total; }
+    acc += L;
+  }
+  _tr.d = best; _tr.t = bt;
+  return _tr;
+}
+// 0 outside, 1 inside the basin or the trench (with a soft edge): keep kelp, reef dressing and food out of here
+export function siteMask(x, z) {
+  if (z > -500 || z < -760 || x < -90 || x > 150) return 0;
+  const b = smoothstep(WRECK_SITE.r + 14, WRECK_SITE.r, Math.hypot(x - WRECK_SITE.x, z - WRECK_SITE.z));
+  const t = smoothstep(TRENCH.half + TRENCH.wall + 3, TRENCH.half + 2, trenchDist(x, z).d);
+  return Math.max(b, t);
+}
+// How far along the trench (0 at its mouth, 1 where it opens on the basin) and how deep inside it a point is:
+// 0 in open water, toward 1 down between the walls. The light and the fog follow this.
+export function gloomAt(x, y, z) {
+  if (z > -510 || z < -670 || x < -80 || x > 60) return 0;
+  const tr = trenchDist(x, z);
+  const inside = smoothstep(TRENCH.half + TRENCH.wall, TRENCH.half * 0.6, tr.d);
+  const ends = smoothstep(0, 0.14, tr.t) * (1 - smoothstep(0.86, 1, tr.t));
+  const rim = lerp(-21, -25, tr.t);
+  return inside * ends * smoothstep(rim + 1, rim - 5, y);
+}
+function siteCarve(x, z, h) {
+  if (z > -500 || z < -760 || x < -90 || x > 150) return h;
+  const S = WRECK_SITE;
+  const db = Math.hypot(x - S.x, z - S.z);
+  // the trench: steep rock walls, a sand floor that slopes down toward the ship
+  const tr = trenchDist(x, z);
+  const wob = 1 + 0.22 * Math.sin(x * 0.21 + z * 0.13) + 0.12 * Math.sin(z * 0.47 - x * 0.31);
+  const kt = smoothstep(TRENCH.half * wob + TRENCH.wall, TRENCH.half * wob, tr.d) * smoothstep(-0.02, 0.1, tr.t);
+  if (kt > 0) {
+    const fl = lerp(TRENCH.floor0, TRENCH.floor1, tr.t) + 0.5 * Math.sin(x * 0.4) * Math.sin(z * 0.37);
+    h = Math.min(h, lerp(h, fl, kt));
+  }
+  // the basin: scoured around the hull, sand banked a little against it
+  const kb = smoothstep(S.r + 16, S.r - 4, db);
+  if (kb > 0) {
+    const fl = S.floor + 0.35 * Math.sin(x * 0.23 + 1.3) * Math.sin(z * 0.19) + 2.2 * smoothstep(S.r - 16, S.r + 10, db);
+    h = lerp(h, Math.min(h, fl), kb);
+    if (db < S.r) h = Math.min(h, fl);
+  }
+  return h;
 }
 
 // Depth profile keypoints (z, height), sorted by descending z.
@@ -95,6 +156,7 @@ export function groundHeight(x, z) {
   const dx = x - WORLD.nest.x, dz = z - WORLD.nest.z;
   const d2 = dx * dx + dz * dz;
   h -= 0.22 * Math.exp(-d2 / 2.2) - 0.06 * Math.exp(-Math.pow(Math.sqrt(d2) - 1.9, 2) / 0.5);
+  h = siteCarve(x, z, h);
   // side walls underwater
   const ax = Math.abs(x);
   const wall = smoothstep(170, 270, ax);
@@ -135,6 +197,7 @@ export function beachY(x, z) {
 
 // ---------------------------------------------------------------- material
 const FX0 = -72, FX1 = 72, FZ0 = -64, FZ1 = 112, FCELL = 0.5;
+const SX0 = -84, SX1 = 140, SZ0 = -748, SZ1 = -524; // the wreck site's finer grid (about 1.1 per cell)
 
 const FRAG_HEAD = /* glsl */ `
   #define SAND_TEX(t, uvw, dx, dy) textureGrad(t, uvw, dx, dy)
@@ -369,12 +432,15 @@ export function createTerrain(scene) {
   const sink = (x, z) => {
     const inX = smoothstep(FX1, FX1 - 6, Math.abs(x));
     const inZ = smoothstep(FZ0, FZ0 + 6, z) * smoothstep(FZ1, FZ1 - 6, z);
-    return inX * inZ * 0.35;
+    // (and under the finer mesh that carries the trench walls and the wreck basin)
+    const sX = smoothstep(SX0, SX0 + 8, x) * smoothstep(SX1, SX1 - 8, x), sZ = smoothstep(SZ0, SZ0 + 8, z) * smoothstep(SZ1, SZ1 - 8, z);
+    return inX * inZ * 0.35 + sX * sZ * 1.2;
   };
   const coarse = new THREE.Mesh(buildGrid(-330, 330, -1460, 170, 165, 408, sink), mat);
   const fine = new THREE.Mesh(buildGrid(FX0, FX1, FZ0, FZ1, 288, 352), mat);
-  coarse.matrixAutoUpdate = fine.matrixAutoUpdate = false;
-  group.add(coarse, fine);
+  const site = new THREE.Mesh(buildGrid(SX0, SX1, SZ0, SZ1, 208, 208), mat);
+  coarse.matrixAutoUpdate = fine.matrixAutoUpdate = site.matrixAutoUpdate = false;
+  group.add(coarse, fine, site);
 
   // ---- the near-field patch: two nested displaced grids that follow her
   const macro = macroTexture();

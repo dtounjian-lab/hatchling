@@ -25,6 +25,12 @@ export const SPOTS = {
   reefBelow: { ch: 3, day: 1, pos: [4, -5, -140], yaw: Math.PI, pitch: 0.55, mode: 'swim', growth: 0.3 },
   sunset: { ch: 6, day: 0.4, pos: [0, -0.4, -260], yaw: Math.PI, pitch: 0.15, mode: 'swim', growth: 1 },
   deep: { ch: 3, day: 1, pos: [-30, -125, -1180], yaw: Math.PI, pitch: -0.15, mode: 'swim', growth: 0.9 },
+  // the wreck site: the trench mouth, inside the trench, where it opens on the basin, and over the ship
+  trenchMouth: { ch: 3, day: 1, pos: [-52, -19, -524], yaw: Math.PI * 0.9, pitch: -0.25, mode: 'swim', growth: 0.6 },
+  trench: { ch: 3, day: 1, pos: [-14, -31, -584], yaw: Math.PI * 0.72, pitch: 0.0, mode: 'swim', growth: 0.6 },
+  trenchEnd: { ch: 3, day: 1, pos: [22, -33, -638], yaw: Math.PI * 0.75, pitch: 0.08, mode: 'swim', growth: 0.6 },
+  wreckWide: { ch: 3, day: 1, pos: [20, -20, -640], yaw: Math.PI * 0.7, pitch: -0.22, mode: 'swim', growth: 0.7 },
+  wreckDeck: { ch: 3, day: 1, pos: [64, -16, -640], yaw: Math.PI, pitch: -0.35, mode: 'swim', growth: 0.7 },
   // extra views used while tuning
   surfBeach: { ch: 2, day: 0.35, pos: [3, -0.3, -18], yaw: 0, pitch: 0.12, mode: 'swim', growth: 0.15 },
   openSea: { ch: 3, day: 1, pos: [0, -0.3, -560], yaw: Math.PI * 0.75, pitch: 0.1, mode: 'swim', growth: 0.8 },
