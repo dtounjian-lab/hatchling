@@ -1,0 +1,345 @@
+{
+ "note": "Every third-party source used by tools/assets. All CC0. fetch_sources.py downloads them into assets_src/ (gitignored).",
+ "textures": {
+  "ambientcg": [
+   {
+    "id": "Ground060",
+    "files": [
+     "4K-JPG",
+     "2K-PNG"
+    ]
+   },
+   {
+    "id": "Ground055S",
+    "files": [
+     "4K-JPG",
+     "2K-PNG"
+    ]
+   }
+  ],
+  "polyhaven": [
+   {
+    "id": "shell_floor_01",
+    "res": "4k"
+   },
+   {
+    "id": "damp_beach_sand",
+    "res": "4k"
+   },
+   {
+    "id": "seaside_rock",
+    "res": "4k"
+   },
+   {
+    "id": "rock_2",
+    "res": "4k"
+   },
+   {
+    "id": "rough_wood",
+    "res": "4k"
+   },
+   {
+    "id": "wood_planks_grey",
+    "res": "4k"
+   },
+   {
+    "id": "palm_tree_bark",
+    "res": "4k"
+   }
+  ]
+ },
+ "models": {
+  "polyhaven": [
+   {
+    "id": "namaqualand_boulder_05",
+    "res": "2k",
+    "used_by": "rock_a",
+    "shipped": true
+   },
+   {
+    "id": "namaqualand_boulders_01",
+    "res": "2k",
+    "used_by": "rock_b",
+    "shipped": true
+   },
+   {
+    "id": "namaqualand_boulder_06",
+    "res": "2k",
+    "used_by": "rock_c",
+    "shipped": true
+   },
+   {
+    "id": "namaqualand_boulder_04",
+    "res": "2k",
+    "used_by": "rock_alt_boulder_04",
+    "shipped": false
+   },
+   {
+    "id": "dead_quiver_branch_01",
+    "res": "2k",
+    "used_by": "driftwood_a",
+    "shipped": true
+   },
+   {
+    "id": "dead_tree_trunk_02",
+    "res": "2k",
+    "used_by": "driftwood_b",
+    "shipped": true
+   },
+   {
+    "id": "dead_quiver_branch_02",
+    "res": "2k",
+    "used_by": "driftwood_c",
+    "shipped": true
+   },
+   {
+    "id": "lambis_shell",
+    "res": "2k",
+    "used_by": "shell_spider_conch",
+    "shipped": true
+   }
+  ],
+  "smithsonian": [
+   {
+    "used_by": "shell_crown_conch",
+    "shipped": true,
+    "dest": "assets_src/models/si/shell_crown_conch/Melongena_-Rexmela-_corona_corona-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:86d47c75-f311-466e-823b-98610d132007/resources/Melongena_-Rexmela-_corona_corona-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_11876013",
+    "package": "3d_package:86d47c75-f311-466e-823b-98610d132007",
+    "license": "CC0",
+    "name": "Melongena (Rexmela) corona corona (Gmelin, 1791)"
+   },
+   {
+    "used_by": "shell_junonia",
+    "shipped": true,
+    "dest": "assets_src/models/si/shell_junonia/Scaphella_junonia-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:cdc9810f-2a5a-4a53-98ab-dfc3b6c90d42/resources/Scaphella_junonia-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_14322238",
+    "package": "3d_package:cdc9810f-2a5a-4a53-98ab-dfc3b6c90d42",
+    "license": "CC0",
+    "name": "Scaphella junonia Shaw, 1808"
+   },
+   {
+    "used_by": "shell_thorny_oyster",
+    "shipped": true,
+    "dest": "assets_src/models/si/shell_thorny_oyster/Spondylus_americanus-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:05b86c6e-788c-4517-9702-bb01d292d990/resources/Spondylus_americanus-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_535560",
+    "package": "3d_package:05b86c6e-788c-4517-9702-bb01d292d990",
+    "license": "CC0",
+    "name": "Spondylus americanus Hermann, 1781"
+   },
+   {
+    "used_by": "shell_scallop",
+    "shipped": true,
+    "dest": "assets_src/models/si/shell_scallop/Mimachlamys_senatoria_crassicostata-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:5dbe459a-4a41-4ac7-b6c1-6de34ba0d907/resources/Mimachlamys_senatoria_crassicostata-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_12899265",
+    "package": "3d_package:5dbe459a-4a41-4ac7-b6c1-6de34ba0d907",
+    "license": "CC0",
+    "name": "Mimachlamys senatoria crassicostata"
+   },
+   {
+    "used_by": "shell_scallop_b",
+    "shipped": true,
+    "dest": "assets_src/models/si/shell_scallop_b/Mimachlamys_asperrima-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:407a5ff5-c40b-414b-babc-39b51f7692cb/resources/Mimachlamys_asperrima-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_16888222",
+    "package": "3d_package:407a5ff5-c40b-414b-babc-39b51f7692cb",
+    "license": "CC0",
+    "name": "Chlamys australis"
+   },
+   {
+    "used_by": "shell_cockle",
+    "shipped": true,
+    "dest": "assets_src/models/si/shell_cockle/Cardium_costatum-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:eec586cd-ac2e-49fb-b11a-e566545eeea0/resources/Cardium_costatum-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_13405374",
+    "package": "3d_package:eec586cd-ac2e-49fb-b11a-e566545eeea0",
+    "license": "CC0",
+    "name": "Cardium costatum Linnaeus"
+   },
+   {
+    "used_by": "shell_olive",
+    "shipped": true,
+    "dest": "assets_src/models/si/shell_olive/Oliva_porphyria-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:f6b58975-1b39-4b7a-b65d-35f774065ef5/resources/Oliva_porphyria-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_536345",
+    "package": "3d_package:f6b58975-1b39-4b7a-b65d-35f774065ef5",
+    "license": "CC0",
+    "name": "Oliva porphyria (Linnaeus, 1758)"
+   },
+   {
+    "used_by": "shell_sand_dollar",
+    "shipped": true,
+    "dest": "assets_src/models/si/sand_dollar/Rotula_deciesdigitata-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:86c2ccf4-2f29-4c1c-845d-42ee8f92eec5/resources/Rotula_deciesdigitata-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_904429",
+    "package": "3d_package:86c2ccf4-2f29-4c1c-845d-42ee8f92eec5",
+    "license": "CC0",
+    "name": "Rotula deciesdigitata (Leske, 1778)"
+   },
+   {
+    "used_by": "shell_starfish",
+    "shipped": true,
+    "dest": "assets_src/models/si/starfish/Goniaster_tessellatus-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:3ee61b79-2c99-425e-9d81-1b5f8da4c71f/resources/Goniaster_tessellatus-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_351711",
+    "package": "3d_package:3ee61b79-2c99-425e-9d81-1b5f8da4c71f",
+    "license": "CC0",
+    "name": "Goniaster tessellatus (Lamarck, 1816)"
+   },
+   {
+    "used_by": "shell_sea_biscuit",
+    "shipped": true,
+    "dest": "assets_src/models/si/urchin_heart/Plagiobrissus_grandis-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:016da88d-1ec4-4df4-a72f-e3557131ec7a/resources/Plagiobrissus_grandis-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_364554",
+    "package": "3d_package:016da88d-1ec4-4df4-a72f-e3557131ec7a",
+    "license": "CC0",
+    "name": "Plagiobrissus grandis (Gmelin)"
+   },
+   {
+    "used_by": "coral_brain",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_brain_b/usnm_1137708-100k-4096_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:73f73a61-1b87-4dfd-a031-619778b826c0/resources/usnm_1137708-100k-4096_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_962463",
+    "package": "3d_package:73f73a61-1b87-4dfd-a031-619778b826c0",
+    "license": "CC0",
+    "name": "Diploria strigosa (Dana, 1846)"
+   },
+   {
+    "used_by": "coral_brain_b",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_brain/usnm_74947-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:87738412-3acd-45d1-bff4-3ab67093470e/resources/usnm_74947-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_46797",
+    "package": "3d_package:87738412-3acd-45d1-bff4-3ab67093470e",
+    "license": "CC0",
+    "name": "Diploria labyrinthiformis (Linnaeus, 1758)"
+   },
+   {
+    "used_by": "coral_maze",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_maze/usnm_1174917-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:74dc5709-1808-4de3-bce5-bb9be8573d42/resources/usnm_1174917-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_10197893",
+    "package": "3d_package:74dc5709-1808-4de3-bce5-bb9be8573d42",
+    "license": "CC0",
+    "name": "Meandrina meandrites (Linnaeus, 1758)"
+   },
+   {
+    "used_by": "coral_staghorn",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_staghorn_b/usnm_1171477-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:31d1de41-2c76-46bd-8484-afb32e969431/resources/usnm_1171477-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_10166790",
+    "package": "3d_package:31d1de41-2c76-46bd-8484-afb32e969431",
+    "license": "CC0",
+    "name": "Acropora cervicornis (Lamarck, 1816)"
+   },
+   {
+    "used_by": "coral_staghorn_b",
+    "shipped": false,
+    "dest": "assets_src/models/si/coral_staghorn/Acropora_cervicornis-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:8e3e67d1-591a-4488-b437-dee35e796d9e/resources/Acropora_cervicornis-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_10844",
+    "package": "3d_package:8e3e67d1-591a-4488-b437-dee35e796d9e",
+    "license": "CC0",
+    "name": "Acropora cervicornis (Lamarck, 1816)"
+   },
+   {
+    "used_by": "coral_elkhorn",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_elkhorn/usnm_3968-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:6fd30c79-3345-4d06-b27c-99d5b320ce5f/resources/usnm_3968-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_18131",
+    "package": "3d_package:6fd30c79-3345-4d06-b27c-99d5b320ce5f",
+    "license": "CC0",
+    "name": "Acropora palmata (Lamarck, 1816)"
+   },
+   {
+    "used_by": "coral_fire",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_fire/usnm_1494038-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:92c491e7-d31d-403d-b091-316d45dfbc2c/resources/usnm_1494038-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_14138516",
+    "package": "3d_package:92c491e7-d31d-403d-b091-316d45dfbc2c",
+    "license": "CC0",
+    "name": "Millepora alcicornis Linnaeus, 1758"
+   },
+   {
+    "used_by": "coral_lettuce",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_lettuce/Agaricia_lamarcki-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:ec2c0385-05c2-4591-9550-6e7a810b5d9f/resources/Agaricia_lamarcki-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_22733",
+    "package": "3d_package:ec2c0385-05c2-4591-9550-6e7a810b5d9f",
+    "license": "CC0",
+    "name": "Agaricia lamarcki Milne Edwards & Haime, 1851"
+   },
+   {
+    "used_by": "coral_pencil",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_pencil/Madracis_auretenra-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:66a50976-d9dc-4e7b-83a8-b9865f9ef50b/resources/Madracis_auretenra-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_914049",
+    "package": "3d_package:66a50976-d9dc-4e7b-83a8-b9865f9ef50b",
+    "license": "CC0",
+    "name": "Madracis auretenra Locke et al., 2007"
+   },
+   {
+    "used_by": "coral_star",
+    "shipped": true,
+    "dest": "assets_src/models/si/coral_star/Orbicella_hispidula-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:65ac86b2-69f8-4e06-81cd-9a23ee17b92c/resources/Orbicella_hispidula-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_18228",
+    "package": "3d_package:65ac86b2-69f8-4e06-81cd-9a23ee17b92c",
+    "license": "CC0",
+    "name": "Orbicella hispidula Verrill, 1901"
+   },
+   {
+    "used_by": "coral_fused_staghorn",
+    "shipped": false,
+    "dest": "assets_src/models/si/coral_prolifera/usnm_1149322-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:0124ceca-2430-4b1c-b5e0-3f9ba32815fe/resources/usnm_1149322-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_9333269",
+    "package": "3d_package:0124ceca-2430-4b1c-b5e0-3f9ba32815fe",
+    "license": "CC0",
+    "name": "Acropora prolifera (Lamarck, 1816)"
+   },
+   {
+    "used_by": "sponge_a",
+    "shipped": false,
+    "dest": "assets_src/models/si/sponge_b/Spongia_graminea_tampa-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:89605c8a-2341-4e46-9868-95ad6f1c9bf4/resources/Spongia_graminea_tampa-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_582717",
+    "package": "3d_package:89605c8a-2341-4e46-9868-95ad6f1c9bf4",
+    "license": "CC0",
+    "name": "Spongia graminea tampa de Laubenfels & Storr, 1958"
+   },
+   {
+    "used_by": "horseshoe_crab",
+    "shipped": true,
+    "dest": "assets_src/models/si/horseshoe_crab/Limulus_polyphemus-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:22d816a4-aaf6-4b3d-9ea6-283c41daa987/resources/Limulus_polyphemus-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_15653359",
+    "package": "3d_package:22d816a4-aaf6-4b3d-9ea6-283c41daa987",
+    "license": "CC0",
+    "name": "Limulus polyphemus (Linnaeus, 1758)"
+   },
+   {
+    "used_by": "crab_lady",
+    "shipped": true,
+    "dest": "assets_src/models/si/crab_lady/Ovalipes_ocellatus-100k-2048_std_draco.glb",
+    "url": "https://3d-api.si.edu/content/document/3d_package:3635a529-88ed-44c8-9554-2b80e813a5f7/resources/Ovalipes_ocellatus-100k-2048_std_draco.glb",
+    "record": "edanmdm:nmnhinvertebratezoology_17124155",
+    "package": "3d_package:3635a529-88ed-44c8-9554-2b80e813a5f7",
+    "license": "CC0",
+    "name": "Ovalipes ocellatus (Herbst, 1799)"
+   }
+  ]
+ }
+}

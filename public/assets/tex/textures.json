@@ -1,0 +1,482 @@
+{
+ "sand_fine": {
+  "source": "ambientCG Ground060",
+  "size_px": 2048,
+  "tile_m": 1.6,
+  "tile_note": "estimated, source gives no size",
+  "col_mean_src_srgb": [
+   169,
+   165,
+   141
+  ],
+  "col_gain_linear": [
+   1.4473,
+   1.3572,
+   1.4641
+  ],
+  "col_mean_srgb": [
+   200,
+   189,
+   168
+  ],
+  "nor_encoding": "webp lossy q95, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   1.47,
+   6.91
+  ],
+  "nor_mean_rgb": [
+   127.5,
+   127.6,
+   253.9
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.509,
+  "height_src_range": [
+   0.064,
+   0.8529
+  ],
+  "height_src_span": 0.789,
+  "disp_scale_stated_m": null,
+  "relief_m_suggested": 0.003,
+  "gl_check_corr_rx_gy": [
+   0.96,
+   0.96
+  ],
+  "arh_rms_err_0_255": [
+   1.65,
+   1.27,
+   1.57
+  ],
+  "rough_mean": 0.9,
+  "bytes": {
+   "col": 855378,
+   "nor": 574262,
+   "arh": 252542
+  }
+ },
+ "sand_shelly": {
+  "source": "Poly Haven shell_floor_01",
+  "size_px": 2048,
+  "tile_m": 3.0,
+  "tile_note": "stated by source",
+  "col_mean_src_srgb": [
+   149,
+   136,
+   120
+  ],
+  "col_gain_linear": [
+   1.4482,
+   1.4852,
+   1.4613
+  ],
+  "col_mean_srgb": [
+   176,
+   163,
+   143
+  ],
+  "nor_encoding": "webp lossy q78, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   9.03,
+   31.7
+  ],
+  "nor_mean_rgb": [
+   127.6,
+   127.7,
+   238.8
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.965,
+  "height_src_range": [
+   0.0402,
+   0.8824
+  ],
+  "height_src_span": 0.8422,
+  "disp_scale_stated_m": 0.01,
+  "relief_m_suggested": 0.012,
+  "gl_check_corr_rx_gy": [
+   0.89,
+   0.87
+  ],
+  "arh_rms_err_0_255": [
+   13.43,
+   4.54,
+   6.16
+  ],
+  "rough_mean": 0.965,
+  "bytes": {
+   "col": 1733038,
+   "nor": 1633422,
+   "arh": 888520
+  }
+ },
+ "sand_wet": {
+  "source": "Poly Haven damp_beach_sand",
+  "size_px": 2048,
+  "tile_m": 2.0,
+  "tile_note": "stated by source",
+  "col_mean_src_srgb": [
+   109,
+   97,
+   77
+  ],
+  "col_gain_linear": [
+   1.2757,
+   1.3067,
+   1.4641
+  ],
+  "col_mean_srgb": [
+   122,
+   110,
+   93
+  ],
+  "nor_encoding": "webp lossy q95, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   1.95,
+   6.62
+  ],
+  "nor_mean_rgb": [
+   127.5,
+   127.5,
+   253.0
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.942,
+  "height_src_range": [
+   0.3217,
+   0.5609
+  ],
+  "height_src_span": 0.2392,
+  "disp_scale_stated_m": 0.01,
+  "relief_m_suggested": 0.004,
+  "gl_check_corr_rx_gy": [
+   0.79,
+   0.8
+  ],
+  "arh_rms_err_0_255": [
+   10.4,
+   4.81,
+   5.11
+  ],
+  "rough_mean": 0.942,
+  "bytes": {
+   "col": 1391350,
+   "nor": 1550094,
+   "arh": 714516
+  }
+ },
+ "sand_ripple": {
+  "source": "ambientCG Ground055S",
+  "size_px": 2048,
+  "tile_m": 1.5,
+  "tile_note": "stated by source",
+  "col_mean_src_srgb": [
+   160,
+   152,
+   130
+  ],
+  "col_gain_linear": [
+   1.5274,
+   1.506,
+   1.6333
+  ],
+  "col_mean_srgb": [
+   194,
+   183,
+   163
+  ],
+  "nor_encoding": "webp lossy q95, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   3.33,
+   10.38
+  ],
+  "nor_mean_rgb": [
+   127.5,
+   127.6,
+   250.8
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.558,
+  "height_src_range": [
+   0.1245,
+   0.81
+  ],
+  "height_src_span": 0.6855,
+  "disp_scale_stated_m": null,
+  "relief_m_suggested": 0.01,
+  "gl_check_corr_rx_gy": [
+   0.89,
+   0.98
+  ],
+  "arh_rms_err_0_255": [
+   3.16,
+   2.17,
+   2.61
+  ],
+  "rough_mean": 0.9,
+  "bytes": {
+   "col": 622420,
+   "nor": 1873666,
+   "arh": 688068
+  }
+ },
+ "rock_coast": {
+  "source": "Poly Haven seaside_rock",
+  "size_px": 2048,
+  "tile_m": 2.0,
+  "tile_note": "stated by source",
+  "col_mean_src_srgb": [
+   71,
+   66,
+   56
+  ],
+  "col_mean_srgb": [
+   71,
+   66,
+   56
+  ],
+  "nor_encoding": "webp lossy q84, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   4.12,
+   12.55
+  ],
+  "nor_mean_rgb": [
+   127.4,
+   127.4,
+   248.7
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.818,
+  "height_src_range": [
+   0.5433,
+   0.718
+  ],
+  "height_src_span": 0.1747,
+  "disp_scale_stated_m": 0.01,
+  "relief_m_suggested": 0.02,
+  "gl_check_corr_rx_gy": [
+   0.94,
+   0.94
+  ],
+  "arh_rms_err_0_255": [
+   5.77,
+   2.47,
+   4.0
+  ],
+  "rough_mean": 0.818,
+  "bytes": {
+   "col": 1053248,
+   "nor": 1311606,
+   "arh": 331396
+  }
+ },
+ "rock_reef": {
+  "source": "Poly Haven rock_2",
+  "size_px": 2048,
+  "tile_m": 1.5,
+  "tile_note": "stated by source",
+  "col_mean_src_srgb": [
+   173,
+   148,
+   115
+  ],
+  "col_mean_srgb": [
+   173,
+   148,
+   115
+  ],
+  "nor_encoding": "webp lossy q84, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   5.03,
+   22.2
+  ],
+  "nor_mean_rgb": [
+   127.4,
+   127.6,
+   246.6
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.517,
+  "height_src_range": [
+   0.0231,
+   0.9192
+  ],
+  "height_src_span": 0.8961,
+  "disp_scale_stated_m": 0.01,
+  "relief_m_suggested": 0.03,
+  "gl_check_corr_rx_gy": [
+   0.94,
+   0.94
+  ],
+  "arh_rms_err_0_255": [
+   7.89,
+   4.14,
+   3.92
+  ],
+  "rough_mean": 0.517,
+  "bytes": {
+   "col": 1365770,
+   "nor": 1291724,
+   "arh": 487140
+  }
+ },
+ "wood_drift": {
+  "source": "Poly Haven rough_wood",
+  "size_px": 1024,
+  "tile_m": 0.5,
+  "tile_note": "stated by source, grain runs along V",
+  "col_mean_src_srgb": [
+   109,
+   100,
+   89
+  ],
+  "col_gain_linear": [
+   2.243,
+   2.4499,
+   2.6928
+  ],
+  "col_mean_srgb": [
+   158,
+   152,
+   142
+  ],
+  "nor_encoding": "webp lossy q95, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   3.21,
+   13.26
+  ],
+  "nor_mean_rgb": [
+   127.5,
+   127.6,
+   251.5
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.51,
+  "height_src_range": [
+   0.0428,
+   0.977
+  ],
+  "height_src_span": 0.9342,
+  "disp_scale_stated_m": 0.01,
+  "relief_m_suggested": 0.004,
+  "gl_check_corr_rx_gy": [
+   0.9,
+   0.84
+  ],
+  "arh_rms_err_0_255": [
+   5.7,
+   2.71,
+   3.03
+  ],
+  "rough_mean": 0.51,
+  "bytes": {
+   "col": 404320,
+   "nor": 421694,
+   "arh": 236942
+  }
+ },
+ "wood_plank": {
+  "source": "Poly Haven wood_planks_grey",
+  "size_px": 1024,
+  "tile_m": 1.5,
+  "tile_note": "stated by source, 5 boards across U, boards run along V",
+  "col_mean_src_srgb": [
+   71,
+   70,
+   65
+  ],
+  "col_gain_linear": [
+   3.0537,
+   2.9842,
+   2.9361
+  ],
+  "col_mean_srgb": [
+   122,
+   118,
+   110
+  ],
+  "nor_encoding": "webp lossy q95, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   2.24,
+   10.67
+  ],
+  "nor_mean_rgb": [
+   127.5,
+   127.5,
+   252.4
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.843,
+  "height_src_range": [
+   0.3897,
+   0.5927
+  ],
+  "height_src_span": 0.203,
+  "disp_scale_stated_m": 0.01,
+  "relief_m_suggested": 0.006,
+  "gl_check_corr_rx_gy": [
+   0.89,
+   0.72
+  ],
+  "arh_rms_err_0_255": [
+   3.39,
+   2.55,
+   3.99
+  ],
+  "rough_mean": 0.843,
+  "bytes": {
+   "col": 376894,
+   "nor": 285376,
+   "arh": 261334
+  }
+ },
+ "bark_palm": {
+  "source": "Poly Haven palm_tree_bark",
+  "size_px": 1024,
+  "tile_m": 1.3,
+  "tile_note": "stated by source, trunk axis is V (rings run along U)",
+  "col_mean_src_srgb": [
+   159,
+   148,
+   134
+  ],
+  "col_mean_srgb": [
+   159,
+   148,
+   134
+  ],
+  "nor_encoding": "webp lossy q95, no sharp_yuv",
+  "nor_err_deg_mean_p99": [
+   2.11,
+   8.27
+  ],
+  "nor_mean_rgb": [
+   127.6,
+   127.5,
+   253.7
+  ],
+  "ao": "source",
+  "rough_mean_src": 0.699,
+  "height_src_range": [
+   0.2196,
+   0.7303
+  ],
+  "height_src_span": 0.5108,
+  "disp_scale_stated_m": 0.01,
+  "relief_m_suggested": 0.015,
+  "gl_check_corr_rx_gy": [
+   0.84,
+   0.83
+  ],
+  "arh_rms_err_0_255": [
+   5.11,
+   3.32,
+   4.62
+  ],
+  "rough_mean": 0.699,
+  "bytes": {
+   "col": 451994,
+   "nor": 263182,
+   "arh": 372050
+  }
+ }
+}
