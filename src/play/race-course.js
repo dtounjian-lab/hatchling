@@ -161,6 +161,11 @@ export class River {
     this.cut = new Stream([end(a - 5, 0.6, 4.6), end(a + 3, 1.4, 4.4), ...CUT.mid, end(b - 3, 1.4, 4.4), end(b + 5, 0.6, 4.6)], false);
     this.forkS = M.locate(this.cut.at(0), null, o).s; this.joinS = M.locate(this.cut.at(this.cut.len), null, o).s;
     this.saves = this.joinS - this.forkS - this.cut.len; // how much shorter the short way is
+    // the quick water: a band that winds from side to side and leans into the bends. In the middle at the line, so it is
+    // as near to the one as to the other. q: how far across its middle is
+    const q = M.q = new Float32Array(M.N), raw = new Float32Array(M.N), R = 6, turn = (Math.PI * 2) / M.N;
+    for (let i = 0; i < M.N; i++) raw[i] = M.w[i] * Math.max(-0.58, Math.min(0.58, (-Math.max(-1, Math.min(1, M.k[i] * 14)) * 0.34 + 0.3 * Math.sin(i * turn * 7 + 0.6) + 0.14 * Math.sin(i * turn * 12)) * smoothstep(4, 26, Math.min(i, M.N - i) * M.step)));
+    for (let i = 0; i < M.N; i++) { let s = 0; for (let j = -R; j <= R; j++) s += raw[(i + j + M.N) % M.N]; q[i] = s / (2 * R + 1); }
     this._m = {}; this._c = {};
   }
   // st: { s, way: 0 the big stream or 1 the short one, near: null at first } is brought up to date for a turtle at p, and
@@ -180,6 +185,8 @@ export class River {
     st.s = way ? this.forkS + (Math.max(0, Math.min(this.cut.len, L.s)) / this.cut.len) * (this.joinS - this.forkS) : m.s;
     return st;
   }
+  // how much of the quick water there is at s: none where the ways part, or the long one would be the quicker
+  quick(s) { return 1 - smoothstep(this.forkS - 16, this.forkS - 4, s) * (1 - smoothstep(this.joinS, this.joinS + 12, s)); }
   // in the mouth, looking the way of one of them is choosing it: the bend throws everybody toward the short one
   lean(st, yaw, pitch) {
     const at = st.near - this.forkS;
