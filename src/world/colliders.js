@@ -1,13 +1,13 @@
 // Solid rounded obstacles (rocks, coral boulders) as squashed spheres in a spatial
 // hash, so the turtle and camera slide around them instead of passing through.
-const CELL = 24;
+const CELL = 24, PAD = 1.6; // (known a little beyond its own cells: a turtle's width across the line it is still there)
 const grid = new Map();
 const key = (cx, cz) => cx * 73856093 ^ cz * 19349663;
 
 export function addCollider(x, y, z, r, squash = 1) {
   const c = { x, y, z, r, sq: squash };
-  const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL);
-  const z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL);
+  const x0 = Math.floor((x - r - PAD) / CELL), x1 = Math.floor((x + r + PAD) / CELL);
+  const z0 = Math.floor((z - r - PAD) / CELL), z1 = Math.floor((z + r + PAD) / CELL);
   for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
     const k = key(i, j);
     if (!grid.has(k)) grid.set(k, []);

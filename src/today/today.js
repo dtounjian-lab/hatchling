@@ -425,7 +425,9 @@ export class Today {
 
   // a good hour of a summer's day, a different one each date, and the sky that date drew
   goodLight(n = dayNumber(this.outingDay || this.day)) {
-    const G = this.game; G.skySeed = hash(n * 31 + 7); G.skyClock.hold = false;
+    const G = this.game, F = this.florida, N = G.net; F.leave(); F.night = false; if (N.active) N.setShared({ fl: F.say() });
+    if (this.nightOut && this.inOuting) G.ui.setChapter(`Today  ·  ${dateLabel(this.outingDay)}`);
+    G.skySeed = hash(n * 31 + 7); G.skyClock.hold = false;
     G.setTime(MOMENT.morning + (50 + (hash(n) % 4) * 80) * 60e3); G.runTime(MOMENT.afternoon + 40 * 60e3, 5); G.setSky('day');
   }
 

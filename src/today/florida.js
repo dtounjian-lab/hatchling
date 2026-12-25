@@ -29,7 +29,7 @@ export const moonIcon = (M) => {
 
 // Rain, above the water only: short slanted streaks in a box that goes with the lens. All of it in the shader, one draw
 class Rain {
-  constructor(scene, n = 900) {
+  constructor(scene, n = 2600) {
     this.on = false; this.k = 0;
     const g = new THREE.BufferGeometry(), p = new Float32Array(n * 6), e = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { const x = Math.random(), y = Math.random(), z = Math.random(); for (let j = 0; j < 2; j++) { p[i * 6 + j * 3] = x; p[i * 6 + j * 3 + 1] = y; p[i * 6 + j * 3 + 2] = z; e[i * 2 + j] = j; } }
@@ -38,13 +38,13 @@ class Rain {
     this.mesh = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, fog: false,
       vertexShader: `uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA;
         void main(){ vec3 B = vec3(26.0, 18.0, 26.0), v = vec3(1.3, -17.0, 2.2), q = position * B + v * uTime * (0.9 + 0.25 * position.x);
-          q = mod(q - uCam + B * 0.5, B) - B * 0.5 + uCam; q -= v * aEnd * 0.034; float d = distance(q, uCam); vA = (1.0 - aEnd * 0.7) * smoothstep(1.0, 3.0, d) * smoothstep(13.0, 8.0, d) * step(0.05, q.y);
+          q = mod(q - uCam + B * 0.5, B) - B * 0.5 + uCam; q -= v * aEnd * 0.026; float d = distance(q, uCam); vA = (1.0 - aEnd * 0.7) * smoothstep(1.0, 3.0, d) * smoothstep(13.0, 8.0, d) * step(0.05, q.y);
           gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0); }`,
       fragmentShader: 'uniform float uA; uniform vec3 uC; varying float vA; void main(){ gl_FragColor = vec4(uC, vA * uA); }' }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.visible = false; this.mesh.name = 'rain'; scene.add(this.mesh);
   }
   update(dt, cam, under, atmos) {
-    const want = this.on && !under ? 0.4 * this.k : 0; this.u.uA.value += (want - this.u.uA.value) * Math.min(1, dt * 6); this.mesh.visible = this.u.uA.value > 0.01;
+    const want = this.on && !under ? 0.5 * this.k : 0; this.u.uA.value += (want - this.u.uA.value) * Math.min(1, dt * 6); this.mesh.visible = this.u.uA.value > 0.01;
     if (this.mesh.visible) { this.u.uCam.value.copy(cam.position); this.u.uC.value.copy(atmos.hemi.color).multiplyScalar(0.6).addScalar(0.22 * (0.2 + 0.8 * U.uDay.value)); }
   }
 }
@@ -105,10 +105,11 @@ export class Florida {
     this.boltT -= dt; const S = this.bolt || (this.bolt = { t: 9, far: 1 });
     if (this.boltT <= 0) { this.boltT = 16 + Math.random() * 26; S.t = 0; S.far = 1 + Math.random() * 4; }
     S.t += dt;
-    const f = S.t < 0.5 ? Math.max(0, Math.sin(S.t * 38)) * Math.exp(-S.t * 7) : 0; if (f > 0.01) G.atmos.grade.exp *= 1 + 1.1 * f * (under ? 0.5 : 1);
+    // (one swell of light with one flicker in it. Never a strobe: three flashes in a second can make somebody ill)
+    const f = S.t < 1 ? Math.min(1, S.t * 14) * Math.exp(-S.t * 4.5) * (0.72 + 0.28 * Math.cos(S.t * 17)) : 0; if (f > 0.01) G.atmos.grade.exp *= 1 + 1.1 * f * (under ? 0.5 : 1);
     if (S.t > S.far && S.t - dt <= S.far && A.ready) { A.noiseHit(A.now, 2.6, 'lowpass', 190, 45, 0.34 / S.far ** 0.5, 0.7); A.noiseHit(A.now + 0.5, 3.4, 'lowpass', 110, 35, 0.26 / S.far ** 0.5, 0.7); }
   }
-  leave() { this.rain.on = false; this.storm = false; this.game.atmos.nightSea = false; this.rain.mesh.visible = false; if (this.game.audio.rain) this.game.audio.rain(0); }
+  leave() { this.rain.on = false; this.night = params.has('night'); this.storm = false; this.game.atmos.nightSea = false; this.rain.mesh.visible = false; if (this.game.audio.rain) this.game.audio.rain(0); }
 
   // ---------------------------------------------------------------- the sky, set out in the dark
   set(seed) {

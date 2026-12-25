@@ -179,7 +179,7 @@ export class CrabRun {
     play.score(say(this.C[0]), this.solo ? null : say(this.C[1]), `Tea ${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`);
     // the way: his door, and between here and there a mark a little ahead on the shells. When he is off: him
     if (off) { play.pin(0, q.mode === 'run' ? _a.copy(q.pos).setY(q.pos.y + 1.3) : null, 'Him', '#ffb08a'); play.pin(1, null); }
-    else { const s = q.at + 15, end = s > W.len - 3; W.at(Math.min(s, W.len), _a); _a.y += end ? 3.6 : 1.4; play.pin(0, _a, end ? 'Home' : '', '#ffe2a8'); play.pin(1, null); }
+    else { const s = q.at + 15, end = s > W.len - 3; W.at(Math.min(s, W.len), _a); _a.y += end ? 3.6 : 1.4; play.pin(0, _a, end ? 'Home' : 'To his home', '#ffe2a8'); play.pin(1, null); }
     play.keyHint(q.mode === 'run' ? (q.reach ? '<b>E</b> Scoop him up' : 'He is running in circles') : '');
     this.fill.style.width = `${Math.round(q.nerve * 100)}%`; const h = 1 - q.nerve; this.fill.style.background = h > 0.5 ? '#8ff0dc' : h > 0.22 ? '#ffd66b' : '#ff7a5c'; this.bar.classList.toggle('show', !off); this.bar.classList.toggle('bad', q.nerve > 0.78);
     if (left < 20 && !this.warned) { this.warned = true; this.speak('tea', true); }

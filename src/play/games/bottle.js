@@ -43,7 +43,10 @@ class BottleWorld {
     if (out && G.home.ready) {
       const say = (id, text) => { if (this.told.has(id)) return; this.told.add(id); G.ui.toast(text, 'gold', true); if (G.audio.ready) G.audio.chime(); };
       if (w) say(w.id, `A bottle from ${w.by} is out here. T, then Bottle`);
-      if (n) { say('r' + n.id, howItWent(n).head); }
+      if (n && !this.told.has('r' + n.id)) {
+        this.told.add('r' + n.id); const h = howItWent(n), A = G.audio, o = G.coop.partner; if (n.put === 'burp') { Bottle.prototype.belch.call(this); if (o) G.particles.bubbles.burst(o.pos, 26, 3, 1.8, 0.3, undefined, 1.6); } else if (A.ready) A.chime();
+        G.ui.banner(n.put === 'burp' ? `${n.by} got your burp` : `${n.by} found it`, `In ${h.head.split(' in ').pop()}${h.tail}. ${h.bet}`, 6500);
+      }
     }
   }
   update(dt) {

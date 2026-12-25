@@ -230,6 +230,7 @@ export class Play {
   drawPins() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     this.pinBox.style.opacity = this.intro.classList.contains('show') ? 0 : 1; // (they would lie across the words that say what to do)
+    const laid = this.laid || (this.laid = []), keys = !!this.keyText; laid.length = 0;
     for (const p of this.pins) {
       if (!p || !p.on) continue;
       const d = _v.copy(p.pos).sub(cam.position).length();
@@ -240,8 +241,11 @@ export class Play {
       // (clear of the score above and of the dash bar below)
       const m = Math.max(Math.abs(x) / 0.94, y > 0 ? y / 0.8 : -y / 0.72), out = behind || m > 1;
       if (out) { const k = 1 / Math.max(m, 1e-3); x *= k; y *= k; }
-      const px = ((x + 1) / 2) * w, half = p.label.length * 3.6 + 12, sx = Math.round(Math.min(w - half, Math.max(half, px)) - px);
-      p.el.style.transform = `translate(${px}px, ${((1 - y) / 2) * h}px)`;
+      let py = ((1 - y) / 2) * h; const px = ((x + 1) / 2) * w; if (keys && Math.abs(px - w / 2) < 330) py = Math.min(py, h - 150);
+      // (one under the other, never on top of each other)
+      if (p.label) { for (let i = 0, k = 0; i < laid.length && k < 6; i += 2) if (Math.abs(laid[i] - px) < 120 && Math.abs(laid[i + 1] - py) < 34) { py = laid[i + 1] + (y > -0.3 ? 36 : -36); i = -2; k++; } laid.push(px, py); }
+      const half = p.label.length * 3.6 + 12, sx = Math.round(Math.min(w - half, Math.max(half, px)) - px);
+      p.el.style.transform = `translate(${px}px, ${py}px)`;
       if (p.sx !== sx) { p.sx = sx; p.el.lastChild.style.marginLeft = `${sx}px`; } // (the words never run off the side)
       p.el.style.opacity = out ? 1 : Math.max(0, Math.min(0.9, (d - 5) / 8));
       p.el.classList.toggle('out', out);
@@ -255,6 +259,10 @@ export class Play {
   propose(id, x = null) {
     const C = ALL.find((g) => g.meta.id === id), R = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0, by: this.game.turtleName, x };
     if (this.going && this.going.id === id) return;
+    // (she was left in the middle of a round and is still finishing it: nobody is pulled out of a game unasked)
+    const H = this.hers; if (H && !C.meta.own && this.game.today.pair && performance.now() - H.at < 240e3 && !(performance.now() - (H.asked || -1e9) < 9000)) {
+      H.asked = performance.now(); this.showPick(false); this.game.ui.toast(`${this.game.coop.partner.name || 'Your partner'} is still finishing the last round. Pick it again to start anyway`, 'good', true); return; }
+    this.hers = null;
     if (this.on && C.meta.own && this.pair) { this.game.net.event('pl', { k: 'bye', n: this.n, mid: this.phase !== 'end' }); }
     if (this.game.today.pair && !C.meta.own) this.game.net.event('pl', { k: 'go', ...R });
     this.go(R);
@@ -399,7 +407,7 @@ export class Play {
   }
   ended(res) {
     if (this.phase === 'end' || !this.cur) return;
-    this.phase = 'end'; this.res = res; this.endT = 0;
+    this.phase = 'end'; this.res = res; this.endT = 0; this.freed(); this.inMenu = false;
     this.keyHint('');
     this.guard('over', res);
   }
@@ -420,7 +428,8 @@ export class Play {
     q('.pe-cells').innerHTML = (c.cells || []).map(([v, k, slot]) => `<div${slot != null ? ` style="--c:${this.tint(slot)}"` : ''}><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
     const T = this.pair && (this.game.net.shared.pt || {})[m.id], names = [this.name(0), this.name(1)];
     const key = (i) => (names[0] === names[1] ? `${names[i]} ${i + 1}` : names[i]);
-    q('.pe-tally').textContent = T ? `Between you two: ${names[0]} ${T[key(0)] || 0}  ·  ${names[1]} ${T[key(1)] || 0}` : c.foot || '';
+    const all = [0, 1].map((i) => Object.values(this.game.net.shared.pt || {}).reduce((n, g) => n + ((g && g[key(i)]) || 0), 0)), ever = T ? [T[key(0)] || 0, T[key(1)] || 0] : null;
+    q('.pe-tally').textContent = T ? `${m.name}: ${names[0]} ${ever[0]}  ·  ${names[1]} ${ever[1]}${all[0] + all[1] > ever[0] + ever[1] ? `\nAll games: ${names[0]} ${all[0]}  ·  ${names[1]} ${all[1]}` : ''}` : c.foot || '';
     // what the sea gives them for it, the same in both windows and counted once
     const F = this.game.treasures, find = c.find !== undefined ? c.find : F.roll(this.random(77)()), box = q('.pe-find');
     box.classList.toggle('has', !!find);
@@ -437,14 +446,14 @@ export class Play {
   hideCard() { this.cardUp = false; this.endCard.classList.remove('show'); this.bar.classList.remove('away'); }
 
   // A print of what is on the screen now, for the card and the scrapbook (taken right after the frame is drawn)
-  snap(caption) { this.want = caption; }
+  snap(caption, then = null) { this.want = caption; this.then = then; }
   afterFrame() {
     if (this.cur && this.cur.framed) this.cur.framed(); // (the canvas can only be read right after a frame is drawn)
     if (!this.want) return;
-    const cap = this.want, G = this.game, box = this.endCard.querySelector('.pe-print');
-    this.want = null;
+    const cap = this.want, then = this.then, G = this.game, box = this.endCard.querySelector('.pe-print');
+    this.want = this.then = null;
     if (!G.album || !G.album.scrap) return;
-    G.album.scrap.keep(G.renderer.domElement, cap).then((p) => { if (p && this.on) { box.style.backgroundImage = `url(${G.album.scrap.url(p)})`; box.classList.add('has'); } }).catch(() => {});
+    G.album.scrap.keep(G.renderer.domElement, cap).then((p) => { if (p && then) then(G.album.scrap.url(p)); else if (p && this.on) { box.style.backgroundImage = `url(${G.album.scrap.url(p)})`; box.classList.add('has'); } }).catch(() => {});
   }
 
   // ---------------------------------------------------------------- leaving
@@ -465,7 +474,8 @@ export class Play {
   leave(tell) {
     if (!this.on) return;
     const G = this.game, mid = this.phase !== 'end';
-    if (tell && this.pair) G.net.event('pl', { k: 'bye', n: this.n, mid });
+    if (tell && this.pair) { G.net.event('pl', { k: 'bye', n: this.n, mid }); if (mid) this.hers = { at: performance.now() }; }
+    this.freed();
     this.hideCard(); this.showPick(false);
     this.putAway();
     this.phase = 'off'; this.pair = false; this.again = null; G.ui.hush = false;
@@ -476,13 +486,17 @@ export class Play {
     if (G.today.inOuting) { G.today.quietly(false); G.ui.toast('T to play again whenever you like', 'good'); }
   }
   quit() { this.leave(true); }
+  // (left alone in a round, and now it is over: the other one may call again)
+  freed() { if (this.orphan) { this.orphan = false; if (this.game.today.inRoom) this.game.net.event('pl', { k: 'free' }); } }
+  // the pause menu stops nothing in the other window: there it is said why a turtle hangs still
+  menu(v) { if (this.on && this.pair && this.phase !== 'end' && this.inMenu !== v) { this.inMenu = v; this.game.net.event('pl', { k: 'menu', n: this.n, v }); } }
   goAlone() {
     if (!this.pair) return;
     const who = this.name(1 - this.me), was = this.me;
     if (this.phase === 'end') { this.pair = false; return; }
     this.t0 = performance.now() - this.t * 1000;
     this.guard('beforeAlone', was);
-    this.pair = false; this.ready = [true, false];
+    this.pair = false; this.ready = [true, false]; this.orphan = true;
     this.say(this.phase === 'wait' ? `${who} is not here. On your own, then` : `${who} left. Finish it for the both of you`, '', 2600);
     this.guard('alone', was);
   }
@@ -502,12 +516,14 @@ export class Play {
       this.go({ id: m.id, n: m.n, seed: m.seed, x: m.x ?? null, by: this.on && !this.otherGone ? '' : m.by }); // (by: she was swimming about, so she is told who calls)
       return;
     }
+    if (m.k === 'free') { if (this.hers) { this.hers = null; if (!this.on) G.ui.toast(`${(G.coop.partner && G.coop.partner.name) || 'Your partner'} is done. T for the next one together`, 'good'); } return; }
     if (m.k === 'rdy') {
       if (m.n === this.n && m.seed === this.seed) this.ready[from] = true;
       else { this.ready = [false, false]; this.ready[from] = true; this.readyFor = `${m.n}|${m.seed}`; } // (she is ahead: this window is still loading)
       return;
     }
     if (!this.on || m.n !== this.n) return;
+    if (m.k === 'menu') { this.say(`${this.name(1 - this.me)} ${m.v ? 'opened the menu' : 'is back'}`, '', 2200); return; }
     if (m.k === 'w') { if (!this.lead) this.guard('apply', m.d); } else if (m.k === 'g') this.guard('on', m.g, m.d, from);
     else if (m.k === 'bye') { if (m.mid === false) { this.otherGone = true; this.tellGone(); } else this.goAlone(); }
   }

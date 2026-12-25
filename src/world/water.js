@@ -702,6 +702,7 @@ export function createWater(scene) {
           tmp.lerp(new THREE.Color(0.06, 0.05, 0.08).multiplyScalar(lightK), warm * 0.25);
         }
         else { tmp.copy(Z.night).lerp(Z.day, day).multiplyScalar(lerp(0.2, 0.16, day)); tmp.lerp(new THREE.Color(0.06, 0.05, 0.08), warm * 0.25); }
+        if (fx && fx.star) { tmp.r += fx.starSea[0] * fx.star; tmp.g += fx.starSea[1] * fx.star; tmp.b += fx.starSea[2] * fx.star; } // (a swim under stars alone: see atmosphere.js)
         uniforms.uZoneCol.value[i].copy(tmp);
       });
       // calmer by the beach, more wind and whitecaps offshore
