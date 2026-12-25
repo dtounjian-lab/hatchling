@@ -177,7 +177,23 @@ export const HIDE = {
 // ---- group 2: our own world. Each builder fills in its own block
 export const SWEEP = {};
 
-export const OCTOPUS = {};
+export const OCTOPUS = {
+  x: 51.6, z: -141.2, yaw: 0.1, // where the jar stands, and which way he sits: on a small ledge, looking toward the shore
+  start: 12.5, // how far before him the two of them begin
+  // ---- the hats
+  near: 13, far: 25, bucketFar: 23, // they lie between so far and so far from him, the bucket (it tells the most) always out here
+  apart: 6.5, // and this far from each other
+  take: 3.4, offer: 7.5, // how close to pick one up, and to hold it out to him
+  carry: 0.9, // her pace with a hat in her beak
+  // ---- the theft
+  bump: 2.6, bumpFast: 3.2, // touching distance, and how fast she must be closing in for it to be a bump
+  safe: 8, peace: 2, // no bumping this close to him, nor the same one twice in so many seconds
+  bumpPush: 5, // how hard the one who is bumped is sent aside
+  // ---- his patience
+  nag: 75, // after so many seconds he begins to stare at the one he wants
+  end: 210, // and after so many he gives up on them both
+  greet: 14, greetRest: 40, // in the free sea: he lifts his hat to whoever comes this near, then not again for so many seconds
+};
 
 export const CRABS = {};
 
