@@ -400,7 +400,7 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
-- **Group 3, the tooth beds of Venice: deployed 2026-12-25 about 08:10** (`src/play/games/teeth.js`, `src/play/teeth-*.js`, `TEETH` in tune.js, `tools/teeth-test.mjs`). Ribs of pale sand with dark gravel between them at (98, -218). One minute, the biggest tooth wins: hold E at a glint, a bigger one
+- **Group 3, the tooth beds of Venice: deployed 2026-12-25 about 07:55** (`src/play/games/teeth.js`, `src/play/teeth-*.js`, `TEETH` in tune.js, `tools/teeth-test.mjs`). Ribs of pale sand with dark gravel between them at (98, -218). One minute, the biggest tooth wins: hold E at a glint, a bigger one
   takes longer. For two: a dash into the other one swaps the two teeth, the last ten seconds are swaps only. At the end both lie on a diver's slate beside a traced hand. Eight kinds, by how often they really turn up there; the five new ones are finds for the chest and the cove (`given`: only from here).
   1000 rounds of robots: whoever dug up the biggest keeps it 52%, the lead changes in the last ten seconds 43%, five swaps a round, megalodon 6% (alone 4%), who never fights wins 18%. High 60.0 fps, p99 16.8, longest 17. Guesses: all of the feel; dashes that hit (90%) may be too easy; the lens
   comes to the side at every dig, up to 15 times a round, which may tire. A slow player beats a quick one 24%.
