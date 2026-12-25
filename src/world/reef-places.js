@@ -219,7 +219,7 @@ export function placeLife(K, F) {
   const grow = (r, kind, x, y, z, nrm, s, o = {}) => {
     if (/lettuce|star$|fire/.test(kind)) s *= kind === 'coral_fire' ? 0.42 : 0.6; // (those scans turn into slabs when they are blown up)
     const u = r(), yaw = o.yaw ?? r() * 6.283, t = o.tint || pick(r, o.pal || LIVE[kind]), k = bright * (o.k ?? 1) * (0.84 + 0.3 * r()), tall = 0.9 + 0.22 * r(), jit = 0.86 + 0.14 * r();
-    if (u >= (o.keep ? Math.max(frac, 0.72) : frac)) return false;
+    if (!o.first && u >= (o.keep ? Math.max(frac, 0.72) : frac)) return false; // (first: what a small rock is there for stays on every computer)
     const co = kind.startsWith('coral_'), sc = co ? (s * M) / Math.max(kit.size[kind].x, kit.size[kind].z, kit.size[kind].y * 0.8) : s * M, tint = [Math.min(3.9, t[0] * k), Math.min(3.9, t[1] * k), Math.min(3.9, t[2] * k)];
     const fade = (co ? 80 : FADE[kind]) * rangeK * jit, dy = co ? kit.size[kind].y * sc * SINK[kind] : 0.03 * sc;
     const px = x - nrm.x * dy, py = y - nrm.y * dy, pz = z - nrm.z * dy;
@@ -240,7 +240,7 @@ export function placeLife(K, F) {
     return grow(r, kind, x, y, z, up, s, o);
   };
   // a patch of a kind: a big one with smaller ones crowding round it
-  const patch = (r, kind, x, z, cnt, s0, s1, gap, o = {}) => { for (let i = 0; i < cnt; i++) { const a = i * 2.4 + r(), d = i ? gap * Math.sqrt(i) * (0.8 + 0.4 * r()) : 0, s = lerp(s1, s0, Math.pow(i / cnt, 0.6)) * (0.85 + 0.3 * r()); onRock(r, kind, x + Math.cos(a) * d, z + Math.sin(a) * d, s, gap * 0.36, o.first && !i ? { ...o, hero: true } : o); } };
+  const patch = (r, kind, x, z, cnt, s0, s1, gap, o = {}) => { for (let i = 0; i < cnt; i++) { const a = i * 2.4 + r(), d = i ? gap * Math.sqrt(i) * (0.8 + 0.4 * r()) : 0, s = lerp(s1, s0, Math.pow(i / cnt, 0.6)) * (0.85 + 0.3 * r()); onRock(r, kind, x + Math.cos(a) * d, z + Math.sin(a) * d, s, gap * 0.36, o.first ? { ...o, hero: !i, first: !i } : o); } };
   // small life in the gaps, close up only
   const small = (r, f, cnt) => {
     for (let i = 0; i < cnt; i++) {
@@ -282,7 +282,7 @@ export function placeLife(K, F) {
       const i = q.look, k = i % 6, spot = () => on(r, q), p = (kind, s0, s1, rad, o = {}) => { const [a, b] = spot(); return onRock(r, kind, a, b, lerp(s0, s1, r()), rad, o); }, t = (kind, n) => ({ tint: LIVE[kind][n % LIVE[kind].length] });
       const [hk, ht] = HEAD[k], low = q.low ? 0.72 : 1;
       patch(r, hk, q.x + (r() - 0.5) * q.ex * 0.7, q.z + (r() - 0.5) * q.ez * 0.7, q.patch ? 2 : 3, 0.45 * low, (1.1 + 0.4 * r()) * low, 1.05, { ...t(hk, ht), lean: 0.5, first: true });
-      for (let n = 0; n < (q.low ? 1 : q.patch ? 2 : 3); n++) p('sea_fan_purple', 1.2, 2.5, 0.4, { tint: FAN[(i + n * (n > 1 ? 3 : 0)) % 6], yaw: faceWay(r), lean: 0.2 });
+      for (let n = 0; n < (q.low ? 1 : q.patch ? 2 : 3); n++) p('sea_fan_purple', 1.2, 2.5, 0.4, { tint: FAN[(i + n * (n > 1 ? 3 : 0)) % 6], yaw: faceWay(r), lean: 0.2, first: !n });
       p('sponge_tube_yellow', 1.0 * low, 1.9 * low, 0.35, t('sponge_tube_yellow', k === 4 ? 2 : i % 2));
       p('sponge_rope_red', 0.8 * low, 1.4 * low, 0.35, t('sponge_rope_red', i % 4));
       p('sponge_vase_azure', 1.1, 1.9, 0.3, t('sponge_vase_azure', i % 3));
