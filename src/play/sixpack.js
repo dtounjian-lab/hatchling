@@ -15,6 +15,7 @@ import { std } from '../core/shared.js';
 import { groundHeight } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { clearLine } from '../world/colliders.js';
+import { edgePlace } from '../ui/edge.js';
 import { clamp, lerp, damp, smoothstep, mulberry32, TAU } from '../core/util.js';
 
 const T = TUNE.ring, WHERE = [3, 4, 6]; // (Growing Up, the Gathering, the way home)
@@ -345,8 +346,7 @@ export class SixPack {
   // where the other one is, for whoever has to get there: over her head, or at the edge of the picture
   mark2(who) {
     const E = this.tag; if (this.iWear) { E.style.opacity = 0; return; }
-    const cam = this.game.camera, d = this.game.player.pos.distanceTo(who.pos); _a.copy(who.headPos); _a.y += who.size * 0.75; _a.applyMatrix4(cam.matrixWorldInverse); const back = _a.z > -0.1; _a.applyMatrix4(cam.projectionMatrix);
-    let x = _a.x, y = _a.y; if (back) { x = -x; y = -y; } const m = Math.max(Math.abs(x) / 0.86, Math.abs(y) / 0.74); if (back || m > 1) { x /= m || 1; y /= m || 1; }
-    E.style.opacity = this.t > 1 ? (d < who.size * 3 + 2 ? 0.35 : 0.95) : 0; E.lastChild.textContent = d > 12 ? `${Math.round(d)} m` : ''; E.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    const d = this.game.player.pos.distanceTo(who.pos), at = edgePlace(this.game.camera, who.headPos, who.size * 0.75, (this.tagAt ||= {}));
+    E.style.opacity = this.t > 1 ? (d < who.size * 3 + 2 ? 0.35 : 0.95) : 0; E.lastChild.textContent = d > 12 ? `${Math.round(d)} m` : ''; E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }

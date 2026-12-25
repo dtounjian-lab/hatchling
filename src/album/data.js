@@ -264,11 +264,11 @@ export const TEETH_NOTE = 'Venice, a few miles down this coast, calls itself the
 export const HITCHHIKERS = [
   { id: 'sprig', name: 'Sargassum sprig', latin: 'Sargassum fluitans', need: null, where: 'Caught on her shell',
     line: 'The golden weed young turtles ride for years. A sprig of it has caught on her shell' },
-  { id: 'crab', name: 'Columbus crab', latin: 'Planes minutus', need: ['creatures', 5], where: 'Rides by her tail', earned: 'A Columbus crab will ride with her now',
+  { id: 'crab', name: 'Columbus crab', latin: 'Planes minutus', need: ['creatures', 5], where: 'Rides by her tail', earned: 'New for her: a Columbus crab that rides by her tail',
     line: "A thumbnail of a crab that lives by a loggerhead's tail and cleans her shell. Columbus is said to have seen them on drifting weed in 1492" },
-  { id: 'barnacles', name: 'Goose barnacles', latin: 'Lepas anatifera', need: ['teeth', 3], where: 'Rooted on her shell', earned: 'Goose barnacles will ride with her now',
+  { id: 'barnacles', name: 'Goose barnacles', latin: 'Lepas anatifera', need: ['teeth', 3], where: 'Rooted on her shell', earned: 'New for her: goose barnacles for her shell',
     line: 'They ride anything that drifts: logs, bottles, turtles. People once believed geese hatched from them' },
-  { id: 'remora', name: 'Remora', latin: 'Echeneis naucrates', need: ['photos', 10], where: 'Under her, at sea only', earned: 'A remora will ride with her now',
+  { id: 'remora', name: 'Remora', latin: 'Echeneis naucrates', need: ['photos', 10], where: 'Under her, at sea only', earned: 'New for her: a remora that swims under her',
     line: 'The fin on its head has become a suction plate. It rides for nothing and eats the scraps' },
 ];
 export const NEED_TEXT = { creatures: (n) => `Meet ${n} creatures`, teeth: (n) => `Find ${n} shark teeth`, photos: (n) => `Keep ${n} photographs` };

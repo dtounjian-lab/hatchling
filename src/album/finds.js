@@ -43,7 +43,8 @@ export class Finds {
     this.debrisKey = null;
     this.landShells = null;
     this.onTooth = null; // (def, tooth, isNew) => void
-    this.onShell = null; // (def) => void
+    this.onShell = null; // (shell lying there) => true if there was room to say its name
+    this.said = { life: null, ids: new Set() };
   }
 
   // ---------------------------------------------------------------- teeth
@@ -199,14 +200,16 @@ export class Finds {
       break;
     }
     // shells
-    if (Object.keys(this.guide.state.s).length >= SHELLS.length) return;
     if (G.debris.key !== this.debrisKey) this.readDebris();
     if (!this.landShells) this.landShells = G.landmarks.items.filter((it) => SHELL_OF[it.file]).map((it) => ({ id: SHELL_OF[it.file], x: it.x, z: it.z, r: it.r }));
     for (const list of [this.near, this.landShells]) {
       for (const s of list) {
         const dx = s.x - px, dz = s.z - pz, r = reach + s.r;
-        if (dx * dx + dz * dz > r * r || this.guide.has('s', s.id)) continue;
-        if (this.guide.earn('s', s.id) && this.onShell) this.onShell(s);
+        if (dx * dx + dz * dz > r * r) continue;
+        // (the first of each kind in a life says its name: only the book took note of it, and she walked on none the wiser)
+        if (!this.guide.has('s', s.id)) this.guide.earn('s', s.id);
+        if (this.said.life !== this.lifeSeed()) this.said = { life: this.lifeSeed(), ids: new Set() };
+        if (!this.said.ids.has(s.id) && this.onShell && this.onShell(s)) this.said.ids.add(s.id);
       }
     }
   }

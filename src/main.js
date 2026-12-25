@@ -32,6 +32,7 @@ import { TODAY } from './today/day.js';
 import { addCollider } from './world/colliders.js';
 import { WreckHunt } from './chapters/wreckHunt.js';
 import { TUNE } from './tuning.js';
+import { edgePlace } from './ui/edge.js';
 import { ShellDesigner } from './ui/shelldesign.js';
 import { SixPack } from './play/sixpack.js';
 import { inherit, saveDesign, code as shellCode } from './paint/shellArt.js';
@@ -70,6 +71,8 @@ import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
 import { Beginning } from './chapters/beginning.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
 
+const _near = new THREE.Vector3();
+const CAP = [0.3, 0.3, 0.55, 1.0, 1.0]; // how large she can grow on what lives in each of the waters
 const CHAPTERS = [Hatching, Run, Surf, Growing, Gathering, Mate, Journey, Nesting];
 CHAPTERS[TODAY] = Outing; // [today] a day at sea: after the eight chapters of a life, and not one of them
 const nextFrame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
@@ -407,7 +410,7 @@ class Game {
     const s = this.species.stats.size;
     P.displayScale = Math.pow(s, 1.15) / (0.85 + 0.15 * s);
     const n = WORLD.nest;
-    P.pos.y = groundHeight(n.x, n.z) + 0.02 + Math.sin(this.hop * Math.PI) * 0.12;
+    P.pos.y = groundHeight(n.x, n.z) + Math.max(0.02, P.size * P.displayScale * 0.075) + Math.sin(this.hop * Math.PI) * 0.12; // (a grown one stands higher: she was sunk to her flippers)
     P.mode = 'locked';
   }
 
@@ -431,6 +434,13 @@ class Game {
     const on = document.getElementById('carryBtn'), at = (params.has('nolock') && !params.has('carry')) || params.has('room') ? null : Game.remembered();
     if (on && at) { on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: `${CHAPTERS[at.ch].meta.num} · ${CHAPTERS[at.ch].meta.title}` })); on.onclick = () => this.carryOn(at); }
     document.getElementById('stuckBtn').onclick = () => this.unstick();
+    // out of this life and back to the title (asked twice: a life cannot be had again)
+    const home = document.getElementById('titleBtn');
+    home.onclick = () => {
+      if (!home.dataset.sure) { home.dataset.sure = '1'; home.textContent = 'Leave this life? Press again'; setTimeout(() => { delete home.dataset.sure; home.textContent = 'Back to the title'; }, 4000); return; }
+      window.onbeforeunload = null; const room = new URLSearchParams(location.search).get('room'); this.net.close && this.net.close();
+      setTimeout(() => { location.href = location.pathname + (room ? `?room=${room}` : ''); }, 120);
+    };
     if (this.quality.gpu.soft) this.ui.note('This browser is drawing without the graphics chip, so everything will be slow. In Chrome: Settings, System, turn on "Use graphics acceleration when available", then relaunch');
     // (the name first: going into the room tells it to the other one)
     const nameEl = document.getElementById('turtleName');
@@ -510,7 +520,7 @@ class Game {
       if (!(o && o.out) || N.shared.ss === undefined) N.setShared({ ss: (Math.random() * 0x7fffffff) | 0 });
       this.coop.ss = N.shared.ss; this.skySeed = (N.seed ^ N.shared.ss) >>> 0;
     }
-    else if (!params.has('nolock') && ch !== TODAY) { // [today] (an outing is not a life: it is not counted as one)
+    else if ((this.coop.ss = undefined) || (!params.has('nolock') && ch !== TODAY)) { // [today] (an outing is not a life: it is not counted as one)
       let lives = 0;
       try { lives = (parseInt(localStorage.getItem('hatchling.lives') || '0', 10) || 0) + 1; localStorage.setItem('hatchling.lives', String(lives)); } catch (e) { /* storage unavailable */ }
       this.skySeed = (this.worldSeed ^ Math.imul(lives, 2654435761)) >>> 0;
@@ -589,6 +599,7 @@ class Game {
   pause() {
     if (this.state !== 'play') return;
     this.paused = true; this.play && this.play.menu && this.play.menu(true);
+    document.body.classList.toggle('outing', this.chapterIndex === TODAY);
     this.ui.pause(true);
     this.audio.ctx && this.audio.ctx.suspend();
   }
@@ -813,6 +824,20 @@ class Game {
     this.sleep(s).then(() => { if (this.chapter === ch) fn(); });
   }
 
+  // A shark that has seen her is told of in time, and pointed at for as long as it is after her
+  sharkSays(s, active) {
+    const mine = !this.net.active || !this.coop.partner || s.prey === this.net.slot, hunts = s.T.dmg > 0 && (s.state === 'stalk' || s.state === 'charge');
+    if (hunts && mine && active) this.sharkEye = s;
+    if (hunts !== !!s.hunting) {
+      s.hunting = hunts;
+      if (hunts && this.state === 'play') {
+        const who = this.coop.partner;
+        if (mine && active) { this.ui.toast(this.time - (this.sharkTold ?? -99) > 60 ? 'A shark has seen her. Down to the reef, or up into the weed' : 'A shark has seen her', 'bad'); this.sharkTold = this.time; this.audio.hurt(); }
+        else if (!mine && who && who.visible) this.ui.toast(`A shark is after ${who.name}`, 'bad');
+      } else if (!hunts && s.state === 'patrol' && mine && active) this.ui.toast('It has lost her', 'good');
+    }
+  }
+
   // ------------------------------------------------------------------ player events
   onPlayerHurt(amount) {
     const P = this.player;
@@ -896,6 +921,13 @@ class Game {
     this.particles.splash.burst(p, 40, 2 + speed * 0.5, 1.1, 0.12 + P.size * 0.12, null, 3 + speed * 0.4);
   }
 
+  grow(gain, cap) {
+    const P = this.player;
+    if (P.growth < cap) P.growth = Math.min(cap, P.growth + gain);
+    else P.growth = Math.min(1, P.growth + gain * 0.1);
+    if (P.growth > 0.985) P.growth = 1;
+  }
+
   handleEat(it) {
     const P = this.player;
     const name = FOODS[it.type].name;
@@ -920,12 +952,11 @@ class Game {
     if (match >= 0.25) this.stats.eaten++;
     if (this.chapterIndex === 3) {
       const zi = { reef: 1, kelp: 2, open: 3, deep: 4 }[it.zone];
-      const cap = [0.3, 0.3, 0.55, 1.0, 1.0][zi];
+      const cap = CAP[zi];
       const mult = [1, 1, 1.15, 1.45, 1.45][zi];
-      const gain = FOODS[it.type].base * match * mult * 1.6;
-      if (P.growth < cap) P.growth = Math.min(cap, P.growth + gain);
-      else P.growth = Math.min(1, P.growth + gain * 0.1);
-      if (P.growth > 0.985) P.growth = 1;
+      const two = this.coop.mate3, gain = FOODS[it.type].base * match * mult * 1.6 * (two ? TUNE.pair.meal : 1);
+      if (two && gain > 0) this.net.event('meal', { g: +gain.toFixed(4), z: zi });
+      this.grow(gain, cap);
     }
     if (match >= 0.75) this.ui.toast(`+ ${name}`, 'good');
     else if (match >= 0.25) this.ui.toast(`${name}  ·  a little nourishment`, 'meh');
@@ -1216,6 +1247,9 @@ class Game {
       });
     }
     const zi = this.atmos.update(dt, cam, surfY, this.day, P.size, this.skyClock.on ? this.skyClock.now : null, this.skyfx);
+    // (the lamp at the lens is measured for the distance she is usually seen from: a wall that pushes the lens up to her pushes the lamp
+    // back, or she burned white in every tight corner of the wreck)
+    { const need = P.size * 3.3 + 1, d = camPos.distanceTo(P.pos); if (d < need) this.atmos.fill.position.addScaledVector(cam.getWorldDirection(_near), d - need); }
     this.zone = zi;
     this.deep.update(dt, time); // [deep] (after the atmosphere: down there it has its own light)
     const under = this.atmos.underwater;
@@ -1323,14 +1357,16 @@ class Game {
     } else P.inCurrent = false;
     // predators
     P.hidden = (zi === 2 && P.pos.y > -6) || (zi === 1 && P.pos.y < groundHeight(P.pos.x, P.pos.z) + 2.5);
+    this.sharkEye = null;
     for (const s of this.sharks) {
       if (s.pos.distanceToSquared(P.pos) > 260 * 260 && this.state === 'play' && !this.world.near(s.pos, 260)) continue; // [world] (or near her partner)
       const dmg = this.world.shark(s, dt, P, this.sys.sharks && active && underPlayer); // [world] alone: s.update(dt, P, active)
       if (dmg) {
         P.hurt(dmg, s.pos);
-        this.ui.toast('Bitten!', 'bad');
+        this.ui.toast('Bitten!', 'bad'); if (this.coop.on) this.net.event('bitten', {});
         this.particles.bubbles.burst(P.pos, 20, 2, 1, 0.06 + P.size * 0.04);
       }
+      this.sharkSays(s, active);
     }
     const a = this.anglers.update(dt, time, P); // [deep] (a click of teeth and a flash: it does not hurt)
     if (a) { this.particles.bubbles.burst(a.grp.position, 14, 1.4, 1.2, 0.07); this.deep.sound.click(); }
@@ -1448,6 +1484,10 @@ class Game {
     if (F.meters === 'stamina') ui.meters(0, 0, P.stamina, false, false, true);
     else if (F.meters) ui.meters(P.health / P.maxHealth, P.breath, 1 - P.dashCD / 2.3, true, swim, swim);
     else ui.meters(0, 0, 0, false, false, false);
+    // the shark that is after her: a fin where it comes from, while it is out of the picture
+    { const s = this.state === 'play' && !(this.play && this.play.on) && P.alive ? this.sharkEye : null; let E = this.finTag;
+      if (s && !E) { E = this.finTag = document.createElement('div'); E.className = 'fin-tag'; E.innerHTML = '<svg viewBox="0 0 34 26" aria-hidden="true"><path d="M4 23C13 22 17 9 27 3c-2 8 0 15 5 20z" fill="currentColor"/></svg>'; document.body.appendChild(E); }
+      if (E) { E.classList.toggle('on', !!s); if (s) { const at = edgePlace(this.camera, s.pos, s.T.len * 0.18, (this.finAt ||= {})); E.classList.toggle('rush', s.state === 'charge'); E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`; } } }
     ui.growth(P.growth, stageName(P.growth), F.growth);
     ui.diet(this.species, P.growth, F.diet);
     ui.lowAir(swim && P.breath < 0.3 ? (0.3 - P.breath) * 2.5 : 0);

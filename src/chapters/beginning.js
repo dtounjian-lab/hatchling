@@ -86,13 +86,16 @@ export class Beginning {
   }
   go() { this.show(false); this.game.startGame(0, 0); }
   show(on) { this.open = on; this.el.classList.toggle('show', on); this.el.setAttribute('aria-hidden', on ? 'false' : 'true'); if (on) document.getElementById('bgGo').focus({ preventScroll: true }); }
+  // the other one's name, if she has set out already
+  get begun() { const G = this.game, w = G.coop.partner; return w && G.net.active && G.net.shared.ch !== undefined && !G.coop.partnerDone ? w.name || 'her' : ''; }
   draw() {
-    const c = this.choice, theirs = this.theirs, who = this.game.coop.partner; this.drawn = c.t + c.w + !!theirs;
+    const c = this.choice, theirs = this.theirs, who = this.game.coop.partner; const far = this.begun; this.drawn = c.t + c.w + !!theirs + far;
     const panes = this.el.querySelectorAll('.bg-view i'), k = (this.pane = this.pane ? 0 : 1);
     if (panes[1 - k].dataset.is !== c.t) { panes[k].className = `bg-sky ${c.t} on`; panes[k].dataset.is = c.t; panes[1 - k].classList.remove('on'); } else this.pane = 1 - k;
     this.el.querySelector('.bg-view').dataset.w = c.w;
     for (const b of this.el.querySelectorAll('.bg-tile')) { const on = b.dataset.t === c.t || b.dataset.w === c.w; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.disabled = !!theirs; }
-    this.el.querySelector('.bg-line').textContent = theirs ? `${who ? who.name : 'The one who opened the room'} chose the sky` : TIMES[c.t].small;
+    document.getElementById('bgGo').textContent = far ? `Join ${far}` : 'Begin';
+    this.el.querySelector('.bg-line').textContent = far ? `${far} is already on her way under this sky` : theirs ? `${who ? who.name : 'The one who opened the room'} chose the sky` : TIMES[c.t].small;
   }
   // the title's keys while it is up. Left and right the hour, up and down the weather
   key(e) {
@@ -109,7 +112,7 @@ export class Beginning {
   titleUpdate() {
     const N = this.game.net;
     if (N.active && N.isHost && !this.game.coop.partner) this.say(); // (a room hears it as soon as it is open)
-    if (this.open && this.drawn !== this.choice.t + this.choice.w + !!this.theirs) this.draw();
+    if (this.open && this.drawn !== this.choice.t + this.choice.w + !!this.theirs + this.begun) this.draw();
   }
 
   // ---------------------------------------------------------------- the sky, set out in the dark

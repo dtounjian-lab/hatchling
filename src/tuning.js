@@ -39,6 +39,17 @@ export const TUNE = {
     along: 0.35, // how far her nose must point its way to count as riding (1: exactly, 0: across)
     find: 9, // within this of a tooth, a piece of glass, food or anything else to pick up it only nudges
   },
+  // Two of them growing up: every meal feeds both, so neither is left behind (alone a meal is worth 1)
+  pair: {
+    meal: 0.72, // what a meal of either one is worth to each of the two
+    catchUp: 0.06, // and how fast the smaller one makes up whatever is still missing, in a second
+    mark: 26, // from this many meters on a small mark shows where the other one is
+  },
+  // Sharks: seen coming, and shaken off
+  shark: {
+    warn: 1.9, // seconds between the warning and the rush, however near it is
+    lose: 1.1, // seconds out of its sight (low on the reef, or up in the weed) and it has lost her
+  },
   // The six pack ring, for two (play/sixpack.js)
   ring: {
     chance: [0.85, 0.4], // how likely the first one is in a life, and the second

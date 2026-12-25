@@ -224,7 +224,7 @@ export class Seashells {
     if (!M || this.seed === null || !G.debris) return;
     const on = G.smallShown !== false && cam.position.z > -40 && cam.position.y > -1 && (G.state === 'play' || G.state === 'title');
     M.visible = on;
-    if (!on) { if (this.held.length) this.drop(); this.tally(false); return; }
+    if (!on) { if (this.metT > 0) { this.metT = 0; this.name.classList.remove('show'); } if (this.held.length) this.drop(); this.tally(false); return; }
     const scale = G.debris.scale;
     if (Math.abs(scale - this.scale) > 1e-3) this.lay(scale);
     this.lookT -= dt;
@@ -236,7 +236,8 @@ export class Seashells {
       const dx = it.x - P.pos.x, dz = it.z - P.pos.z, r = P.size * 0.42 + it.len * 0.36;
       if (dx * dx + dz * dz < r * r) this.take(it);
     }
-    if (this.held.length) { if (G.state !== 'play' || G.frozen) this.drop(); else this.carry(dt); }
+    if (this.held.length) { this.metT = 0; if (G.state !== 'play' || G.frozen) this.drop(); else this.carry(dt); }
+    else if (this.metT > 0 && (this.metT -= dt) <= 0) this.name.classList.remove('show');
   }
   // which shape each needs from here, which are too small to see, and which the last wave has run over
   look(dt) {
@@ -276,6 +277,12 @@ export class Seashells {
     this.held.push({ it, phase: showing === 0 ? 'show' : showing === 1 ? 'wait' : 'off', t: 0, n: S.seashells, from: it.pos.clone(), q: it.quat.clone(), len: it.len, wet: it.wet });
     this.sound(s, showing > 1 ? 0.5 : 1);
     if (showing === 0) this.say(s);
+  }
+  // the smaller shells that lie about everywhere (finds.js): the first of each kind says its name, and counts
+  met(s, counts) {
+    if (this.held.length || this.metT > 0 || !this.mesh || !this.mesh.visible) return false; // (one name at a time: the next of its kind will do)
+    if (counts) this.game.stats.seashells = (this.game.stats.seashells || 0) + 1;
+    this.say({ name: s.name, shore: 'common' }); this.metT = 1.7; this.sound(SHORE[Math.abs(s.name.length) % SHORE.length], 0.6); this.tickSound(); return true;
   }
   say(s) {
     const n = this.name;

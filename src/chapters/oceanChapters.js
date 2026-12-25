@@ -151,6 +151,8 @@ const CAPS = [0.3, 0.3, 0.55, 1.0, 1.0];
 const MULTS = [1, 1, 1.15, 1.45, 1.45];
 const ZONE_START = [-80, -80, -420, -720, -1050];
 
+const DROP_WAIT = 24; // [deep] seconds the drop goes on calling while she comes no nearer
+
 export class Growing extends Chapter {
   static meta = { num: 'Chapter IV', title: 'Growing Up', sub: 'Eat. Grow. Go deeper', mood: 'reef' };
 
@@ -172,6 +174,7 @@ export class Growing extends Chapter {
     this.deepGate = P.species.id === 'leatherback' ? 0.68 : 0.75;
     this.visited = new Set();
     this.ghost = { state: 'none', t: 0, taps: 0 };
+    this.goal = 'eat'; this.waters = 1; this.dropT = 0; this.dropD = 1e9; this.dropOff = this.under = false; // [deep]
     if (!G.ghostNet) G.ghostNet = new GhostNet(G.scene);
   }
 
@@ -218,11 +221,25 @@ export class Growing extends Chapter {
     const inside = P.pos.z < ZONE_START[zk] - 22 ? zk : Math.max(1, zk - 1);
     const Z = (this.waters = Math.max(this.waters || 1, Math.min(3, inside)));
     const cap = CAPS[Z], H = G.hunt;
-    const point = (x, z, label) => G.ui.compass(-wrapAngle(Math.atan2(x - P.pos.x, z - P.pos.z) - P.yaw), `${label}  ·  ${Math.round(Math.hypot(x - P.pos.x, z - P.pos.z) * 0.9)} m`);
+    // (a compass knows no depth: right over a thing it read nought, and there was nothing to see. There it says how far down)
+    const point = (x, z, label, y = null) => {
+      const flat = Math.hypot(x - P.pos.x, z - P.pos.z), dy = y === null ? 0 : y - P.pos.y, steep = Math.abs(dy) > 3 + P.size && Math.abs(dy) > flat * 1.3;
+      G.ui.compass(-wrapAngle(Math.atan2(x - P.pos.x, z - P.pos.z) - P.yaw), steep ? `${label}  ·  ${Math.round(Math.abs(dy) * 0.9)} m ${dy < 0 ? 'below' : 'above'} her` : `${label}  ·  ${Math.round(flat * 0.9)} m`);
+    };
     const trenchOn = H && H.wreck && H.wreck.ready && H.state === 'idle' && g >= 0.28 && g < 0.999 && zi === 2;
     if (!this.trenchSeen && (G.atmos.gloom || 0) > 0.35) { this.trenchSeen = true; G.ui.banner('The Jellyfish Trench', 'A river of light runs down into the dark'); }
     let goal = this.goal || 'eat';
-    if (g >= 0.999) goal = 'grown';
+    // [deep] Once she is large enough for it the drop calls her, once, with the compass, as the trench did. (She was fully grown
+    // long before she had swum far enough to be asked there: nobody saw the animals down there.) She need not go: if she
+    // comes no nearer for a while it lets her be, and her life goes on
+    const D = G.deep, dn = D && D.place.ready && D.seed !== null ? D.notes : null, dropX = dn && dn.x !== null ? dn.x : clamp(P.pos.x, -110, 110), dropAt = Math.hypot(dropX - P.pos.x, -1072 - P.pos.z);
+    if (goal === 'drop') {
+      if (dropAt < this.dropD - 5) { this.dropD = dropAt; this.dropT = 0; } else if (!D.isDown && !P.entangled) this.dropT += dt;
+      if (!dn || dn.been || this.dropT > DROP_WAIT) { this.dropOff = true; goal = 'eat'; }
+    }
+    if (goal === 'drop');
+    else if (dn && !dn.been && !this.dropOff && g >= this.deepGate && P.pos.z < -735 && goal !== 'trench' && goal !== 'river') { goal = 'drop'; this.dropT = 0; this.dropD = dropAt; G.audio.swell(); }
+    else if (g >= 0.999) goal = 'grown';
     else if (goal === 'trench') { if (!trenchOn && zi !== 2) goal = 'eat'; else if (this.trenchSeen) { goal = 'river'; this.riverT = 0; } }
     else if (goal === 'river') { this.riverT += dt; if (!trenchOn || (this.riverT > 20 && (G.atmos.gloom || 0) < 0.05)) goal = 'eat'; }
     else if (trenchOn && !this.trenchSeen && P.pos.z < -450) goal = 'trench';
@@ -230,24 +247,32 @@ export class Growing extends Chapter {
     else if (goal !== 'eat' && g < cap - 0.02) goal = 'eat';
     this.goal = goal;
     let obj;
-    if (goal === 'grown') { obj = 'Fully grown'; G.ui.compass(null); }
-    else if (goal === 'trench') { obj = 'Something glows beyond the weed. Follow the compass'; point(TRENCH.pts[0][0], TRENCH.pts[0][1], 'The glow'); }
-    else if (goal === 'river') { obj = 'Follow the river of jellyfish'; point(WRECK_SITE.x, WRECK_SITE.z, 'The wreck'); }
+    const below = !!(D && D.isDown);
+    if (below !== this.under) { this.under = below; G.hud({ diet: !below, growth: !below }); G.ui.tips(below ? 'Nothing down here will hurt her<br>Swim up whenever you like' : ''); if (below) G.later(9, () => { if (this.under) G.ui.tips(''); }); }
+    if (below) { obj = ''; G.ui.compass(null); } // (down there nothing is asked of her)
+    else if (goal === 'drop') { obj = P.pos.z < -1030 ? 'Follow the lights down, if you dare' : 'Something is glowing far below. Follow the compass, if you dare'; point(dropX, -1072, 'The drop', -100); }
+    else if (goal === 'grown') { obj = 'Fully grown'; G.ui.compass(null); }
+    else if (goal === 'trench') { obj = 'Something glows beyond the weed. Follow the compass'; point(TRENCH.pts[0][0], TRENCH.pts[0][1], 'The glow', groundHeight(TRENCH.pts[0][0], TRENCH.pts[0][1]) + 4); }
+    else if (goal === 'river') { obj = 'Follow the river of jellyfish'; point(WRECK_SITE.x, WRECK_SITE.z, 'The wreck', groundHeight(WRECK_SITE.x, WRECK_SITE.z) + 6); }
     else if (goal === 'on') {
       const next = Math.min(3, Z + 1);
-      obj = `Nothing big enough for her here. Swim on to ${ZONES[next].name}`;
+      obj = `She has outgrown these waters. Swim on to ${ZONES[next].name}`;
       point(P.pos.x, ZONE_START[next] - 25, ZONES[next].name);
     } else {
-      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z];
+      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
       const meals = Math.max(1, Math.ceil((to - g) / perMeal));
-      obj = `Eat and grow  ·  ${meals} more ${meals === 1 ? 'meal' : 'meals'}`;
+      // (and what they lead to: the number began again at every stage, and looked as if eating had cost her meals)
+      const to_ = to < stageT ? '' : stageT >= 1 ? ' to fully grown' : ` to ${STAGES[Math.round(stageT * 4)]}`;
+      obj = `Eat and grow  ·  ${meals} ${to_ ? '' : 'more '}${meals === 1 ? 'meal' : 'meals'}${to_}`;
       this.foodT = (this.foodT || 0) - dt;
-      if (this.foodT <= 0 || (this.meal && !this.meal.alive)) { this.foodT = 1.5; const m = G.food.nearestOfTypes(P.pos, dietGuide(G.species, g).full, 90, ZONE_START[Z] + 6); if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 6) this.meal = m; }
-      if (this.meal) point(this.meal.pos.x, this.meal.pos.z, 'Food'); else G.ui.compass(null);
+      if (this.foodT <= 0 || (this.meal && !this.meal.alive)) { this.foodT = 1.5; const m = G.food.nearestOfTypes(P.pos, dietGuide(G.species, g).full, 90, ZONE_START[Z] + 6, P.bounds.minZ + 4); if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 2.5) this.meal = m; }
+      if (this.meal) point(this.meal.pos.x, this.meal.pos.z, 'Food', this.meal.pos.y); else G.ui.compass(null);
     }
     G.ui.setObjective(obj);
     this.updateGhostNet(dt, zi);
-    if (g >= 0.999 && !this.doneFlag && !(G.deep && G.deep.holds)) { // [deep] (not while she is down there)
+    // (nor while the other one is on her way down: she would be fetched back from the brink. But not for ever)
+    const off = G.coop.mate3; if (g >= 0.999 && off && off.pos.z < -930) this.brinkT = (this.brinkT || 0) + dt;
+    if (g >= 0.999 && !this.doneFlag && !(G.deep && G.deep.holds) && !(off && off.pos.z < -930 && this.brinkT < 45)) { // [deep] (not while she is down there)
       this.doneFlag = true;
       G.ui.compass(null);
       G.ui.toast('Fully grown', 'gold');
@@ -263,7 +288,8 @@ export class Growing extends Chapter {
     N.mat.uniforms.uLit.value = Math.max(0.1, Math.min(0.55, (0.35 + 0.65 * G.day) * Math.exp(-Math.max(0, -P.pos.y) * 0.02) * (1 - 0.85 * (G.atmos.gloom || 0)) * 0.8));
     if (gh.state === 'none') {
       // (never in the trench or around the wreck: that stretch belongs to the jellyfish and the ship. Nor over the drop [deep])
-      if (zi >= 2 && zi < 4 && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
+      // (nor on the way there: she would be let off it before she was out of the net)
+      if (zi >= 2 && zi < 4 && this.goal !== 'drop' && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
         const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
         const side = new THREE.Vector3(f.z, 0, -f.x);
         gh.pos = P.pos.clone().addScaledVector(f, 14).addScaledVector(side, 6);
@@ -519,7 +545,6 @@ export class Mate extends Chapter {
     this.rpos = this.mpos.clone().add(new THREE.Vector3(-7, -1.5, 5));
     this.ryaw = 0; this.rph = 0.4;
     this.tags = ['A', 'D'].map((k) => { const d = document.createElement('div'); d.className = 'coop-pop key-tag'; d.textContent = k; document.body.appendChild(d); return d; });
-    G.ui.prompt('Two males turn toward you  ·  A the swift young one  ·  D the big old one');
     G.ui.setObjective('Choose her mate');
     this.stage = 'choose';
     this.t = 0;
@@ -537,6 +562,8 @@ export class Mate extends Chapter {
     this.mph += dt * 0.55;
     let mTarget;
     if (this.stage === 'choose') {
+      // (asked once the title is out of the way, and the choice is hers: it was made for her while she was still reading)
+      const ask = this.t > 4.6; if (ask && !this.asked) { this.asked = true; G.ui.prompt('Two males turn toward you  ·  A the swift young one  ·  D the big old one'); }
       // she waits; they show themselves: the young one cannot keep still, the old one glides
       P.vel.multiplyScalar(1 - dt * 1.5);
       const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
@@ -553,12 +580,12 @@ export class Mate extends Chapter {
       [this.mpos, this.rpos].forEach((p, i) => {
         const v = p.clone(); v.y += S * 0.9; v.project(G.camera);
         const el = this.tags[i];
-        el.style.opacity = v.z < 1 && this.t > 1.2 ? '1' : '0';
+        el.style.opacity = v.z < 1 && ask ? '1' : '0';
         el.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${((1 - v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
       });
       const I = G.input;
       let pick = this.t > 1.2 && I.tap('KeyA', 'ArrowLeft') ? 'swift' : this.t > 1.2 && I.tap('KeyD', 'ArrowRight') ? 'strong' : null;
-      if (!pick && this.t > 11) pick = 'swift';
+      if (!pick && this.t > 60) pick = 'swift'; // (whoever has left the room: her life goes on)
       if (pick) this.choose(pick);
     } else if (this.stage === 'approach') {
       // she slows and waits, he comes to her
@@ -686,6 +713,8 @@ export class Mate extends Chapter {
 export const LANES = [{ z: -600, count: 2 }, { z: -470, count: 2 }, { z: -340, count: 2 }, { z: -210, count: 2 }];
 export const NETS = [{ x: 0, z: -535, w: 110, h: 13 }, { x: 40, z: -405, w: 90, h: 15 }, { x: -30, z: -310, w: 100, h: 12 }] /* [reef] (the last was at -275 and hung like a curtain before the arch) */;
 
+const HOME_LINE = 'Swim home to Casey Key, the beach where you were born';
+
 export class Journey extends Chapter {
   static meta = { num: 'Chapter VII', title: 'The Journey Home', sub: 'The earth itself remembers the way back to Casey Key', mood: 'journey' };
 
@@ -713,7 +742,7 @@ export class Journey extends Chapter {
       G.rig.override = null;
       G.rig.snap(P);
       G.hud({ meters: true, growth: false, diet: true });
-      G.ui.setObjective('Swim home to Casey Key, the beach where you were born');
+      G.ui.setObjective(HOME_LINE);
       G.ui.tips('Follow the shimmer and the compass<br>Dive under boats and nets<br>Red glow means a boat is coming');
       setTimeout(() => G.ui.tips(''), 15000);
       G.atmos.sunset = true;
@@ -748,7 +777,7 @@ export class Journey extends Chapter {
     const rel = wrapAngle(ang - P.yaw);
     this.updateRescue(dt);
     const R = this.rescue;
-    if (R.state === 'seen') {
+    if (R.state === 'seen' && !R.left) {
       const rx = R.pos.x - P.pos.x, rz = R.pos.z - P.pos.z;
       G.ui.compass(-wrapAngle(Math.atan2(rx, rz) - P.yaw), `Help  ·  ${Math.round(Math.hypot(rx, rz) * 0.9)} m`);
     } else G.ui.compass(-rel, `Home  ·  ${Math.round(Math.hypot(nx, nz) * 0.9)} m`);
@@ -846,6 +875,9 @@ export class Journey extends Chapter {
         G.ui.banner('Caught in a ghost net', 'A young Kemp\'s Ridley is trapped. Swim over and tear her free');
         G.ui.setObjective('Free the trapped turtle');
       }
+      // (she may swim on: then the way home is hers again, and not an arrow behind her all the way to the beach)
+      const left = R.state === 'seen' && (R.left ? d > 55 : (P.pos.z > R.pos.z + 70 || d > 125));
+      if (left !== !!R.left) { R.left = left; G.ui.setObjective(left ? HOME_LINE : 'Free the trapped turtle'); }
       if (d < P.size * 2.2 + 3) {
         G.ui.prompt('Tap Space to tear the net');
         if (G.input.action) {
@@ -859,7 +891,7 @@ export class Journey extends Chapter {
             G.audio.chime();
             G.stats.rescued = true;
             G.ui.toast("You freed a young Kemp's Ridley", 'gold');
-            G.ui.setObjective('Swim home to Casey Key, the beach where you were born');
+            G.ui.setObjective(HOME_LINE);
           }
         }
       } else if (G.ui.promptText === 'Tap Space to tear the net') G.ui.prompt('');

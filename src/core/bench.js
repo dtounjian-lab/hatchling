@@ -213,7 +213,7 @@ const STAGES = [
     await until(4, () => { P.growth = 1; });
   },
   // V the gathering, then VI the mate
-  async (G, P, I, run, tap, until) => { await run(3); G.goto(5); await until(6); },
+  async (G, P, I, run, tap, until) => { await run(3); G.goto(5); await until(6, () => { if (G.chapterIndex === 5 && G.chapter.t > 5) I.pressed.add('KeyA'); }); },
   // VII the journey home
   async (G, P, I, run, tap, until) => { await run(2); await until(7, () => { if (G.chapter.ready) P.pos.set(0, -5, -21); }); },
   // VIII nesting: crawl up, dig, lay

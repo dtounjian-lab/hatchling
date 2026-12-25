@@ -145,7 +145,8 @@ export class CameraRig {
     this.sideT = (this.sideT || 0) + dt;
     if (player.mode !== 'swim') { if (this.lensUnder) { this.lensUnder = false; this.sideT = 0; } return; }
     const depth = surfaceHeight(player.pos.x, player.pos.z, time) - player.pos.y;
-    const want = this.lensUnder ? depth > Math.max(player.size * 0.4, 0.34) : depth > Math.max(player.size * 0.7, 0.62);
+    // (it goes under as soon as her back does: from the air a turtle a hand below the surface is lost in the reflections)
+    const want = this.lensUnder ? depth > Math.max(player.size * 0.26, 0.24) : depth > Math.max(player.size * 0.46, 0.44);
     if (want !== !!this.lensUnder && this.sideT > 0.9) { this.lensUnder = want; this.sideT = 0; }
   }
 
@@ -179,8 +180,10 @@ export class CameraRig {
     // first person. Only a wall does this: in open water the lens may come as close as it likes)
     {
       const d = this.pos.distanceTo(player.pos);
-      if (pulled && d < player.size * 0.8 && this.view !== 'first') this.tight = true;
-      else if (this.tight && (d > player.size * 1.05 || !this.solid || player.mode !== 'swim')) this.tight = false;
+      // (and wherever it comes from, a lens this near is inside her)
+      const held = player.mode === 'swim' && this.view !== 'first' && !(this.override && this.blend > 0.5) && d < player.size * (this.tight ? 0.9 : 0.72);
+      if (held || (pulled && d < player.size * 0.95 && this.view !== 'first')) this.tight = true;
+      else if (this.tight && (d > player.size * 1.15 || !this.solid || player.mode !== 'swim')) this.tight = false;
       else if (this.tight && !pulled) { this.tightT = (this.tightT || 0) + dt; if (this.tightT > 0.4) { this.tight = false; this.tightT = 0; } } else this.tightT = 0;
     }
     // hard constraints: never inside the ground; stay on the player's side of the surface

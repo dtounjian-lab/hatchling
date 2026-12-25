@@ -448,7 +448,7 @@ export class World {
       const on = !!(lu & (1 << i));
       if (l.on === on) return;
       G.beach.setLure(l, on);
-      if (!on && this.luSeen) G.ui.toast('A neighbor switched off a porch light. Thank you', 'good');
+      if (!on && this.luSeen) G.ui.toast('A neighbor saw the hatchlings and switched off the porch light', 'good');
     });
     this.luSeen = true;
   }

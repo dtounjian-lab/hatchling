@@ -3,6 +3,7 @@
 // how far they see, how hard they bite) is unchanged from the prototype; only the body and its swimming are new.
 // Two players share the sharks: one window decides what each does (`lead`), the other swims it the same way
 // and takes every change of mind from the first (pack, apply; net/world.js picks the prey and carries the words).
+import { TUNE } from '../tuning.js';
 import * as THREE from 'three';
 import { groundHeight } from '../world/terrain.js';
 import { rand, clamp, lerp, smoothstep, mulberry32, wrapAngle, damp, dampAngle } from '../core/util.js';
@@ -108,10 +109,13 @@ export class Shark {
       }
     } else if (this.state === 'stalk') {
       aim = player.pos;
-      desiredSpeed = T.speed * 0.7;
+      // (it keeps its distance until the warning is over)
+      desiredSpeed = T.speed * (dist < T.len * 1.1 && this.stateT < TUNE.shark.warn ? 0.35 : 0.7);
       if (!L) { /* told */ }
       else if (!vulnerable || dist > T.detect * 1.8) { this.state = 'patrol'; this.stateT = 0; }
-      else if (dist < T.len * 1.5 || this.stateT > 5) { this.state = 'charge'; this.stateT = 0; }
+      // (out of its sight for a moment, down on the reef or up in the weed, and it goes its way)
+      else if (player.hidden && (this.blind = (this.blind || 0) + dt) > TUNE.shark.lose && dist > T.len * 0.9) { this.state = 'patrol'; this.stateT = 0; this.cool = 9; this.blind = 0; this.pickWaypoint(); }
+      else if ((dist < T.len * 1.5 && this.stateT > TUNE.shark.warn) || this.stateT > 5) { this.state = 'charge'; this.stateT = 0; this.blind = 0; }
     } else if (this.state === 'charge') {
       aim = player.pos.clone().addScaledVector(player.vel, 0.35);
       desiredSpeed = Math.max(T.speed * 1.25, player.maxSpeed * 1.08);

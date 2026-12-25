@@ -196,13 +196,19 @@ export class Nets {
         varying vec2 vUv; varying float vY;
         #include <fog_pars_fragment>
         void main(){
-          vec2 g = vUv * vec2(120.0, 24.0);
-          vec2 f = abs(fract(g) - 0.5);
-          float line = 1.0 - smoothstep(0.012, 0.034, min(f.x, f.y));
-          float torn = step(0.2, fract(sin(dot(floor(g), vec2(12.9898, 78.233))) * 43758.5453));
-          float a = line * torn * 0.8 * smoothstep(0.0, 0.08, vUv.y);
+          // (diamonds, as a hanging net has, of thin twine. It was a square grid with every fifth cell left out: loose white
+          // crosses in the water. The twine is never drawn thinner than a pixel, far off it is a veil; the holes are few and large)
+          vec2 g = vUv * vec2(120.0, 15.0), q = vec2(g.x + g.y, g.x - g.y) * 0.72;
+          vec2 w = max(fwidth(q), vec2(1e-4)), d = abs(fract(q) - 0.5);
+          vec2 l = (1.0 - smoothstep(vec2(0.018), vec2(0.018) + max(w * 1.2, vec2(0.012)), d)) * mix(vec2(1.0), vec2(0.2), smoothstep(vec2(0.12), vec2(0.6), w));
+          float line = max(l.x, l.y);
+          float hole = sin(g.x * 0.31 + sin(g.y * 0.9) * 1.3) * sin(g.x * 0.113 + g.y * 0.57 + 1.7) + 0.18 * sin(g.x * 2.3 + g.y * 3.1);
+          line *= 1.0 - smoothstep(0.66, 0.72, hole);
+          // the rope it hangs from, and the one that weighs it down
+          float rope = max(1.0 - smoothstep(0.12, 0.2, abs(vUv.y - 0.985) * 15.0), 1.0 - smoothstep(0.1, 0.18, abs(vUv.y - 0.012) * 15.0));
+          float a = max(line * 0.72, rope * 0.9);
           if (a < 0.02) discard;
-          gl_FragColor = vec4(vec3(0.6, 0.65, 0.6), a);
+          gl_FragColor = vec4(mix(vec3(0.1, 0.2, 0.19), vec3(0.32, 0.36, 0.3), rope), a);
           #include <fog_fragment>
         }`,
     });

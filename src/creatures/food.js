@@ -545,15 +545,15 @@ export class Food {
     let need = want - near;
     for (const it of this.items) {
       if (need <= 0) break;
-      if (types.includes(it.type) && far(it)) { place(it); need--; }
+      if (types.includes(it.type) && far(it) && !(zoneId === 'open' && it.type === 'conch')) { place(it); need--; } // (a conch does not swim: none in the blue)
     }
   }
 
-  nearestOfTypes(pos, types, maxD = 60, shoreward = 1e9) {
+  nearestOfTypes(pos, types, maxD = 60, shoreward = 1e9, seaward = -1e9) {
     let best = null, bd = maxD * maxD;
     for (const it of this.items) {
       if (!it.alive || !types.includes(it.type)) continue;
-      if (it.pos.z > shoreward) continue;
+      if (it.pos.z > shoreward || it.pos.z < seaward) continue;
       const d = it.pos.distanceToSquared(pos);
       if (d < bd) { bd = d; best = it; }
     }

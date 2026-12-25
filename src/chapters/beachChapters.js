@@ -4,7 +4,7 @@ import { Chapter, updateRunner, spawnSibling } from './base.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
 import { SITES, clutchOf } from '../lineage.js';
 import { surfaceHeight, swashFront } from '../world/water.js';
-import { rand, clamp, lerp, smoothstep, damp, mulberry32, TAU } from '../core/util.js';
+import { rand, clamp, lerp, smoothstep, damp, dampAngle, wrapAngle, mulberry32, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
 import { TUNE } from '../tuning.js';
 import { NEST_TALL, ROOF_Y } from '../world/nestInterior.js';
@@ -73,7 +73,7 @@ export class Hatching extends Chapter {
     this.taps = 0; this.push = 0; this.prog = 0; this.wob = 0; this.pulse = 0; this.climbers = [];
     G.audio.intensity = 0.3;
     (async () => {
-      G.showCard(Hatching.meta);
+      G.showCard({ ...Hatching.meta, sub: G.begins.nestLine() });
       await G.sleep(1.2);
       G.ui.fade(0, 2600);
       await G.sleep(2.4);
@@ -388,7 +388,7 @@ export class Run extends Chapter {
       const offAt = [12, 26];
       if (this.lightsOff < 2 && this.t > offAt[this.lightsOff]) {
         const l = G.beach.lures.find((x) => x.on);
-        if (l) { G.beach.setLure(l, false); G.ui.toast('A neighbor switched off a porch light. Thank you', 'good'); }
+        if (l) { G.beach.setLure(l, false); G.ui.toast('A neighbor saw the hatchlings and switched off the porch light', 'good'); }
         this.lightsOff++;
       }
       for (const l of G.beach.lures) {
@@ -441,7 +441,7 @@ export class Run extends Chapter {
     const G = this.game, P = G.player, O = G.coop.on ? G.coop.partner : null;
     if (!O || O.mode !== 'land' || O.pos.z < 7 || this.goNow) return false;
     P.landDrift.z += 2.6; if (P.pos.z < -2.4) P.pos.z = -2.4;
-    if (!this.waited) { this.waited = true; this.waitFrom = G.time; G.ui.toast(`${O.name} is still on the beach. The sea waits for you both`, 'good'); }
+    if (!this.waited) { this.waited = true; this.waitFrom = G.time; G.net.event('wash', {}); G.ui.toast(`${O.name} is still on the beach. The sea waits for you both`, 'good'); }
     if (G.time - this.waitFrom > 12) {
       G.ui.prompt('<b>E</b> Swim out together now'); this.waitP = G.time;
       if (G.input.tap('KeyE')) { G.ui.prompt(''); this.goNow = true; }
@@ -575,6 +575,7 @@ export class Run extends Chapter {
 }
 
 // ============================================================== VIII Nesting
+const _site = new THREE.Vector3();
 export class Nesting extends Chapter {
   static meta = { num: 'Chapter VIII', title: 'Nesting', sub: 'Back to the sand of Casey Key, where it all began', mood: 'nest' };
 
@@ -635,6 +636,7 @@ export class Nesting extends Chapter {
     for (const st of this.sites) { const ds = Math.hypot(P.pos.x - st.x, P.pos.z - st.z); if (ds < d) { d = ds; near = st; } }
     const held = I.actionHeld;
     if (this.shimmer2) this.shimmer2.visible = this.stage === 'crawl';
+    if (this.stage === 'crawl') this.nameSites(); else if (this.tags && this.tags.length) this.unname();
     if (this.stage === 'crawl') {
       // once she is up the beach, say what the two shimmers mean
       if (!this.siteTip && P.pos.z > 20) {
@@ -646,12 +648,17 @@ export class Nesting extends Chapter {
         this.site = near;
         G.stats.site = near.id;
         this.stage = 'dig';
-        const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
-        const side = new THREE.Vector3(f.z, 0, -f.x);
-        const S = P.size;
-        const pit = P.pos.clone().addScaledVector(f, -S * 0.55);
+        // she turns to the dunes as she settles. (And she stays: what had taken her over the last yards of the swim home was
+        // still set to "go on", and with the keys out of the player's hands she crawled off, out of the picture, before the nest was begun)
+        P.auto = { forward: false }; P.landSpeed *= 0.3;
+        const f = new THREE.Vector3(Math.sin(this.faces = clamp(wrapAngle(P.yaw), -0.7, 0.7)), 0, Math.cos(this.faces));
+        // (from the side where nothing stands between: a deck chair filled the picture)
+        const S = P.size, clear = (s) => { let c = 0; for (const o of G.obstacles) { if (!o.h) continue; const x = P.pos.x + f.z * s * S * 1.5 - f.x * S * 2, z = P.pos.z - f.x * s * S * 1.5 - f.z * S * 2; c += Math.max(0, 3 + o.r - Math.hypot(o.x - x, o.z - z)) + Math.max(0, 3 + o.r - Math.hypot(o.x - (P.pos.x + f.x * S * 2 - f.z * s * S * 2), o.z - (P.pos.z + f.z * S * 2 + f.x * s * S * 2))); } return c; };
+        const side = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(clear(1) <= clear(-1) ? 1 : -1);
+        const at = P.pos.clone(); at.y = groundHeight(at.x, at.z) + S * 0.12;
+        const pit = at.clone().addScaledVector(f, -S * 0.55);
         // low and close behind her shoulder: the pit, her working flippers, the dunes and the sky beyond
-        G.rig.override = { pos: P.pos.clone().addScaledVector(side, S * 1.5).addScaledVector(f, -S * 2.0).add(new THREE.Vector3(0, S * 0.62, 0)), look: pit.clone().add(new THREE.Vector3(0, S * 0.12, 0)).addScaledVector(f, S * 0.5), fov: 46, follow: 1.5, lambda: 1.2 };
+        G.rig.override = { pos: at.clone().addScaledVector(side, S * 1.5).addScaledVector(f, -S * 2.0).add(new THREE.Vector3(0, S * 0.62, 0)), look: pit.clone().add(new THREE.Vector3(0, -S * 0.22, 0)).addScaledVector(f, S * 0.5), fov: 46, follow: 1.5, lambda: 1.2 };
         P.control = false;
         G.ui.setObjective('Dig a nest in the warm sand');
         G.ui.prompt('Hold Space to dig');
@@ -660,6 +667,7 @@ export class Nesting extends Chapter {
       }
     } else if (this.stage === 'dig' || this.stage === 'lay' || this.stage === 'cover') {
       P.digging = held || this.stage === 'lay';
+      P.yaw = P.aimYaw = dampAngle(P.yaw, this.faces, 2.2, dt);
       const dur = { dig: 4.5, lay: 6, cover: 3.2 }[this.stage];
       if (held) this.prog = Math.min(1, this.prog + dt / dur);
       G.ui.hold(this.prog);
@@ -724,6 +732,18 @@ export class Nesting extends Chapter {
     }
   }
 
+  // which light is which: its name over each, once she is up the beach
+  nameSites() {
+    const G = this.game, on = this.stage === 'crawl' && this.siteTip && G.state === 'play';
+    this.tags ||= this.sites.map((s) => { const d = document.createElement('div'); d.className = 'coop-pop key-tag site-tag'; d.textContent = s.id === 'dunes' ? 'By the dunes' : 'On the open beach'; document.body.appendChild(d); return d; });
+    this.sites.forEach((s, i) => {
+      const v = _site.set(s.x, groundHeight(s.x, s.z) + 2.1, s.z), t = this.tags[i]; v.project(G.camera);
+      t.style.opacity = on && v.z < 1 && Math.abs(v.x) < 0.97 ? '1' : '0'; // (behind her: none)
+      t.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${Math.max(90, ((1 - v.y) / 2) * innerHeight)}px) translate(-50%, -100%)`;
+    });
+  }
+  unname() { for (const t of this.tags || []) t.remove(); this.tags = []; }
+
   async finale() {
     const G = this.game, P = G.player;
     P.control = false;
@@ -774,6 +794,7 @@ export class Nesting extends Chapter {
   exit() {
     const G = this.game;
     G.player.bounds = null;
+    this.unname();
     if (this.shimmer2) { G.scene.remove(this.shimmer2); this.shimmer2 = null; }
     if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.position.set(0, 0, 0);
   }

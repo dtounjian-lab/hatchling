@@ -74,7 +74,8 @@ export class Album {
       // (the book fills quietly: it is there to be found in, and a line for every shell and fish buried what mattered)
       this.changed();
     };
-    this.guide.onMerge = (n) => { this.say(`${n} ${n === 1 ? 'page' : 'pages'} from her partner's notes`); this.changed(); };
+    // (said once: it fills up all the time while the two of them are out there)
+    this.guide.onMerge = () => { if (!this.toldMerge) { this.toldMerge = true; this.say('You two share one field guide'); } this.changed(); };
     this.finds.onTooth = (def, tooth) => {
       const G = this.game;
       // a soft chime, a few motes of light, one line
@@ -83,6 +84,7 @@ export class Album {
       this.say(def.toast);
       this.changed();
     };
+    this.finds.onShell = (s) => { const def = SHELLS.find((k) => k.id === s.id), S = this.game.seashells; return def && S ? S.met(def, s.id !== 'horseshoe_crab') : true; };
     this.scrap.onChange = () => this.changed();
     this.wear.onChange = () => { this.titleRow(); this.changed(); };
     this.unlockedBefore = new Set(HITCHHIKERS.filter((h) => this.wear.unlocked(h.id)).map((h) => h.id));

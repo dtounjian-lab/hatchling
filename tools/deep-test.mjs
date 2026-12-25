@@ -12,7 +12,7 @@ const page = async (pid, sp) => { const p = await (await launch()).newPage(); p.
 const up_ = (p) => p.waitForFunction(() => window.game && game.chapter && game.state === 'play' && game.net && game.net.status === 'open' && game.travelTo === null && game.deep.place.ready, { timeout: 120000 });
 // (one after the other, as people do: the first one out draws the life for both)
 const a = await page('alpha', 'loggerhead'); await up_(a); const b = await page('bravo', 'green'); await up_(b);
-await wait(2500);
+await wait(2500); { const l = await Promise.all([a, b].map((p) => p.evaluate(() => game.skySeed ?? null))); check('both live the same life', l[0] !== null && l[0] === l[1], l.join(' ')); }
 // hold her somewhere, and write down in every frame what is on and where it is
 const hold = (p, x, y, z) => p.evaluate((x, y, z) => {
   const P = game.player, D = game.deep, V = P.pos.constructor; P.growth = 0.85; P.invuln = 9999; P.breath = 1; clearInterval(window.keep);

@@ -708,3 +708,21 @@ body.designing #title { opacity: 0; pointer-events: none; }
 /* (while they pull, only what the pull needs is on the screen) */
 #hud > div { transition: opacity 0.35s; }
 body.ringing #hud > div:not(.toasts), body.ringing .hunt { opacity: 0 !important; }
+
+/* over bright sand the small words of the picture's edge were gone: a dark breath behind each */
+.hud-meters .meter span, #tips, #hudZone, #hudShells, .shell-count { text-shadow: 0 1px 2px rgba(0,14,20,0.8), 0 0 9px rgba(0,14,20,0.55); }
+.hud-meters .meter span { color: rgba(255,255,255,0.86); }
+.hud-meters .meter .bar { background: rgba(3,18,25,0.46); box-shadow: 0 0 0 1px rgba(3,18,25,0.2); }
+.coop-pop.site-tag { font-weight: 500; font-size: 14px; }
+.hunt { background: rgba(6,20,28,0.62); transition: opacity 0.25s; } .hunt-map { background: rgba(5,18,26,0.9); }
+
+/* where the other one is, once she is out of easy sight; and the shark that is after her */
+.mate-tag { position: fixed; left: 0; top: 0; z-index: 19; display: grid; justify-items: center; gap: 1px; opacity: 0; pointer-events: none; transition: opacity 0.5s; font-family: var(--ui); font-size: 13px; line-height: 1.25; color: #fbf6e6; text-shadow: 0 1px 2px rgba(0,14,20,0.8), 0 0 10px rgba(0,14,20,0.6); }
+.mate-tag.on { opacity: 0.92; }
+.mate-tag b { font-weight: 600; } .mate-tag span { font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.mate-tag i { width: 9px; height: 9px; margin-bottom: 3px; border-radius: 50%; background: #f4e6bd; box-shadow: 0 0 0 2px rgba(0,16,26,0.45); }
+.mate-tag.off i { width: 0; height: 0; border-radius: 0; background: none; box-shadow: none; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 13px solid #f4e6bd; filter: drop-shadow(0 1px 2px rgba(0,16,26,0.7)); }
+.mate-tag.help { color: #ffd9c4; } .mate-tag.help i { background: #ff9d73; } .mate-tag.help.off i { background: none; border-bottom-color: #ff9d73; }
+.fin-tag { position: fixed; left: 0; top: 0; z-index: 19; opacity: 0; pointer-events: none; transition: opacity 0.3s; color: #ffb08a; filter: drop-shadow(0 1px 3px rgba(0,16,26,0.8)); }
+.fin-tag svg { display: block; width: 32px; height: 25px; } .fin-tag.on { opacity: 0.9; } .fin-tag.rush { color: #ff7a5c; }
+body:not(.outing) .in-today, body.outing .in-life { display: none !important; }

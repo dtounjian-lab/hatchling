@@ -445,6 +445,9 @@ const FRAG = /* glsl */ `
       // (and water within a hand's width of the lens is not bent at all: with the lens riding in the surface
       // the lookups there run off in long vertical streaks along the bottom of the frame)
       along *= smoothstep(0.1, 0.55, dist);
+      // (nor further than what is seen there lies from the surface, nor than half the way to the lens: her shell just under the
+      // surface, close to the lens, was bent as if it lay on the bed far below, and ran down the picture in long streaks)
+      along = min(along, min(film * 1.15, dist * 0.6));
       vec2 ruv0 = uvOf(vW + Tr * along);
       // (a bent ray that lands beyond the frame has nothing to show: shorten it until it lands inside, rather
       // than clamp it to the edge, which repeated the last row of pixels as a band of vertical streaks)

@@ -90,7 +90,7 @@ export class GulperEel {
       fragDiffuse: `{ vec3 c = vec3(0.062, 0.05, 0.068); if (vE.x > 1.5 && vE.x < 2.5) { float f = fbm2(vec2(vE.y * 3.0 + vE.z * 4.0, vE.z * 11.0 - vE.y)); c = mix(c, vec3(0.085, 0.056, 0.07), vStretch * f); float vn = 1.0 - smoothstep(0.0, 0.07, abs(vnoise(vec2(vE.y * 3.0, vE.z * 5.0)) - 0.5)); c = mix(c, vec3(0.03, 0.015, 0.02), vn * vStretch * 0.7); if (!gl_FrontFacing) c = mix(vec3(0.05, 0.02, 0.025), vec3(0.2, 0.06, 0.07), vStretch * (0.4 + 0.6 * f)) * (1.0 - 0.4 * vn); c = mix(c, vec3(0.22, 0.16, 0.16), smoothstep(0.965, 0.99, vE.z)); } diffuseColor.rgb = c; }`,
       fragEmissive: EMISSIVE,
     });
-    this.mesh = quiet(new THREE.Mesh(geometry(fine), this.mat)); this.mesh.name = 'gulper eel'; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.scale.setScalar(1.42);
+    this.mesh = quiet(new THREE.Mesh(geometry(fine), this.mat)); this.mesh.name = 'gulper eel'; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.scale.setScalar(1.9);
     this.phase = 0;
     // the cloud of shrimp it is after: motes of cold light that draw together, and are drawn in
     const N = fine ? 150 : 80, r = mulberry32(5), P = new Float32Array(N * 3), S = new Float32Array(N);

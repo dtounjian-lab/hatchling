@@ -12,6 +12,8 @@
 //                     and the hatchlings that tag along are shared (src/today/)
 //
 // With no room, none of this runs and the game is the solo game.
+import { edgePlace } from '../ui/edge.js';
+import { TUNE } from '../tuning.js';
 import * as THREE from 'three';
 import { Net } from './net.js';
 import { World } from './world.js';
@@ -67,6 +69,16 @@ export class Coop {
       } else if (kind === 'guide') {
         // one field guide for the two of them: what she has met is added to this book too
         if (G.album) { try { G.album.merge(data); } catch (e) { /* a note that does not fit is left out */ } }
+      } else if (kind === 'meal') {
+        // what one of them eats feeds both (Growing Up)
+        if (data && G.state === 'play' && G.chapterIndex === 3 && data.g > 0 && data.g < 0.2) {
+          G.grow(data.g, [0.3, 0.3, 0.55, 1, 1][data.z] ?? 0.3);
+          if (!this.toldMeal) { this.toldMeal = true; G.ui.toast('What one of you eats feeds you both', 'good'); }
+        }
+      } else if (kind === 'wash') {
+        if (G.state === 'play' && G.chapterIndex === 1 && this.partner) G.ui.toast(`${this.partner.name} is at the water, waiting for you`, 'good');
+      } else if (kind === 'bitten') {
+        if (G.state === 'play' && this.partner) G.ui.toast(`A shark has bitten ${this.partner.name}`, 'bad');
       } else if (kind === 'ring') {
         if (G.sixpack) G.sixpack.hear(data, from); // the six pack ring round one of their heads
       } else if (kind === 'wear') {
@@ -81,8 +93,6 @@ export class Coop {
       }
     };
     N.on.shared = (patch) => {
-      // (both pressed Begin in the same moment and both drew a life: the host's counts)
-      if (patch.ss !== undefined && G.state === 'play' && !(G.chapterIndex >= 2) && G.stats.playTime < 20) { if (N.isHost) N.setShared({ ss: this.ss }); else G.skySeed = (N.seed ^ patch.ss) >>> 0; }
       if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); if (G.today) G.today.onShared(patch); if (G.play) G.play.onShared(patch); };
     // the reef garden the room keeps: as it stands on joining, and after every change
     N.on.home = (m) => this.home.onMessage(m);
@@ -206,6 +216,8 @@ export class Coop {
   }
 
   // ---------------------------------------------------------------- chapters together
+  // the other one, if the two of them are growing up side by side
+  get mate3() { const p = this.on && this.game.chapterIndex === 3 && this.partner; return p && p.visible ? p : null; }
   // the chapter the game should start in: the room's, if her partner is already out there
   startChapter(ch) {
     const s = this.net.shared && this.net.shared.ch;
@@ -263,6 +275,18 @@ export class Coop {
       }
       G.ui.toast(who ? `${who.name} leads the way` : 'Catching up with the room', 'good');
     } });
+  }
+
+  // One life for the two of them: its shells, its teeth, the deep and what lies there, the ring. Each may have drawn her own, in the same
+  // moment or before the line was open: the host's counts, whatever part of it they are in. (As a number that gives the host's own again)
+  agree() {
+    const G = this.game, N = this.net;
+    if (N.seed === null || G.chapterIndex >= TODAY) return;
+    if (N.isHost) {
+      if (this.ss === undefined) this.ss = ((G.skySeed ?? G.worldSeed) ^ N.seed) >>> 0;
+      if (N.shared.ss !== this.ss) N.setShared({ ss: this.ss });
+    } else if (N.shared.ss !== undefined) this.ss = N.shared.ss; else return;
+    G.skySeed = (N.seed ^ this.ss) >>> 0;
   }
 
   onFinish() { if (this.on) this.net.event('done', {}); }
@@ -341,9 +365,24 @@ export class Coop {
     this.dressPartner();
   }
 
+  // where the other one is: a small mark over her, or at the edge of the picture, once she is out of easy sight
+  pointer(dt) {
+    const G = this.game, P = G.player, who = this.partner, ring = G.sixpack && G.sixpack.st && G.sixpack.st !== 'off';
+    const d = who && who.visible ? P.pos.distanceTo(who.pos) : 0, far = TUNE.pair.mark + P.size * 4;
+    const on = this.on && who && who.visible && G.state === 'play' && !G.paused && !(G.play && G.play.on) && !ring && !(G.photo && G.photo.on) && !G.rig.noClip && (this.partnerCaught ? d > 5 : d > (this.markOn ? far * 0.75 : far));
+    this.markOn = !!on;
+    if (!this.mark) { if (!on) return; const e = (this.mark = document.createElement('div')); e.className = 'mate-tag'; e.innerHTML = '<i></i><b></b><span></span>'; document.body.appendChild(e); }
+    const E = this.mark; E.classList.toggle('on', !!on); if (!on) return;
+    E.classList.toggle('help', this.partnerCaught);
+    const at = edgePlace(G.camera, who.pos, who.size * 0.9, (this.markAt ||= {}));
+    E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
+    E.classList.toggle('off', !at.inside); E.firstChild.style.transform = at.inside ? '' : `rotate(${(at.angle * 57.2958 + 90).toFixed(1)}deg)`;
+    const m = `${Math.round(d * 0.9)} m`; if (this.markSays !== who.name + m) { this.markSays = who.name + m; E.children[1].textContent = who.name; E.children[2].textContent = m; }
+  }
+
   update(dt) {
     const G = this.game, P = G.player, I = G.input, who = this.partner;
-    this.shareAlbum(dt);
+    this.shareAlbum(dt); this.pointer(dt);
     this.emoteT = Math.max(0, this.emoteT - dt);
     // floating marks above whoever spoke
     for (let i = this.pops.length - 1; i >= 0; i--) {
@@ -357,6 +396,7 @@ export class Coop {
       if (p.t >= 1.4) { p.el.remove(); this.pops.splice(i, 1); }
     }
     if (G.state !== 'play') return;
+    if (this.on) this.agree();
     this.world.update(dt);
     // anyone can chirp, spin and blow a heart, alone too
     if (!(G.play && (G.play.picking || (G.play.cur && G.play.cur.ownKeys)))) {
@@ -383,10 +423,13 @@ export class Coop {
     const caught = !!(who.grabbed || who.entangled);
     if (caught && !this.partnerCaught) { G.ui.toast(`${who.name} is caught. Get to her and tap Space`, 'bad'); G.audio.hurt && G.audio.chirp(); }
     this.partnerCaught = caught;
+    // (nobody is left behind: the smaller one makes up what is missing)
+    if (G.chapterIndex === 3 && who.growth > P.growth + 0.004) P.growth = Math.min(who.growth, P.growth + dt * TUNE.pair.catchUp);
     if (caught) {
       const close = d < (P.size + who.size) * 1.2 + 1.6;
       this.askT -= dt;
       if (close && this.askT <= 0) { G.ui.prompt(`Tap Space to free ${who.name}`); this.asked = true; }
+      else if (!close && this.asked) { this.asked = false; G.ui.prompt(''); }
       if (close && I.action && this.askT <= 0) {
         this.askT = 1.2;
         this.net.event('rescue', {});

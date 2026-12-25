@@ -1,0 +1,25 @@
+// Where a thing in the world stands on the screen, for a small mark that points at it: over the thing itself while it is in the
+// picture, at the edge of the picture while it is not. It keeps clear of the words and meters in the corners.
+import * as THREE from 'three';
+
+const _v = new THREE.Vector3();
+const TOP = 168, SIDE = 56, LOW = 132;
+
+export function edgePlace(cam, pos, lift = 0, out = {}) {
+  const W = innerWidth, H = innerHeight;
+  _v.copy(pos); _v.y += lift; _v.applyMatrix4(cam.matrixWorldInverse);
+  const back = _v.z > -0.1;
+  _v.applyMatrix4(cam.projectionMatrix);
+  let x = _v.x, y = _v.y;
+  if (back) { x = -x; y = -y; if (Math.abs(x) + Math.abs(y) < 1e-4) y = -1; }
+  const inside = !back && Math.abs(x) < 1 && Math.abs(y) < 1;
+  if (!inside) { const m = Math.max(Math.abs(x), Math.abs(y)) || 1; x /= m; y /= m; }
+  let px = ((x + 1) / 2) * W, py = ((1 - y) / 2) * H;
+  out.angle = Math.atan2(py - H / 2, px - W / 2);
+  px = Math.min(W - SIDE, Math.max(SIDE, px)); py = Math.min(H - LOW, Math.max(Math.min(TOP, H * 0.3), py));
+  // (what she eats stands at the lower left, how large she is at the lower right)
+  if (py > H - 270 && px < 330) { if (inside) px = 330; else py = H - 270; }
+  if (py > H - 170 && px > W - 170) { if (inside) px = W - 170; else py = H - 170; }
+  out.x = px; out.y = py; out.inside = inside;
+  return out;
+}

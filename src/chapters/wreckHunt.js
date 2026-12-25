@@ -99,8 +99,17 @@ export class WreckHunt {
   get wreck() { return this.game.wreck; }
   get coop() { return this.game.coop; }
   // who holds what: alone, both; together, the first seat holds the chart and the second the list
-  get hasChart() { return !this.coop.on || !this.coop.partner || this.game.net.slot === 0; }
-  get hasList() { return !this.coop.on || !this.coop.partner || this.game.net.slot !== 0; }
+  // (only while both of them are at the ship: whoever is there by herself has the two of them)
+  get hasChart() { return !this.pair || this.game.net.slot === 0; }
+  get hasList() { return !this.pair || this.game.net.slot !== 0; }
+  pairUp() {
+    const p = this.coop.on && this.coop.partner, d = p && p.visible ? Math.hypot(p.pos.x - WRECK_SITE.x, p.pos.z - WRECK_SITE.z) : 1e9, was = this.pair;
+    this.pair = d < (was ? 190 : 130);
+    if (was === undefined || was === this.pair || this.state === 'idle') return;
+    if (this.mapOpen && !this.hasChart) this.toggleMap(false);
+    if (this.state === 'hunt' && this.hudOn) this.game.ui.toast(this.pair ? (this.hasChart ? `${p.name} is here and takes the list. You keep the chart` : `${p.name} is here and takes the chart. You keep the list`) : 'You have the chart and the list to yourself', 'good');
+    this.refreshHUD();
+  }
 
   // ------------------------------------------------------------------ setting a hunt
   // The same seed gives the same hunt: both players of a room, and a different one each life.
@@ -139,7 +148,7 @@ export class WreckHunt {
     this.insideT = 0;
     const G = this.game;
     G.ui.banner('The Freighter', 'A century under the Gulf. Five things her crew left behind');
-    G.ui.toast(this.coop.on && this.coop.partner ? (this.hasChart ? 'You hold the chart: M opens it. Your partner holds the list' : 'You hold the bosun\'s list. Your partner holds the chart') : 'M opens the chart. The list says where to look', 'good');
+    G.ui.toast(this.pair ? (this.hasChart ? 'You hold the chart: M opens it. Your partner holds the list' : 'You hold the bosun\'s list. Your partner holds the chart') : 'M opens the chart. The list says where to look', 'good');
     // (a partner who arrives later asks the room what is already found)
     const have = G.net.shared && G.net.shared.huntFound;
     if (Array.isArray(have)) for (const k of have) this.take(k, true);
@@ -321,7 +330,7 @@ export class WreckHunt {
     const G = this.game, P = G.player, W = this.wreck;
     if (G.state === 'play') this.updateMusic(dt);
     if (!W || !W.ready || G.state !== 'play') { this.hud.classList.add('hidden'); return; }
-    const dSite = Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z);
+    const dSite = Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z); this.pairUp();
     const near = dSite < 110 && P.mode === 'swim' && [3, TODAY /* [today] */].includes(G.chapterIndex);
     this.group.visible = near;
     // (the list is on screen at the ship and nowhere else)
@@ -473,7 +482,7 @@ export class WreckHunt {
 
   toggleMap(on) {
     this.mapOpen = on;
-    this.mapEl.classList.toggle('hidden', !on);
+    this.mapEl.classList.toggle('hidden', !on); this.hud.style.opacity = on ? '0' : ''; // (the chart lay over the list, both half to be read)
     if (on) this.drawMap();
   }
 

@@ -75,7 +75,7 @@ export class Deep {
   }
   get notes() { const S = this.game.stats || (this.game.stats = {}); return S.deep && S.deep.seed === this.seed ? S.deep : (S.deep = { seed: this.seed, dives: 0, last: [], found: false, x: null }); }
   // while something is going on down there the story does not move on by itself
-  get holds() { return this.isDown; }
+  get holds() { const N = this.game.net, m = N && N.active ? this.game.players.find((p) => p.remote) : null; return this.isDown || !!(m && m.pos.y < DEEP.up.y && m.pos.z < DEEP.up.z); } // (nor while the other one is)
 
   // ---------------------------------------------------------------- every frame, after the atmosphere
   update(dt, time) {
@@ -92,7 +92,7 @@ export class Deep {
     // who is down there, and who decides
     const N = G.net, mate = N && N.active ? G.players.find((p) => p.remote) : null, story = G.state === 'play' && G.chapterIndex >= 3 && G.chapterIndex <= 6;
     const low = story && P.alive && P.pos.y < DEEP.down.y && P.pos.z < DEEP.down.z, high = !story || !P.alive || P.pos.y > DEEP.up.y || P.pos.z > DEEP.up.z;
-    if (!this.isDown && low) { this.isDown = true; this.upT = 0; } else if (this.isDown) { this.upT = high ? this.upT + dt : 0; if (this.upT > DEEP.up.for || !story) { this.isDown = false; this.leave(); } }
+    if (!this.isDown && low) { this.isDown = true; this.upT = 0; this.notes.been = true; } else if (this.isDown) { this.upT = high ? this.upT + dt : 0; if (this.upT > DEEP.up.for || !story) { this.isDown = false; this.leave(); } }
     this.mateDown = !!mate && mate.pos.y < (this.mateDown ? DEEP.up.y : DEEP.down.y) && mate.pos.z < (this.mateDown ? DEEP.up.z : DEEP.down.z);
     const lead = this.isDown && (!this.mateDown || N.isHost); this.leads = lead;
     this.aim.copy(lead || !this.mateDown ? P.pos : mate.pos);
