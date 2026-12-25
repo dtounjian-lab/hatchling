@@ -3,7 +3,7 @@
 // browser, and they are what the cove is decorated with.
 //
 //   T = game.treasures
-//   T.list                     every kind there is: { id, name, kind: shell|glass|tooth|ship|silly, rare }
+//   T.list                     every kind there is: { id, name, kind: shell|glass|tooth|ship|silly|sky, rare, given }
 //   T.def(id)                  one of them
 //   T.make(id)                 a THREE.Group about one unit across, standing on y = 0. Make what you need in your constructor
 //                              (or in setup, in the dark): shapes and materials are shared and built before play
@@ -17,6 +17,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { toothGeometry, toothLook } from '../album/tooth.js';
+import './teeth-kinds.js'; // (three more sharks)
 import { relic } from '../today/relics.js';
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'assets/find/';
@@ -37,6 +38,12 @@ export const TREASURES = [
   { id: 'tooth_lemon', name: 'Lemon shark tooth', kind: 'tooth', tooth: 'lemon' },
   { id: 'tooth_tiger', name: 'Tiger shark tooth', kind: 'tooth', tooth: 'tiger' },
   { id: 'tooth_megalodon', name: 'Megalodon tooth', kind: 'tooth', tooth: 'megalodon', rare: true },
+  // (given: never drawn by lot. These five lie only in the tooth beds, and somebody has to dig for them: games/teeth.js)
+  { id: 'tooth_sand_tiger', name: 'Sand tiger tooth', kind: 'tooth', tooth: 'sand_tiger', given: true },
+  { id: 'tooth_bull', name: 'Bull shark tooth', kind: 'tooth', tooth: 'bull', given: true },
+  { id: 'tooth_dusky', name: 'Dusky shark tooth', kind: 'tooth', tooth: 'dusky', given: true },
+  { id: 'tooth_mako', name: 'Mako tooth', kind: 'tooth', tooth: 'mako', given: true },
+  { id: 'tooth_great_white', name: 'Great white tooth', kind: 'tooth', tooth: 'great_white', rare: true, given: true },
   { id: 'lantern', name: "Ship's lantern", kind: 'ship', relic: 'lantern', rare: true },
   { id: 'bell', name: "Ship's bell", kind: 'ship', relic: 'bell', rare: true },
   { id: 'compass', name: 'Boat compass', kind: 'ship', relic: 'compass' },
@@ -45,6 +52,7 @@ export const TREASURES = [
   { id: 'flipflop', name: 'One flip-flop', kind: 'silly' },
   { id: 'sailboat', name: 'Toy sailboat', kind: 'silly' },
   { id: 'gnome', name: 'Garden gnome', kind: 'silly', rare: true },
+  { id: 'star', name: 'A fallen star', kind: 'sky', rare: true, given: true }, // (whoever was there first when it came down: src/today/magic-stars.js)
 ];
 const BY = Object.fromEntries(TREASURES.map((t) => [t.id, t]));
 
@@ -94,6 +102,20 @@ function pebble(color, k) {
   }
   g.computeVertexNormals();
   return weld([part(g, color, { rough: 0.52, glow: 0.55 })]);
+}
+// a stone from very far away: a crust burnt black, and the fire still in its cracks
+function star() {
+  const v = new THREE.Vector3(), skin = (r, d) => { let g = new THREE.IcosahedronGeometry(r, d); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return mergeVertices(g, 1e-4); };
+  const lump = ({ x, y, z }) => 0.42 * (1 + 0.16 * Math.sin(x * 3.1 + 1) * Math.sin(y * 2.7) + 0.09 * Math.sin(z * 5.3 + x * 4.1));
+  const each = (g, k) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); v.multiplyScalar(lump(v) * k(v)); p.setXYZ(i, v.x * 1.08, v.y * 0.92, v.z); } g.computeVertexNormals(); return g; };
+  const crust = each(skin(1, 16), ({ x, y, z }) => {
+    const c = Math.min(Math.abs(Math.sin(x * 4.2 + 1.7 * Math.sin(y * 3.1 + 0.6)) + 0.25 * z), Math.abs(Math.sin(z * 3.9 + 1.5 * Math.sin(x * 3.3 + 2.0)) - 0.2 * y));
+    return 1 - 0.17 * Math.max(0, 1 - c / 0.16);
+  });
+  return weld([
+    part(crust, (x, y, z) => (Math.sin(x * 40 + y * 31) * Math.sin(z * 37) > 0.2 ? '#3a302a' : '#241d1a'), { rough: 0.8, at: [0, 0.4, 0] }),
+    part(each(skin(1, 8), () => 0.93), (x, y) => (y > 0 ? '#ffb04a' : '#ff7a22'), { rough: 0.5, glow: 2.2, at: [0, 0.4, 0] }),
+  ]);
 }
 const SILLY = {
   duck: () => weld([
@@ -148,7 +170,8 @@ export class Treasures {
   async load() {
     let k = 1;
     for (const t of TREASURES) {
-      if (t.kind === 'glass') this.shape[t.id] = [[pebble(t.color, k++ * 1.7), toyMaterial()]];
+      if (t.kind === 'sky') this.shape[t.id] = [[star(), toyMaterial()]];
+      else if (t.kind === 'glass') this.shape[t.id] = [[pebble(t.color, k++ * 1.7), toyMaterial()]];
       else if (t.kind === 'silly') this.shape[t.id] = [[SILLY[t.id](), toyMaterial()]];
       else if (t.kind === 'tooth') {
         // (painted per tooth: one material does for all of them)
@@ -181,8 +204,8 @@ export class Treasures {
 
   // rare ones about one time in fourteen, unless asked for or ruled out
   roll(r, { kind = null, rare = null } = {}) {
-    const special = rare === null ? r < 0.07 : rare, L = TREASURES.filter((t) => (!kind || t.kind === kind) && !!t.rare === special), u = rare === null ? (special ? r / 0.07 : (r - 0.07) / 0.93) : r;
-    const from = L.length ? L : TREASURES.filter((t) => !kind || t.kind === kind);
+    const special = rare === null ? r < 0.07 : rare, L = TREASURES.filter((t) => !t.given && (!kind || t.kind === kind) && !!t.rare === special), u = rare === null ? (special ? r / 0.07 : (r - 0.07) / 0.93) : r;
+    const from = L.length ? L : TREASURES.filter((t) => !t.given && (!kind || t.kind === kind));
     return from[Math.min(from.length - 1, Math.floor(u * from.length))].id;
   }
   count(id) { return +this.game.home.get('find.' + id) || 0; }

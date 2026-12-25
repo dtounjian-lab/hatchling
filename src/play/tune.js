@@ -370,3 +370,42 @@ export const SLAB = {
   grab: 1.7, loose: 5.5, pause: 2.4, // how near she takes a coin that flew out, how long they lie there, and the shortest wait before the next turn
   end: 170, far: 24, // the round is over after so long whatever happens, and how far out the water pushes back
 };
+
+export const TEETH = {
+  // ---- the beds: ribs of pale sand with dark gravel in the troughs between them
+  at: [98, -218], r: 15, // where, and how far from the middle there is gravel
+  ring: 18, roof: 6.6, floor: 0.75, // the edge nobody swims past, and how high over the sand and how close to it (units)
+  rib: 5.4, high: 0.42, // from one rib to the next, and how high they stand
+  apart: 9, // how far from the middle each of the two begins
+  // ---- the round (seconds)
+  time: 90, solo: 60, last: 10, // in the last ones nobody digs
+  // ---- what lies there
+  glints: 7, soloGlints: 8, // how many teeth show at any one time
+  again: 2, // seconds until the next one shows, somewhere else
+  clear: 6, spread: 4.5, // never this near to a turtle, nor this near to another one
+  meg: 0.05, // how often a round has a megalodon in it
+  good: 1.8, // a tooth from here on is one to fight over (inches)...
+  goods: 1, soon: 14, // ... and at least so many of them lie among the first so many that show
+  // ---- digging
+  dig: [1, 4], digAt: [0.9, 2.5], // seconds for a tooth of so many inches, the least and the most
+  reach: 2.7, low: 3.3, // how near the beak must be to the glint, and how low she must swim
+  see: [5, 11], // a glint shows fully from the first and not at all from beyond the second (units)
+  knock: 0.7, // seconds nobody digs after having been run into
+  // ---- the swap
+  peace: 3, // seconds in which nothing changes hands again
+  touch: [1.15, 1.9], // how near a dash has to come to the other one's body: on the move, and with the head in the gravel (whoever digs is asking for it)
+  attack: 0.55, // seconds a dash counts
+  dashRest: 3.2, dashPace: 15,
+  aim: [0.42, 0.95], bend: [0.55, 3], // how far off her nose the other may be for the key to light up, and how briskly the dash bends there (sideways, up and down)
+  wake: 1.03, wakeFar: 13, // whoever is chasing is carried along a little: how much faster, and from how far. At 1.1 nobody gets away, at 1 the one in front mostly does
+  push: 6, spin: 0.9, // how hard the two fly apart, and how long they turn
+  look: 2, // seconds a look lasts
+  // ---- the lens
+  lens: [3.2, 0.2, 1.75], linger: 0.75, // while somebody digs: how far to the side of the hole, behind it and above it. How long it stays for the tooth
+  both: [5.4, 1.2, 1.05], // at a swap: how far from the middle of the two, how high, and for how many seconds
+  // ---- alone: the ray
+  ray: { first: 2, stun: 1, lift: 1.1, after: 0.45 }, // it lies under one of the good ones, from the so many-th on. seconds she tumbles, how fast it goes, and how long after the digging began
+  // ---- the end
+  show: [0.5, 0.35, 1.3], turn: [0.7, 1.1], // seconds to the hand, to the first tooth, to the second. How long each of the two turns in the light
+  hold: 4.3, // seconds until the card (R or Enter brings it at once)
+};

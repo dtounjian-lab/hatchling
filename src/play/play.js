@@ -41,6 +41,7 @@ import { BigSweep } from './games/sweep.js';
 import { OctopusHat } from './games/octopus.js';
 import { CrabRun } from './games/crabs.js';
 import { OldWhale } from './games/whale.js';
+import { ToothGame } from './games/teeth.js';
 import { Bottle } from './games/bottle.js';
 import { Cove } from './games/cove.js';
 import { TrustMe } from './games/slab.js';
@@ -48,7 +49,7 @@ import { mulberry32 } from '../core/util.js';
 import { LensSplat, tickKit } from './kit.js';
 
 const params = new URLSearchParams(location.search);
-const ALL = [RiverRace, KeepAway, BreachContest, HideSeek, BigSweep, OctopusHat, CrabRun, OldWhale, TrustMe, Bottle, Cove];
+const ALL = [RiverRace, KeepAway, BreachContest, HideSeek, BigSweep, OctopusHat, CrabRun, OldWhale, TrustMe, ToothGame, Bottle, Cove];
 const shown = ALL.filter((g) => !g.meta.soon || params.has('soon'));
 export const GAMES = shown.filter((g) => !g.meta.place), PLACES = shown.filter((g) => g.meta.place);
 const PICK = [...GAMES, ...PLACES], letter = (g) => g.meta.id[0].toUpperCase(); // the games by the keys 1 to 9 and 0, their own places by a letter
@@ -66,6 +67,7 @@ Object.assign(ICONS, {
   octopus: svg('<path d="M9 15c-1-7 3-11 7-11s8 4 7 11"/><path d="M9 15c0 5-5 4-5 9M12 17c0 5-3 5-3 10M16 17v10M20 17c0 5 3 5 3 10M23 15c0 5 5 4 5 9"/><path d="M13.500 12v.1M18.500 12v.1" stroke-width="2.600"/>'),
   crabs: svg('<path d="M8 19c0-4 4-6 8-6s8 2 8 6-4 6-8 6-8-2-8-6z"/><path d="M9 15C5 14 4 10 6 6c1 2 3 3 4 2M23 15c4-1 5-5 3-9-1 2-3 3-4 2"/><path d="M8 21l-4 2M9 24l-3 3M24 21l4 2M23 24l3 3" opacity=".6"/><path d="M13.500 12V9M18.500 12V9"/>'),
   whale: svg('<path d="M3 19c3-6 9-8 15-7 5 1 7 4 8 8-6 5-17 6-23-1z"/><path d="M26 20c1-2 2-3 4-3"/><path d="M14 9c0-3-2-4-4-4M14 9c0-3 2-4 4-4" opacity=".7"/><path d="M9 18v.1" stroke-width="2.600"/>'),
+  teeth: svg('<path d="M5 8c3-3 7-4 11-1 4-3 8-2 11 1-1 4-3 5-5 6-1 6-3 11-6 14-3-3-5-8-6-14-2-1-4-2-5-6z"/><path d="M10 14c4-3 8-3 12 0" opacity=".6"/><path d="M26 20v5M23.500 22.500h5" opacity=".7"/>'),
   bottle: svg('<path d="M13 4h6M14 4v6c0 2-4 3-4 7v9c0 1.500 1 2 2 2h8c1 0 2-.5 2-2v-9c0-4-4-5-4-7V4"/><path d="M13 18h6v6h-6z" opacity=".7"/>'),
   slab: svg('<path d="M4 25h24M6 25v-4M26 25v-4"/><path d="M5 20L25 8"/><path d="M9.500 17.500l2.500 1.500M14 14.700l2.500 1.500M18.500 12l2.500 1.500" opacity=".6"/><path d="M25 8c1.500-2 3-2 4-1"/><path d="M14 24c0-2 1.500-3 3-3s3 1 3 3" opacity=".8"/>'),
   cove: svg('<path d="M4 26c1-9 3-14 7-16 2 3 2 6 2 8M28 26c-1-9-3-14-7-16-2 3-2 6-2 8"/><path d="M4 26h24"/><path d="M13 26c0-3 1.500-5 3-5s3 2 3 5M16 21v5" opacity=".7"/>'),
