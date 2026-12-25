@@ -535,14 +535,19 @@ if (only === 'all' || only === 'today') {
   ca = await card(a); cb = await card(b);
   check('the garden survives both leaving and rejoining the same room', ga.plots === kept && gb.plots === kept && ga.cut === 3 && gb.cut === 3 && ga.earned === 3, `plots "${ga.plots.replace(/\|+$/, '')}", cuttings ${ga.cut} and ${gb.cut}, stamps ever ${ga.earned}`);
   check('and so do the relic and the day’s stamps, on both cards', ca.on === 3 && cb.on === 3 && ga.relics === 1 && gb.relics === 1, `${ca.on} and ${cb.on} stamped: ${ca.foot}`);
-  // ---- the way back to the room: a page with no room in its address offers the last one
+  // ---- the way back to the room: a page with no room in its address opens in the last one; "Swim apart" is her own sea, with a button back
   await b.p.close();
   b = await open(B, url('bravoV', 'green', '2026-12-25', ''));
-  await title(b);
-  const offered = await b.p.evaluate(() => { const e = document.getElementById('reefBtn'); return e ? e.textContent : ''; });
+  await title(b); await inRoom(b); await wait(1500);
+  gb = await back(b);
+  check('the game opens in the room she was last in, garden and all', gb.room === room && gb.plots === kept, `room ${gb.room === room ? 'the same' : gb.room}`);
+  await Promise.all([b.p.waitForNavigation({ timeout: 60000 }), b.p.click('.coop-apart')]);
+  await title(b); await wait(800);
+  const own = await b.p.evaluate(() => ({ code: game.net.code || '', plots: game.garden.state.plots.filter(Boolean).length }));
+  const offered = await b.p.evaluate(() => { const e = document.getElementById('reefBtn'); return e && e.offsetParent ? e.textContent : ''; });
   if (offered) { await b.p.click('#reefBtn'); await inRoom(b); await wait(1500); }
   gb = await back(b);
-  check('“Back to our reef” takes her to the room she was last in, garden and all', offered === 'Back to our reef' && gb.room === room && gb.plots === kept, `button "${offered}", room ${gb.room === room ? 'the same' : gb.room}`);
+  check('“Swim apart” is a sea of her own, and “Back to our reef” leads back', !own.code && !own.plots && offered === 'Back to our reef' && gb.room === room && gb.plots === kept, `alone: ${JSON.stringify(own)}, button "${offered}"`);
   // ---- the next day in the same room. The host goes out alone; her partner, in a life of her own, is offered the way
   await a.p.close(); await b.p.close(); await wait(1000);
   a = await open(A, url('alphaW', 'loggerhead', '2026-12-25'));

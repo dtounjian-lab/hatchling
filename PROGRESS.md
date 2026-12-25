@@ -55,17 +55,21 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 - `node tools/play-test.mjs <base with a room server> <id> [solo|pair|all]` plays whole rounds in real windows.
 - One graphics test at a time, for everybody: `node tools/turn.mjs node tools/<test>.mjs ...` waits its turn and closes the browsers the test leaves open (from any worktree; without arguments it lists who is waiting).
 - `node tools/pace.mjs --ch 8 --q high --extra "&play=race"` measures the frames of a game, played by its own test swimmer.
-- **River race, merged** (`play/games/race.js`, `play/race-*.js`, numbers in `RACE`): two laps, 70 to 77 s. Test swimmers of equal skill end about 1 s apart with 6 to 7 changes of the lead; 0.7 against 0.4 wins 12 of 20. No person has played it: every feel number is a guess.
-- **Keep-away, merged** (`play/games/keepaway.js`, `play/keepaway-*.js`, numbers in `KEEP`; `Dolphins.lend` hands the pod to a game): 200 robot rounds: median 60 s, kelp changes hands about 8 times, a typical hold is 5.8 s, a roll beats a dash half the time. On probation until two people have played it.
-- **Breach contest, merged** (`play/games/breach.js`, `play/breachSet.js`, numbers in `BREACH`): 67 s for two, about 37 s alone with robots (people will be slower).
-- **Hide and seek, merged** (`play/games/hide.js`, `play/hide-props.js`, numbers in `HIDE`): hidden about 50 s with robots, 2 of 8 never found; alone 16 of 30 rounds found all three.
+- **Numbers after the testers' fixes** (robots; no person has played any of it, every feel number is a guess):
+  - *River race* (`play/games/race.js`, `play/race-*.js`, `RACE`): 68 to 75 s. Equals won 45 of 90, median 0.6 to 0.9 s apart, about 7 changes of the lead; skill 0.7 beats 0.4 in 21 of 30. A shortcut across the garden that gained half a lap is closed.
+  - *Keep-away* (`play/games/keepaway.js`, `play/keepaway-*.js`, `KEEP`; `Dolphins.lend` hands the pod to a game), 1,000 rounds: 53 s, 75 at most; nobody has the kelp 26 percent of the time, typically 4.3 s; a roll beats 54 percent of dashes; whoever is behind with 20 s to go
+    still wins 38 percent (the last 20 s count double). On probation until two people have played it.
+  - *Breach contest* (`play/games/breach.js`, `play/breachSet.js`, `BREACH`): three flips came every time once the late dash was known, so a clean fourth now pays 8 more (skilled robots land it 46 of 60). The first leaper won 2 of 8: too few to say.
+  - *Hide and seek* (`play/games/hide.js`, `play/hide-props.js`, `HIDE`): hidden 32 s on average (50 before the clues were made plain), 2 of 28 never found; alone 24 of 30 won. Watch whether hiders are found too soon: `giggle` and `loud`.
 - **Two fresh testers** (agents who had seen no code, real key and mouse events through `tools/hands.mjs`, time held between their moves, so they cannot judge what is too fast). Would they play again: race "yes, strongly", breach "yes, strongly, my favourite",
   hide and seek yes with two and only for time alone, keep-away "yes, but less than the race". What was wrong and what was done:
   - shared: no visible way out of a round (now "Esc leave", the other one is told, a call back in names the caller), the two turtles looked the same (a band of each one's color round the shell, `TurtleModel.setMark`), the score lost in the sun's rays (a shade behind
     it), labels off the side or on the dash bar, the title panel said your own name instead of the other's (`main.js`: the name is filled in before the room is joined), the camera key opened photo mode mid-round.
   - breach: one missed ring ruined the match, the dash hint taught the wrong moment, robbery was hidden and overpaid. Hide: nobody said to watch for bubbles, corals changed shape as you came nearer, the hider only waited.
   - race: one key did two jobs and threw the squid away, ink missed in silence. Keep-away: misses felt random, 40 s with nobody holding the kelp, a finish that could not be won any more.
-- High draws at pixel ratio 1.5 of the screen's 2 (`maxPR` in `core/quality.js`, as in the repair job). Races and keep-away measured there on a 1728 x 1000 window: 60.0 fps, p99 16.8 ms, longest frame 17 ms.
+- High draws at pixel ratio 1.5 of the screen's 2 (`maxPR` in `core/quality.js`, as in the repair job). On a 1728 x 1000 window, with all four merged: each game 60.0 fps over 90 s, p99 16.8 ms, longest frame 17 ms; chapters 0 to 7 the same; with no shader in the
+  machine's cache (`--cold`, chapters 2, 4, 5) the same. The whole life by `tools/human.mjs`: 8.7 minutes, longest frame 33 ms (six frames over 25 ms in 29 thousand), no errors.
+- Found on the way: "Swim apart" left without hanging up, so the partner went on reading that she was there and the room looked full to a new tab (`Coop.apart`, `Net` on `pagehide`).
 
 ## How to run and capture
 

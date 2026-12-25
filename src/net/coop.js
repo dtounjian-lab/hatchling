@@ -166,7 +166,9 @@ export class Coop {
   apart() {
     try { localStorage.setItem('hatchling.apart', '1'); } catch (e) { /* storage unavailable */ }
     window.onbeforeunload = null;
-    location.href = location.pathname;
+    // (hung up first: a page that only goes away can leave the room believing she is still in it)
+    this.net.close();
+    setTimeout(() => { location.href = location.pathname; }, 120);
   }
 
   join(code) {

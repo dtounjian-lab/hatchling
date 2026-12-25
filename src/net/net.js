@@ -27,6 +27,8 @@ export class Net {
     this.gardenState = null; // [today] the room's reef garden, as the room last told it
     this.timeT = 0;
     this.sent = { all: 0, world: 0 }; // characters sent so far (the co-op test reads the rate from these)
+    // (a page that goes away hangs up. If it comes back out of the browser's memory, the line is taken up again as after any drop)
+    window.addEventListener('pagehide', () => { if (this.ws) this.ws.close(1000); });
   }
 
   static newCode(n = 10) {
