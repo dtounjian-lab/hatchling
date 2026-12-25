@@ -204,6 +204,9 @@ const FRAG_HEAD = /* glsl */ `
   ${GLSL_SAND}
   ${GLSL_SWASH}
   uniform sampler2D uGrain; uniform float uGrainS; uniform vec4 uHole; uniform float uDetail; uniform float uRain;
+  #ifdef SAND_PATCH
+  uniform vec4 uPatch; uniform float uRim;
+  #endif
   vec3 gWet = vec3(0.0); vec2 gSandN = vec2(0.0); float gSandAO = 1.0; float gSandR = 0.9; float gGrain = 0.0; float gSpark = 0.0;
   // Sand the swash has run over: x = wetness (dries over ~15 s), y = the thin
   // mirror film right after the water leaves. Follows the same swash cycles as the water.
@@ -240,6 +243,10 @@ const FRAG_DIFFUSE = /* glsl */ `
   vec2 sp = wp.xz;
   // the near-field patch draws this ground instead
   { vec2 dq = abs(sp - uHole.xy) - uHole.zw; if (max(dq.x, dq.y) < 0.0) discard; }
+  #ifdef SAND_PATCH
+  // (and it stops where the coarser one begins. Both used to lie in the same strip, and flickered through each other)
+  { vec2 dq = abs(sp - uPatch.xy); if (max(dq.x, dq.y) > uPatch.w * uRim) discard; }
+  #endif
   vec3 nW = normalize(vWNrm);
   float slope = 1.0 - clamp(nW.y, 0.0, 1.0);
   float camD = length(cameraPosition - wp);
@@ -257,8 +264,9 @@ const FRAG_DIFFUSE = /* glsl */ `
   #endif
   {
     // tracks and pits pressed into the sand: relief, and the darker damp sand they turn up
-    float e = uTrackAmp.z;
-    vec2 t0 = sandTrack(sp), tx = sandTrack(sp + vec2(e, 0.0)), tz = sandTrack(sp + vec2(0.0, e));
+    vec2 gx = dFdx(sp), gy = dFdy(sp);
+    float fx = length(gx), fy = length(gy), e = max(uTrackAmp.z, min(fx, fy)), far = smoothstep(0.05, 0.3, max(fx, fy));
+    vec2 t0 = sandTrack(sp, gx, gy, far), tx = sandTrack(sp + vec2(e, 0.0), gx, gy, far), tz = sandTrack(sp + vec2(0.0, e), gx, gy, far);
     float h0 = t0.y - t0.x, hx = tx.y - tx.x, hz = tz.y - tz.x;
     gSandN -= vec2(hx - h0, hz - h0) / e;
     c *= 1.0 - 0.2 * smoothstep(0.0, 0.025, t0.x);
@@ -353,7 +361,7 @@ const FRAG_AO = /* glsl */ `
 // near-field patch: real displacement in the vertex stage
 const PATCH_VERT_HEAD = /* glsl */ `
   #define SAND_TEX(t, uvw, dx, dy) textureLod(t, uvw, uDispLod)
-  uniform float uDispLod; uniform vec4 uPatch; uniform sampler2D uHMacro; uniform vec4 uHM; uniform vec2 uHMInv;
+  uniform float uDispLod; uniform vec4 uPatch; uniform float uRim; uniform sampler2D uHMacro; uniform vec4 uHM; uniform vec2 uHMInv;
   ${GLSL_SAND}
   vec3 gPP;
   // smooth (B-spline) fetch of the terrain heights, whose texel centers sit on the terrain vertices
@@ -372,14 +380,18 @@ const PATCH_VERT_HEAD = /* glsl */ `
   void patchVertex(vec3 pos, out vec3 nrm){
     vec2 pp = uPatch.xy + pos.xz * uPatch.z;
     float e = max(uPatch.z, 0.03);
+    vec2 dq = abs(pos.xz * uPatch.z) / uPatch.w; float rim = max(dq.x, dq.y);
+    // the coarse ring sinks slowly into the plain terrain; the fine one hands over to the coarse one at full height
+    // (it used to flatten out there: a strip of whole sand lay across the tire marks and went along with her)
+    float slow = uRim < 0.92 ? 1.0 : 1.0 - smoothstep(0.45, 0.93, rim);
     float h0 = patchH(pp), hx = patchH(pp + vec2(e, 0.0)), hz = patchH(pp + vec2(0.0, e));
     nrm = normalize(vec3(h0 - hx, e, h0 - hz));
-    // fine relief and pressed tracks fade out toward the patch edge, where the plain terrain takes over
-    vec2 dq = abs(pos.xz * uPatch.z) / uPatch.w;
-    float edge = 1.0 - smoothstep(0.8, 0.97, max(dq.x, dq.y));
+    h0 -= sandMesoH(pp) * (1.0 - (uRim < 0.92 ? 1.0 : 1.0 - smoothstep(0.7, 0.93, rim)));
+    // only the finest relief fades toward the edge
+    float edge = 1.0 - smoothstep(0.75, 0.9, rim);
     SandS sd = sandEval(pp, h0, vec2(0.0), vec2(0.0));
-    vec2 tr = sandTrack(pp);
-    gPP = vec3(pp.x, h0 + ((sd.h - 0.5) * sd.amp + tr.y - tr.x) * edge, pp.y);
+    vec2 tr = sandTrack(pp, vec2(uPatch.z, 0.0), vec2(0.0, uPatch.z), 0.0);
+    gPP = vec3(pp.x, h0 + (sd.h - 0.5) * sd.amp * edge + (tr.y - tr.x) * slow, pp.y);
   }
 `;
 
@@ -463,7 +475,7 @@ export function createTerrain(scene) {
     g.rotateX(-Math.PI / 2);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     for (let i = 0; i < 2; i++) {
-      const u = { uPatch: { value: new THREE.Vector4(0, 0, 0.01, 1) }, uDispLod: { value: 3 }, uHole: { value: new THREE.Vector4(0, 0, -1, -1) }, ...shared };
+      const u = { uPatch: { value: new THREE.Vector4(0, 0, 0.01, 1) }, uRim: { value: i ? 0.94 : 0.905 }, uDispLod: { value: 3 }, uHole: { value: new THREE.Vector4(0, 0, -1, -1) }, ...shared };
       const m = new THREE.Mesh(g, terrainMaterial('patch', u));
       m.customDepthMaterial = patchDepthMaterial(u);
       m.frustumCulled = false;

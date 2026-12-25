@@ -19,7 +19,8 @@ export const SAND = {
   uSandAmp: { value: new THREE.Vector4(0.014, 0.05, 0.012, 0.03) }, // displacement per layer (m at K = 1)
   uMeso: { value: null }, uMesoS: { value: new THREE.Vector2(7, 0.085) }, // period (m), amplitude (m)
   uGrain: { value: null }, uGrainS: { value: 0.12 },
-  uTrack: { value: null },
+  uTrack: { value: null }, // what is pressed in while she plays
+  uTrackS: { value: null }, // what yesterday left (tires, feet, holes): drawn once, with mipmaps, so it lies still in the distance
   uTrackRect: { value: new THREE.Vector4(TRACK_RECT.x0, TRACK_RECT.z0, 1 / TRACK_RECT.w, 1 / TRACK_RECT.h) },
   uTrackAmp: { value: new THREE.Vector3(0.24, 0.07, TRACK_RECT.w / 4096) }, // depth (m), lip (m), texel (m)
 };
@@ -175,7 +176,7 @@ export const GLSL_SAND = /* glsl */ `
 uniform mediump sampler2DArray uSandCH; uniform mediump sampler2DArray uSandNA;
 uniform float uSandS; uniform float uSandK; uniform vec4 uSandAmp;
 uniform sampler2D uMeso; uniform vec2 uMesoS;
-uniform sampler2D uTrack; uniform vec4 uTrackRect; uniform vec3 uTrackAmp;
+uniform sampler2D uTrack; uniform sampler2D uTrackS; uniform vec4 uTrackRect; uniform vec3 uTrackAmp;
 const mat2 SAND_R = mat2(0.7986, 0.6018, -0.6018, 0.7986);
 // where each sand lies: x = shell hash, y = damp intertidal sand, z = rippled seabed
 // (sums of sines, so the same bands can be evaluated on the CPU to scatter real shells along them)
@@ -241,10 +242,11 @@ SandS sandEval(vec2 p, float y, vec2 gx, vec2 gy){
   return s;
 }
 // pressed-in tracks and pits: x = depth (m), y = raised lip (m)
-vec2 sandTrack(vec2 p){
+// gx, gy: how much sand one pixel covers (in the vertex stage: one cell of the grid). far: 0 near, 1 where single strokes are too small to draw
+vec2 sandTrack(vec2 p, vec2 gx, vec2 gy, float far){
   vec2 uv = (p - uTrackRect.xy) * uTrackRect.zw;
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec2(0.0);
-  vec2 t = textureLod(uTrack, uv, 0.0).rg;
+  vec2 t = max(textureLod(uTrack, uv, 0.0).rg * (1.0 - far), textureGrad(uTrackS, uv, gx * uTrackRect.zw, gy * uTrackRect.zw).rg);
   // the sea smooths them away below the swash line
   return t * uTrackAmp.xy * smoothstep(1.0, 4.5, p.y);
 }
@@ -288,8 +290,9 @@ const STAMP_FRAG = /* glsl */ `
       l = smoothstep(0.75, 1.05, f) * smoothstep(1.5, 1.05, f) * 0.5;
     } else if (kind < 3.5) {
       // a tire track: lugs in a chevron pattern along the strip
-      float lug = step(0.5, fract(q.y * vS.w + abs(q.x) * 0.9));
-      float band = smoothstep(1.0, 0.82, abs(q.x));
+      // (with sloped flanks, as sand has them: cut like steps they fell between the points of the ground and broke up as she moved)
+      float lf = fract(q.y * vS.w + abs(q.x) * 0.9), lug = smoothstep(0.36, 0.56, lf) * smoothstep(1.0, 0.8, lf);
+      float band = smoothstep(1.0, 0.76, abs(q.x));
       d = band * (0.45 + 0.55 * lug);
       l = smoothstep(0.86, 0.96, abs(q.x)) * smoothstep(1.0, 0.96, abs(q.x)) * 0.6;
     } else {
@@ -310,7 +313,12 @@ export class TrackMap {
       minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false,
       wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
     });
-    SAND.uTrack.value = this.rt.texture;
+    this.still = new THREE.WebGLRenderTarget(size, size, {
+      format: THREE.RGFormat, type: THREE.UnsignedByteType, depthBuffer: false,
+      minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8,
+      wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
+    });
+    SAND.uTrack.value = this.rt.texture; SAND.uTrackS.value = this.still.texture;
     SAND.uTrackAmp.value.z = TRACK_RECT.w / size;
     this.max = 1024;
     const g = new THREE.InstancedBufferGeometry();
@@ -346,7 +354,7 @@ export class TrackMap {
     this.n = 0;
     this.statics = [];
     this.grid = new Map(); // spatial hash of the big static stamps, for gameplay heights
-    this.needClear = true;
+    this.needClear = true; this.needStill = true;
   }
 
   // depth and lip are 0..1 of uTrackAmp (0.24 m and 0.07 m)
@@ -358,7 +366,7 @@ export class TrackMap {
     this.aC.setX(i, freq);
   }
   addStatic(...a) {
-    this.statics.push(a);
+    this.statics.push(a); this.needStill = true;
     // big static pits also shape the ground for gameplay (see heightAt)
     const [x, z, yaw, hw, hl, depth, lip, kind = 0, freq = 1] = a;
     if (kind === 1 || depth * SAND.uTrackAmp.value.x < 0.02) return;
@@ -389,8 +397,8 @@ export class TrackMap {
         const f = Math.min(heel, ball, arch + 0.25);
         dd = ss(1, 0.45, f); ll = ss(0.75, 1.05, f) * ss(1.5, 1.05, f) * 0.5;
       } else if (p.kind < 3.5) {
-        const fr = (qy * p.freq + Math.abs(qx) * 0.9); const lug = fr - Math.floor(fr) >= 0.5 ? 1 : 0;
-        dd = ss(1, 0.82, Math.abs(qx)) * (0.45 + 0.55 * lug) * (Math.abs(qy) <= 1 ? 1 : 0);
+        const fr = (qy * p.freq + Math.abs(qx) * 0.9); const lf = fr - Math.floor(fr), lug = ss(0.36, 0.56, lf) * ss(1, 0.8, lf);
+        dd = ss(1, 0.76, Math.abs(qx)) * (0.45 + 0.55 * lug) * (Math.abs(qy) <= 1 ? 1 : 0);
         ll = ss(0.86, 0.96, Math.abs(qx)) * ss(1, 0.96, Math.abs(qx)) * 0.6 * (Math.abs(qy) <= 1 ? 1 : 0);
       } else { dd = ss(0.34, 0.2, r); ll = Math.exp(-(qx * qx + (qy + 0.55) * (qy + 0.55)) * 6) * 0.9; }
       d = Math.max(d, dd * p.depth); l = Math.max(l, ll * p.lip);
@@ -399,28 +407,26 @@ export class TrackMap {
     return (l * A.y - d * A.x) * fade;
   }
   clear() { this.needClear = true; this.n = 0; }
-  clearStatics() { this.statics.length = 0; this.grid.clear(); this.needClear = true; }
+  clearStatics() { this.statics.length = 0; this.grid.clear(); this.needStill = true; }
 
   flush() {
-    if (!this.n && !this.needClear) return;
+    if (!this.n && !this.needClear && !this.needStill) return;
     const R = this.renderer;
     const prev = R.getRenderTarget(), ac = R.autoClear;
+    R.autoClear = false; R.setClearColor(0x000000, 0);
+    const run = (list) => { for (let k = 0; k < list.length; k += this.max) { this.n = 0; for (const s of list.slice(k, k + this.max)) this.stamp(...s); this.draw(); } };
+    if (this.needStill) { // (what is waiting to be pressed in keeps its place in the line)
+      this.needStill = false;
+      const pend = []; for (let i = 0; i < this.n; i++) pend.push([this.aA.getX(i), this.aA.getY(i), this.aA.getZ(i), this.aB.getX(i), this.aB.getY(i), this.aB.getZ(i), this.aB.getW(i), this.aA.getW(i), this.aC.getX(i)]);
+      this.still.texture.generateMipmaps = false; R.setRenderTarget(this.still); R.clear(true, false, false); run(this.statics.slice(0, -1));
+      // (the mipmaps are made with the last one)
+      this.still.texture.generateMipmaps = true; run(this.statics.slice(-1)); this.n = 0;
+      R.setRenderTarget(null); // (three makes them when the target is let go of)
+      for (const s of pend) this.stamp(...s);
+    }
     R.setRenderTarget(this.rt);
-    R.autoClear = false;
-    if (this.needClear) {
-      R.setClearColor(0x000000, 0); R.clear(true, false, false);
-      this.needClear = false;
-      const pend = [];
-      for (let i = 0; i < this.n; i++) pend.push([this.aA.getX(i), this.aA.getY(i), this.aA.getZ(i), this.aB.getX(i), this.aB.getY(i), this.aB.getZ(i), this.aB.getW(i), this.aA.getW(i), this.aC.getX(i)]);
-      this.n = 0;
-      const all = this.statics.concat(pend);
-      for (let k = 0; k < all.length; k += this.max) {
-        this.n = 0;
-        for (const s of all.slice(k, k + this.max)) this.stamp(...s);
-        this.draw();
-      }
-      this.n = 0;
-    } else this.draw();
+    if (this.needClear) { this.needClear = false; R.clear(true, false, false); }
+    this.draw();
     R.setRenderTarget(prev);
     R.autoClear = ac;
   }

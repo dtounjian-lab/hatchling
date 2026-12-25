@@ -41,10 +41,12 @@ export class Tracks {
     const r = (a, b) => a + (b - a) * rnd();
     // the turtle patrol's ATV: two lugged ruts along the upper beach, with a gentle wander
     for (const off of [-1.05, 1.05]) {
-      for (let x = -52; x < 52; x += 1.6) {
-        const z = 36 + Math.sin(x * 0.045) * 2.2 + Math.sin(x * 0.13 + 1) * 0.6 + off;
-        const z2 = 36 + Math.sin((x + 1.6) * 0.045) * 2.2 + Math.sin((x + 1.6) * 0.13 + 1) * 0.6 + off;
-        M.addStatic(x + 0.8, (z + z2) / 2, Math.atan2(1.6, z2 - z), 0.42, 0.86, 0.34, 0.5, 3, 2.2);
+      // (each piece is 1.6 m further along the rut and the tread repeats every 0.4 m, so one piece runs into the next without a jump)
+      const at = (x) => 36 + Math.sin(x * 0.045) * 2.2 + Math.sin(x * 0.13 + 1) * 0.6 + off;
+      for (let x = -52; x < 52;) {
+        const k = 1.6 / Math.hypot(1, (at(x + 0.8) - at(x - 0.8)) / 1.6);
+        M.addStatic(x, at(x), Math.atan2(1.6, at(x + 0.8) - at(x - 0.8)), 0.42, 0.86, 0.34, 0.5, 3, 2.15);
+        x += k;
       }
     }
     // walkers: a few lines of footprints along the shore and up to the dunes
