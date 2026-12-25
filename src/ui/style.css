@@ -130,6 +130,16 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .hud-tr { position: absolute; top: 26px; right: 30px; text-align: right; }
 .hud-zone { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-dim); }
 .hud-shells { margin-top: 6px; font-size: 13px; color: var(--moon); }
+/* [shells] the count of seashells, where each one goes when she has looked at it; and its name under it while it turns */
+.shell-count { margin-top: 6px; font-size: 13px; color: var(--moon); opacity: 0; transition: opacity 0.4s; }
+.shell-count.show { opacity: 1; }
+.shell-count b { display: inline-block; font-weight: 500; font-variant-numeric: tabular-nums; }
+.shell-count.bump b { animation: shell-bump 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes shell-bump { 0% { transform: scale(1); } 35% { transform: scale(1.7); color: #fff; } 100% { transform: scale(1); } }
+.shell-name { position: absolute; left: 63%; top: 51%; transform: translate(-50%, 6px); text-align: center; opacity: 0; transition: opacity 0.3s, transform 0.3s; text-shadow: 0 1px 14px rgba(0,0,0,0.65), 0 0 3px rgba(0,0,0,0.4); white-space: nowrap; }
+.shell-name.show { opacity: 1; transform: translate(-50%, 0); }
+.shell-name b { display: block; font-family: var(--display); font-weight: 400; font-size: 20px; line-height: 1.2; color: var(--ink); }
+.shell-name small { font-size: 12.5px; color: var(--ink-dim); } .shell-name.rare small { color: var(--moon); }
 
 .hud-compass { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); text-align: center; }
 .compass-ring { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto; border: 1px solid rgba(244,230,189,0.35); background: radial-gradient(circle, rgba(244,230,189,0.12), rgba(0,0,0,0.1) 70%); position: relative; box-shadow: 0 0 30px rgba(244,230,189,0.15); }
@@ -236,7 +246,9 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .results-box { width: min(720px, 92vw); padding: 36px 40px; text-align: center; }
 .results-title { font-family: var(--display); font-weight: 400; font-size: 58px; margin: 10px 0 6px; color: #fff8e6; }
 .results-sub { color: var(--ink-dim); margin: 0 0 26px; font-size: 15px; }
-.results-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.results-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; } /* [shells] a shorter last row stands in the middle; --per: ui.js */
+.results-grid > .res { flex: 0 0 calc((100% - (var(--per, 4) - 1) * 12px) / var(--per, 4) - 0.1px); }
+@media (max-width: 640px) { .results-grid { --per: 3 !important; } }
 .res { padding: 14px 10px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); }
 .res .v { font-family: var(--display); font-size: 30px; color: var(--moon); }
 .res .k { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-faint); margin-top: 4px; }
@@ -493,7 +505,7 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 .pt-row i, .pp-t i { display: block; width: 30px; height: 30px; color: #8ff0dc; }
 .pt-row svg, .pp-t svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* only the game's own things on the screen while it is on */
-.playing #hudObjective, .playing #hudChapter, .playing #hudZone, .playing #hudShells, .playing #hudCompass, .playing #tips, .playing #zoneBanner, .playing #mHealth, .playing #mAir, .playing .today-tag, .playing .today-list { display: none !important; }
+.playing #hudObjective, .playing #hudChapter, .playing #hudZone, .playing #hudShells, .playing .shell-count, .playing .shell-name, .playing #hudCompass, .playing #tips, .playing #zoneBanner, .playing #mHealth, .playing #mAir, .playing .today-tag, .playing .today-list { display: none !important; }
 .play-bar { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; }
 /* (its own shade behind it: in the sun's rays, and in front of three pelicans, the score could not be read) */
 .play-bar::before { content: ''; position: absolute; inset: -34px -90px; z-index: -1; background: radial-gradient(closest-side, rgba(4,26,36,0.56), rgba(4,26,36,0.4) 50%, rgba(4,26,36,0)); }

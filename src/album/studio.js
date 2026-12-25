@@ -10,6 +10,7 @@ import { TurtleModel, turtleGeos, computeRig, flipperPose, newPose, loadTurtleSp
 import { SPECIES as TURTLES } from '../species.js';
 import { JELLY_KINDS } from '../creatures/jellies.js';
 import { toothGeometry, toothLook } from './tooth.js';
+import { shoreKit } from '../world/shells.js'; // [shells]
 import { wearSubject } from './accessories.js';
 
 // which way the lens looks at each kind of subject: `dir` from the subject toward the lens, `up` on the page
@@ -20,6 +21,7 @@ const VIEWS = {
   low: { dir: [0.85, 0.28, 0.6], up: [0, 1, 0] }, // things that stand up from the ground
   flat: { dir: [0.0, 1, 0.08], up: [0, 0, -1] }, // a tooth lying on the table, tip up the page
   jelly: { dir: [0.9, 0.16, 0.42], up: [0, 1, 0] },
+  shell: { dir: [0.22, 0.62, 0.78], up: [0, 1, 0] }, // [shells] its face, from a little above
   behind: { dir: [-0.62, 0.6, -0.7], up: [0, 1, 0] }, // her, from over her tail: what rides on her back
   under: { dir: [0.66, -0.55, 0.42], up: [0, 1, 0] }, // and from below: what rides under her
 };
@@ -258,6 +260,13 @@ export class Studio {
         got.matrixWorld.decompose(m.position, m.quaternion, m.scale);
         const g = new THREE.Group(); g.add(m);
         s = { obj: g, view: 'three', pad: 1.2 };
+      } else if (kind === 'shore') { // [shells] the ten of the tide line
+        if (this.shore === undefined) { this.shore = null; shoreKit().then((k) => { this.shore = k; }).catch(() => { this.shore = false; }); }
+        if (!this.shore) return this.shore === false ? this.miss(key) : null;
+        const m = new THREE.Mesh(this.shore.geo[art[1]], plain(this.shore.mat, { key: 'shore' }));
+        m.rotation.x = 0.35; // (tipped a little toward the lens, as one holds a shell to look at it)
+        const g = new THREE.Group(); g.add(m);
+        s = { obj: g, view: 'shell', pad: 0.98 };
       } else if (kind === 'tooth') {
         s = { obj: new THREE.Mesh(toothGeometry(art[1]), toothLook(art[1])), view: 'flat', pad: 1.3 };
       } else if (kind === 'ride') {

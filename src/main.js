@@ -22,6 +22,7 @@ import { SkyFX } from './world/skyfx.js';
 import { Net } from './net/net.js';
 import { Coop } from './net/coop.js';
 import { PhotoMode } from './ui/photo.js';
+import { Seashells } from './world/shells.js'; // [shells] ten kinds of whole shells along the tide line
 import { Album } from './album/book.js'; // [album] the field guide, the scrapbook and her hitchhikers
 // [today] ten minute missions for two, the reef garden, the hatchlings that tag along (src/today/)
 import { Today } from './today/today.js';
@@ -232,6 +233,7 @@ class Game {
       this.ui.setLoading(0.5 + 0.5 * (i + 1) / (steps.length + 1));
       await nextFrame();
     }
+    const shore = new Seashells(this).load().catch((e) => console.warn('no seashells', e)); // [shells]
     await this.debris.loadKit();
     this.landmarks = new Landmarks(S, this.worldSeed);
     await this.landmarks.build(this.obstacles, this.cover);
@@ -241,6 +243,7 @@ class Game {
     this.rig.obstacles = this.obstacles;
     this.rig.avoid = this.cover;
     await this.beachLife.loadModels();
+    await shore; // [shells]
     await this.beach.loadBackdrop(this.quality.tier);
     // The sea (reef, weed, jellyfish, fish, the wreck, about 20 MB) is not needed on the beach. It loads behind the
     // title and the first two chapters; a visit that starts in the water waits for it here.
@@ -937,6 +940,7 @@ class Game {
       items: [
         ['Time', `${mm}:${String(ss).padStart(2, '0')}`],
         ['Food eaten', s.eaten],
+        ['Seashells', s.seashells || 0], // [shells]
         ['Shark teeth', `${this.shells.teeth} / ${this.shells.totalTeeth}`],
         ['Sea glass', `${this.shells.glass} / ${this.shells.totalGlass}`],
         ['Eggs laid', s.eggs || 108],
@@ -1074,6 +1078,7 @@ class Game {
     this.sunShadow.setTier(t, this.scene);
     this.terrain.setTier(t);
     if (this.debris) this.debris.setTier(t);
+    if (this.seashells) this.seashells.setTier(t); // [shells]
     this.skyfx.setTier(t);
     U.uDetail.value = t.detail ? 1 : 0;
     this.water.setTier(t, this.ocean.C);
@@ -1125,6 +1130,7 @@ class Game {
     this.updateWorld(dt);
     this.rig.update(dt, P, this.time);
     if (this.play) this.play.late(); // [play]
+    if (this.seashells) this.seashells.update(dt); // [shells]
     this.updateAudio(dt);
     this.hudTimer -= dt;
     if (this.hudTimer <= 0 && this.state === 'play') { this.hudTimer = 0.1; this.updateHUD(); }

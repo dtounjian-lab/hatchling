@@ -224,6 +224,7 @@ export class UI {
   results(stats) {
     $('resTitle').textContent = stats.title;
     $('resSub').textContent = stats.sub;
+    const n = stats.items.length; $('resGrid').style.setProperty('--per', Math.ceil(n / Math.ceil(n / 5))); // [shells] (rows as even as they can be: nine are five and four)
     $('resGrid').innerHTML = stats.items.map(([k, v]) => `<div class="res"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
     this.el.results.classList.add('show');
   }

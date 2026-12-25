@@ -4,7 +4,8 @@
 // seed (the room's seed in co-op, so both players see the same ones). Five kinds, each its own outline; the
 // megalodon tooth is the rare one. Crawling over a tooth collects it.
 // Shells: the whole shells already lying on the beach (the scattered kit shells of debris.js and the scanned
-// landmark shells). Walking over one, or nosing it, adds its kind to the book.
+// landmark shells). Walking over one, or nosing it, adds its kind to the book. The ten whole shells of the tide line
+// look after themselves (world/shells.js); they are laid from here, around the teeth, so neither covers the other.
 //
 // Nothing here runs per frame: the checks are made a few times a second, and only on the beach.
 import * as THREE from 'three';
@@ -133,6 +134,8 @@ export class Finds {
       t.r = len * 0.5;
       if (gi < gp.count) gp.setXYZ(gi++, t.x, t.y + len * 0.25, t.z);
     }
+    // (and over the one or two rare shells of this life, as soon as they lie where they lie)
+    if (this.game.seashells) for (const it of this.game.seashells.rares()) if (gi < gp.count) gp.setXYZ(gi++, it.x, it.pos.y + it.hi * it.len * 0.8, it.z);
     gp.needsUpdate = true;
     this.glint.material.uniforms.uK.value = clamp(scale / 6.8, 0.45, 1) * (window.innerHeight / 900);
     for (const id in this.meshes) this.meshes[id].instanceMatrix.needsUpdate = true;
@@ -162,6 +165,7 @@ export class Finds {
     if (!G.landmarks || !G.debris) return;
     const seed = this.lifeSeed();
     if (seed !== this.seed) this.scatter(seed);
+    if (G.seashells && G.seashells.mesh && G.seashells.seed !== seed) G.seashells.scatter(seed, this.teeth);
     // teeth picked up through the game's older scatter (beach and seabed) count for the book as well, each as
     // one of the common kinds
     const old = G.shells;

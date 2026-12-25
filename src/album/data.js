@@ -8,6 +8,7 @@
 //   ['turtle', species id]      her own kind                ['angler']                the anglerfish of the escarpment
 //   ['prop', name]              the beach kit               ['landmark', file]        a scanned shell
 //   ['tooth', kind]             a fossil tooth              ['wear', id]              a hitchhiker
+//   ['shore', id]               a whole shell of the tide line (world/shells.js)
 // `r` is how near (world units, before her own size is added) an animal has to come to count as met.
 
 const sm = 9, lg = 14, sh = 18, huge = 42;
@@ -186,6 +187,27 @@ export const SHELLS = [
     line: 'It grows cemented to reefs and wrecks offshore, spines and all' },
   { id: 'horseshoe_crab', name: 'Horseshoe crab', latin: 'Limulus polyphemus', from: ['horseshoe_crab'], art: ['landmark', 'horseshoe_crab'],
     line: 'Not a crab. Its nearest kin are spiders and scorpions, and its kind is older than the dinosaurs' },
+  // the whole shells of the tide line (world/shells.js lays them). shore: how often; cm: real length; w: how often among its like
+  { id: 'kittens_paw', name: "Kitten's paw", latin: 'Plicatula gibbosa', from: [], art: ['shore', 'kittens_paw'], shore: 'common', cm: 3, w: 24,
+    line: 'Small, and folded like toes. One half stays cemented to a rock, the other washes ashore' },
+  { id: 'rose_petal_tellin', name: 'Rose petal tellin', latin: 'Eurytellina lineata', from: [], art: ['shore', 'rose_petal_tellin'], shore: 'common', cm: 3.4, w: 22,
+    line: 'Thin, pink and shining. The living clam lies on its side under the sand and breathes through a long straw' },
+  { id: 'shark_eye', name: 'Shark eye', latin: 'Neverita duplicata', from: [], art: ['shore', 'shark_eye'], shore: 'common', cm: 4.4, w: 20,
+    line: 'A moon snail with a dark eye at the middle. It drills a neat round hole in a clam and eats it through that' },
+  { id: 'banded_tulip', name: 'Banded tulip', latin: 'Cinctura hunteria', from: [], art: ['shore', 'banded_tulip'], shore: 'common', cm: 6.2, w: 18,
+    line: 'Fine dark lines wound around clouds of gray and peach. The living snail hunts other snails' },
+  { id: 'sunray_venus', name: 'Sunray venus', latin: 'Macrocallista nimbosa', from: [], art: ['shore', 'sunray_venus'], shore: 'common', cm: 8, w: 16,
+    line: 'Polished like porcelain. The clam lays down its rays from the hinge outward as it grows' },
+  { id: 'lace_murex', name: 'Lace murex', latin: 'Chicoreus florifer', from: [], art: ['shore', 'lace_murex'], shore: 'uncommon', cm: 5.6, w: 10,
+    line: 'It builds a row of frills, rests, and builds the next one a third of a turn further on' },
+  { id: 'alphabet_cone', name: 'Alphabet cone', latin: 'Conus spurius', from: [], art: ['shore', 'alphabet_cone'], shore: 'uncommon', cm: 5.4, w: 10,
+    line: 'Rows of orange marks like letters. The living snail hunts worms with a tooth like a tiny harpoon' },
+  { id: 'angel_wing', name: 'Angel wing', latin: 'Cyrtopleura costata', from: [], art: ['shore', 'angel_wing'], shore: 'uncommon', cm: 9.5, w: 9,
+    line: 'It lives deep in the mud and never comes up. A pair still joined seldom reaches the sand' },
+  { id: 'horse_conch', name: 'Horse conch', latin: 'Triplofusus giganteus', from: [], art: ['shore', 'horse_conch'], shore: 'rare', cm: 12, w: 1,
+    line: "Florida's state shell. The largest snail in North American waters, up to two feet long" },
+  { id: 'lions_paw', name: "Lion's paw", latin: 'Nodipecten fragosus', from: [], art: ['shore', 'lions_paw'], shore: 'rare', cm: 9.5, w: 1,
+    line: 'A great scallop with hollow knuckles on its ribs. The one every collector here hopes to find' },
 ];
 
 // ---------------------------------------------------------------- fossil shark teeth (Venice, Florida)

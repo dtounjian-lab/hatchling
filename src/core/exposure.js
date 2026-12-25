@@ -64,7 +64,8 @@ const APPLY = /* glsl */ `
     // and gold of a real low sun, violet toward the blue of real shade and twilight. Nothing else is touched.
     {
       float rb = (rgb.r - rgb.b) / max(rgb.r + rgb.b, 1e-5);
-      float d = max(0.0, mix(min(rgb.r, rgb.b), 0.5 * (rgb.r + rgb.b), 0.35) - rgb.g) * uMagenta;
+      // (what is rose of its own, a pink shell for one, says so in its alpha and keeps its color: world/shells.js) [shells]
+      float d = max(0.0, mix(min(rgb.r, rgb.b), 0.5 * (rgb.r + rgb.b), 0.35) - rgb.g) * uMagenta * smoothstep(0.3, 1.0, c.a);
       float warm = smoothstep(-0.12, 0.12, rb);
       rgb.g += d * mix(0.8, 0.6, warm);
       rgb.b -= d * 0.9 * warm;

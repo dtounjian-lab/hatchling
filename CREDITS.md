@@ -60,3 +60,7 @@ Other asset credits are appended by other contributors in `tools/notes/credits-*
 | `crab_lady.glb` | Lady crab: *Ovalipes ocellatus (Herbst, 1799)* (Vineyard Sound, Massachusetts, United States, North Atlantic Ocean) | Smithsonian Institution, NMNH Invertebrate Zoology | http://n2t.net/ark:/65665/3bcad9de8-05e0-48ae-baaa-6edffb1cdab9 | CC0 1.0 |
 
 Smithsonian items were checked one by one against the Smithsonian Open Access API: each 3D package listed above carries `usage.access = "CC0"` in its record (checked 2026-12-23). Record ids and 3D package ids are kept in `tools/assets/sources.json`.
+
+## Our own
+
+The ten whole seashells of the tide line (`shore_shells.glb` and their pictures in `public/assets/find/`) are grown and painted by our own scripts, `tools/blender/shorekit.py`: no scan, photograph or model of anybody else's is in them.
