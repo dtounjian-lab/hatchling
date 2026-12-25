@@ -7,12 +7,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 const DIR = '/Users/devontounjian/Sites/turtle_game/.shots/turns';
 fs.mkdirSync(DIR, { recursive: true });
-let args = process.argv.slice(2), max = 12;
+let args = process.argv.slice(2), max = 12, soon = false;
+if (args[0] === '--next') { soon = true; args = args.slice(1); } // (the director's only: right after the one that is running)
 if (args[0] === '--max') { max = +args[1]; args = args.slice(2); }
 if (!args.length) { console.log(fs.readdirSync(DIR).sort().map((f) => fs.readFileSync(path.join(DIR, f), 'utf8')).join('\n') || 'nobody is testing'); process.exit(0); }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return false; } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const me = `${Date.now()}-${process.pid}`, mine = path.join(DIR, me);
+const first = soon ? fs.readdirSync(DIR).map((f) => parseInt(f, 10)).sort((a, b) => a - b)[0] : 0;
+const me = `${first ? first + 1 : Date.now()}-${process.pid}`, mine = path.join(DIR, me);
 fs.writeFileSync(mine, `${process.pid} ${path.basename(process.cwd())}: ${args.join(' ').slice(0, 90)}`);
 const leave = () => { try { fs.unlinkSync(mine); } catch (e) { /* gone already */ } };
 const started = new Set(); // every process that came from the command, at whatever depth

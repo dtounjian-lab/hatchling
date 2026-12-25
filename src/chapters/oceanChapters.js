@@ -7,6 +7,7 @@ import { TurtleModel } from '../player/turtleModel.js';
 import { GhostNet } from '../creatures/hazards.js';
 import { SPECIES, dietGuide } from '../species.js';
 import { rand, clamp, lerp, smoothstep, damp, dampAngle, wrapAngle, TAU } from '../core/util.js';
+import { TUNE } from '../tuning.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
@@ -33,7 +34,7 @@ export class Surf extends Chapter {
     P.health = P.maxHealth;
     G.hud({ meters: true, growth: false, diet: false });
     G.ui.setObjective('Swim out past the breaking waves');
-    G.ui.tips('<b>Mouse</b> steer<br><b>W</b> swim<br><b>Ctrl</b> or <b>C</b> dive under waves<br><b>Space</b> rise<br><b>Shift</b> dash');
+    G.ui.tips('<b>Mouse</b> steer<br><b>W</b> or <b>↑</b> swim<br><b>C</b> dive under waves<br><b>Space</b> rise<br><b>Shift</b> dash');
     G.showCard(Surf.meta);
     this.lastPh = surfPhase(P.pos.x, P.pos.z, G.time);
     this.ripWarned = false;
@@ -79,12 +80,16 @@ export class Surf extends Chapter {
     if (z < WORLD.ripStart && z > WORLD.ripEnd) {
       const band = smoothstep(WORLD.ripStart, WORLD.ripStart - 6, z) * smoothstep(WORLD.ripEnd, WORLD.ripEnd + 6, z);
       const k2 = Math.exp(-below / 2.4) * band;
-      P.ext.x += 8.5 * k2;
-      P.ext.z += 3.2 * k2 * (0.6 + 0.4 * Math.sin(t * 1.3));
+      // (it used to push sideways with several times this, and back toward the beach as well)
+      const R = TUNE.rip;
+      if (k2 > 0.15) this.ripT = (this.ripT || 0) + dt;
+      const pull = k2 * (0.25 + 0.75 * Math.exp(-Math.max(0, (this.ripT || 0) - R.tired * 0.4) / R.tired));
+      P.ext.x += R.side * pull * (0.8 + 0.2 * Math.sin(t * 1.3));
+      P.ext.z -= R.out * pull;
       if (!this.ripWarned && k2 > 0.3) {
         this.ripWarned = true;
-        G.ui.setObjective('A riptide! Dive deep and swim across it');
-        G.ui.toast('Riptide', 'bad');
+        G.ui.setObjective('A riptide. Just keep swimming out to sea');
+        G.ui.toast('Riptide! It sweeps you sideways', 'meh');
       }
       if (Math.random() < 0.6) {
         const p = P.pos.clone().add(new THREE.Vector3(rand(-6, -2), rand(-0.5, 0.6), rand(-3, 3)));

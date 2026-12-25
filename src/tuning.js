@@ -25,4 +25,18 @@ export const TUNE = {
     gap: 5, // seconds between one hunter giving up on a player and the next one trying
   },
   dodge: { rush: 1.8, boost: 1.25 }, // the reward for a close dodge: seconds, and how much quicker she scrambles
+  settle: 1.1, // how firmly she comes to rest when nobody touches the keys (0: she glides on and on)
+  // The rip behind the breakers, for a hatchling: something to feel, never something to fight
+  rip: {
+    side: 1.5, // how hard it sweeps her along the beach (she herself pushes with about 1.6)
+    out: 0.35, // a real one runs out to sea, and so does this: it helps her on
+    tired: 5, // seconds after which it has let go of most of its pull
+  },
+  // The rivers in the sea. They carry whoever swims with them and let go of everybody else
+  current: {
+    ride: 13, // the push for somebody swimming along with it
+    drift: 0.9, // the push for anybody else: a nudge
+    along: 0.35, // how far her nose must point its way to count as riding (1: exactly, 0: across)
+    find: 9, // within this of a tooth, a piece of glass, food or anything else to pick up it only nudges
+  },
 };

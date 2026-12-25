@@ -215,7 +215,7 @@ export class Hatching extends Chapter {
     this.stage = 'chamber';
     this.hatched = 0;
     G.ui.hold(null);
-    G.ui.prompt('Hold W to climb');
+    G.ui.prompt('Hold W or ↑ to climb');
     G.ui.setObjective('Dig up through the sand with your siblings');
     G.ui.tips('<b>Mouse</b> look around<br><b>W</b> or <b>Space</b> climb<br><b>V</b> change view');
     G.audio.chirp();
@@ -313,7 +313,7 @@ export class Run extends Chapter {
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
     G.ui.setObjective('Reach the Gulf. Head for the moonlit surf');
-    G.ui.tips('<b>W A S D</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble');
+    G.ui.tips('<b>W A S D</b> or <b>arrows</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble');
     G.later(14, () => G.ui.tips(''));
     for (const l of G.beach.lures) G.beach.setLure(l, true);
     this.lureWarned = false;
@@ -586,7 +586,7 @@ export class Nesting extends Chapter {
     G.hud({ meters: false, growth: false, diet: false });
     G.ui.compass(null);
     G.ui.setObjective('Return to the sand where you were born');
-    G.ui.tips('<b>W A S D</b> crawl<br>Follow the shimmer');
+    G.ui.tips('<b>W A S D</b> or <b>arrows</b> crawl<br>Follow the shimmer');
     this.stage = 'crawl';
     this.prog = 0;
     this.eggCount = 0;

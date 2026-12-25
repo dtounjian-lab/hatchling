@@ -17,7 +17,8 @@ const METER = /* glsl */ `
   void main(){
     vec3 c = texture(tInput, vUv).rgb;
     // (one bad pixel must never poison the meter)
-    c = mix(c, vec3(0.2), isnan(c));
+    // (by comparison, not by isnan(): Direct3D's compiler is allowed to assume that nothing is ever not a number, and strikes the question out)
+    c = mix(vec3(0.2), c, greaterThanEqual(c, vec3(0.0)));
     float l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4, 24.0);
     float w = 1.0 + 2.0 * (1.0 - smoothstep(0.08, 0.55, length((vUv - 0.5) * vec2(1.4, 1.0))));
     o = vec4(log(l) * w, w, 0.0, 1.0);
@@ -38,6 +39,7 @@ const ADAPT = /* glsl */ `
     float rate = mix(L > prev ? 0.45 : 0.35, 14.0, jump);
     float a = prev + (L - prev) * (1.0 - exp(-uDt * rate));
     if (uReset > 0.5 || !(prev > 0.0) || prev > 1e4) a = L;
+    if (!(a > 0.0) || a > 1e4) a = 0.2;
     o = vec4(a, L, 0.0, 1.0);
   }
 `;
@@ -55,7 +57,8 @@ const APPLY = /* glsl */ `
     // every frame passes through here before the blurs (focus, bloom): keep it finite, so a
     // single NaN or infinite pixel can never be smeared into a black frame
     // white balance (see SkyFX.wb): the camera's, not the light's
-    vec3 rgb = clamp(c.rgb * e * uWB, 0.0, 380.0);
+    vec3 rgb = mix(vec3(0.0), c.rgb, greaterThanEqual(c.rgb, vec3(0.0)));
+    rgb = clamp(rgb * e * uWB, 0.0, 380.0);
     // The sky model (three wavelengths) runs short of green in low light, so its warm tones come out rose and
     // its cool tones violet. Wherever green dips below both red and blue, lean it back: rose toward the orange
     // and gold of a real low sun, violet toward the blue of real shade and twilight. Nothing else is touched.
@@ -78,7 +81,7 @@ const APPLY = /* glsl */ `
       rgb = mix(rgb, lum * vec3(1.22, 0.9, 0.46), disc * 0.75);
       rgb = max(rgb, 0.0);
     }
-    o = vec4(mix(rgb, vec3(0.0), isnan(rgb)), c.a);
+    o = vec4(rgb, 1.0);
   }
 `;
 

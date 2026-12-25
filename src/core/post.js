@@ -34,7 +34,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 // drivers write infinity there, which bloom would smear across the screen.
 class ClampEffect extends Effect {
   constructor() {
-    super('ClampEffect', 'void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { vec3 c = inputColor.rgb; outputColor = vec4(mix(clamp(c, 0.0, 380.0), vec3(0.0), isnan(c)), inputColor.a); }');
+    super('ClampEffect', 'void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { vec3 c = mix(vec3(0.0), inputColor.rgb, greaterThanEqual(inputColor.rgb, vec3(0.0))); outputColor = vec4(min(c, 380.0), inputColor.a); }');
   }
 }
 

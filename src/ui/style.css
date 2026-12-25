@@ -188,6 +188,14 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 #hurt { background: radial-gradient(ellipse at center, transparent 45%, rgba(190, 30, 30, 0.55) 100%); transition: opacity 0.12s; }
 #lowair { background: radial-gradient(ellipse at center, transparent 50%, rgba(10, 40, 90, 0.75) 100%); }
 #fade { background: #000; z-index: 30; }
+.title-note { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); width: min(92vw, 620px); padding: 9px 16px; border-radius: 12px; font-size: 13px; line-height: 1.4; text-align: center; color: var(--ink); background: rgba(6,20,28,0.72); border: 1px solid rgba(255,255,255,0.18); z-index: 3; }
+#dark { position: fixed; inset: 0; z-index: 31; display: grid; place-content: center; justify-items: center; gap: 18px; pointer-events: none; opacity: 0; transition: opacity 0.6s; color: var(--ink-dim); font-size: 14px; }
+#dark.show { opacity: 1; }
+#dark div { display: flex; gap: 12px; height: 34px; align-items: flex-end; }
+#dark i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--accent); animation: rise 1.8s ease-in infinite; }
+#dark i:nth-child(2) { animation-delay: 0.5s; width: 13px; height: 13px; }
+#dark i:nth-child(3) { animation-delay: 1.05s; }
+@keyframes rise { 0% { transform: translateY(6px) scale(0.5); opacity: 0; } 25% { opacity: 0.9; } 100% { transform: translateY(-34px) scale(1.1); opacity: 0; } }
 
 /* chapter card */
 .card { flex-direction: column; z-index: 35; background: radial-gradient(ellipse at center, rgba(0,0,0,0.35), transparent 70%); }
@@ -239,6 +247,9 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 
 /* ---- co-op: the invitation on the title panel, and the marks above a turtle that speaks */
 .together { margin-top: 8px; width: 100%; padding: 11px 20px; border-radius: 14px; cursor: pointer; font-family: var(--ui); font-size: 14px; font-weight: 500; letter-spacing: 0.08em; color: var(--ink); background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18); transition: background 0.2s, border-color 0.2s, transform 0.2s; }
+.carry { width: 100%; margin-bottom: 8px; padding: 10px 20px; border-radius: 14px; cursor: pointer; font-family: var(--ui); font-size: 15px; font-weight: 500; color: var(--ink); background: rgba(143,227,207,0.12); border: 1px solid var(--accent); transition: background 0.2s, transform 0.2s; }
+.carry small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--ink-dim); }
+.carry:hover { background: rgba(143,227,207,0.22); transform: translateY(-1px); }
 .together:hover { background: rgba(255,255,255,0.13); border-color: var(--accent); transform: translateY(-1px); }
 .coop-panel { margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
 .coop-apart { display: block; margin: 8px auto 0; padding: 2px 6px; font-family: var(--ui); font-size: 12px; color: var(--ink-dim); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,0.25); }

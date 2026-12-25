@@ -6,6 +6,7 @@ import { groundHeight, beachY } from '../world/terrain.js';
 import { resolve as resolveColliders } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, wrapAngle, TAU, rand, smoothstep } from '../core/util.js';
+import { TUNE } from '../tuning.js';
 
 const NO_INPUT = { forward: false, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
 
@@ -121,7 +122,7 @@ export class Player {
   update(dt, input) {
     const I = this.control ? {
       forward: input.forward, back: input.back, left: input.left, right: input.right,
-      rise: input.rise, dive: input.dive, dash: input.dash, sprint: input.sprint,
+      rise: input.rise, dive: input.dive, dash: input.dash, sprint: input.sprint, turnLeft: input.turnLeft, turnRight: input.turnRight,
     } : this.auto;
     this.prevPos.copy(this.pos);
     this.invuln = Math.max(0, this.invuln - dt); this.rushT = Math.max(0, this.rushT - dt);
@@ -153,7 +154,10 @@ export class Player {
 
   updateLand(dt, I) {
     const f = (I.forward ? 1 : 0) - (I.back ? 1 : 0);
-    const s = (I.right ? 1 : 0) - (I.left ? 1 : 0);
+    // (the arrow keys turn the view on the spot, A and D step sideways)
+    const turn = (I.turnLeft ? 1 : 0) - (I.turnRight ? 1 : 0);
+    if (turn) this.aimYaw += turn * 1.7 * dt;
+    const s = (I.right && !I.turnRight ? 1 : 0) - (I.left && !I.turnLeft ? 1 : 0);
     const cy = this.aimYaw;
     let mx = Math.sin(cy) * f - Math.cos(cy) * s;
     let mz = Math.cos(cy) * f + Math.sin(cy) * s;
@@ -231,11 +235,21 @@ export class Player {
     // keep aim leashed to the body so the camera never spins away
     const leash = 1.15;
     this.aimYaw = this.yaw + clamp(wrapAngle(this.aimYaw - this.yaw), -leash, leash);
-    if (I.left) this.aimYaw += 1.6 * dt;
-    if (I.right) this.aimYaw -= 1.6 * dt;
+    const tr = this.turnRate;
+    const side = (I.left ? 1 : 0) - (I.right ? 1 : 0);
+    if (side) {
+      // (a key turns her as fast as she can turn, and no further ahead than that takes. A heavy or egg-laden turtle turns slower than the
+      // key asked: the longer it was held the further the aim ran ahead, and she went on turning for a second after it was let go)
+      const lead = wrapAngle(this.aimYaw - this.yaw) * side, most = Math.max(lead, tr / 4.5 + 0.06);
+      this.aimYaw = this.yaw + side * Math.min(lead + 1.6 * dt, most);
+      this.keyTurn = side;
+    } else if (this.keyTurn) {
+      // let go: she comes out of the turn there and then
+      if (wrapAngle(this.aimYaw - this.yaw) * this.keyTurn > 0) this.aimYaw = this.yaw + this.yawRate / 7;
+      this.keyTurn = 0;
+    }
     const vIn = (I.rise ? 1 : 0) - (I.dive ? 1 : 0);
     const pitchTarget = clamp(this.aimPitch + vIn * 0.6, -1.35, 1.35);
-    const tr = this.turnRate;
     const wantYawRate = clamp(wrapAngle(this.aimYaw - this.yaw) * 4.5, -tr, tr);
     this.yawRate = damp(this.yawRate, wantYawRate, 6, dt);
     this.yaw += this.yawRate * dt;
@@ -248,6 +262,7 @@ export class Player {
 
     const fwd = this.forward(_f);
     const thrusting = I.forward;
+    this.pushing = thrusting || this.dashT > 0;
     // stroke cadence syncs to speed; bigger turtles stroke slower
     const cad = thrusting ? lerp(0.75, 1.45, clamp(speed / vmax, 0, 1)) / Math.sqrt(0.6 + size * 0.5) + (this.dashT > 0 ? 0.8 : 0) : 0.28;
     this.stroke += dt * cad;
@@ -278,7 +293,10 @@ export class Player {
     }
     // drag: gentle, for a long glide after every stroke
     const cap = vmax * (this.dashT > 0 ? 2.1 : 1);
-    const k = 0.24 + (0.36 / vmax) * sp + (sp > cap ? (sp - cap) * 0.6 : 0);
+    // (hands off the keys: the glide she has earned, and then she settles. She used to sail on for ten lengths by herself, and to
+    // somebody steering with the arrow keys that looks like a turtle with a will of her own)
+    this.coastT = thrusting || this.dashT > 0 || vIn ? 0 : (this.coastT || 0) + dt;
+    const k = 0.24 + (0.36 / vmax) * sp + (sp > cap ? (sp - cap) * 0.6 : 0) + TUNE.settle * smoothstep(0.6, 1.8, this.coastT);
     this.vel.multiplyScalar(Math.max(0, 1 - k * dt));
     // external forces (surf, currents, rips)
     this.vel.addScaledVector(this.ext, dt);
@@ -318,6 +336,7 @@ export class Player {
     }
     if (this.game.wreck) this.game.wreck.collide(this.pos, Math.min(1.25, size * 0.45), this.vel, this.prevPos); // [wreck] the ship's plates are solid
     if (this.game.wreck && this.game.wreck.breathe(this, size)) this.atSurface = true; // [wreck] an air pocket inside her is a surface too
+    this.freeUp(dt, thrusting, size);
     // depth limit (size-gated pressure)
     if (this.pos.y < this.depthLimit) {
       this.vel.y += (this.depthLimit - this.pos.y) * 4 * dt;
@@ -328,6 +347,28 @@ export class Player {
       if (this.pos.x > b.maxX) this.vel.x -= (this.pos.x - b.maxX) * 3 * dt;
       if (this.pos.z < b.minZ) this.vel.z += (b.minZ - this.pos.z) * 3 * dt;
       if (this.pos.z > b.maxZ) this.vel.z -= (this.pos.z - b.maxZ) * 3 * dt;
+    }
+  }
+
+  // Wedged: she swims and swims and gets nowhere (a notch in the rock, a corner of the ship). She is eased up and back a little first; if
+  // that does not do it, she is let through to where she last swam freely. Nobody may ever be stuck
+  freeUp(dt, pushing, size) {
+    const W = (this.wedge ||= { t: 0, n: 0, at: this.pos.clone(), was: [], mark: 0 });
+    if (!pushing || !this.control) { W.t = 0; W.n = 0; W.at.copy(this.pos); return; }
+    // (where she has been, once a second, while the way was clear)
+    if ((W.mark -= dt) <= 0) { W.mark = 1; if (!W.n && this.vel.length() > this.maxSpeed * 0.45) { W.was.push(this.pos.clone()); if (W.was.length > 6) W.was.shift(); } }
+    if ((W.t += dt) < 1.5) return;
+    const far = this.pos.distanceTo(W.at);
+    W.t = 0; W.at.copy(this.pos);
+    if (far > size * 0.45) { W.n = 0; return; }
+    const b = this.bounds, edge = b && (this.pos.x < b.minX + 2 || this.pos.x > b.maxX - 2 || this.pos.z < b.minZ + 2 || this.pos.z > b.maxZ - 2);
+    if (edge) return; // (that is only the end of these waters)
+    W.n++;
+    this.forward(_f);
+    this.vel.addScaledVector(_f, -this.maxSpeed * 0.35); this.vel.y += this.maxSpeed * 0.45;
+    if (W.n >= 3 && W.was.length && !this.fair) {
+      this.pos.copy(W.was.pop()); this.vel.set(0, 0, 0); this.aimYaw = this.yaw += Math.PI * 0.75; W.n = 0; W.at.copy(this.pos);
+      this.game.onFreed && this.game.onFreed();
     }
   }
 

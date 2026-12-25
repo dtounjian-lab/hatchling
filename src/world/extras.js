@@ -4,6 +4,7 @@ import { std, U } from '../core/shared.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundHeight, WORLD } from './terrain.js';
 import { rand, TAU, clamp } from '../core/util.js';
+import { TUNE } from '../tuning.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -226,9 +227,10 @@ export class Currents {
     this.points.frustumCulled = false;
     scene.add(this.points);
   }
+  riding = 0; // 0..1: how far it has taken hold of her
   setVisible(v) { this.points.visible = v; }
-  // returns force vector on player (or null)
-  update(dt, player, out, allowHome = false) {
+  // Fills `out` with the push on the player and says whether she is riding it. busy: something to pick up is close by
+  update(dt, player, out, allowHome = false, busy = false) {
     const P = this.posAttr.array;
     for (let i = 0; i < this.params.length; i++) {
       const q = this.params[i];
@@ -245,7 +247,8 @@ export class Currents {
     }
     this.posAttr.needsUpdate = true;
     out.set(0, 0, 0);
-    let inside = false;
+    let inside = false, near = false;
+    const T = TUNE.current, cp = Math.cos(player.pitch), nx = Math.sin(player.yaw) * cp, ny = Math.sin(player.pitch), nz = Math.cos(player.yaw) * cp;
     for (const C of this.list) {
       if (C.home && !allowHome) continue;
       let best = 1e9, bi = 0;
@@ -259,10 +262,17 @@ export class Currents {
         const u = bi / (C.samples.length - 1);
         const ends = Math.min(1, u / 0.06, (1 - u) / 0.12);
         if (ends <= 0.05) continue;
-        out.addScaledVector(C.tangents[bi], C.strength * (0.4 + 0.6 * k) * ends);
-        inside = true;
+        // It carries whoever swims along with it. Pointed any other way, or stopping, she is let go of: these used to drag her off
+        // at twice her own speed, past every shell and tooth that lay in them
+        const t = C.tangents[bi], along = nx * t.x + ny * t.y + nz * t.z;
+        near = true;
+        const with_ = !busy && player.pushing && along > T.along - (this.riding > 0.5 ? 0.2 : 0);
+        if (with_) inside = true;
+        out.addScaledVector(t, (T.drift + (T.ride - T.drift) * this.riding) * (0.4 + 0.6 * k) * ends);
       }
     }
+    this.riding += ((inside ? 1 : 0) - this.riding) * Math.min(1, dt * (inside ? 2.5 : 5));
+    if (!near) this.riding = 0;
     return inside;
   }
 }

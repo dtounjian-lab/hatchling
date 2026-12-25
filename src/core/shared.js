@@ -160,7 +160,7 @@ vec3 causticsAt(vec3 wp, vec3 n){
     // sharpest a few meters down, softer above and below the focal depth
     float blur = log2(1.0 + abs(depth - ${CAUSTIC_DEPTH.toFixed(1)}) * 0.7) + 0.25;
     vec3 c = textureLod(uCausticTex, s / uCausticL, min(blur, uCausticLod)).rgb;
-    c = mix(min(c, vec3(12.0)), vec3(1.0), isnan(c));
+    c = mix(vec3(1.0), min(c, vec3(12.0)), greaterThanEqual(c, vec3(0.0)));
     // (the colors of the spectrum separate only at the very edge of a bright line: a hint, not confetti)
     c = mix(vec3(dot(c, vec3(0.3333))), c, 0.2);
     return max(c - 0.8, 0.0) * 1.2 * k;

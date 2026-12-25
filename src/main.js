@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U } from './core/shared.js';
 import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
-import { Quality } from './core/quality.js';
+import { Quality, SCALES } from './core/quality.js';
 import { Pacer } from './core/pacer.js';
 import { prewarm, warmNew, sendTextures, build } from './core/prewarm.js';
 import { classifyLayers } from './core/scenepass.js';
@@ -30,6 +30,7 @@ import { TODAY } from './today/day.js';
 // [/today]
 import { addCollider } from './world/colliders.js';
 import { WreckHunt } from './chapters/wreckHunt.js';
+import { TUNE } from './tuning.js';
 import { loadLineage, saveLineage, clearLineage, clutchOf, describe, SITES, SIRES } from './lineage.js';
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight } from './world/water.js';
@@ -67,6 +68,7 @@ const CHAPTERS = [Hatching, Run, Surf, Growing, Gathering, Mate, Journey, Nestin
 CHAPTERS[TODAY] = Outing; // [today] a day at sea: after the eight chapters of a life, and not one of them
 const nextFrame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
 const params = new URLSearchParams(location.search);
+const AT = 'hatchling.at';
 if (params.has('nolock')) {
   // debug runs: collect errors and warnings so automated checks can read them back
   window.__errs = [];
@@ -102,6 +104,7 @@ class Game {
     this.travelTo = null; // the chapter being gone to, while the screen is dark
     this.frozen = false; // dark, between chapters: the world settles and nothing in it moves
     this.calm = 0; // even frames in a row
+    this.usual = 1 / 60; // what a frame usually takes here, in seconds
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.whaleT = 10;
     this.breathBubbleT = 2;
@@ -137,7 +140,7 @@ class Game {
     R.setSize(window.innerWidth, window.innerHeight);
     R.outputColorSpace = THREE.SRGBColorSpace;
     this.quality = new Quality(R);
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.tier.maxPR);
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.tier.maxPR) * this.quality.scale;
     R.setPixelRatio(this.pixelRatio);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 1800);
@@ -258,9 +261,11 @@ class Game {
     this.atmos.update(0.016, this.camera, 0, this.day, 0.3, this.skyClock.now, this.skyfx);
     this.ui.setLoading(1);
     window.addEventListener('resize', () => this.onResize());
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext(); });
     this.bindUI();
     requestAnimationFrame((t) => this.loop(t));
     await wait(200);
+    await this.tryTitle();
     this.ui.hideLoading();
     this.startSea();
     const ch = params.get('ch');
@@ -270,7 +275,52 @@ class Game {
     } else {
       this.state = 'title';
       this.ui.showTitle(true);
+      if (params.has('on')) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])on=1&?/, '$1').replace(/[?&]$/, '')); this.carryOn(); }
     }
+  }
+
+  // Where she is in her life, so that a reload, a crash or an evening off does not cost her all of it.
+  remember() {
+    const i = this.chapterIndex;
+    if (this.state !== 'play' || i === TODAY || params.has('nolock')) return;
+    const P = this.player;
+    try {
+      if (i < 1) { localStorage.removeItem(AT); return; }
+      localStorage.setItem(AT, JSON.stringify({ ch: i, g: +P.growth.toFixed(3), sp: this.species.id, name: this.turtleName, when: Date.now(), stats: this.stats, eggs: P.eggs, z: i === 3 ? [Math.round(P.pos.x), Math.round(P.pos.y), Math.round(P.pos.z)] : null }));
+    } catch (e) { /* storage blocked */ }
+  }
+  static remembered() {
+    try {
+      const m = JSON.parse(localStorage.getItem(AT) || 'null');
+      return m && m.ch >= 1 && m.ch < TODAY && SPECIES.some((s) => s.id === m.sp) && Date.now() - m.when < 14 * 86400e3 ? m : null;
+    } catch (e) { return null; }
+  }
+  carryOn(m = Game.remembered()) {
+    if (!m || this.state === 'play') return;
+    this.species = speciesById(m.sp); this.speciesIdx = SPECIES.indexOf(this.species);
+    this.player.setSpecies(this.species); this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length);
+    if (m.name) document.getElementById('turtleName').value = m.name;
+    this.carried = m;
+    this.startGame(m.ch, m.g);
+    Object.assign(this.stats, m.stats || {});
+    this.player.eggs = !!m.eggs;
+  }
+  // The driver has thrown the picture away: it does so when a frame took it more than two seconds, and on a small laptop that happens.
+  // Nothing drawn after that is ever seen (the sound plays on over a black screen), and building it all again is what a fresh page does
+  // best. So: a word, one tier lighter, and straight back to where she was.
+  lostContext() {
+    if (this.lost) return;
+    this.lost = true; this.trying = true;
+    const Q = this.quality;
+    if (this.state === 'play') this.remember();
+    let again = 0;
+    try { again = (parseInt(sessionStorage.getItem('hatchling.lost') || '0', 10) || 0) + 1; sessionStorage.setItem('hatchling.lost', String(again)); } catch (e) { /* storage blocked */ }
+    if (Q.mode === 'auto' && !Q.lower()) Q.smaller(2);
+    else if (Q.mode !== 'auto' && again > 1) Q.setModeOnly('auto');
+    this.ui.cover(again > 3 ? 'The graphics keep stopping. Closing other tabs and windows helps' : 'The graphics stopped for a moment. Starting again, lighter');
+    window.onbeforeunload = null;
+    if (again > 3) return;
+    setTimeout(() => { const u = new URL(location.href); if (this.state === 'play' && this.chapterIndex >= 1) u.searchParams.set(this.chapterIndex === TODAY ? 'sea' : 'on', '1'); location.replace(u.href); }, 1600);
   }
 
   // ------------------------------------------------------------------ co-op
@@ -367,6 +417,10 @@ class Game {
     document.getElementById('spPrev').onclick = () => { this.audio.init(); this.cycleSpecies(-1); };
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
     document.getElementById('beginBtn').onclick = () => this.startGame(0, 0);
+    const on = document.getElementById('carryBtn'), at = (params.has('nolock') && !params.has('carry')) || params.has('room') ? null : Game.remembered();
+    if (on && at) { on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: `${CHAPTERS[at.ch].meta.num} · ${CHAPTERS[at.ch].meta.title}` })); on.onclick = () => this.carryOn(at); }
+    document.getElementById('stuckBtn').onclick = () => this.unstick();
+    if (this.quality.gpu.soft) this.ui.note('This browser is drawing without the graphics chip, so everything will be slow. In Chrome: Settings, System, turn on "Use graphics acceleration when available", then relaunch');
     // (the name first: going into the room tells it to the other one)
     const nameEl = document.getElementById('turtleName');
     const suggestions = ['Nokomis', 'Casey', 'Luna', 'Shelly', 'Marina', 'Pearl', 'Coral', 'Sandy', 'Venice', 'Myakka'];
@@ -394,16 +448,18 @@ class Game {
       if (this.album && this.album.key(e)) return;
       // [/album]
       if (this.state === 'title') {
+        // (one press, one species: held down, the key repeats itself thirty times a second, and she hopped and changed without end)
+        if (e.repeat) return;
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') { this.audio.init(); this.cycleSpecies(-1); }
         if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.audio.init(); this.cycleSpecies(1); }
         if (e.code === 'Enter') this.startGame(0, 0);
-      } else if (this.state === 'play' && e.code === 'KeyP') {
+      } else if (this.state === 'play' && e.code === 'KeyP' && !e.repeat) {
         // P is the camera: photo mode (Esc pauses)
         // (not in the middle of a game: the other one plays on, and the round takes its own picture)
         if (!this.paused && !(this.play && this.play.on && this.play.phase !== 'end')) this.photo.toggle();
       } else if (this.state === 'play' && e.code === 'Escape' && this.photo.on) {
         this.photo.exit();
-      } else if (this.state === 'play' && e.code === 'KeyV' && (!this.rig.noClip || this.rig.inside)) {
+      } else if (this.state === 'play' && e.code === 'KeyV' && !e.repeat && (!this.rig.noClip || this.rig.inside)) {
         this.rig.view = this.rig.view === 'first' ? 'third' : 'first';
       }
     });
@@ -459,6 +515,8 @@ class Game {
       if (ch === 3) P.placeAt(new THREE.Vector3(0, -4, -100), Math.PI, 'swim');
       if (ch === 4 || ch === 5) { P.growth = 1; P.placeAt(new THREE.Vector3(0, -20, -800), Math.PI, 'swim'); }
       if (ch === 7) { P.growth = 1; }
+      const c = this.carried; this.carried = null;
+      if (c && c.ch === ch && c.z && c.z[2] < -70) P.placeAt(new THREE.Vector3(c.z[0], Math.max(c.z[1], groundHeight(c.z[0], c.z[2]) + 3), c.z[2]), Math.PI, 'swim');
       this.rig.snap(P);
     }
     if (ch === 5) this.goto(4).then(() => this.goto(5)); else this.goto(ch);
@@ -539,12 +597,16 @@ class Game {
     const first = !this.chapter;
     if (this.ui.fadeValue < 1) await this.ui.fade(1, first ? 300 : 700);
     this.frozen = true;
+    this.ui.dark(true);
     if (!this.warmed) await this.gather();
-    if (this.state !== 'play') { this.travelTo = null; this.frozen = false; return; }
+    if (this.state !== 'play') { this.travelTo = null; this.frozen = false; this.ui.dark(false); return; }
     i = this.travelTo; opts = this.travelOpts;
     const want = first ? null : this.quality.judge();
-    if (want && this.quality.apply(want)) await prewarm(this);
-    if (this.chapter) this.chapter.exit();
+    if (want && want.step !== undefined) this.applyScale();
+    else if (want) await this.rebuild(want.tier);
+    // (whatever goes wrong while the scene is changed is written down and gone past: an error here used to leave her in the dark for good)
+    const go = (fn) => { try { fn(); } catch (e) { console.error('changing chapter', i, e); } };
+    if (this.chapter) go(() => this.chapter.exit());
     const C = CHAPTERS[i];
     this.chapterIndex = i;
     this.chapter = new C(this);
@@ -553,12 +615,15 @@ class Game {
     this.mood = m.mood;
     this.ui.prompt('');
     this.ui.hold(null);
-    this.chapter.enter();
+    go(() => this.chapter.enter());
     this.coop.following = !!opts.follow;
-    try { this.coop.onGoto(i); if (opts.then) opts.then(); } finally { this.coop.following = false; }
-    await this.settle();
+    go(() => { this.coop.onGoto(i); if (opts.then) opts.then(); });
+    this.coop.following = false;
+    try { await this.settle(); } catch (e) { console.error('settling chapter', i, e); }
+    this.remember();
     this.travelTo = null;
     this.frozen = false;
+    this.ui.dark(false);
     this.quality.begin();
     if (this.chapter.lit) this.chapter.lit(); else this.ui.fade(0, 1100);
   }
@@ -566,20 +631,24 @@ class Game {
   // A jump inside a chapter (sixty nights later): the screen is dark already, and stays so until the change has settled.
   async unseen(fn) {
     this.frozen = true;
+    this.ui.dark(true);
     fn();
     await this.settle();
+    this.ui.dark(false);
     this.frozen = false;
   }
 
   // Still dark: draw what the chapter brought, and wait until the light, the clouds and the frames are steady.
-  async settle(max = 6000) {
+  // (even for this computer: one that draws thirty a second is as settled at thirty as another at sixty. Asked for a flat sixty, a slow
+  // laptop sat out the whole of the longest wait, in the dark, at every change of chapter)
+  async settle(max = 2600) {
     classifyLayers(this.scene, this.water.mesh);
     this.sunShadow.classify(this.scene);
     this.skyfx.cutCube();
     this.updateWorld(1 / 60);
     await warmNew(this);
     const t0 = performance.now(); let n = 0;
-    this.calm = 0;
+    this.calm = 0; this.usual = 1 / 60;
     while (performance.now() - t0 < max && (n < 24 || this.calm < 12)) { await nextFrame(); if (++n % 6 === 0) await warmNew(this); }
   }
 
@@ -595,7 +664,64 @@ class Game {
     await prewarm(this, (p) => this.ui.setLoading(0.1 + 0.9 * p));
     this.warmMs = Math.round(performance.now() - t0);
     this.warmed = true;
+    await this.trySea();
     this.ui.hideLoading();
+  }
+
+  // Another tier in the middle of a life: rare, and never in the plain dark.
+  async rebuild(id) {
+    this.ui.setLoading(0.04);
+    this.ui.cover('Making the sea lighter for this computer');
+    await nextFrame(); await nextFrame();
+    if (this.quality.apply(id)) await prewarm(this, (p) => this.ui.setLoading(p));
+    this.ui.hideLoading();
+  }
+  // The same picture, drawn smaller (see SCALES): nothing is built again.
+  applyScale() {
+    const pr = Math.min(window.devicePixelRatio || 1, this.tier.maxPR) * this.quality.scale;
+    if (Math.abs((this.pixelRatio || 0) - pr) < 1e-3) return;
+    this.pixelRatio = pr;
+    this.renderer.setPixelRatio(pr);
+    this.onResize();
+  }
+
+  // Before anything has begun: is this computer up to what its name promised? First the beach behind the title (under the loading
+  // screen, before the sea is fetched, so a lighter tier still costs little), then, when everything is built, the reef.
+  async tryTitle() {
+    const Q = this.quality;
+    for (let k = 0; k < 2 && !document.hidden && Q.mode === 'auto' && !Q.gpu.sure; k++) {
+      const ms = await this.pace((dt) => this.post.render(dt), 26);
+      this.tried = (this.tried || []).concat(`${Q.tier.id} ${ms.toFixed(1)}`);
+      if (ms < 19) return;
+      const lower = ms > 24 ? Q.lower() : null;
+      if (lower) Q.apply(lower); else { if (Q.step < 1) { Q.smaller(); this.applyScale(); } return; }
+    }
+  }
+  async trySea() {
+    const Q = this.quality, cam = this.camera, pos = cam.position.clone(), quat = cam.quaternion.clone();
+    if (Q.mode !== 'auto' || Q.gpu.sure || document.hidden) return;
+    cam.position.set(4, -5, -140); cam.rotation.set(-0.1, 0, 0); cam.updateMatrixWorld();
+    for (let k = 0; k < 3; k++) {
+      const ms = await this.pace((dt) => { this.time += dt; U.uTime.value = this.time; this.updateWorld(dt); this.post.render(dt); }, 22);
+      this.tried = (this.tried || []).concat(`sea ${Q.tier.id} x${Q.scale} ${ms.toFixed(1)}`);
+      if (ms < 19 || Q.step >= SCALES.length - 1) break;
+      Q.smaller(ms > 34 ? 2 : 1); this.applyScale();
+    }
+    cam.position.copy(pos); cam.quaternion.copy(quat); cam.updateMatrixWorld();
+  }
+  // draw n frames as the screen asks for them, each waited for: the middle one of the later ones, in milliseconds
+  async pace(draw, n) {
+    const gl = this.renderer.getContext(), px = new Uint8Array(4), ms = [], hold = this.trying;
+    this.trying = true;
+    let last = 0;
+    for (let i = 0; i < n; i++) {
+      await nextFrame();
+      const t = performance.now(); draw(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const now = performance.now(); if (i > 5) ms.push(Math.max(now - t, last ? Math.min(now - last, 1000) : 0)); last = now;
+      if (ms.length > 5 && ms.reduce((a, b) => a + b, 0) > 2200) break; // (it is plain enough)
+    }
+    this.trying = hold;
+    return ms.sort((a, b) => a - b)[ms.length >> 1] || 0;
   }
 
   // from the pause menu: behind the cover, like everything else that rebuilds the picture
@@ -606,10 +732,28 @@ class Game {
     const dark = this.ui.fadeValue;
     await this.ui.fade(1, 200);
     this.frozen = true;
-    await prewarm(this);
-    await this.settle(3000);
+    this.ui.setLoading(0.04);
+    this.ui.cover('Changing the picture');
+    await nextFrame(); await nextFrame();
+    await prewarm(this, (p) => this.ui.setLoading(p));
+    this.ui.hideLoading();
+    await this.settle();
     this.frozen = this.travelTo !== null;
     this.ui.fade(dark, 400);
+  }
+
+  // "Stuck?" in the pause menu: the chapter from its beginning. What she has grown and found stays
+  unstick() {
+    if (this.state !== 'play' || this.travelTo !== null) return;
+    this.resume();
+    const i = this.chapterIndex, P = this.player;
+    P.entangled = null; P.control = true;
+    if (this.play && this.play.on) { this.play.leave && this.play.leave(); return; }
+    if (i === TODAY) { this.respawnAt(new THREE.Vector3(6, -3, -128), Math.PI); this.ui.toast('Open water', 'good'); return; }
+    if (i === 3) { this.chapter.onDeath(); this.ui.toast('Open water', 'good'); return; } // (these have no beginning worth going back to: only somewhere clear)
+    if (i === 2) P.placeAt(new THREE.Vector3(0, 0, 20), Math.PI, 'swim');
+    if (i === 1) P.placeAt(new THREE.Vector3(0, 0, 90), Math.PI, 'land');
+    this.goto(i);
   }
 
   showCard(m) {
@@ -704,6 +848,13 @@ class Game {
     }
   }
 
+  onFreed() {
+    const P = this.player;
+    this.rig.snap(P); this.audio.pickup && this.audio.pickup();
+    this.particles.bubbles.burst(P.pos, 24, 1.6, 1.1, 0.05 + P.size * 0.03);
+    this.ui.toast('Wriggled free', 'good');
+  }
+
   onDash() {
     const P = this.player;
     this.audio.dash();
@@ -765,6 +916,7 @@ class Game {
 
   // ------------------------------------------------------------------ results
   finish() {
+    try { localStorage.removeItem(AT); } catch (e) { /* storage blocked */ }
     this.coop.onFinish();
     this.state = 'results';
     window.onbeforeunload = null;
@@ -819,12 +971,13 @@ class Game {
   loop(ts) {
     requestAnimationFrame((t) => this.loop(t));
     const dt = this.pacer.tick(ts, this.state !== 'play' || this.frozen);
-    if (!dt) return;
+    if (!dt || this.trying) return;
     const visible = window.innerWidth > 1 && window.innerHeight > 1 && !document.hidden;
     if (visible && (this.renderer.domElement.width < 2)) this.onResize();
     const gap = this.pacer.gap;
     this.fps += (Math.min(240, 1 / Math.max(gap, 1e-3)) - this.fps) * 0.05;
-    this.calm = gap < 0.022 ? this.calm + 1 : 0;
+    this.usual += (Math.min(gap, 0.25) - this.usual) * 0.12;
+    this.calm = gap < Math.max(0.022, this.usual * 1.35) ? this.calm + 1 : 0;
     // between chapters: the light and the water settle in the dark, and nothing else moves
     if (this.frozen) {
       this.input.consumeMouse(); this.input.endFrame();
@@ -919,12 +1072,7 @@ class Game {
     this.water.setTier(t, this.ocean.C);
     this.post.setTier(t);
     // (one resolution per tier, never changed while she plays)
-    const pr = Math.min(window.devicePixelRatio || 1, t.maxPR);
-    if (this.pixelRatio !== pr) {
-      this.pixelRatio = pr;
-      this.renderer.setPixelRatio(pr);
-      this.onResize();
-    }
+    this.applyScale();
     const now = document.getElementById('optQualityNow');
     if (now) now.textContent = this.quality.mode === 'auto' ? t.label : '';
   }
@@ -956,9 +1104,11 @@ class Game {
       P.syncModel(dt);
     } else if (this.state === 'play') {
       this.stats.playTime += dt;
+      if (this.chapterIndex === 3 && (this.keepT = (this.keepT ?? 20) - dt) <= 0) { this.keepT = 20; this.remember(); }
       if (P.control || this.lookFree) P.look(mdx, mdy);
       this.chapter && this.chapter.update(dt);
       P.update(dt, this.input);
+      this.keepWhole(P);
       for (let i = 1; i < this.players.length; i++) this.players[i].update(dt);
       this.net.update(dt, P);
       this.coop.update(dt);
@@ -975,6 +1125,28 @@ class Game {
     if (this.album) this.album.update(dt);
     // [/album]
     if (this.today) this.today.update(dt); // [today] the garden is part of the reef, in an outing or in a life
+  }
+
+  // is there something to pick up beside her? (asked a few times a second: see TUNE.current.find)
+  somethingNear(P) {
+    this.nearT = (this.nearT ?? 0) - 1;
+    if (this.nearT > 0) return this.nearIt;
+    this.nearT = 8;
+    const r2 = TUNE.current.find ** 2;
+    this.nearIt = (this.sys.shells && this.shells.items.some((s) => !s.got && !s.land && s.pos.distanceToSquared(P.pos) < r2))
+      || (this.sys.food && !!this.food.nearestOfTypes(P.pos, dietGuide(this.species, P.growth).full, TUNE.current.find * 0.6));
+    return this.nearIt;
+  }
+
+  // One number that is not a number, anywhere in where she is or how she moves, spreads to the lens, the light and the whole picture and
+  // never goes away again. Back to where she last was, standing still
+  keepWhole(P) {
+    const g = (this._good ||= { p: new THREE.Vector3(0, -4, -100), yaw: Math.PI });
+    if (Number.isFinite(P.pos.x + P.pos.y + P.pos.z + P.vel.x + P.vel.y + P.vel.z + P.yaw + P.pitch + P.roll + P.aimYaw + P.aimPitch)) { g.p.copy(P.pos); g.yaw = P.yaw; return; }
+    if (!this.saidWhole) { this.saidWhole = true; console.error('her place was lost', JSON.stringify([P.pos, P.vel, P.yaw, P.pitch, P.roll, P.aimYaw, P.aimPitch, P.mode, this.chapterIndex])); }
+    P.pos.copy(g.p); P.prevPos.copy(g.p); P.vel.set(0, 0, 0); P.ext.set(0, 0, 0);
+    P.yaw = P.aimYaw = g.yaw; P.pitch = P.aimPitch = P.roll = P.yawRate = P.pitchRate = 0;
+    this.rig.snap(P);
   }
 
   updateWorld(dt) {
@@ -1109,11 +1281,12 @@ class Game {
     this.currents.setVisible(this.sys.currents);
     if (this.sys.currents) {
       const f = this._cf || (this._cf = new THREE.Vector3());
-      const inside = this.currents.update(dt, P, f, this.chapterIndex === 6);
+      const inside = this.currents.update(dt, P, f, this.chapterIndex === 6, this.somethingNear(P));
+      if (underPlayer) P.ext.add(f);
       if (inside && underPlayer) {
-        P.ext.add(f);
-        if (!this.inCurrent) { this.ui.toast('Riding the current', 'good'); this.audio.swell(); this.audio.dash(); }
+        if (!this.inCurrent && this.time - (this.rodeAt ?? -99) > 12) { this.ui.toast('Riding the current', 'good'); this.audio.swell(); this.audio.dash(); }
       }
+      if (inside && underPlayer) this.rodeAt = this.time;
       this.inCurrent = inside && underPlayer;
       P.inCurrent = this.inCurrent;
     } else P.inCurrent = false;

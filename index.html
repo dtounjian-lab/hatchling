@@ -30,7 +30,7 @@
       <h1 class="wordmark">Hatchling</h1>
       <p class="tagline">Hatch under the moon on Casey Key. Grow up out in the Gulf. Return to the sand where it all began</p>
       <div class="controls-hint">
-        <span><b>WASD</b> move</span><span><b>Mouse</b> steer</span><span><b>Shift</b> dash</span><span><b>Space</b> rise</span><span><b>Ctrl / C</b> dive</span>
+        <span><b>WASD</b> or <b>arrows</b> move</span><span><b>Mouse</b> steer</span><span><b>Shift</b> dash</span><span><b>Space</b> rise</span><span><b>C</b> dive</span>
       </div>
       <!-- [album] the way into the field guide (creatures, shells and teeth, scrapbook, hitchhikers) -->
       <button class="guide-btn" id="guideBtn">
@@ -61,6 +61,7 @@
       <div class="sp-hitch"><span class="label">Hitchhiker</span><div class="sp-hitch-pick"><button id="hitchPrev" aria-label="Previous hitchhiker">&#8249;</button><span class="sp-hitch-name"><span id="hitchName">None</span><small id="hitchNote"></small></span><button id="hitchNext" aria-label="Next hitchhiker">&#8250;</button></div></div>
       <!-- [/album] -->
       <div class="lineage hidden" id="lineageLine"><span id="lineageText"></span><button id="lineageNew" title="Forget this family and start again">New line</button></div>
+      <button class="carry hidden" id="carryBtn"></button>
       <button class="begin" id="beginBtn">Begin her life</button>
       <button class="together" id="togetherBtn">Play together</button>
       <div class="coop-panel hidden" id="coopPanel">
@@ -132,10 +133,10 @@
       <div class="pause-title">Paused</div>
       <div class="pause-controls">
         <div><b>Mouse</b><span>Steer and look</span></div>
-        <div><b>W A S D</b><span>Swim and crawl</span></div>
-        <div><b>Shift</b><span>Dash / scramble</span></div>
+        <div><b>W A S D</b><span>Swim and crawl, or the arrow keys</span></div>
+        <div><b>Shift</b><span>Dash / scramble, or X</span></div>
         <div><b>Space</b><span>Rise · act</span></div>
-        <div><b>Ctrl or C</b><span>Dive</span></div>
+        <div><b>C</b><span>Dive</span></div>
         <div><b>Esc</b><span>Pause</span></div>
         <div><b>P</b><span>Photo mode</span></div>
         <!-- [album] --><div><b>G</b><span>Field guide</span></div><!-- [/album] -->
@@ -149,6 +150,7 @@
         </select></span></label>
       </div>
       <button class="begin" id="resumeBtn">Resume</button>
+      <button class="together" id="stuckBtn">Stuck? Start this part again</button>
     </div>
   </div>
 
