@@ -1,5 +1,7 @@
 // Fully procedural audio: ocean ambience, generative music that follows the
 // story, and every sound effect. No audio files.
+import { TUNE } from '../tuning.js';
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 const MOODS = {
   night: {
@@ -91,6 +93,10 @@ export class AudioEngine {
     this.underGain = this.loop(this.brown, 'lowpass', 220, 0, this.ambBus);
     this.rainGain = this.loop(this.white, 'bandpass', 5200, 0, this.ambBus, 0.4);
 
+    // the water going past her: silent at a paddle, there at full speed, more in a dash, and a brighter edge in a hard turn
+    this.rushGain = this.loop(this.brown, 'bandpass', 420, 0, this.sfxBus, 0.5);
+    this.bankGain = this.loop(this.white, 'bandpass', 1500, 0, this.sfxBus, 0.8);
+
     // engine drone
     this.engGain = ctx.createGain(); this.engGain.gain.value = 0;
     const engF = ctx.createBiquadFilter(); engF.type = 'lowpass'; engF.frequency.value = 320;
@@ -146,6 +152,7 @@ export class AudioEngine {
     const g = ctx.createGain(); g.gain.value = gain;
     src.connect(f).connect(g).connect(dest);
     src.start(0, Math.random() * buffer.duration);
+    g.filt = f;
     return g;
   }
 
@@ -161,6 +168,9 @@ export class AudioEngine {
     set(this.surfHiss.gain, (1 - under) * s.surf * 0.12);
     set(this.windGain.gain, (1 - under) * s.wind * 0.18);
     set(this.underGain.gain, under * (0.45 + Math.min(0.4, s.depth * 0.004)) * calm);
+    const v = s.rush || 0, r = clamp01((v - 0.45) / 0.55) + 0.9 * clamp01((v - 1) / 0.9);
+    set(this.rushGain.gain, r * TUNE.swim.rush * calm, 0.18); set(this.rushGain.filt.frequency, 300 + 420 * Math.min(1.9, v), 0.2);
+    set(this.bankGain.gain, (s.bank || 0) * TUNE.swim.turn * calm, 0.12);
     set(this.engGain.gain, Math.min(1, s.engine) * 0.55, 0.1);
     set(this.engO1.frequency, 40 + s.engine * 16 + s.enginePitch * 4, 0.2);
     set(this.engO2.frequency, 81 + s.engine * 32 + s.enginePitch * 8, 0.2);
@@ -346,8 +356,11 @@ export class AudioEngine {
     if (!this.ready) return;
     const t = this.now;
     this.noiseHit(t, 0.5, 'bandpass', 300, 2200, 0.5, 1.2);
+    this.tone(t, 'sine', 92, 38, 0.24, 0.3);
     for (let i = 0; i < 4; i++) this.bubble(t + 0.05 + i * 0.06, 0.12);
   }
+  // the next dash is ready: the smallest of ticks
+  ready_() { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 880, 1180, 0.06, 0.035); }
   crack() {
     if (!this.ready) return;
     const t = this.now;

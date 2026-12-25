@@ -57,3 +57,6 @@ export function clearLine(a, b, margin) {
   }
   return best;
 }
+
+// every one of them (for the tests)
+export const rocks = () => [...new Set([...grid.values()].flat())];

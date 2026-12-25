@@ -84,7 +84,7 @@ export function carry(P, q, river, dt, foe, I, out) {
   if (Math.abs(st.u) > 0.72 && st.r < 1.3) across -= Math.sign(st.u) * T.cushion * smoothstep(0.72, 1, Math.abs(st.u));
   // ---- a shove from the other one, and her own sidestep
   if (q.shoveT > 0) { across += q.shove * (T.bumpPush / T.bumpFor) * Math.min(1, q.shoveT / dt); q.shoveT = Math.max(0, q.shoveT - dt); }
-  P.dashRest = g > 0.4 ? T.sideRest : 2.3;
+  P.dashRest = g > 0.4 ? T.sideRest : 2.3; P.noKick = q.sideT > 0;
   if (I.dash && P.dashCD <= 0 && P.control !== false) {
     if (g > 0.4) {
       const diff = wrapAngle(P.aimYaw - S.heading(at)), near = foe && !foe.pale && Math.abs(foe.q.dist - q.dist) < 3.4 && Math.abs(foe.q.st.across - st.across) < 5.5 && foe.q.st.way === st.way;

@@ -307,7 +307,7 @@ export class Play {
     this.cur = this.get(R.id);
     const m = this.cur.constructor.meta;
     document.body.dataset.game = m.id;
-    P.health = P.maxHealth; P.breath = 1; P.dashCD = 0; P.slowT = 0; P.control = true; P.visible = true; P.airHook = null; P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.fair = true;
+    P.health = P.maxHealth; P.breath = 1; P.dashCD = 0; P.slowT = 0; P.control = true; P.visible = true; P.airHook = null; P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.noKick = P.dashed = false; P.fair = true;
     G.ui.prompt(''); G.ui.compass(null); G.ui.tips(''); G.ui.warn(0);
     for (let i = 0; i < this.pins.length; i++) this.pin(i, null);
     this.keyHint(''); this.score({ v: '' }, this.pair ? { v: '' } : null, '');
@@ -469,7 +469,7 @@ export class Play {
     this.guard('stop');
     const P = this.game.player, o = this.game.coop.partner;
     for (const q of [P, o]) if (q && q.model && q.model.setMark) q.model.setMark(null);
-    P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.fair = false; P.airHook = null; P.visible = true; P.control = true;
+    P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.noKick = P.dashed = false; P.fair = false; P.airHook = null; P.visible = true; P.control = true;
     this.game.rig.override = null; this.game.rig.distScale = 1; this.game.rig.wide = 0;
     this.lens.clear(); this.keyHint(''); this.intro.classList.remove('show'); this.count.classList.remove('show'); this.call.classList.remove('show');
     this.endCard.querySelector('.pe-print').classList.remove('has');

@@ -5,6 +5,7 @@ import { groundHeight, beachY } from '../world/terrain.js';
 import { resolve as resolveColliders, clearLine } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, dampV3, smoothstep, noise2 } from '../core/util.js';
+import { TUNE } from '../tuning.js';
 
 const _d = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _l = new THREE.Vector3(), _p2 = new THREE.Vector3();
 
@@ -31,6 +32,7 @@ export class CameraRig {
   }
 
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
+  dash(size) { if (this.override) return; this.punch = TUNE.swim.lens * (this.view === 'first' ? 0.5 : 1); this.shake(TUNE.swim.shake * size); }
 
   snap(player) {
     this.sideT = 9; this.chooseSide(0, player, this.time || 0);
@@ -155,7 +157,7 @@ export class CameraRig {
     this.chooseSide(dt, player, time);
     this.compute(player, dt);
     let lambda = this.lambda;
-    let fov = this.baseFov + player.dashT * 18 + this.wide;
+    let fov = this.baseFov + player.dashT * 4 + this.wide;
     if (this.override) {
       this.blend = damp(this.blend, 1, this.override.lambda ?? 2, dt);
     } else this.blend = damp(this.blend, 0, 2.5, dt);
@@ -233,6 +235,8 @@ export class CameraRig {
       }
     }
     this.fov = damp(this.fov, fov, 4, dt);
+    // (a dash throws the lens wide at once, and it is back within half a second. Never while somebody else holds the camera)
+    this.punch = this.override ? 0 : (this.punch || 0) * Math.exp(-TUNE.swim.lensOut * dt);
     this.roll = damp(this.roll, player.mode === 'swim' ? player.roll * 0.12 : 0, 3, dt);
     this.shakeT += dt;
     this.shakeAmt *= Math.exp(-5 * dt);
@@ -259,7 +263,8 @@ export class CameraRig {
     cam.rotateZ(this.roll + noise2(this.shakeT * 20, 3.3) * s * 0.08);
     const land = player.mode === 'land' || player.mode === 'locked';
     const near = land ? (this.view === 'first' ? clamp(player.size * (player.displayScale || 1) * 0.03, 0.004, 0.06) : clamp(player.size * 0.06, 0.015, 0.1)) : 0.05;
-    if (Math.abs(cam.fov - this.fov) > 0.01 || Math.abs(cam.near - near) > 1e-4) { cam.fov = this.fov; cam.near = near; cam.updateProjectionMatrix(); }
+    const wide = this.punch > 0.05 ? Math.max(this.fov, Math.min(TUNE.swim.lensMost, this.fov + this.punch)) : this.fov;
+    if (Math.abs(cam.fov - wide) > 0.01 || Math.abs(cam.near - near) > 1e-4) { cam.fov = wide; cam.near = near; cam.updateProjectionMatrix(); }
   }
 }
 

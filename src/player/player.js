@@ -73,7 +73,7 @@ export class Player {
     const airBoost = 1 + 0.15 * smoothstep(0.75, 1, this.breath);
     return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1) * (this.mod || 1) * (this.trait ? this.trait.speed : 1);
   }
-  get turnRate() { return this.fair ? 1.95 * (this.turnMod || 1) : lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1) * (this.turnMod || 1); }
+  get turnRate() { return this.fair ? TUNE.swim.game * (this.turnMod || 1) : lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1) * (this.turnMod || 1); }
   get breathCap() { return lerp(40, 115, this.growth) * this.species.stats.dive * 10; }
   get maxHealth() { return 100 * this.species.stats.health; }
   // (a hatchling's crawl is a scramble of a few body lengths a second: the beach is a long way for her)
@@ -126,7 +126,10 @@ export class Player {
     } : this.auto;
     this.prevPos.copy(this.pos);
     this.invuln = Math.max(0, this.invuln - dt); this.rushT = Math.max(0, this.rushT - dt);
+    // (a soft tick when the next dash is ready: only after one of her own, and never when a game has put the clock back itself)
+    if (this.dashed && this.dashCD > 0 && this.dashCD <= dt) { this.dashed = false; if (this.control && this.mode === 'swim') this.game.onDashReady && this.game.onDashReady(); }
     this.dashCD = Math.max(0, this.dashCD - dt);
+    this.kickT = Math.max(0, (this.kickT || 0) - dt); this.bumpT = Math.max(0, (this.bumpT || 0) - dt); this.stretchT = Math.max(0, (this.stretchT || 0) - dt);
     this.dashT = Math.max(0, this.dashT - dt);
     this.slowT = Math.max(0, this.slowT - dt);
     this.hurtT += dt;
@@ -235,23 +238,27 @@ export class Player {
     // keep aim leashed to the body so the camera never spins away
     const leash = 1.15;
     this.aimYaw = this.yaw + clamp(wrapAngle(this.aimYaw - this.yaw), -leash, leash);
-    const tr = this.turnRate;
+    // (slow, she comes about quickly, and with S held quicker still)
+    const W = TUNE.swim, share = clamp(this.vel.length() / vmax, 0, 1), old = smoothstep(0, 0.6, this.growth);
+    const about = I.back && this.dashT <= 0 && (I.left || I.right || Math.abs(wrapAngle(this.aimYaw - this.yaw)) > 0.25);
+    const tr = this.turnRate * (1 + lerp(W.slowYoung, W.slow, old) * (1 - share)) * (about ? W.brake : 1);
+    const answer = lerp(W.answerYoung, W.answer, old);
     const side = (I.left ? 1 : 0) - (I.right ? 1 : 0);
     if (side) {
       // (a key turns her as fast as she can turn, and no further ahead than that takes. A heavy or egg-laden turtle turns slower than the
       // key asked: the longer it was held the further the aim ran ahead, and she went on turning for a second after it was let go)
       const lead = wrapAngle(this.aimYaw - this.yaw) * side, most = Math.max(lead, tr / 4.5 + 0.06);
-      this.aimYaw = this.yaw + side * Math.min(lead + 1.6 * dt, most);
+      this.aimYaw = this.yaw + side * Math.min(lead + lerp(Math.min(W.keysYoung, tr), tr * W.keys, old) * dt, most);
       this.keyTurn = side;
     } else if (this.keyTurn) {
       // let go: she comes out of the turn there and then
-      if (wrapAngle(this.aimYaw - this.yaw) * this.keyTurn > 0) this.aimYaw = this.yaw + this.yawRate / 7;
+      if (wrapAngle(this.aimYaw - this.yaw) * this.keyTurn > 0) this.aimYaw = this.yaw + this.yawRate / (answer + 1);
       this.keyTurn = 0;
     }
     const vIn = (I.rise ? 1 : 0) - (I.dive ? 1 : 0);
     const pitchTarget = clamp(this.aimPitch + vIn * 0.6, -1.35, 1.35);
     const wantYawRate = clamp(wrapAngle(this.aimYaw - this.yaw) * 4.5, -tr, tr);
-    this.yawRate = damp(this.yawRate, wantYawRate, 6, dt);
+    this.yawRate = damp(this.yawRate, wantYawRate, answer, dt);
     this.yaw += this.yawRate * dt;
     const wantPitchRate = clamp((pitchTarget - this.pitch) * 4.0, -tr * 0.85, tr * 0.85);
     this.pitchRate = damp(this.pitchRate, wantPitchRate, 6, dt);
@@ -266,6 +273,14 @@ export class Player {
     // stroke cadence syncs to speed; bigger turtles stroke slower
     const cad = thrusting ? lerp(0.75, 1.45, clamp(speed / vmax, 0, 1)) / Math.sqrt(0.6 + size * 0.5) + (this.dashT > 0 ? 0.8 : 0) : 0.28;
     this.stroke += dt * cad;
+    // from rest: the first stroke is a strong one, and starts at its strong beat. (Only for the hand on the key, never by itself)
+    if (thrusting && !this.wasThrust && this.control && !this.noKick && this.kickT <= 0 && share < W.kick.below && this.dashT <= 0) {
+      this.kickT = W.kick.rest; this.kickIn = 0.1; this.kickBy = ((0.42 - (this.stroke % 1)) + 1) % 1;
+      this.vel.addScaledVector(fwd, vmax * W.kick.push);
+      this.game.onStroke && this.game.onStroke(0.75);
+    }
+    this.wasThrust = thrusting;
+    if (this.kickIn > 0) { const k = Math.min(dt, this.kickIn); this.stroke += this.kickBy * (k / 0.1); this.kickIn -= k; this.lastStroke = Math.floor(this.stroke + 0.5); this.amp = Math.max(this.amp, 0.85); }
     this.amp = damp(this.amp, thrusting ? 1 : I.back ? 0.55 : 0.28, 3, dt);
     this.glide = damp(this.glide, thrusting || this.dashT > 0 ? 0 : clamp(speed / (vmax * 0.35), 0, 0.85), 2.5, dt);
     // each downstroke: a soft whoosh and a puff of bubbles off the flippers
@@ -275,7 +290,10 @@ export class Player {
     if (thrusting) {
       const ph = this.stroke * TAU;
       const power = 0.32 + 0.68 * Math.pow(Math.max(0, -Math.cos(ph)), 1.5) * 1.35;
-      this.vel.addScaledVector(fwd, vmax * 1.05 * power * (this.fair ? 1 : this.species.stats.accel ?? 1) * dt);
+      const acc = this.fair ? 1 : this.species.stats.accel ?? 1;
+      // (harder while she is slow, and nothing on top by the time she nears the speed her strokes hold: she is there sooner, not faster)
+      const holds = (Math.sqrt(0.0576 + 0.87 * acc) - 0.24) / 0.72, more = W.pull * clamp(1 - share / (holds * 0.92), 0, 1);
+      this.vel.addScaledVector(fwd, vmax * 1.05 * power * acc * (1 + more) * dt);
     }
     // S: she brakes, and once she hangs still she sculls backward, slowly: whoever has swum past a thing need not go round for it
     const back = I.back && !thrusting && this.dashT <= 0, on = back ? this.vel.dot(fwd) : 1;
@@ -284,7 +302,7 @@ export class Player {
     if (vIn) this.vel.y += vIn * vmax * 0.55 * dt;
     if (I.dash && this.dashCD <= 0) {
       this.vel.addScaledVector(fwd, vmax * 1.15);
-      this.dashT = 0.6; this.dashCD = this.dashRest;
+      this.dashT = 0.6; this.dashCD = this.dashRest; this.dashed = true; this.stretchT = 0.4;
       this.game.onDash();
     }
     if (this.dashT > 0) this.vel.addScaledVector(fwd, vmax * 1.2 * dt);
@@ -292,7 +310,7 @@ export class Player {
     const sp = this.vel.length();
     if (sp > 1e-3) {
       _t.copy(fwd).multiplyScalar(on < 0 ? -sp : sp);
-      this.vel.lerp(_t, 1 - Math.exp(-2.4 * dt));
+      this.vel.lerp(_t, 1 - Math.exp(-lerp(W.carveYoung, W.carve, old) * dt));
     }
     // drag: gentle, for a long glide after every stroke
     const cap = vmax * (this.dashT > 0 ? 2.1 : 1);
@@ -335,9 +353,13 @@ export class Player {
     const hit = resolveColliders(this.pos, size * 0.35);
     if (hit) {
       const vn = this.vel.x * hit.x + this.vel.y * hit.y + this.vel.z * hit.z;
+      if (vn < 0) this.bump(-vn, hit.x, hit.y, hit.z, vmax);
       if (vn < 0) { this.vel.x -= hit.x * vn; this.vel.y -= hit.y * vn; this.vel.z -= hit.z * vn; }
     }
-    if (this.game.wreck) this.game.wreck.collide(this.pos, Math.min(1.25, size * 0.45), this.vel, this.prevPos); // [wreck] the ship's plates are solid
+    if (this.game.wreck) { // [wreck] the ship's plates are solid
+      _t.copy(this.vel); this.game.wreck.collide(this.pos, Math.min(1.25, size * 0.45), this.vel, this.prevPos); _t.sub(this.vel);
+      const hard = _t.length(); if (hard > 0.5) this.bump(hard, -_t.x / hard, -_t.y / hard, -_t.z / hard, vmax);
+    }
     if (this.game.wreck && this.game.wreck.breathe(this, size)) this.atSurface = true; // [wreck] an air pocket inside her is a surface too
     this.freeUp(dt, thrusting, size);
     // depth limit (size-gated pressure)
@@ -351,6 +373,14 @@ export class Player {
       if (this.pos.z < b.minZ) this.vel.z += (b.minZ - this.pos.z) * 3 * dt;
       if (this.pos.z > b.maxZ) this.vel.z -= (this.pos.z - b.maxZ) * 3 * dt;
     }
+  }
+
+  // Rock, or the ship's side: a soft thud if she came at it with some speed. (nx, ny, nz: which way it pushes her)
+  bump(v, nx, ny, nz, vmax) {
+    if (this.bumpT > 0 || v < Math.min(TUNE.swim.bump, vmax * 0.45)) return;
+    this.bumpT = TUNE.swim.bumpRest;
+    _b.copy(this.pos); _b.x -= nx * this.size * 0.4; _b.y -= ny * this.size * 0.4; _b.z -= nz * this.size * 0.4;
+    this.game.onBump && this.game.onBump(_b, clamp(v / vmax, 0.3, 1.2));
   }
 
   // Wedged: she swims and swims and gets nowhere (a notch in the rock, a corner of the ship). She is eased up and back a little first; if
@@ -407,6 +437,7 @@ export class Player {
     m.group.position.copy(this.pos);
     m.group.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
     m.group.scale.setScalar(size * (this.displayScale || 1));
+    if (this.stretchT > 0) { const k = Math.sin(Math.min(1, (0.4 - this.stretchT) / 0.4) * Math.PI) * TUNE.swim.stretch; m.group.scale.x *= 1 - k * 0.5; m.group.scale.y *= 1 - k * 0.5; m.group.scale.z *= 1 + k; }
     m.setMaturity(this.growth);
     const isLand = this.mode === 'land' || (this.mode === 'locked' && this.lockAnim !== 'swim');
     // popping free of something: one happy hop
@@ -451,5 +482,5 @@ export class Player {
 }
 
 const _f = new THREE.Vector3();
-const _t = new THREE.Vector3();
+const _t = new THREE.Vector3(), _b = new THREE.Vector3();
 export { rand, smoothstep };

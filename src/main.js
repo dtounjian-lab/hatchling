@@ -878,10 +878,10 @@ class Game {
     this.respawnAt(P.pos.clone().setY(Math.min(-2, P.pos.y + 4)), P.yaw);
   }
 
-  onStroke() {
+  onStroke(loud = 0) {
     const P = this.player;
     if (P.atSurface && P.pos.y > -0.3) return;
-    this.audio.stroke(clamp(P.vel.length() / P.maxSpeed, 0.2, 1));
+    this.audio.stroke(Math.max(loud, clamp(P.vel.length() / P.maxSpeed, 0.2, 1)));
     const f = P.forward();
     const side = new THREE.Vector3(f.z, 0, -f.x).normalize();
     for (const s of [-1, 1]) {
@@ -900,8 +900,20 @@ class Game {
   onDash() {
     const P = this.player;
     this.audio.dash();
-    const back = P.forward().multiplyScalar(-P.size * 0.5).add(P.pos);
-    this.particles.bubbles.burst(back, 16, 1.5 + P.size, 1.2, 0.05 + P.size * 0.04);
+    this.rig.dash(P.size);
+    const f = P.forward(), back = f.clone().multiplyScalar(-P.size * 0.5).add(P.pos);
+    this.particles.bubbles.burst(back, 10, 1.5 + P.size, 1.2, 0.05 + P.size * 0.04);
+    // (and a cone of them thrown backward off her flippers)
+    const v = P.maxSpeed * 0.6, w = 0.35 + P.size * 0.5, q = P.size * 0.35;
+    for (let i = 0; i < 16; i++) this.particles.bubbles.spawn(back.x + rand(-q, q), back.y + rand(-q, q) * 0.5, back.z + rand(-q, q), -f.x * v * rand(0.3, 1) + rand(-w, w), -f.y * v * rand(0.3, 1) + rand(-w, w), -f.z * v * rand(0.3, 1) + rand(-w, w), rand(0.6, 1.3), rand(0.03, 0.06) + P.size * 0.025);
+  }
+  onDashReady() { this.audio.ready_ && this.audio.ready_(); }
+  // she has swum into rock or the ship's side (the race has a thump of its own)
+  onBump(at, k) {
+    if (this.play && this.play.on && this.play.cur && this.play.cur.thump) return;
+    if (!this.rig.override) this.rig.shake(0.045 * k * this.player.size);
+    this.particles.bubbles.burst(at, Math.round(7 * k), 0.8 + this.player.size * 0.5, 0.9, 0.03 + this.player.size * 0.025);
+    this.audio.flump && this.audio.flump(0.3 * k);
   }
 
   onBreach(pos, speed) {
@@ -1468,7 +1480,7 @@ class Game {
     const intensity = this.chapterIndex === 4 || this.chapterIndex === 5 ? this.audio.intensity : this.state === 'play' ? 0.4 : 0.3;
     this.audio.update(dt, {
       under, surf, wind: under ? 0 : 1 - this.day * 0.5, depth: Math.max(0, -camPos.y),
-      engine: this.engineLevel, enginePitch: this.enginePitch, mood, intensity,
+      engine: this.engineLevel, enginePitch: this.enginePitch, mood, intensity, ...this.waterPast(under),
     });
     // low air heartbeat
     const P = this.player;
@@ -1476,6 +1488,15 @@ class Game {
       this.hbT = (this.hbT ?? 0) - dt;
       if (this.hbT <= 0) { this.hbT = 1.1; this.audio.heartbeat(); }
     }
+  }
+
+  // how fast the water goes past her: a share of her own top speed, and how hard she is turning
+  waterPast(under) {
+    const P = this.player, w = (this._past ||= { rush: 0, bank: 0 });
+    const on = under && this.state === 'play' && P.mode === 'swim' && !(this.photo && this.photo.on) && !this.paused;
+    const v = on ? P.vel.length() / P.maxSpeed : 0;
+    w.rush = v; w.bank = on ? clamp((Math.abs(P.yawRate) - 0.9) / 1.4, 0, 1) * clamp(v * 1.4 - 0.4, 0, 1) : 0;
+    return w;
   }
 
   updateHUD() {

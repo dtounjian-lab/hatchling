@@ -25,6 +25,21 @@ export const TUNE = {
     gap: 5, // seconds between one hunter giving up on a player and the next one trying
   },
   dodge: { rush: 1.8, boost: 1.25 }, // the reward for a close dodge: seconds, and how much quicker she scrambles
+  // Swimming that kicks. Top speed is not touched by any of this: it decides how soon she is there, and what it feels like
+  swim: {
+    kick: { below: 0.4, push: 0.2, rest: 1.2 }, // from slower than this share of top speed the first stroke is a strong one: a push of this share of it, not again for so many seconds
+    pull: 0.9, // how much harder she pulls from rest (fades to nothing well before top speed)
+    game: 2.3, // how fast she turns in a game for two (radians a second)
+    slow: 0.5, slowYoung: 0.25, // how much quicker she turns when she is slow: grown, and as a hatchling
+    keys: 0.95, keysYoung: 1.75, // turning with a key: grown, the share of the fastest she can. A hatchling: radians a second (she turns so fast that more of it makes her twitchy)
+    answer: 10, answerYoung: 7.5, // how promptly she answers the hand
+    carve: 3.6, carveYoung: 2.8, // how firmly the water she rides bends with her nose
+    brake: 1.35, // S held in a turn: she comes about this much quicker
+    lens: 13, lensOut: 8, lensMost: 92, // a dash widens the lens at once by so many degrees, how fast it falls back, and never beyond this
+    shake: 0.05, stretch: 0.09, // and shakes it by this share of her length, and draws her long by so much for a moment
+    bump: 2.5, bumpRest: 0.4, // rock hit harder than this thuds (a young one: harder than 0.45 of her own top speed), at most every so many seconds
+    rush: 0.08, turn: 0.022, // how loud the water is past her at full speed, and in a hard turn. Quiet on purpose: nobody has listened to it yet
+  },
   settle: 1.1, // how firmly she comes to rest when nobody touches the keys (0: she glides on and on)
   // The rip behind the breakers, for a hatchling: something to feel, never something to fight
   rip: {
