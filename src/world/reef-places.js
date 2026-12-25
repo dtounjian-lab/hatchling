@@ -11,6 +11,7 @@ import { mulberry32, fbm2, noise2, smoothstep, lerp } from '../core/util.js';
 import { M } from './reefkit.js';
 import { FRY } from './reef-fry.js';
 import { HIDE } from '../play/tune.js'; // (only numbers: where a game needs clear sand)
+import { MAIN } from '../play/race-course.js'; // (and where the river of the race runs)
 
 export const PLACES = {
   fans: { x: 1, z: -70, r: 19 },
@@ -64,6 +65,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const wayX = (z) => 3 + 2 * smoothstep(-205, -250, z) - 1.5 * smoothstep(-300, -400, z) - 14 * smoothstep(-446, -500, z);
 // the spots of the garden game that have to stay clear sand
 const spotAt = (x, z) => { let d = 1e9; for (const L of [HIDE.sites, HIDE.beside]) for (let i = 0; i < L.length; i += 2) d = Math.min(d, Math.hypot(L[i] - x, L[i + 1] - z)); return d; };
+// how far from the middle of the race's river: it runs close over the sand, so what stands under it stays low
+const riverAt = (x, z) => { let d = 1e9; for (let i = 0; i < MAIN.length; i++) { const a = MAIN[i], b = MAIN[(i + 1) % MAIN.length], ux = b[0] - a[0], uz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[2]) * uz) / (ux * ux + uz * uz))); d = Math.min(d, Math.hypot(a[0] + ux * t - x, a[2] + uz * t - z)); } return d; };
 // taken: the hollow and the arch, and the ground of the garden by the hour, the tune and the plume field
 const busy = (x, z) => Math.hypot(x - PLACES.glow.x, z - PLACES.glow.z) < 13.5 || (Math.abs(z - PLACES.window.z) < 12 && Math.abs(x - PLACES.window.x) < 14) || Math.hypot(x + 12, z + 200) < 15 || Math.hypot(x + 23, z + 282) < 26 || Math.hypot(x - 35, z + 365) < 24;
 
@@ -179,7 +182,7 @@ export function placeRocks(K) {
       for (let c = row % 2 ? -1.5 : -2; c <= 2.5; c++) {
         const L = (3.8 + 3 * r()) * (deep ? 1.3 : 1);
         for (let t = 0; t < 10; t++) {
-          const x = (deep ? wayX(z) + 6 : 6) + c * gap + (r() - 0.5) * 4.4, zz = z + (r() - 0.5) * 3.6, low = Math.abs(x - wayX(zz)) < 2.8;
+          const x = (deep ? wayX(z) + 6 : 6) + c * gap + (r() - 0.5) * 4.4, zz = z + (r() - 0.5) * 3.6, low = Math.abs(x - wayX(zz)) < 2.8 || riverAt(x, zz) < 7;
           if (!free(x, zz) || f.rocks.some((q) => Math.hypot(q.x - x, q.z - zz) < L * 0.5 + q.ex)) continue;
           isle(x, zz, low ? Math.min(L, 4.6) : L, low ? 0.34 + 0.16 * r() : 0.5 + 0.55 * r(), i, low, false); break;
         }
@@ -263,10 +266,10 @@ export function placeLife(K, F) {
     const f = F.fans, r = mulberry32(seed * 29 + 11);
     f.rocks.forEach((q, i) => {
       const gold = i % 3 === 1; // whole stands of one color, so the slope has a pattern from far off
-      for (let k = 0; k < 9; k++) { const [x, z] = on(r, q); onRock(r, 'sea_fan_purple', x, z, lerp(1.5, 3.3, Math.pow(r(), 1.3)), 0.5, { yaw: faceWay(r), lean: 0.12, hero: k < 1, tint: gold ? LIVE.sea_fan_purple[2] : pick(r, [LIVE.sea_fan_purple[0], LIVE.sea_fan_purple[1], LIVE.sea_fan_purple[3], LIVE.sea_fan_purple[4]]) }); }
+      for (let k = 0; k < 9; k++) { const [x, z] = on(r, q); onRock(r, 'sea_fan_purple', x, z, lerp(1.5, 3.3, Math.pow(r(), 1.3)), 0.5, { yaw: faceWay(r), lean: 0.12, hero: k < 1, tint: gold ? LIVE.sea_fan_purple[1] : pick(r, [LIVE.sea_fan_purple[0], LIVE.sea_fan_purple[2], LIVE.sea_fan_purple[3], LIVE.sea_fan_purple[4]]) }); }
       for (let k = 0; k < 7; k++) { const [x, z] = on(r, q); onRock(r, 'sea_plume', x, z, lerp(1.7, 3.3, r()), 0.45, { lean: 0.12 }); }
       for (let k = 0; k < 4; k++) { const [x, z] = on(r, q); onRock(r, k < 2 ? 'sea_whip_a' : 'sea_whip_b', x, z, lerp(1.6, 2.7, r()), 0.35, { lean: 0.15 }); }
-      for (let k = 0; k < 3; k++) { const [x, z] = on(r, q); onRock(r, pick(r, ['sponge_tube_yellow', 'sponge_rope_red', 'sponge_vase_azure', 'coral_brain_b', 'sponge_encrusting_orange']), x, z, r() * 0.5 + 0.7, 0.4); }
+      for (let k = 0; k < 5; k++) { const [x, z] = on(r, q); onRock(r, ['sponge_tube_yellow', 'coral_brain_b', 'sponge_encrusting_orange', 'sponge_rope_red', 'sponge_vase_azure'][(i + k) % 5], x, z, r() * 0.5 + 0.8, 0.4); }
     });
     small(r, f, 30);
   }
@@ -320,7 +323,7 @@ export function placeLife(K, F) {
     });
     small(r, f, 60);
   }
-  { const r = mulberry32(seed * 29 + 97); let j = 0; for (const id of ['garden', 'glow', 'fans', 'window']) for (const q of F[id].rocks) if (q.H !== undefined && (id !== 'fans' || j % 2 === 0 || j++ < 0)) fry(r, q, j++, 1.1); else j++; }
+  { const r = mulberry32(seed * 29 + 97); let j = 0; for (const id of ['garden', 'glow', 'fans', 'window']) for (const q of F[id].rocks) if (q.H !== undefined) fry(r, q, j++, id === 'fans' ? 0.9 : 1.1); }
   if (F.window) {
     bright = 1.7;
     const f = F.window, r = mulberry32(seed * 29 + 59), A = f.arch, q = {};
@@ -367,5 +370,7 @@ export function placeLife(K, F) {
       const s = kind === 'sponge_barrel' ? lerp(1.2, 2.6, pickK) : kind === 'sponge_encrusting_orange' ? lerp(2.4, 5.5, pickK * pickK) : /fan|plume/.test(kind) ? lerp(2.2, 4.6, pickK) : lerp(1.8, 3.8, pickK);
       grow(r, kind, P.x + p.x, p.y, P.z + p.z, up, s, { yaw: kind === 'sea_fan_purple' ? Math.atan2(Math.cos(a), Math.sin(a)) + (r() - 0.5) : undefined, k: 1.12 });
     }
+    // clouds of small ones along its shoulder and before the face she sees
+    for (let i = 0; i < 12; i++) { const a = Math.PI * 0.86 + (r() + r() - 1) * 1.9, k = i % 3 ? 0.97 : 0.8 - 0.3 * r(), s = 1.8 + 0.8 * r(); at(a, k, p); put(S.fry, P.x + p.x * (k > 0.9 ? 0.9 : 1.04), p.y - 0.2, P.z + p.z * (k > 0.9 ? 0.9 : 1.04), r() * 6.283, s, s, s, SHOALS[i % SHOALS.length], 42 * rangeK); }
   }
 }

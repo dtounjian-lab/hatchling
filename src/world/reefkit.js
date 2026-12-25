@@ -81,9 +81,10 @@ const VERT_BODY = /* glsl */ `
     // far things shrink into the rock before their cell stops being drawn, so nothing pops
     float keep = 1.0 - smoothstep(fd * 0.8, fd, dCam);
     vCut = -1.0;
-    // a pair of detail levels trade places through a dissolve two units deep, at the end of the three they share
+    // a pair of detail levels trade places through a dissolve two units deep, at the end of the three they share.
+    // (the far one says so by a 4 on top: it has to take exactly the pixels that the near one leaves, or both have the same holes)
     if (mode > 0.5 && mode < 1.5) { keep = step(dCam, fd); vCut = (dCam - (fd - 2.0)) / 2.0; }
-    else if (mode > 1.5) { keep *= step(lodD + 1.0, dCam); vCut = 1.0 - (dCam - lodD - 1.0) / 2.0; }
+    else if (mode > 1.5) { keep *= step(lodD + 1.0, dCam); vCut = 4.0 + max(-1.0, 1.0 - (dCam - lodD - 1.0) / 2.0); }
     #ifdef REEF_PAVE
       keep = 1.0; // (a skin on the seabed is one instance at the origin: it has no distance of its own)
     #endif
@@ -175,7 +176,8 @@ float reefIGN(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0
 // (and one detail level dissolves into the next)
 void reefLens(float reach){
   float cdn = length(cameraPosition - vWPos), ign = reefIGN(gl_FragCoord.xy);
-  if (vCut > ign || (cdn < reach && ign > (cdn - 0.25 * reach) / (0.75 * reach))) discard;
+  bool far = vCut > 2.0;
+  if ((far ? vCut - 4.0 > 1.0 - ign : vCut > ign) || (cdn < reach && ign > (cdn - 0.25 * reach) / (0.75 * reach))) discard;
 }
 `;
 
@@ -184,8 +186,9 @@ void reefLens(float reach){
 // is near her gets its reds back, less and less with distance, and the haze keeps what is far.
 const REEF_TRUE = /* glsl */ `
   {
-    float tD = distance(cameraPosition, vWPos);
-    totalEmissiveRadiance += diffuseColor.rgb * vec3(0.52, 0.18, 0.15) * exp(min(tD, 16.0) * uFogExt.rgb * 0.75) * uTrue * (1.0 - smoothstep(9.0, 34.0, tD)) * (0.62 + 0.38 * normalize(vWNrm).y);
+    float tD = distance(cameraPosition, vWPos), pale = max(diffuseColor.r, diffuseColor.g);
+    // (a cream one is bright enough by itself: it burned out close up)
+    totalEmissiveRadiance += diffuseColor.rgb * (1.0 - 0.7 * smoothstep(0.55, 1.2, min(pale, diffuseColor.g + 0.35))) * vec3(0.52, 0.18, 0.15) * exp(min(tD, 16.0) * uFogExt.rgb * 0.75) * uTrue * (1.0 - smoothstep(9.0, 34.0, tD)) * (0.62 + 0.38 * normalize(vWNrm).y);
   }`;
 
 // Cutouts (sea fan lattice, plume feathers, blades) thin out and sparkle under a plain alpha test once
@@ -322,12 +325,14 @@ export function coralMaterial(src, tier) {
 // Limestone: the rock_reef and rock_coast scans projected from three sides, so a boulder scaled to a ledge
 // keeps true-size pits, with what grows on hard bottom painted over it and sand banked against its foot.
 // pave: the same rock as a skin on the seabed (hard bottom flush with the sand), breaking up into sand at its edge.
+// how near a low rock is drawn in full (see slabFar in reef.js)
+export const rockLod = (tier) => (tier.id === 'high' ? 20 : tier.id === 'medium' ? 14 : 10);
 export function rockMaterial(pbr, tier, pave = false) {
   return std({ color: 0xffffff, roughness: 0.95, metalness: 0, ...(pave ? { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3 } : {}) }, {
     key: pave ? 'reef_pave' : 'reef_rock', caustics: 1.0,
     defines: pave ? { REEF_ROCK: 1, REEF_PAVE: 1 } : { REEF_ROCK: 1 },
     uniforms: {
-      ...REEF_U, uLodD: { value: tier.id === 'high' ? 30 : tier.id === 'medium' ? 22 : 14 },
+      ...REEF_U, uLodD: { value: rockLod(tier) },
       uRockCH: { value: pbr.colH }, uRockNA: { value: pbr.norAR },
       uRockS: { value: new THREE.Vector2(1 / (1.5 * M), 1 / (2.0 * M)) }, // one tile covers 1.5 m (reef) and 2 m (coast)
       uSandCol: { value: new THREE.Color(0.47, 0.43, 0.32) },
@@ -689,7 +694,7 @@ export class CellGrid {
 
 const MODE = { fade: 0, hi: 1000, lo: 2000 };
 export class Stream {
-  // opts: range (never drawn beyond), pick (cull one by one), cast (0 never, 1 always, 2 High only), mode ('fade' | 'hi' | 'lo')
+  // opts: range (never drawn beyond), pick (cull one by one), from (and never nearer than this), cast (0 never, 1 always, 2 High only), mode ('fade' | 'hi' | 'lo')
   constructor(name, geo, mat, opts = {}) {
     this.name = name;
     this.src = geo; this.mat = mat;
@@ -698,7 +703,7 @@ export class Stream {
     this.mode = MODE[opts.mode || 'fade'];
     this.m = []; this.t = []; this.cx = [];
     this.count = 0;
-    this.sig = -1; this.drawn = 0; this.asked = 0; this.fine = false; this.pick = !!opts.pick;
+    this.sig = -1; this.drawn = 0; this.asked = 0; this.fine = false; this.pick = !!opts.pick; this.from = opts.from || 0;
   }
   // m: Matrix4, tint: [r, g, b] linear, fade: world distance at which it is gone
   add(m, r, g, b, fade) {
@@ -770,7 +775,7 @@ export class Stream {
     // Near things are the dear ones, and by whole cells half of them would be sent only for the shader to throw away:
     // these are picked one by one, again each time the lens has moved a unit. So are the big stones, whose cells
     // reach twice as far as anyone sees under water.
-    const e = this.fine || this.pick ? G.eye : null, st = e ? 1 : 3, most = this.pick ? clear : 1e9;
+    const e = this.fine || this.pick ? G.eye : null, st = e ? 1 : 3, most = this.pick ? clear : 1e9, from = Math.max(0, this.from - 1) ** 2;
     let nv = 0, total = 0, sig = 7;
     for (let k = 0; k < G.nVis; k++) {
       const id = G.vis[k], rec = this.cellRec[id];
@@ -795,7 +800,8 @@ export class Stream {
       if (e) {
         for (let i = s; i < s + c; i++) {
           const a = i * 16, x = this.mats[a + 12] - e.x, y = this.mats[a + 13] - e.y, z = this.mats[a + 14] - e.z, f = Math.min(this.fades[i], most) + 2;
-          if (x * x + y * y + z * z > f * f) continue;
+          const dd = x * x + y * y + z * z;
+          if (dd > f * f || dd < from) continue;
           for (let q = 0; q < 16; q++) im.array[o * 16 + q] = this.mats[a + q];
           for (let q = 0; q < 4; q++) ai.array[o * 4 + q] = this.inst[i * 4 + q];
           o++;

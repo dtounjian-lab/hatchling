@@ -11,7 +11,7 @@ import { mulberry32, fbm2, noise2, ridged2, smoothstep, clamp, lerp } from '../c
 import { FANS } from './reef-fans.js';
 import { FRY, fryGeometry, fryMaterial } from './reef-fry.js';
 import { placeRocks, placeLife, REPLACED, LANE, fansAt } from './reef-places.js';
-import { M, REEF_U, loadReefKit, lodOf, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
+import { M, REEF_U, loadReefKit, lodOf, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _e = new THREE.Euler(), _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -93,6 +93,18 @@ function slabGeo(seed, o = {}) {
   g.setAttribute('aRk', new THREE.Float32BufferAttribute(rk, 2));
   g.setIndex(idx);
   return faceOut(g);
+}
+
+// The same slab from farther off: one in three of its corners and half its rings, each where it was, so nothing moves
+// when the two trade places.
+function slabFar(g) {
+  const RINGS = 8, keep = [2, 3, 5, 7], P = g.attributes.position.array, K = g.attributes.aRk.array, N = (P.length / 3 - 1) / RINGS, n = Math.round(N / 3), pos = [P[0], P[1], P[2]], rk = [K[0], K[1]], idx = [];
+  for (let i = 0; i < n; i++) for (const k of keep) { const v = 1 + Math.floor((i * N) / n) * RINGS + k; pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); rk.push(K[v * 2], K[v * 2 + 1]); }
+  const v = (i, k) => 1 + (i % n) * keep.length + k;
+  for (let i = 0; i < n; i++) { idx.push(0, v(i + 1, 0), v(i, 0)); for (let k = 0; k < keep.length - 1; k++) idx.push(v(i, k), v(i + 1, k), v(i, k + 1), v(i + 1, k), v(i + 1, k + 1), v(i, k + 1)); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('aRk', new THREE.Float32BufferAttribute(rk, 2)); out.setIndex(idx);
+  return faceOut(out);
 }
 
 // A swim-through, in real units: a block of ledge with a hole through it, 7 across and 4 high inside,
@@ -371,7 +383,9 @@ export function createReef(scene) {
       slabGeo(seed + 71, { round: true, b: 0.85, pw: 2.0, skirt: SKIRT[2], n: 22 })]; // (the last: the low islands along her way, many and small)
     const slabTop = slabs.map((g) => bakeTop(g, 44));
     const arch = archGeo(seed + 51), archTop = bakeTop(arch, 56);
-    slabs.forEach((g, i) => stream('slab' + i, g, kit.mat.rock, { range: 130, pick: true }));
+    // (the flat ones of the ledges stay as they are: few, and each kind more is a draw)
+    const RL = rockLod(tier);
+    slabs.forEach((g, i) => { stream('slab' + i, g, kit.mat.rock, i ? { range: RL + 3, mode: 'hi', pick: true } : { range: 130, pick: true }); if (i) stream('slabFar' + i, slabFar(g), kit.mat.rock, { range: 130, mode: 'lo', pick: true, from: RL }); });
     stream('arch', arch, kit.mat.rock, { range: 130 });
     const ROCKS = ['rock_a', 'rock_c'];
     for (const n of ROCKS) stream(n, kit.geo[n], kit.mat.rock, { range: 120, pick: true });
@@ -434,7 +448,8 @@ export function createReef(scene) {
       for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283, ox = Math.cos(a) * sx, oz = Math.sin(a) * D * 0.5, g = surf(cx + hx * ox - px * oz, cz + hz * ox - pz * oz); lowest = Math.min(lowest, g); mean += g / 10; }
       // (a round outcrop has no scarp side: it rides on the average ground around it)
       const y = Math.min(variant === 0 ? foot : mean, lowest + (SKIRT[variant] - 0.15) * H) - 0.04;
-      put(S['slab' + variant], cx, y, cz, yaw, sx, H, sz, tint, 990);
+      put(S['slab' + variant], cx, y, cz, yaw, sx, H, sz, tint, variant ? RL + 3 : 990);
+      if (variant) put(S['slabFar' + variant], cx, y, cz, yaw, sx, H, sz, tint, 990);
       const rec = rockRec(slabTop[variant], cx, y, cz, yaw, sx, H, sz);
       rec.H = H; rec.hx = hx; rec.hz = hz; rec.px = px; rec.pz = pz; rec.L = L; rec.D = D; rec.spread = spread;
       F.rocks.push(rec); if (!ghost) slabRecs.push(rec);

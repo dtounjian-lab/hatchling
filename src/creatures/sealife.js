@@ -33,7 +33,7 @@ const mammal = (mesh, len, o) => ({ ...base, file: 'mammals', mesh, len, bl: len
 export const SPECIES = {
   sergeant_major: small('fish_sergeant_major', 0.15, { vivid: 0.5, sweep: 0.06, fin: 0.07, finHz: 4.5, cruise: 2.0 }),
   yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { vivid: 0.7, sweep: 0.085, cruise: 1.5, f0: 1.0, flash: 0.35 }),
-  french_grunt: small('fish_french_grunt', 0.2, { vivid: 0.75, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
+  french_grunt: small('fish_french_grunt', 0.2, { lod: 14, vivid: 0.75, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
   blue_tang: small('fish_blue_tang', 0.25, { vivid: 0.7, sweep: 0.05, fin: 0.09, finHz: 3.5, cruise: 2.0, flash: 0.12 }),
   stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { vivid: 0.35, sweep: 0.04, fin: 0.11, finHz: 2.6, cruise: 1.1, turn: 2.2, flash: 0.1 }),
   queen_angelfish: small('fish_queen_angelfish', 0.35, { vivid: 0.4, sweep: 0.055, fin: 0.05, finHz: 2.2, cruise: 0.9, f0: 0.8, turn: 2.2, flash: 0.1 }),
