@@ -249,6 +249,33 @@ export const WHALE = {
   near: 34, hum: 55, days: 0.62, // he hums to whoever passes this close, then not for so many seconds. how many days out of all he is about
 };
 
-export const BOTTLE = {};
+export const BOTTLE = {
+  letters: 80, // the longest line a bottle holds
+  picKB: 37, // the picture is squeezed until it is no bigger than this
+  // ---- hiding
+  near: 15, // a rock, the arch, the wreck or the garden has to stand this near, or nobody would know the place again
+  tall: 1.05, // a rock counts from this high above the sand
+  low: 3.6, // how close to the sand a turtle must be to tuck a bottle in, or to dig for one
+  ahead: 1.35, // how far in front of the beak the sand gives way
+  deepest: 41, // below this a picture shows nothing
+  tuck: 3.3, // seconds from E to the last grain
+  // ---- the bet: under the first, between the two, over the second (seconds)
+  bet: [60, 180],
+  // ---- finding
+  from: 120, astray: 1.05, // the search starts this far off, looking at most this far to one side of it (radians)
+  warm: [60, 30, 10], // the picture's edge warms as they come this near
+  lost: 150, // further off than this, a word says so
+  dig: 0.95, // seconds for one hole
+  hit: 2.7, close: 6.5, // a hole this near has it; this near, and the word is "close"
+  glint: 13, // the neck of the bottle catches the light from here
+  over: [5, 13], // swum over: inside the first, then out past the second
+  bubbles: 180, // after so long a thread of bubbles rises from it
+  mercy: 270, // and after so long a small mark shows where
+  // ---- opening it
+  rise: 1.1, cork: 1.15, // seconds for the bottle to come up, and for the cork to think about it
+  write: 26, // letters a second as the line is written
+  ducks: 34, // how many ducks fit in one bottle
+  ink: 5.5, // seconds of ink on the lens
+};
 
 export const COVE = {};
