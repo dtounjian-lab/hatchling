@@ -11,7 +11,7 @@ import { mulberry32, fbm2, noise2, ridged2, smoothstep, clamp, lerp } from '../c
 import { FANS } from './reef-fans.js';
 import { FRY, fryGeometry, fryMaterial } from './reef-fry.js';
 import { placeRocks, placeLife, REPLACED, LANE, fansAt } from './reef-places.js';
-import { M, REEF_U, loadReefKit, lodOf, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
+import { M, REEF_U, loadReefKit, lodOf, fanLod, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _e = new THREE.Euler(), _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -358,8 +358,9 @@ export function createReef(scene) {
     const shade = (c, k) => [Math.min(c[0] * k, 1.45), c[1] * k, c[2] * k];
     // a modeled thing near, its three pictures far (or, with no pictures, the model all the way out)
     // near: 1 for things whose model only matters very close (grass), which hand over at half the distance
+    const FL = fanLod(tier);
     const twin = (name, geo, mat, far, near = 0) => {
-      if (cards) stream(name, geo, mat, { range: LOD * (near ? 0.5 : 1) + 3, mode: 'hi' });
+      if (cards) stream(name, geo, mat, { range: FANS.includes(name) ? FL + 3 : LOD * (near ? 0.5 : 1) + 3, mode: 'hi' });
       else stream(name, geo, mat, { range: far });
     };
     // sat: how much pigment it keeps (see reefSat in reefkit.js)
@@ -371,12 +372,34 @@ export function createReef(scene) {
     };
     // (thin, plain things that stand about in crowds: a picture does for them from a few lengths on)
     const THIN = new Set(['sea_whip_a', 'sea_whip_b', 'algae_sand']);
+    // no two fans grow through each other: one that would is turned, or stays smaller, or does not grow (seen from above each is a line)
+    const lines = new Map(), LINE = 4;
+    const fanRoom = (x, y, z, yaw, s, w) => {
+      const ci = Math.floor(x / LINE), cj = Math.floor(z / LINE);
+      for (const k of [1, 0.8, 0.62]) for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1]) {
+        const h = w * 0.5 * s * k, dx = Math.cos(yaw + turn) * h, dz = -Math.sin(yaw + turn) * h; let ok = true;
+        for (let i = ci - 1; ok && i <= ci + 1; i++) for (let j = cj - 1; ok && j <= cj + 1; j++) for (const l of lines.get(i * 4096 + j) || []) {
+          if (Math.abs(l[4] - y) > 0.6 * Math.max(s * k, l[5])) continue;
+          // (two segments, and a hand's width of water between them)
+          const ex = l[0] - x, ez = l[1] - z, den = dx * l[3] - dz * l[2];
+          const near = Math.hypot(ex, ez) < 0.34 * Math.min(h, Math.hypot(l[2], l[3]));
+          if (near) { ok = false; break; }
+          if (Math.abs(den) < 1e-4) continue;
+          const a = (ex * l[3] - ez * l[2]) / den, b = (ex * dz - ez * dx) / den;
+          if (Math.abs(a) < 1.06 && Math.abs(b) < 1.06) { ok = false; break; }
+        }
+        if (ok) { const key = ci * 4096 + cj; if (!lines.has(key)) lines.set(key, []); lines.get(key).push([x, z, dx, dz, y, s * k]); return [yaw + turn, k]; }
+      }
+      return null;
+    };
     const putTwin = (kind, x, y, z, yaw, sx, sy, sz, tint, fade, nrm, sat = 0, near = 0) => {
       // (the kit's fan is only its name here: two kinds grow, told apart by where they stand, and at a hundred triangles they stay models)
-      if (kind === 'sea_fan_purple') { kind = FANS[Math.abs(Math.floor(x * 7.3) + Math.floor(z * 5.1)) % 2]; near = 0; }
+      if (kind === 'sea_fan_purple') { kind = FANS[Math.abs(Math.floor(x * 7.3) + Math.floor(z * 5.1)) % 2]; near = 0;
+        if (!ghost && (!nrm || nrm.y > 0.5)) { const q = fanRoom(x, y, z, yaw, sx, kind === FANS[0] ? 0.6 : 0.5); if (!q) return; yaw = q[0]; sx *= q[1]; sy *= q[1]; sz *= q[1]; }
+      }
       const bb = !ghost && (!near || THIN.has(kind)) && kit.geo[kind] && (kit.geo[kind].boundingBox || (kit.geo[kind].computeBoundingBox(), kit.geo[kind].boundingBox));
       if (bb && bb.max.y * sy > 0.45) { const key = Math.floor(x / 3) * 4096 + Math.floor(z / 3), c = grown.get(key) || (grown.set(key, []), grown.get(key)); c.push(x, z, Math.max(bb.max.x * sx, bb.max.z * sz) * 0.75); }
-      put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? LOD * (near ? 0.5 : 1) + 3 : fade, 0, 0, nrm);
+      put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? (FANS.includes(kind) ? FL : LOD * (near ? 0.5 : 1)) + 3 : fade, 0, 0, nrm);
       const c = kit.card[kind];
       if (c) put(S.card, x, y, z, yaw, c.box.w * sx, c.box.h * sy, c.box.d * sz, [tint[0] + 4 * (near + 2 * sat), tint[1] + 4 * c.sway, tint[2] + 4 * c.id], fade, 0, 0, nrm);
     };

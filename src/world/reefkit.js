@@ -36,8 +36,8 @@ uniform vec4 uTurtle[2]; uniform vec4 uSurge; uniform float uLodD;
 varying vec3 vTint; varying float vLayer; varying float vCut; varying float vSat;
 #ifdef REEF_CARD
 attribute float aTile;
-uniform vec2 uGrid;
-varying float vCls;
+uniform vec2 uGrid; uniform float uLodF;
+varying float vCls; varying float vPic;
 #endif
 // how much of its pigment a thing keeps (0 the usual, 1 and 2 duller, 3 brighter, 4 all of it): the reds and blues of the
 // kit are the ones water takes first
@@ -77,6 +77,25 @@ const VERT_BODY = /* glsl */ `
     vSat = reefSat(floor(rc / 2.0));
     if (mod(rc, 2.0) > 0.5) lodD *= 0.5;
     vCls = step(10.5, sid) + step(19.5, sid);
+    vPic = 2.0;
+    if (vCls < 0.5) {
+      if (sid > 8.5) lodD = uLodF;
+      else {
+        // a plume or a whip: three pictures standing crosswise look like what they are. Of the front and the side only the one
+        // that is nearer to the view is there, turned the rest of the way to the lens, and one dissolves into the other
+        // (vPic: 0 to 1 how much of this one, 2 all of it)
+        mat3 im = mat3(instanceMatrix); float lx = length(im[0]), lz = length(im[2]);
+        vec3 tc = cameraPosition - iPos; float el = abs(tc.y) / max(length(tc), 0.01); tc.y = 0.0; tc = normalize(tc + vec3(1e-4, 0.0, 0.0));
+        float a = dot(tc, im[0]) / lx, b = dot(tc, im[2]) / lz, f = smoothstep(-0.1, 0.1, abs(b) - abs(a));
+        if (aTile < 1.5) {
+          bool front = aTile < 0.5;
+          vec3 ax = vec3(tc.z, 0.0, -tc.x); if ((front ? dot(ax, im[0]) : dot(ax, im[2])) < 0.0) ax = -ax;
+          float off = front ? position.x * lx : position.z * lz;
+          transformed.xz = vec2(dot(ax, im[0]) / (lx * lx), dot(ax, im[2]) / (lz * lz)) * off;
+          vPic = front ? f : 2.0 + (1.0 - f) + 1.0;
+        } else vPic = smoothstep(0.45, 0.75, el);
+      }
+    }
     #endif
     // far things shrink into the rock before their cell stops being drawn, so nothing pops
     float keep = 1.0 - smoothstep(fd * 0.8, fd, dCam);
@@ -224,6 +243,8 @@ function kitMaps(src, tier) {
 const defs = (tier, extra) => Object.assign(tier.id === 'low' ? {} : { REEF_RETRACT: 1 }, extra);
 // where a modeled thing hands over to its far stand-in (world units from the camera)
 export const lodOf = (tier) => (tier.id === 'high' ? 13 : tier.id === 'medium' ? 11 : 9);
+// (a grown sea fan is two hundred triangles and the biggest thing on the reef: it stays itself for longer)
+export const fanLod = (tier) => (tier.id === 'high' ? 24 : tier.id === 'medium' ? 18 : 12);
 
 // Sponges, whips, fans, plumes, worms, anemones and sea squirts: one material for the whole soft atlas.
 export function softMaterial(src, tier, size = 2048) {
@@ -247,6 +268,50 @@ export function softMaterial(src, tier, size = 2048) {
     // the azure vase is the one thing down here that fluoresces, and only faintly
     // (only where its own blue was left to it: a rose or an orange vase glowed blue as well)
     fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay) * smoothstep(1.4, 1.9, vSat) + reefGlow(diffuseColor.rgb, vWPos) * (0.35 + 0.65 * vKit.x);`,
+  });
+}
+
+// The grown sea fans (reef-fans.js). Their picture holds the form of the branches, not a color: each is lit as the round rod it is,
+// dark and deep in color at the stem, paler and dusted with polyps where it is thin, and no two colonies quite the same shade.
+export function fanMaterial(map, tier, size) {
+  const low = tier.id === 'low';
+  return std({ map, color: 0xffffff, metalness: 0, roughness: 0.82, side: THREE.DoubleSide }, {
+    key: 'reef_fan', caustics: 0.7, rim: 0.0, translucency: low ? 0 : 0.34,
+    defines: { REEF_KIT: 1, REEF_FAN: 1 },
+    uniforms: { ...REEF_U, uLodD: { value: fanLod(tier) }, uTexSize: { value: size }, uMute: { value: 0.46 } },
+    vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
+    fragHead: `${FRAG_HEAD}\nvec3 fanN = vec3(0.0, 0.0, 1.0);`,
+    fragDiffuse: /* glsl */ `
+      reefLens(vKit.z);
+      vec4 fanT = diffuseColor;
+      ${FRAG_CUTOUT}
+      {
+        float fD = distance(cameraPosition, vWPos), fNear = 1.0 - smoothstep(7.0, 20.0, fD);
+        vec2 e = (fanT.gb * 2.0 - 1.0) * fNear;
+        fanN = vec3(e, sqrt(max(0.0, 1.0 - dot(e, e))));
+        float stout = fanT.r, up = clamp(vObj.y * 1.75, 0.0, 1.0);
+        vec3 c = vTint; float l = dot(c, vec3(0.3, 0.55, 0.15));
+        // the stem and the ribs: the same color, deep; out at the rim a breath of cream
+        vec3 deep = c * c / max(max(c.r, c.g), max(c.b, 0.3)) * 0.5, pale = mix(c * 0.92, vec3(l) * vec3(1.12, 1.02, 0.94), 0.18);
+        // a big fan is not one shade: clouds of warmer and cooler, and duller where it is old, at the foot
+        float cl = vnoise(vObj.xy * 7.0 + vTint.xy * 13.0 + vObj.z * 3.0);
+        c = mix(deep, pale, smoothstep(0.42, 0.03, stout) * (0.3 + 0.7 * up));
+        c *= mix(vec3(0.84, 0.9, 1.06), vec3(1.1, 1.0, 0.9), cl);
+        // polyps: a fine pale dust on the branches, seen from close by
+        float po = vnoise(vMapUv * uTexSize * vec2(0.86, 0.43) + 3.1), pk = 1.0 - smoothstep(2.5, 8.0, fD);
+        c = mix(c, mix(c, vec3(l), 0.35) * 1.5, smoothstep(0.56, 0.86, po) * 0.55 * pk);
+        c *= 1.0 - 0.42 * smoothstep(0.55, 0.15, po) * pk;
+        // round: the side turned away is in its own shade, and more light comes from above
+        c *= mix(0.8, 0.24 + 0.72 * fanN.z + 0.2 * fanN.y, fNear);
+        diffuseColor.rgb = c * (0.45 + 0.55 * smoothstep(0.0, 0.12, vObj.y));
+      }`,
+    fragNormal: /* glsl */ `
+      {
+        vec3 fN = normalize(vWNrm), fT = normalize(cross(vec3(0.0, 1.0, 0.001), fN)), fB = cross(fN, fT);
+        float sd = dot(fN, cameraPosition - vWPos) < 0.0 ? -1.0 : 1.0;
+        normal = normalize((viewMatrix * vec4(fT * fanN.x + fB * fanN.y + fN * (sd * max(fanN.z, 0.12)), 0.0)).xyz);
+      }`,
+    fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.35;`,
   });
 }
 
@@ -887,12 +952,15 @@ export function cardMaterial(atlas, tier) {
   return std({ map: atlas.texture, color: 0xffffff, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }, {
     key: 'reef_card', caustics: 0.75,
     defines: { REEF_CARD: 1 },
-    uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uGrid: { value: new THREE.Vector2(atlas.cols, atlas.rows) }, uClear: { value: CARD_CLEAR } },
+    uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uLodF: { value: fanLod(tier) }, uGrid: { value: new THREE.Vector2(atlas.cols, atlas.rows) }, uClear: { value: CARD_CLEAR } },
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
-    fragHead: `${FRAG_HEAD}\nvarying float vCls; uniform vec3 uClear;`,
+    fragHead: `${FRAG_HEAD}\nvarying float vCls; varying float vPic; uniform vec3 uClear;`,
     fragDiffuse: /* glsl */ `
       reefLens(0.5);
       {
+        // (a picture on its way in or out, and its partner takes exactly the pixels it leaves)
+        float pn = reefIGN(gl_FragCoord.xy + 37.0);
+        if (vPic < 1.5 ? pn > vPic : vPic > 2.5 && pn < 4.0 - vPic) discard;
         float a = diffuseColor.a;
         if (a < 0.16 + 0.68 * reefIGN(gl_FragCoord.xy)) discard;
         // the picture was taken over a flat ground color: take that back out of its soft edges
@@ -989,9 +1057,9 @@ export async function loadReefKit(tier, renderer) {
   kit.mat.pave = rockMaterial(pbr, tier, true);
   for (const [name, spec] of Object.entries(SOFT)) if (plants[name]) kit.geo[name] = prepKit(plants[name], spec);
   if (kit.geo.sea_fan_purple) trimFan(kit.geo.sea_fan_purple); // (the reef itself grows its own: reef-fans.js)
-  const fans = makeFans();
+  const fans = makeFans(low ? 512 : 1024);
   fans.map.anisotropy = tier.aniso ?? 8;
-  for (const k of FANS) { kit.geo[k] = fans.geo[k]; kit.mat[k] = kit.mat[FANS[0]] || softMaterial({ map: fans.map, roughness: 0.78 }, tier, fans.size); }
+  for (const k of FANS) { kit.geo[k] = fans.geo[k]; kit.mat[k] = kit.mat[FANS[0]] || fanMaterial(fans.map, tier, fans.size); }
   for (const [name, spec] of Object.entries(GREENS)) if (plants[name]) kit.geo[name] = prepKit(plants[name], spec);
   for (const [name, spec] of Object.entries(ANIMALS)) if (animals[name]) kit.geo[name] = prepKit(animals[name], spec);
   // algae grow mixed: two clumps instead of four separate plants
@@ -1016,8 +1084,9 @@ export async function loadReefKit(tier, renderer) {
   kit.geo.rubble = rockAttr(pebbleGeometry(7), 0.25);
   for (const k in kit.geo) { if (!kit.geo[k].boundingBox) kit.geo[k].computeBoundingBox(); kit.size[k] = kit.geo[k].boundingBox.getSize(new THREE.Vector3()); }
   if (renderer) {
-    const items = CARD_ORDER.map((name) => (FANS.includes(name) ? { geo: kit.geo[name], map: fans.map, cut: true, double: true } : SOFT[name] ? { geo: kit.geo[name], map: softSrc.map, cut: true, double: true } : GREENS[name] ? { geo: kit.geo[name], map: greenSrc.map, cut: true, double: true } : { geo: kit.geo[name], map: coralMap[name] }));
+    const items = CARD_ORDER.map((name) => (FANS.includes(name) ? { geo: kit.geo[name], map: fans.flat, cut: true, double: true } : SOFT[name] ? { geo: kit.geo[name], map: softSrc.map, cut: true, double: true } : GREENS[name] ? { geo: kit.geo[name], map: greenSrc.map, cut: true, double: true } : { geo: kit.geo[name], map: coralMap[name] }));
     const atlas = bakeCards(renderer, items, low ? 96 : 160);
+    fans.flat.dispose();
     kit.atlas = atlas;
     kit.mat.card = cardMaterial(atlas, tier);
     kit.geo.card = cardGeometry();
