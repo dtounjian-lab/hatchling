@@ -50,7 +50,8 @@ import { createReef } from './world/reef.js';
 import { Wreck } from './world/wreck.js'; // [wreck]
 import { createKelp } from './world/kelp.js';
 import { createBeach } from './world/beach.js';
-import { Eggs, Shells, Currents, Vents } from './world/extras.js';
+import { Eggs, Shells, Currents } from './world/extras.js';
+import { Deep } from './creatures/deep.js'; // [deep]
 import { BlobShadows } from './world/shadows.js';
 import { Tracks } from './world/tracks.js';
 import { FishSchools } from './creatures/fish.js';
@@ -175,7 +176,7 @@ class Game {
         };
       },
       () => { this.fish = new FishSchools(S); this.jellies = new Jellies(S); /* [drift] */ this.whale = new Whale(S); this.dolphins = new Dolphins(S); },
-      () => { this.food = new Food(S); this.shells = new Shells(S); this.currents = new Currents(S); this.vents = new Vents(S); },
+      () => { this.food = new Food(S); this.shells = new Shells(S); this.currents = new Currents(S); this.deep = new Deep(this); /* [deep] */ },
       () => {
         this.sharks = [
           new Shark(S, 'reef', new THREE.Vector3(-60, -8, -200), 60),
@@ -562,6 +563,7 @@ class Game {
       // (every species: her school is made of all five, and a map that arrives mid-chapter is a freeze)
       ['turtles', () => Promise.all(SPECIES.map((sp) => loadTurtleSpecies(sp)))],
       ['finds', () => this.treasures && this.treasures.load()], // [play]
+      ['deep', () => this.deep.load(T)], // [deep] the wall, the bones and what lives down there
       ['worlds', () => this.play && this.play.buildWorlds()], // [play] what the games leave in the sea for good
     ];
     for (const [name, fn] of steps) {
@@ -1214,6 +1216,7 @@ class Game {
     }
     const zi = this.atmos.update(dt, cam, surfY, this.day, P.size, this.skyClock.on ? this.skyClock.now : null, this.skyfx);
     this.zone = zi;
+    this.deep.update(dt, time); // [deep] (after the atmosphere: down there it has its own light)
     const under = this.atmos.underwater;
     // the shadow box follows her, a little ahead toward where the camera looks
     const fwd = this._fwd || (this._fwd = new THREE.Vector3());
@@ -1328,11 +1331,8 @@ class Game {
         this.particles.bubbles.burst(P.pos, 20, 2, 1, 0.06 + P.size * 0.04);
       }
     }
-    if (P.pos.z < -1040) {
-      const dmg = this.anglers.update(dt, time, P);
-      if (dmg && active) { P.hurt(dmg, P.pos.clone().add(new THREE.Vector3(0, 0, -1))); this.ui.toast('An anglerfish snaps!', 'bad'); }
-    }
-    if (camPos.z < -1000) this.vents.update(dt, camPos, this.particles.bubbles);
+    const a = this.anglers.update(dt, time, P); // [deep] (a click of teeth and a flash: it does not hurt)
+    if (a) { this.particles.bubbles.burst(a.grp.position, 14, 1.4, 1.2, 0.07); this.deep.sound.click(); }
 
     // on dry sand each stroke of a front flipper flicks a little sand out behind it
     if (P.mode === 'land' && this.state === 'play' && (P.amp || 0) > 0.35 && P.pos.z > 11.5 && !P.digging) {

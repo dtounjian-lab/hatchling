@@ -1,4 +1,4 @@
-// Eggs, collectible shells, ocean currents and deep-sea vents.
+// Eggs, collectible shells and ocean currents.
 import * as THREE from 'three';
 import { std, U } from '../core/shared.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -267,53 +267,6 @@ export class Currents {
     this.riding += ((inside ? 1 : 0) - this.riding) * Math.min(1, dt * (inside ? 2.5 : 5));
     if (!near) this.riding = 0;
     return inside;
-  }
-}
-
-// ------------------------------------------------------------------ vents
-export class Vents {
-  constructor(scene) {
-    const mat = std({ color: 0x2a2522, roughness: 0.9 }, {
-      key: 'vent', caustics: 0,
-      fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.35, 0.1) * smoothstep(0.35, 0.5, vObj.y) * (0.7 + 0.3 * sin(uTime * 2.0 + vWPos.x)) * 1.5;',
-    });
-    const geo = new THREE.CylinderGeometry(0.35, 1.0, 1, 10, 4);
-    geo.translate(0, 0.5, 0);
-    this.list = [];
-    const wormMat = std({ color: 0xffffff, roughness: 0.6 }, {
-      key: 'worm', caustics: 0,
-      fragDiffuse: 'diffuseColor.rgb = mix(vec3(0.9, 0.88, 0.82), vec3(0.9, 0.1, 0.12), smoothstep(0.85, 0.9, vObj.y));',
-      fragEmissive: 'totalEmissiveRadiance += vec3(0.6, 0.05, 0.05) * smoothstep(0.85, 0.95, vObj.y);',
-    });
-    const wormGeo = new THREE.CylinderGeometry(0.06, 0.06, 1, 5);
-    wormGeo.translate(0, 0.5, 0);
-    const worms = new THREE.InstancedMesh(wormGeo, wormMat, 300);
-    let wi = 0;
-    for (let i = 0; i < 6; i++) {
-      const x = rand(-100, 100), z = rand(-1330, -1100);
-      const y = groundHeight(x, z);
-      const h = rand(6, 14);
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y - 0.5, z);
-      m.scale.set(h * 0.25, h, h * 0.25);
-      scene.add(m);
-      this.list.push({ top: new THREE.Vector3(x, y + h - 0.6, z) });
-      for (let k = 0; k < 50 && wi < 300; k++) {
-        const a = rand(0, TAU), r = rand(2, 6);
-        const wx = x + Math.cos(a) * r, wz = z + Math.sin(a) * r;
-        _m.compose(_p.set(wx, groundHeight(wx, wz) - 0.1, wz), _q.setFromEuler(_e.set(rand(-0.2, 0.2), 0, rand(-0.2, 0.2))), _s.set(1, rand(1.2, 3), 1));
-        worms.setMatrixAt(wi++, _m);
-      }
-    }
-    worms.count = wi;
-    worms.computeBoundingSphere();
-    scene.add(worms);
-  }
-  update(dt, camPos, bubbles) {
-    for (const v of this.list) {
-      if (v.top.distanceToSquared(camPos) > 120 * 120) continue;
-      if (Math.random() < 0.6) bubbles.spawn(v.top.x + rand(-0.4, 0.4), v.top.y, v.top.z + rand(-0.4, 0.4), rand(-0.2, 0.2), rand(1, 2), rand(-0.2, 0.2), rand(3, 6), rand(0.2, 0.5));
-    }
   }
 }
 

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { U, std, GLSL_SWASH, GLSL_NOISE } from '../core/shared.js';
 import { SAND, GLSL_SAND, sandMeso } from './sand.js';
 import { fbm2, ridged2, smoothstep, clamp, lerp } from '../core/util.js';
+import { dropHeight, dropSink } from './deepGround.js'; // [deep]
 
 export const WORLD = {
   nest: new THREE.Vector3(0, 0, 58),
@@ -157,6 +158,7 @@ export function groundHeight(x, z) {
   const d2 = dx * dx + dz * dz;
   h -= 0.22 * Math.exp(-d2 / 2.2) - 0.06 * Math.exp(-Math.pow(Math.sqrt(d2) - 1.9, 2) / 0.5);
   h = siteCarve(x, z, h);
+  h = dropHeight(x, z, h); // [deep] the brink, the wall and the floor of the abyss
   // side walls underwater
   const ax = Math.abs(x);
   const wall = smoothstep(170, 270, ax);
@@ -451,7 +453,7 @@ export function createTerrain(scene) {
     const inZ = smoothstep(FZ0, FZ0 + 6, z) * smoothstep(FZ1, FZ1 - 6, z);
     // (and under the finer mesh that carries the trench walls and the wreck basin)
     const sX = smoothstep(SX0, SX0 + 8, x) * smoothstep(SX1, SX1 - 8, x), sZ = smoothstep(SZ0, SZ0 + 8, z) * smoothstep(SZ1, SZ1 - 8, z);
-    return inX * inZ * 0.35 + sX * sZ * 1.2;
+    return inX * inZ * 0.35 + sX * sZ * 1.2 + dropSink(x, z); // [deep] (and under the wall of the drop)
   };
   const coarse = new THREE.Mesh(buildGrid(-330, 330, -1460, 170, 165, 408, sink), mat);
   const fine = new THREE.Mesh(buildGrid(FX0, FX1, FZ0, FZ1, 288, 352), mat);

@@ -173,7 +173,6 @@ export class Growing extends Chapter {
     this.visited = new Set();
     this.ghost = { state: 'none', t: 0, taps: 0 };
     if (!G.ghostNet) G.ghostNet = new GhostNet(G.scene);
-    this.circleDone = false;
   }
 
   update(dt) {
@@ -248,8 +247,7 @@ export class Growing extends Chapter {
     }
     G.ui.setObjective(obj);
     this.updateGhostNet(dt, zi);
-    this.updateDeep(zi);
-    if (g >= 0.999 && !this.doneFlag) {
+    if (g >= 0.999 && !this.doneFlag && !(G.deep && G.deep.holds)) { // [deep] (not while she is down there)
       this.doneFlag = true;
       G.ui.compass(null);
       G.ui.toast('Fully grown', 'gold');
@@ -264,8 +262,8 @@ export class Growing extends Chapter {
     N.mat.uniforms.uTime.value = G.time;
     N.mat.uniforms.uLit.value = Math.max(0.1, Math.min(0.55, (0.35 + 0.65 * G.day) * Math.exp(-Math.max(0, -P.pos.y) * 0.02) * (1 - 0.85 * (G.atmos.gloom || 0)) * 0.8));
     if (gh.state === 'none') {
-      // (never in the trench or around the wreck: that stretch belongs to the jellyfish and the ship)
-      if (zi >= 2 && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
+      // (never in the trench or around the wreck: that stretch belongs to the jellyfish and the ship. Nor over the drop [deep])
+      if (zi >= 2 && zi < 4 && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
         const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
         const side = new THREE.Vector3(f.z, 0, -f.x);
         gh.pos = P.pos.clone().addScaledVector(f, 14).addScaledVector(side, 6);
@@ -324,19 +322,6 @@ export class Growing extends Chapter {
       N.mesh.scale.setScalar(gh.size);
       N.mesh.rotation.set(G.time * 0.2, G.time * 0.13, 0);
     }
-  }
-
-  // The escarpment: dark water, bioluminescence, and a shark circling above.
-  updateDeep(zi) {
-    const G = this.game, P = G.player;
-    if (this.circleDone || zi !== 4 || P.pos.y > -100) return;
-    this.circleDone = true;
-    const s = G.sharks.find((x) => x.type === 'sixgill');
-    if (!s) return;
-    s.pos.set(P.pos.x - 20, Math.min(-8, P.pos.y + 22), P.pos.z + 20);
-    s.circle = { t: 45 };
-    s.state = 'circle';
-    G.later(1.5, () => G.ui.toast('A shark circles above. Stay deep until it leaves, but mind your air', 'bad'));
   }
 
   onDeath() {

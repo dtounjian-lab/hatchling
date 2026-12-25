@@ -154,17 +154,17 @@ export class AudioEngine {
     if (!this.ready) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const set = (param, v, tc = 0.25) => param.setTargetAtTime(v, t, tc);
-    const under = s.under ? 1 : 0;
+    const under = s.under ? 1 : 0, calm = 1 - (this.hush || 0); // [deep] (the silence before something shows itself: world/deep*.js)
     set(this.ambFilter.frequency, under ? 420 : 14000, 0.15);
     set(this.sfxFilter.frequency, under ? 2600 : 18000, 0.15);
     set(this.surfGain.gain, (1 - under) * s.surf * 0.9 + under * s.surf * 0.25);
     set(this.surfHiss.gain, (1 - under) * s.surf * 0.12);
     set(this.windGain.gain, (1 - under) * s.wind * 0.18);
-    set(this.underGain.gain, under * (0.45 + Math.min(0.4, s.depth * 0.004)));
+    set(this.underGain.gain, under * (0.45 + Math.min(0.4, s.depth * 0.004)) * calm);
     set(this.engGain.gain, Math.min(1, s.engine) * 0.55, 0.1);
     set(this.engO1.frequency, 40 + s.engine * 16 + s.enginePitch * 4, 0.2);
     set(this.engO2.frequency, 81 + s.engine * 32 + s.enginePitch * 8, 0.2);
-    set(this.musicBus.gain, 0.32 + this.intensity * 0.3, 1.5);
+    set(this.musicBus.gain, (0.32 + this.intensity * 0.3) * calm, this.hush > 0.5 ? 0.7 : 1.5);
 
     if (s.mood && s.mood !== this.mood) { this.mood = s.mood; this.nextChord = Math.min(this.nextChord, t + 1.2); }
     this.intensity += ((s.intensity ?? 0.4) - this.intensity) * Math.min(1, dt * 0.8);
