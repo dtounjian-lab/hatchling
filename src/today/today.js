@@ -24,6 +24,7 @@ import { Followers } from './followers.js';
 import { Play } from '../play/play.js';
 import { Treasures } from '../play/treasures.js';
 import { Hats } from '../play/hats.js';
+import { Magic } from './magic.js'; // [magic]
 import { Florida, words, moonIcon } from './florida.js';
 
 const KEY = 'hatchling.today';
@@ -56,6 +57,7 @@ export class Today {
     this.playNext = params.get('play') ? { id: params.get('play'), n: 1, seed: 7 } : null; // [play] (a test may go straight to a game)
     this.finds = new Treasures(game); this.hats = new Hats(game); // [play] (game.treasures, game.hats)
     this.play = new Play(game);
+    { const L = this.play, worlds = L.buildWorlds; L.buildWorlds = async () => { await worlds.call(L); this.magic = new Magic(game); }; } // [magic] (made with the last of the sea's models, before anything is drawn for the first time)
     this.garden.onChange = () => { this.refreshCard(); this.refreshList(); };
     this.florida = new Florida(game); // the real hour, weather and moon over Casey Key
     this.missions = [];
@@ -431,6 +433,7 @@ export class Today {
 
   // [play] while a game is on, the day's list, its compass and the hatchlings who tag along step aside
   quietly(v) {
+    if (this.magic) this.magic.quietly(v); // [magic]
     // (the reef run's rings of light would look like gates of the game)
     for (const m of this.missions) if (m.hoops) for (const h of m.hoops) if (h) h.m.visible = !v && h.m.visible;
     if (v) { this.followers.end(); this.list.classList.add('hidden'); this.game.ui.setObjective(''); this.tuneEl.classList.add('hidden'); }
@@ -570,6 +573,7 @@ export class Today {
     if (canon(theirs) !== after) this.pushT[m.i] = 0.35;
   }
   onShared(patch) {
+    if (this.magic) this.magic.onShared(patch); // [magic]
     if (this.inOuting) for (const m of this.missions) if (patch['td' + m.i]) this.takeShared(m, patch['td' + m.i]);
     if (patch.tdD !== undefined || patch.td0 || patch.td1 || patch.td2) { this.cardKey = ''; this.refreshCard(); }
   }
