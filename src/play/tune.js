@@ -144,7 +144,7 @@ export const BREACH = {
 
 export const HIDE = {
   at: [2, -126], radius: 26, // the patch: open sand with reef on three sides
-  hide: 12, // seconds to find a disguise while the other keeps her eyes shut
+  hide: 10, ready: 2, // seconds to find a disguise while the other keeps her eyes shut. Whoever has one and holds still this long is ready: it begins
   seek: 70, // seconds to be found in, each way
   show: 4.2, dark: 1, // the reveal, then the lights out while everything is scattered afresh
   extras: 24, // things standing about. Whoever hides crawls under one of them
@@ -153,8 +153,10 @@ export const HIDE = {
   become: 3.4, // how near she has to be to become one
   scuttle: 3.3, // how fast a coral runs
   pass: 5, passOut: 7.5, bank: 3, // swum past within `pass` and gone again beyond `passOut`: so many seconds banked
-  giggle: [20, 40, 60],
-  cramp: 22, crampFor: 3, away: 5, // so long in one spot, then so long to get `away` from it, or it pops off
+  giggle: [8, 20, 31, 41, 50, 58, 65], loud: [0.25, 1.25], // when the hider giggles (seconds), and how big the first and the last one is
+  dare: { first: 3, rest: 4, far: [5, 10], shy: 4.5, lasts: 15, pay: [[9, 4], [15, 3], [99, 2]] }, // a light laid `far` away, on the seeker's side: settle on it and it pays, the more the nearer the seeker was
+  cramp: 26, crampFor: 4, away: 5, // so long in one spot, then so long to get `away` from it, or it pops off
+  soloGiggle: [15, 8], // seconds between two giggles of one octopus, at first and at the end
   solo: 100, octopi: 3, // alone: the clock, and how many of them there are
   // where a thing may stand: clear sand, x and z in turn (both windows draw the same ones from it)
   sites: [5.2,-147.4,20.5,-113.7,-2.8,-118.5,-0.1,-148.7,-0.9,-137.1,5.3,-115.9,-4.8,-134.8,5.9,-123.2,21.0,-122.2,-10.2,-139.2,-7.4,-127.7,12.4,-133.3,10.9,-117.7,24.4,-129.1,-16.1,-139.2,11.3,-125.0,8.4,-108.8,-8.7,-119.3,-0.9,-129.1,-15.3,-119.9,5.5,-128.5,14.7,-112.6,7.5,-133.9,-1.6,-123.0,5.7,-138.4,-9.7,-131.8,-5.0,-146.9,-4.1,-140.4,19.8,-131.4,-14.0,-134.9,8.6,-143.9,18.2,-118.7,-12.5,-123.6,-6.2,-123.1,0.8,-115.6,4.0,-142.5,14.9,-128.3,8.9,-113.3,-0.7,-143.4,-9.0,-143.9,2.7,-132.3,15.8,-122.6,16.1,-136.2,1.7,-111.0,13.3,-108.4,19.8,-127.0,2.4,-120.5,23.3,-117.4,23.1,-134.7,9.8,-129.6,-4.8,-114.5],
