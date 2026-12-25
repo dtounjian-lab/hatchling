@@ -116,7 +116,7 @@ export class Deep {
     if (n.x !== null || !P || G.state !== 'play' || !P.alive || P.mode !== 'swim' || i < 3 || i > 6 || G.travelTo !== null) return;
     if (i === 3 && !(C && P.growth >= (C.deepGate || 0.75))) return;
     const I = DEEP.invite, z = P.pos.z; if (z > I.from || Math.abs(P.pos.x) > I.x || !this.place.ready) return;
-    this.open(P.pos.x + clamp(P.vel.x * 2, -8, 8), P.pos.y, true);
+    this.open(P.pos.x + clamp(P.vel.x * 2, -8, 8), P.pos.y, z > I.to && !this.isDown); // (over the edge already: the lights are simply there)
     if (G.net && G.net.active) G.net.event('deep', { k: 'invite', x: n.x, y: n.y });
   }
   // the string of light begins where she is and goes over the edge
@@ -355,8 +355,8 @@ export class Deep {
       const s = smoothstep(0, 1, t / 11); z = lerp(78, WALL.eye + 1.2, s) - Math.max(0, t - 16.5) * 3.1 * smoothstep(16.5, 21, t); gap = lerp(15, 6.6, smoothstep(2, 11, t)) + 20 * smoothstep(30, D, t) ** 2; eye = bump(t, 10, 12.6, 16.6, 18.4); lit = 1; up = 0.4;
     } else if (face === 1) { // the eye: what seemed to be rock looks at her
       z = WALL.eye + 0.4 * Math.sin(t * 0.3) - Math.max(0, t - 25) * 3.6 * smoothstep(25, 31, t); gap = lerp(8.2, 6.2, smoothstep(4, 18, t)); eye = bump(t, 6, 10.5, 21, 24) * (1 - 0.96 * bump(t, 15, 15.4, 15.5, 16.1)); lit = 1; near = bump(t, 9, 19, 30, 42) * 0.8 + 0.1; up = 0.5;
-    } else { // the line: far out something goes along in front of the glow, and the lights on its side go out one after another
-      z = lerp(80, -12, Math.min(1.1, t / (D * 0.86))); gap = lerp(34, 19, smoothstep(0, 16, t)); near = 0.35; row = bump(t, 2, 7, D - 8, D - 5); out = lerp(-34, 100, smoothstep(12, 34, t)); up = -1.5;
+    } else { // the line: what seemed to be the ground out there rises and slides on, and the lights along its side go out one after another
+      z = lerp(38, -30, Math.min(1.1, t / (D * 0.9))); gap = lerp(30, 20, smoothstep(0, 18, t)); near = 0.35; row = bump(t, 5, 11, D - 8, D - 5); out = -(z + lerp(40, -34, clamp((t - 15) / 17, 0, 1))); up = lerp(-27, -10, smoothstep(0, 13, t));
     }
     up -= 46 * smoothstep(D - 15, D, t) ** 1.6; // (it goes down, not by: nobody sees where it ends)
     const dist = gap + Q.eyeX, sd = b.s & 8 ? 1 : -1; // (which way it goes)
@@ -378,9 +378,9 @@ export class Deep {
     const box = (m, a, b) => { m.geometry.boundingBox = new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b)); m.visible = true; return m; };
     if (id === 'gulper') { const Q = new GulperEel(true); Q.show.value = 1; Q.live(0.3, 2, 0.6, 0.75, 0.9, 1, 0.25); return { obj: box(Q.mesh, [-0.6, -0.95, -3.4], [0.6, 0.85, 1.35]), view: 'low', pad: 1.02 }; }
     if (id === 'goblin') { const Q = new GoblinShark(true); Q.show.value = 1; Q.live(0.2, 1, 0.3, 0.1, 0.55, 0.8); return { obj: box(Q.mesh, [-0.6, -0.95, -4.3], [0.6, 1.05, 4.3]), view: 'side', pad: 1.02 }; }
-    if (id === 'squid') { const Q = new Squid(true); Q.show.value = 1; Q.u.uSkin.value.set(0.75, 1, 1, 0.5); Q.u.uFront.value = 40; Q.pose.open = 0.16; Q.pose.curl = 0.8; Q.pose.wild = 0.8; Q.pose.stretch = 0.6; Q.mesh.position.set(0, 0, 0); for (let i = 0; i < 9; i++) Q.live(0.4, 3 + i * 0.4, _a.set(9, 1, 1), 0.3); return { obj: box(Q.mesh, [-1, -1.3, -4.7], [1, 1.3, 8.2]), view: 'side', pad: 1.02 }; }
+    if (id === 'squid') { const Q = new Squid(true); Q.show.value = 1; Q.u.uSkin.value.set(0.75, 1, 1, 0.5); Q.u.uFront.value = 40; Q.pose.open = 0.16; Q.pose.curl = 0.8; Q.pose.wild = 0.8; Q.pose.stretch = 0.6; Q.mesh.position.set(0, 0, 0); for (let i = 0; i < 9; i++) Q.live(0.4, 3 + i * 0.4, _a.set(9, 1, 1), 0.3); return { obj: box(Q.mesh, [-1, -1.3, -4.7], [1, 1.3, 11.4]), view: 'side', pad: 1.02 }; }
     if (id === 'siphon') { const Q = new Siphonophore(true); Q.show.value = 2.6; Q.plate(); Q.lay((k, o) => { const a = k * 13 + 0.6, r = 6 + 5.5 * k; o.set(Math.sin(a) * r * 0.4, 5 - 11 * k + Math.cos(a) * r * 0.5, Math.cos(a + 0.5) * r); }); Q.live(0, Q.pathLong * 0.97); Q.u.uTrain.value.y = Math.min(Q.u.uTrain.value.y, 0.94); return { obj: box(Q.mesh, [-3, -13, -11], [3, 7.5, 11]), view: 'side', pad: 0.98 }; }
-    if (id === 'legend') { const Q = new Legend(true), e = Q.eyeX, z = WALL.eye; Q.show.value = 1; Q.u.uEye.value.set(0.92, 0.4, 0.1, 0); Q.u.uEyeLit.value = 0.8; Q.u.uAim.value.set(e, 400, 0); Q.u.uReach.value.set(1e4, 1, 1, 0); return { obj: box(Q.mesh, [e - 0.4, -1.9, z - 3.1], [e + 0.2, 2.5, z + 3.1]), view: 'side', pad: 0.9 }; }
+    if (id === 'legend') { const Q = new Legend(true, true), e = Q.eyeX, z = WALL.eye; Q.show.value = 1; Q.u.uEye.value.set(0.92, 0.4, 0.1, 0); Q.u.uEyeLit.value = 0.8; Q.u.uAim.value.set(e, 400, 0); Q.u.uReach.value.set(1e4, 1, 1, 0); return { obj: box(Q.mesh, [e - 0.4, -1.9, z - 3.1], [e + 0.2, 2.5, z + 3.1]), view: 'side', pad: 0.9 }; }
     return null;
   }
   // it counts as met when she has had it in front of her for a while; the note about it waits for the calm

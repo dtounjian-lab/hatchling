@@ -46,6 +46,9 @@ vec3 stem(float s){
   // uTrain: where the head is on the path (0..1), how much of the path the colony covers, sway
   float q = uTrain.x - s * uTrain.y; vec3 p = pathAt(q).xyz;
   float t = uTime * 0.35; float w = uTrain.z;
+  #ifdef PLATE
+  p += modelMatrix[3].xyz;
+  #endif
   return p + vec3(sin(s * 26.0 + t), sin(s * 33.0 - t * 1.3) * 0.7, cos(s * 29.0 + t * 0.8)) * w * smoothstep(0.02, 0.2, s);
 }
 void main(){

@@ -236,8 +236,8 @@ export class Studio {
         const a = G.anglers && G.anglers.list && G.anglers.list[0];
         if (!a) return null;
         const g = new THREE.Group();
-        a.grp.children.forEach((c, i) => { const m = new THREE.Mesh(c.geometry, i === 0 ? new THREE.MeshStandardMaterial({ color: 0x3a3440, roughness: 0.45 }) : new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.0, 0.95) })); m.position.copy(c.position); g.add(m); });
-        s = { obj: g, view: 'side', pad: 1.16 };
+        a.grp.children.forEach((c, i) => { const m = new THREE.Mesh(c.geometry, i === 0 ? c.material : new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.0, 0.95) })); m.position.copy(c.position); g.add(m); });
+        s = { obj: g, view: 'low', pad: 1.1 };
       } else if (kind === 'deep') { // [deep]
         s = G.deep && G.deep.portrait(art[1]); if (!s) return null;
       } else if (kind === 'prop') {

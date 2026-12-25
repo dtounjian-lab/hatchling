@@ -71,7 +71,8 @@ const EMISSIVE = /* glsl */ `
     // thin as a balloon: what shines inside shows through, and the folds stand out as dark lines
     float rib = smoothstep(0.25, 0.0, abs(fract(vE.y * 2.8648 + 0.07 * sin(vE.z * 9.0)) - 0.5)) ;
     e = vec3(0.03, 0.09, 0.15) * ed * (0.7 + 0.5 * vStretch) + vec3(0.05, 0.012, 0.02) * vStretch * (0.2 + 0.8 * ed);
-    float sp = vnoise(vec2(vE.y * 3.2, vE.z * 8.0) + uTime * 0.35) * vnoise(vec2(vE.y * 6.1 + 9.0, vE.z * 15.0) - uTime * 0.22);
+    vec2 q0 = vec2(cos(vE.y), sin(vE.y)) * (0.4 + vE.z) * 2.6, q1 = q0 + 1.1 * vec2(vnoise(q0 * 1.3 + uTime * 0.3), vnoise(q0.yx * 1.3 + 5.0 - uTime * 0.24)); // (stirred, or one would see the squares it is made of)
+    float sp = (vnoise(mat2(0.8, 0.6, -0.6, 0.8) * q1 * 1.9) * 0.6 + vnoise(mat2(0.35, 0.94, -0.94, 0.35) * q1 * 3.7) * 0.4) * vnoise(mat2(0.5, 0.87, -0.87, 0.5) * q1 * 1.1 + 9.0);
     e += vec3(0.1, 0.75, 1.0) * uFed * vStretch * (0.1 + 1.6 * smoothstep(0.22, 0.6, sp)) * smoothstep(0.02, 0.35, vE.z) * smoothstep(1.0, 0.75, vE.z);
     e *= 1.0 - 0.45 * rib;
     if (!gl_FrontFacing) e = e * 0.5 + vec3(0.055, 0.012, 0.014) * vStretch * (0.4 + 0.6 * smoothstep(0.0, 0.8, vE.z)); // (the inside of the mouth)
@@ -86,7 +87,7 @@ export class GulperEel {
     this.mat = deepMaterial({ color: 0xffffff, roughness: 0.38, side: THREE.DoubleSide }, {
       key: 'deepeel', rim: 0, show: this.show, uniforms: u, vertexHead: VERT, vertexNormal: 'eel(position, objectNormal); objectNormal = eeN;', vertexTransform: 'transformed = eeP;',
       fragHead: `varying vec4 vE; varying float vStretch; uniform float uTailLit; uniform float uFed; uniform float uLight; ${GLSL_SOFT}`,
-      fragDiffuse: `{ vec3 c = vec3(0.062, 0.05, 0.068); if (vE.x > 1.5 && vE.x < 2.5) { float f = vnoise(vec2(vE.y * 7.0, vE.z * 26.0)) ; c = mix(c, vec3(0.085, 0.056, 0.07), vStretch * f); float vn = 1.0 - smoothstep(0.0, 0.07, abs(vnoise(vec2(vE.y * 3.0, vE.z * 5.0)) - 0.5)); c = mix(c, vec3(0.03, 0.015, 0.02), vn * vStretch * 0.7); if (!gl_FrontFacing) c = mix(vec3(0.05, 0.02, 0.025), vec3(0.2, 0.06, 0.07), vStretch * (0.4 + 0.6 * f)) * (1.0 - 0.4 * vn); c = mix(c, vec3(0.22, 0.16, 0.16), smoothstep(0.965, 0.99, vE.z)); } diffuseColor.rgb = c; }`,
+      fragDiffuse: `{ vec3 c = vec3(0.062, 0.05, 0.068); if (vE.x > 1.5 && vE.x < 2.5) { float f = fbm2(vec2(vE.y * 3.0 + vE.z * 4.0, vE.z * 11.0 - vE.y)); c = mix(c, vec3(0.085, 0.056, 0.07), vStretch * f); float vn = 1.0 - smoothstep(0.0, 0.07, abs(vnoise(vec2(vE.y * 3.0, vE.z * 5.0)) - 0.5)); c = mix(c, vec3(0.03, 0.015, 0.02), vn * vStretch * 0.7); if (!gl_FrontFacing) c = mix(vec3(0.05, 0.02, 0.025), vec3(0.2, 0.06, 0.07), vStretch * (0.4 + 0.6 * f)) * (1.0 - 0.4 * vn); c = mix(c, vec3(0.22, 0.16, 0.16), smoothstep(0.965, 0.99, vE.z)); } diffuseColor.rgb = c; }`,
       fragEmissive: EMISSIVE,
     });
     this.mesh = quiet(new THREE.Mesh(geometry(fine), this.mat)); this.mesh.name = 'gulper eel'; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.scale.setScalar(1.42);

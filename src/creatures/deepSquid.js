@@ -178,7 +178,7 @@ export class Squid {
       const sd = h ? 1 : -1, k = ARMS + h, r = P.reach[h], g = r ? r.k : 0, L = 14.5 * P.stretch;
       for (let i = 0; i < NJ; i++) {
         const s = i / (NJ - 1), j = (k * NJ * 2 + i) * 4, n = j + NJ * 4;
-        const tx = sd * (0.2 + 0.5 * Math.sin(s * 2.2) + 0.7 * s * s) + P.sweep.x * L * s * s * 0.8 + 0.55 * s * Math.sin(time * 0.55 - s * 6 + h * 2) + sd * o * 7 * s * s, ty = -0.1 - 1.1 * s * s + P.sweep.y * L * s * s * 0.8 + 0.5 * s * Math.sin(time * 0.47 - s * 5 + h * 3) - 3.2 * o * s, tz = 1.62 + L * s * (1 - o * (0.35 + 0.42 * s));
+        const tx = sd * (0.2 + 0.5 * Math.sin(s * 2.2) + 0.7 * s * s) + P.sweep.x * L * s * s * 0.8 + 0.55 * s * Math.sin(time * 0.55 - s * 6 + h * 2) + sd * o * 3.4 * Math.sin(s * 2.3), ty = -0.1 - 1.1 * s * s + P.sweep.y * L * s * s * 0.8 + 0.5 * s * Math.sin(time * 0.47 - s * 5 + h * 3) - o * (3.4 * s - 2.6 * s * s * s), tz = 1.62 + L * s * (1 - o * (0.35 + 0.42 * s));
         let x = tx, y = ty, z = tz;
         if (g > 0) {
           // along a slack curve to where it wants to touch

@@ -42,11 +42,15 @@ const DIFFUSE = /* glsl */ `
   vec3 o = vObj; float a = atan(o.y, o.x), l = a * 10.0;
   float m = vnoise(vec2(l * 0.32, o.z * 0.13)) * 0.5 + vnoise(vec2(l * 1.1, o.z * 0.6) + 7.0) * 0.3 + vnoise(vec2(l * 4.0, o.z * 2.6)) * 0.2;
   vec3 c = mix(vec3(0.07, 0.074, 0.08), vec3(0.2, 0.2, 0.195), smoothstep(0.3, 0.75, m));
-  // old wounds: long pale strokes, and the rings something with arms has left
-  vec2 q = vec2(l, o.z) * mat2(0.96, 0.28, -0.28, 0.96); float st = vnoise(vec2(q.x * 2.1, q.y * 0.16)); float sc = smoothstep(0.035, 0.0, abs(st - 0.5)) * smoothstep(0.52, 0.72, vnoise(vec2(q.x * 0.35, q.y * 0.12) + 4.0));
-  c = mix(c, vec3(0.5, 0.49, 0.46), sc * 0.75);
+  // old wounds: short pale strokes, two or three side by side, and faint rings something with arms has left
+  for (int i = 0; i < 2; i++) {
+    vec2 g = vec2(l, o.z) * (i < 1 ? 0.2 : 0.37) + float(i) * 7.3, ce = floor(g), f = fract(g) - 0.5; float hh = hash12(ce + 5.0), an = (fract(hh * 13.0) - 0.5) * 2.2, L = 0.16 + 0.22 * fract(hh * 29.0);
+    vec2 d = vec2(sin(an), cos(an)); f -= (vec2(fract(hh * 41.0), fract(hh * 57.0)) - 0.5) * 0.2; float al = dot(f, d), ac = f.x * d.y - f.y * d.x + 0.5 * al * al * (hh - 0.8) * 4.0;
+    ac = fract(hh * 7.0) < 0.55 ? abs(abs(ac) - 0.035) : abs(ac); float wd = 0.02 * (1.0 - al * al / (L * L)) * (0.6 + 0.8 * vnoise(vec2(al * 30.0, hh * 90.0)));
+    c = mix(c, vec3(0.4, 0.395, 0.375), step(0.62, hh) * step(abs(al), L) * smoothstep(wd, wd * 0.15, ac) * 0.55);
+  }
   vec2 ce = floor(vec2(l, o.z) * 0.62), f = fract(vec2(l, o.z) * 0.62) - 0.5; float hh = hash12(ce + 3.0); float rr = 0.13 + 0.2 * fract(hh * 17.0), dd = length(f + (vec2(fract(hh * 31.0), fract(hh * 47.0)) - 0.5) * 0.35);
-  float ring = smoothstep(0.045, 0.012, abs(dd - rr)) * step(0.8, hh) * smoothstep(0.52, 0.68, vnoise(vec2(l, o.z) * 0.13 + 2.0)) * smoothstep(0.25, 0.6, vnoise(vec2(l, o.z) * 1.7 + 11.0)); c = mix(c, vec3(0.4, 0.39, 0.37), ring * 0.55);
+  float ring = smoothstep(0.075, 0.01, abs(dd - rr)) * step(0.8, hh) * smoothstep(0.52, 0.68, vnoise(vec2(l, o.z) * 0.13 + 2.0)) * smoothstep(0.25, 0.7, vnoise(vec2(l, o.z) * 1.7 + 11.0)); c = mix(c, vec3(0.36, 0.35, 0.33), ring * 0.32);
   // things that have settled on it, long ago
   float crust = smoothstep(0.62, 0.8, vnoise(vec2(l * 0.8, o.z * 0.7) + 20.0)) * smoothstep(0.3, 0.7, fbm2(vec2(l, o.z) * 1.9)); c = mix(c, vec3(0.42, 0.41, 0.36), crust * 0.8);
   leD = 99.0;
@@ -68,6 +72,9 @@ const DIFFUSE = /* glsl */ `
   }
   #endif
   diffuseColor.rgb = c;
+  #ifdef PLATE
+  diffuseColor.a = smoothstep(3.05, 1.5, leD * (0.92 + 0.3 * vnoise(o.zy * 1.3))); // (in the book only the eye, and what is close to it)
+  #endif
 }`;
 const EMISSIVE = /* glsl */ `
 {
@@ -76,8 +83,8 @@ const EMISSIVE = /* glsl */ `
   totalEmissiveRadiance += (diffuseColor.rgb * 0.85 + vec3(0.7, 0.95, 1.0) * leGlint) * leEye * uEyeLit;
   #ifdef HAS_EYE
   // a row of cold lights down its side, going out from the front to the back
-  float dl = vObj.y - 2.2 - 0.5 * sin(vObj.z * 0.11), cell = fract(vObj.z / 2.6) - 0.5, id = floor(vObj.z / 2.6); float r = length(vec2(dl, cell * 2.6)); float on = smoothstep(uRow.x - 1.0, uRow.x + 1.0, -vObj.z) * smoothstep(22.0, 16.0, vObj.z) * step(0.0, vObj.x);
-  totalEmissiveRadiance += vec3(0.05, 0.6, 0.8) * (smoothstep(0.3, 0.06, r) * 1.7 + 0.3 * exp(-r * 1.3)) * on * uRow.y * (0.55 + 0.45 * sin(uTime * 0.8 + id * 1.3));
+  float dl = vObj.y - 11.5 - 0.7 * sin(vObj.z * 0.11), cell = fract(vObj.z / 2.6) - 0.5, id = floor(vObj.z / 2.6); float r = length(vec2(dl, cell * 2.6)); float on = smoothstep(uRow.x - 1.0, uRow.x + 1.0, -vObj.z) * smoothstep(66.0, 58.0, vObj.z) * step(0.0, vObj.x);
+  totalEmissiveRadiance += vec3(0.05, 0.6, 0.8) * (smoothstep(0.34, 0.08, r) * 2.6 + 0.5 * exp(-r * 1.3)) * on * uRow.y * (0.55 + 0.45 * sin(uTime * 0.8 + id * 1.3));
   #endif
   // it never comes out of the dark by more than a stretch
   float far = distance(vWPos.xz, uAim.xz) * 0.8 + abs(vWPos.y - uAim.y) * 0.75 + 7.0 * (fbm2(vObj.zy * vec2(0.09, 0.14)) - 0.45);
@@ -86,11 +93,11 @@ const EMISSIVE = /* glsl */ `
 
 const _t = new THREE.Vector3(), _m = new THREE.Matrix4();
 export class Legend {
-  constructor(fine) {
+  constructor(fine, plate = false) {
     this.show = { value: 0 };
     const u = (this.u = { uEye: { value: new THREE.Vector4(0, 0.4, 0, 0) }, uEyeLit: { value: 0 }, uEyeY: { value: 0.35 }, uLight: { value: 1 }, uRow: { value: new THREE.Vector4(-200, 0, 0, 0) }, uAim: { value: new THREE.Vector3() }, uReach: { value: new THREE.Vector4(20, 1, 1, 0) } });
-    const make = (key, eye) => deepMaterial({ color: 0xffffff, roughness: 0.62, side: THREE.FrontSide }, {
-      key, rim: 0, show: this.show, uniforms: u, defines: eye ? { HAS_EYE: 1 } : undefined, detail: { scale: 1.1, strength: 0.6, far: 30 },
+    const make = (key, eye) => deepMaterial({ color: 0xffffff, roughness: 0.62, side: THREE.FrontSide, transparent: plate }, {
+      key, rim: 0, show: this.show, uniforms: u, defines: eye ? { HAS_EYE: 1, ...(plate ? { PLATE: 1 } : {}) } : undefined, detail: { scale: 1.1, strength: 0.6, far: 30 },
       fragHead: `uniform vec4 uEye; uniform float uEyeLit; uniform float uEyeY; uniform float uLight; uniform vec4 uRow; uniform vec3 uAim; uniform vec4 uReach; float leD = 99.0; float leEye = 0.0; float leGlint = 0.0; ${GLSL_SOFT}`,
       fragDiffuse: DIFFUSE, fragEmissive: EMISSIVE, fragRoughness: 'roughnessFactor = mix(roughnessFactor, 0.08, leEye);',
     });

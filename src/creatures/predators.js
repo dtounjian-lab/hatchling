@@ -228,20 +228,24 @@ Shark.all = [];
 // lets go again: a click of teeth, a flash, no harm done.
 function anglerGeo() {
   const gape = (u) => { const a = u * 6.2832; return [Math.cos(a) * 0.62, 0.02 + Math.sin(a) * (Math.sin(a) > 0 ? 0.4 : 0.62), 0.74 - Math.sin(a) * 0.3 - 0.12 * Math.cos(a) ** 2]; }; // (the lips: a wide ring that looks up and forward)
+  const is = (k) => ({ aK: [1, () => k] }); // (what a part is: 0 skin, 1 tooth, 2 fin, 3 the rod)
   const body = sheet(26, 26, (u0, v) => {
     const u = 1 - u0, a = u * 6.2832, c = Math.cos(a), s = Math.sin(a), [lx, ly, lz] = gape(u);
     if (v > 0.72) { const k = (v - 0.72) / 0.28, q = 1 - 0.8 * k; return [lx * q * (1 - 0.1 * k), ly * q - 0.05 * k, lz - 0.1 * Math.sin(k * 1.57) - 0.85 * k]; } // (and down the throat)
     const t = v / 0.72, z = lerp(-1.25, 0.35, t), r = t < 0.12 ? 0.16 : 0.16 + 0.72 * Math.sin(Math.min(1, (t - 0.12) / 0.78) * 1.5708) ** 0.75, k = smoothstep(0.66, 1, t), lump = 1 + 0.05 * Math.sin(c * 7 + t * 9) * Math.sin(s * 6 + t * 5);
     return [lerp(c * r * 0.86 * lump, lx, k), lerp(s * r * (s < 0 ? 1.08 : 0.94) * lump, ly, k), lerp(z, lz, k)];
-  }, {}, true);
+  }, is(0), true);
   const parts = [body];
   for (const up of [0, 1]) for (let i = 0; i < 13; i++) {
-    const u = (up ? 0.04 : 0.54) + (i / 12) * 0.42, [x, y, z] = gape(u), h = (0.2 + 0.2 * Math.abs(Math.sin(i * 2.7 + up))) * (up ? 0.75 : 1), d = up ? -1 : 1;
-    parts.push(sheet(4, 2, (p, q) => { const a = p * 6.2832 * -d, r = 0.021 * (1 - q * 0.97); return [x * (1 - 0.12 * q * q) + Math.cos(a) * r, y + d * q * h, z + Math.sin(a) * r - 0.1 * q * q]; }, {}, true));
+    const u = (up ? 0.04 : 0.54) + (i / 12) * 0.42, [x, y, z] = gape(u), h = (0.24 + 0.3 * Math.abs(Math.sin(i * 2.7 + up))) * (up ? 0.8 : 1), d = up ? -1 : 1;
+    parts.push(sheet(4, 2, (p, q) => { const a = p * 6.2832 * -d, r = 0.021 * (1 - q * 0.97); return [x * (1 - 0.12 * q * q) + Math.cos(a) * r, y + d * q * h, z + Math.sin(a) * r - 0.1 * q * q]; }, is(1), true));
   }
-  parts.push(sheet(4, 5, (u, v) => { const y = (v - 0.5) * 2; return [0, y * (0.15 + 0.3 * u), -1.2 - u * (0.5 + 0.1 * Math.cos(y * 6))]; }), sheet(5, 2, (u, v) => [0, 0.42 + v * 0.3 * Math.sin(u * 3) - u * 0.25, -0.62 - u * 0.4]));
-  for (const sd of [-1, 1]) parts.push(sheet(4, 3, (u, v) => [sd * (0.74 + v * 0.34), -0.1 + (u - 0.5) * 0.36 * (0.6 + v), -0.28 - v * 0.24]));
-  parts.push(sheet(5, 12, (u, v) => { const a = -u * 6.2832, k = 1 - v, x = 0.7 + 0.75 * Math.sin(k * 2.6), z = 0.2 + 1.35 * k * k + 0.1 * k, r = 0.026; return [Math.cos(a) * r, x + Math.sin(a) * r * 0.8, z + Math.sin(a) * r * 0.6]; }, {}, true));
+  // fins with rays, a little ragged at the edge: the tail, a small one before it on the back, and one on each side
+  const fan = (n, len, wide, put) => parts.push(sheet(n, 4, (u, v) => { const a = (u - 0.5) * wide, r = v * len * (1 - 0.1 * v * (0.5 + 0.5 * Math.cos(u * n * 3.1416)) - 0.12 * Math.abs(u - 0.5)); return put(Math.cos(a) * r, Math.sin(a) * r, 0.03 * Math.sin(u * 9) * v); }, is(2)));
+  fan(14, 0.95, 1.5, (x, y, w) => [w, y + Math.sign(y) * 0.1 * Math.min(1, Math.abs(y) * 8), -1.05 - x]);
+  fan(8, 0.5, 1.3, (x, y, w) => [w, 0.36 + x * 0.8 + y * 0.1, -0.7 - x * 0.45 + y * 0.8]);
+  for (const sd of [-1, 1]) fan(10, 0.5, 1.9, (x, y, w) => [sd * (0.7 + x * 0.72), -0.12 + y + w, -0.22 - x * 0.62]);
+  parts.push(sheet(5, 12, (u, v) => { const a = -u * 6.2832, k = 1 - v, x = 0.7 + 0.75 * Math.sin(k * 2.6), z = 0.2 + 1.35 * k * k + 0.1 * k, r = 0.026; return [Math.cos(a) * r, x + Math.sin(a) * r * 0.8, z + Math.sin(a) * r * 0.6]; }, is(3), true));
   const g = join(parts); g.deleteAttribute('uv'); return g;
 }
 const LURE = [0, 1.085, 1.65];
@@ -249,11 +253,11 @@ const LURE = [0, 1.085, 1.65];
 export class Anglers {
   constructor(scene, count = 6) {
     const mat = deepMaterial({ color: 0xffffff, roughness: 0.4, side: THREE.DoubleSide }, {
-      key: 'angler', rim: 0.45, vertexHead: 'varying float vFlash; attribute float aFlash;', vertexTransform: 'vFlash = aFlash;', fragHead: `varying float vFlash; ${GLSL_SOFT}`,
+      key: 'angler', rim: 0.22, vertexHead: 'varying float vFlash; attribute float aFlash; attribute float aK; varying float vK;', vertexTransform: 'vFlash = aFlash; vK = aK;', fragHead: `varying float vFlash; varying float vK; ${GLSL_SOFT}`,
       fragDiffuse: `{ vec3 o = vObj; float n = vnoise(o.xy * 5.0 + o.z * 3.0) * 0.6 + vnoise(o.yz * 13.0) * 0.4; vec3 c = mix(vec3(0.075, 0.055, 0.05), vec3(0.15, 0.115, 0.1), n);
-        float t = smoothstep(0.42, 0.62, o.z) * step(length(o.xy), 0.7); vec2 e = vec2(o.z - 0.12, o.y - 0.52); float r = length(e); float on = step(0.3, abs(o.x)); c = mix(c, vec3(0.35, 0.4, 0.36), on * smoothstep(0.06, 0.05, r)); c = mix(c, vec3(0.0), on * smoothstep(0.036, 0.028, r)); diffuseColor.rgb = c; }`,
+        vec2 e = vec2(o.z - 0.12, o.y - 0.52); float r = length(e); float on = step(0.3, abs(o.x)); c = mix(c, vec3(0.35, 0.4, 0.36), on * smoothstep(0.06, 0.05, r)); c = mix(c, vec3(0.0), on * smoothstep(0.036, 0.028, r)); if (vK > 0.5 && vK < 1.5) c = vec3(0.52, 0.56, 0.5); else if (vK > 1.5 && vK < 2.5) { float ra = o.z < -1.0 ? atan(o.y, -(o.z + 1.05)) * 9.3 : length(o.xy) * 16.0; c = mix(vec3(0.05, 0.036, 0.034), vec3(0.2, 0.15, 0.13), smoothstep(0.25, 0.5, abs(fract(ra) - 0.5))); } diffuseColor.rgb = c; }`,
       // (its own lamp shines on its teeth and into its mouth)
-      fragEmissive: `{ float d = distance(vObj, vec3(${LURE.map((x) => x.toFixed(3)).join(', ')})); vec3 l = normalize(vec3(${LURE.map((x) => x.toFixed(3)).join(', ')}) - vObj); totalEmissiveRadiance += (vec3(0.1, 0.75, 0.62) * (diffuseColor.rgb + 0.06) * 1.5 / (0.35 + d * d * 1.6) + vec3(0.02, 0.07, 0.08) * softEdge(vWNrm, vWPos, 2.0)) * (1.0 + 2.5 * vFlash); }`,
+      fragEmissive: `{ float d = distance(vObj, vec3(${LURE.map((x) => x.toFixed(3)).join(', ')})); vec3 l = normalize(vec3(${LURE.map((x) => x.toFixed(3)).join(', ')}) - vObj); totalEmissiveRadiance += (vec3(0.1, 0.75, 0.62) * (diffuseColor.rgb + 0.06) * (vK > 1.5 && vK < 2.5 ? 0.35 : 1.5) / (0.35 + d * d * 1.6) + vec3(0.02, 0.07, 0.08) * softEdge(vWNrm, vWPos, 2.0) * (vK > 1.5 && vK < 2.5 ? 0.3 : 1.0)) * (1.0 + 2.5 * vFlash); }`,
     });
     const geo = anglerGeo(), bulbGeo = new THREE.SphereGeometry(0.1, 12, 8), bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 1.7, 1.45) });
     this.flash = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); geo.setAttribute('aFlash', this.flash);
