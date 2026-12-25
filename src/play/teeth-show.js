@@ -53,7 +53,7 @@ export class ToothShow {
   open(x, y, z, yaw, list) {
     this.at = _v.set(x, y, z).clone(); this.yaw = yaw; this.group.position.set(x, y, z); this.group.rotation.set(0.1, yaw, 0); this.group.visible = true; this.group.updateMatrixWorld(true); this.on = true; this.e = 0; this.hop = -9; this.jolt = 0; this.r = mulberry32(5);
     // (the smaller first, whoever has it, and it lies on the left)
-    this.list = list; const two = list.length > 1; list.forEach((o, i) => { o.x = two ? (i ? 1 : -1) * 4.75 * INCH : 4.75 * INCH; o.from = K.show[two ? i + 1 : 2]; o.turn = two && !i ? 0.85 : 1.7; o.down = o.from + o.turn + 0.22; o.landed = false; const e = this.tags[i], q = e.children; e.className = 'teeth-tag'; e.style.setProperty('--c', o.color); q[0].textContent = o.name; q[1].textContent = o.none ? 'Nothing' : `${o.size} in`; q[2].textContent = o.none ? 'Not one tooth' : o.kind; });
+    this.list = list; const two = list.length > 1; list.forEach((o, i) => { o.x = two ? (i ? 1 : -1) * 4.75 * INCH : 4.75 * INCH; o.from = K.show[two ? i + 1 : 2]; o.turn = K.turn[two && !i ? 0 : 1]; o.down = o.from + o.turn + 0.22; o.landed = false; const e = this.tags[i], q = e.children; e.className = 'teeth-tag'; e.style.setProperty('--c', o.color); q[0].textContent = o.name; q[1].textContent = o.none ? 'Nothing' : `${o.size} in`; q[2].textContent = o.none ? 'Not one tooth' : o.kind; });
     for (let i = list.length; i < 2; i++) this.tags[i].className = 'teeth-tag';
   }
   close() { this.on = false; this.group.visible = false; for (const e of this.tags) e.className = 'teeth-tag'; }

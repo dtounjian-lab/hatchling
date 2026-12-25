@@ -55,7 +55,7 @@ export class ToothGame {
     const box = document.getElementById('hud') || document.body, el = (c, h) => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; box.appendChild(d); return d; };
     this.lastEl = el('teeth-last', '<b></b><small></small>'); this.digEl = el('teeth-dig', '<i><u></u></i><span></span>'); this.gotEl = el('teeth-got', '<b></b><span></span>');
     this.live = false; this.end = null; this.dugBy = [];
-    this.lens = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, lambda: 5, follow: 8 }; this.mid = new THREE.Vector3();
+    this.lens = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, lambda: 5, follow: 8 }; this.mid = new THREE.Vector3(); this.homes = new Map(); this.digLens = null;
   }
   get solo() { return !this.play.pair; }
   // (the whole length of this round: whoever is left alone in the middle of one plays it to its end)
@@ -67,15 +67,15 @@ export class ToothGame {
     const { play, game: G, B } = this, P = play.P, r = play.random(1), solo = this.solo;
     this.items = layOut(play.random(2)); B.r = play.random(3); B.reset(this.items, solo); this.len = B.time;
     this.t = -9; this.heard = 0; this.live = true; this.end = null; this.dugBy = []; this.stats = { up: [0, 0], toss: [0, 0], swaps: 0, late: 0, ray: 0 }; this.partial = false; this.sayT = 0;
-    this.my = { dig: -1, since: 0, dash: null, was: 0, tapT: 0, first: true, lit: false, lensT: 0, idle: 0, digT: 0, puffT: 0 }; this.known = [null, null]; this.seen = 0; this.spin = 0; this.lastN = null; this.lateSaid = false; this.gotT = 0; this.rayT = -1; this.quietK = 0; this.lensK = 1; this.sndT = [0, 0]; this.asked = 0;
+    this.my = { dig: -1, since: 0, dash: null, was: 0, tapT: 0, first: true, lit: false, lensT: 0, swapT: 0, idle: 0, digT: 0, puffT: 0 }; this.known = [null, null]; this.seen = 0; this.spin = 0; this.lastN = null; this.lateSaid = false; this.gotT = 0; this.rayT = -1; this.quietK = 0; this.lensK = 1; this.sndT = [0, 0]; this.asked = 0;
     const flip = !solo && r() < 0.5 ? 1 : 0, s = play.me, a = solo ? 2.6 : (s ^ flip ? Math.PI / 2 : -Math.PI / 2) + 0.3, d = solo ? 7 : K.apart, x = K.at[0] + Math.sin(a) * d, z = K.at[1] + Math.cos(a) * d;
     P.placeAt(_a.set(x, this.Y(x, z) + 3.1, z), a + Math.PI, 'swim'); P.control = false; P.auto = { ...NONE }; P.canBreach = false; P.dashRest = K.dashRest; P.digging = false; P.aimPitch = P.pitch = -0.2;
-    G.lookFree = true; this.bed.show(true); this.bed.clear(); this.silt.clear(); this.ring.show(1); this.show.close(); this.pool.hide(); this.glints.hide(); for (const o of this.toss) o.on = false; for (const f of this.fly) f.on = false; for (const h of this.held) h.visible = false; if (this.ray) this.ray.mesh.visible = false;
+    this.noFish(24); G.lookFree = true; this.bed.show(true); this.bed.clear(); this.silt.clear(); this.ring.show(1); this.show.close(); this.pool.hide(); this.glints.hide(); for (const o of this.toss) o.on = false; for (const f of this.fly) f.on = false; for (const h of this.held) h.visible = false; if (this.ray) this.ray.mesh.visible = false;
     this.lastEl.className = 'teeth-last'; this.digEl.className = 'teeth-dig'; this.gotEl.className = 'teeth-got'; this.bot = null; this.hud();
   }
   start() { const P = this.play.P; this.game.lookFree = false; P.control = true; this.my.idle = 0; }
   stop() {
-    if (!this.live) return; const { game: G } = this, P = this.play.P; this.live = false; this.end = null;
+    if (!this.live) return; const { game: G } = this, P = this.play.P; this.live = false; this.end = null; this.fishHome();
     if (!this.world) this.bed.show(false); this.bed.clear(); this.silt.clear(); this.ring.show(0); this.show.close(); this.pool.hide(); this.glints.hide(); for (const h of this.held) { h.visible = false; G.scene.add(h); } if (this.ray) this.ray.mesh.visible = false;
     this.lastEl.className = 'teeth-last'; this.digEl.className = 'teeth-dig'; this.gotEl.className = 'teeth-got'; document.body.classList.remove('teeth-over', 'teeth-lit', 'teeth-late', 'teeth-card', 'teeth-two'); this.lensOff();
     P.digging = false; P.control = true; P.auto = { ...NONE }; P.canBreach = true; P.roll = 0; P.spinT = 0; G.lookFree = false;
@@ -87,6 +87,17 @@ export class ToothGame {
     this.B.alone(was); this.known = [null, null]; this.partial = true; this.held[1].visible = false; this.my.dash = null; this.heard = this.B.q; this.play.pin(0, null); this.len = Math.max(this.len, 0); document.body.classList.remove('teeth-lit', 'teeth-late'); this.lastEl.classList.remove('on');
   }
 
+  // a school of fish between the lens and the slate spoils the picture: before a round, while it is still dark, and at the cut to the slate the
+  // schools are put aside, and afterwards they have their homes back. (A sleeping school takes its fish along when its middle was moved)
+  noFish(R) {
+    const F = this.game.fish; if (!F || !F.schools) return; const [x, z] = K.at; for (const s of F.schools) {
+      if (!s.f || s.code !== 0 || s.box || s.route === 'loop') continue; const away = R + Math.min(12, s.ext || 4); let hit = false; const out = (p) => { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1; if (d < away) { p.x = x + (dx / d) * away; p.z = z + (dz / d) * away; } return d < away; };
+      _a.copy(s.anchor); if (out(_a)) { hit = true; if (!s.asleep) { s.asleep = true; s.last.copy(s.anchor); } s.anchor.copy(_a); s.target.copy(_a); s.centroid.copy(_a); }
+      _a.copy(s.center); if (out(_a)) { hit = true; if (!this.homes.has(s)) this.homes.set(s, s.center.clone()); s.center.copy(_a); } if (hit) s.wait = 6;
+    }
+  }
+  fishHome() { for (const [s, c] of this.homes) s.center.copy(c); this.homes.clear(); }
+
   // ---------------------------------------------------------------- every frame
   update(dt, t) {
     if (!this.live) return; const { play, game: G, B } = this, P = play.P, run = play.phase === 'run'; this.dt = dt; this.t = t;
@@ -97,7 +108,8 @@ export class ToothGame {
     if (h > K.roof) P.vel.y -= (h - K.roof) * 24 * dt; if (h < K.floor) { P.vel.y += (K.floor - h) * 24 * dt; if (h < 0.35) P.pos.y = floor + 0.35; }
     if (run) this.play1(dt, t, floor);
     // ---- while she digs the lens goes round to her side: what comes up is in front of it, and whoever comes from behind is not
-    if (this.my.dig >= 0) this.my.lensT = 0.1; else this.my.lensT -= dt; if (this.my.lensT > 0 && G.rig.override !== this.lens) G.rig.override = this.lens; else if (this.my.lensT <= 0) this.lensOff();
+    this.my.swapT -= dt; if (this.my.dig >= 0 && this.my.swapT <= 0 && this.digLens) { this.lensAt(...this.digLens); this.digLens = null; }
+    if (this.my.dig >= 0) this.my.lensT = Math.max(0.1, this.my.swapT); else this.my.lensT -= dt; if (this.my.lensT > 0 && G.rig.override !== this.lens) G.rig.override = this.lens; else if (this.my.lensT <= 0) this.lensOff();
     if (run && play.lead && t >= this.T) this.finish();
     this.draw(dt); this.hud(dt); this.sounds(dt, t);
     G.rig.distScale = this.lensK = damp(this.lensK, 0.95, 3.5, dt);
@@ -105,7 +117,7 @@ export class ToothGame {
   lensOff() { if (this.game.rig.override === this.lens) this.game.rig.override = null; }
   lensAt(x, y, z, yaw) { const [r, b, u] = K.lens, s = Math.sin(yaw), c = Math.cos(yaw), L = this.lens; L.pos.set(x - c * r - s * b, 0, z + s * r - c * b); L.pos.y = Math.max(y + u, this.Y(L.pos.x, L.pos.z) + 0.7); L.look.set(x - s * 0.35, y + 0.75, z - c * 0.35); this.lensYaw = Math.atan2(L.pos.x - x, L.pos.z - z); L.lambda = 5; L.follow = 8; }
   // (a swap is seen from the side in both windows, with the two of them left and right: nobody misses who got what)
-  lensBoth(P, Q) { const [d, u, t] = K.both, L = this.lens, m = this.mid.copy(P.pos).add(Q.pos).multiplyScalar(0.5), c = this.game.camera.position; let x = Q.pos.z - P.pos.z, z = P.pos.x - Q.pos.x; const l = Math.hypot(x, z) || 1; x /= l; z /= l; if (x * (c.x - m.x) + z * (c.z - m.z) < 0) { x = -x; z = -z; } L.pos.set(m.x + x * d, 0, m.z + z * d); L.pos.y = Math.max(m.y + u, this.Y(L.pos.x, L.pos.z) + 0.9); L.look.copy(m); L.look.y += 0.65; L.lambda = 10; L.follow = 13; this.my.lensT = t; }
+  lensBoth(P, Q) { const [d, u, t] = K.both, L = this.lens, m = this.mid.copy(P.pos).add(Q.pos).multiplyScalar(0.5), c = this.game.camera.position; let x = Q.pos.z - P.pos.z, z = P.pos.x - Q.pos.x; const l = Math.hypot(x, z) || 1; x /= l; z /= l; if (x * (c.x - m.x) + z * (c.z - m.z) < 0) { x = -x; z = -z; } L.pos.set(m.x + x * d, 0, m.z + z * d); L.pos.y = Math.max(m.y + u, this.Y(L.pos.x, L.pos.z) + 0.9); L.look.copy(m); L.look.y += 0.65; L.lambda = 10; L.follow = 13; this.my.lensT = this.my.swapT = t; }
   // what her keys do
   play1(dt, t, floor) {
     const { play, game: G, B, my } = this, P = play.P, I = G.input, me = play.me, Q = play.other, A = G.audio, quiet = B.quiet(t), stunned = t < B.stun[me] || this.spin > 0; this.spin = Math.max(0, this.spin - dt);
@@ -117,7 +129,7 @@ export class ToothGame {
         const [x, z] = B.sites[o.site], y = this.Y(x, z), yaw = P.yaw, wx = x - Math.sin(yaw) * 1.0, wz = z - Math.cos(yaw) * 1.0; my.digT += dt;
         P.vel.multiplyScalar(Math.exp(-7 * dt)); P.pos.x = damp(P.pos.x, wx, 4, dt); P.pos.z = damp(P.pos.z, wz, 4, dt); P.pos.y = damp(P.pos.y, y + 1.0, 4, dt); const e = wrapAngle(Math.atan2(x - P.pos.x, z - P.pos.z) - yaw); if (Math.hypot(x - P.pos.x, z - P.pos.z) > 0.5) { P.yaw += e * Math.min(1, 3 * dt); P.aimYaw = P.yaw; } P.aimPitch = damp(P.aimPitch, -0.5, 5, dt); P.pitch = damp(P.pitch, -0.42, 5, dt);
       }
-    } else if (I.down('KeyE') && slot && !quiet && !stunned && slot.by < 0) { { const [hx, hz] = B.sites[slot.site]; this.lensAt(hx, this.Y(hx, hz), hz, P.yaw); } my.dig = near; my.item = slot.item; my.since = t; my.digT = 0; my.first = false; P.digging = true; P.control = false; P.auto = { ...NONE }; if (play.lead) B.dig(me, near, t); else play.send('dig', [near, slot.item]); }
+    } else if (I.down('KeyE') && slot && !quiet && !stunned && slot.by < 0) { { const [hx, hz] = B.sites[slot.site]; this.digLens = [hx, this.Y(hx, hz), hz, P.yaw]; } my.dig = near; my.item = slot.item; my.since = t; my.digT = 0; my.first = false; P.digging = true; P.control = false; P.auto = { ...NONE }; if (play.lead) B.dig(me, near, t); else play.send('dig', [near, slot.item]); }
     if (I.tap('KeyE') && my.dig < 0 && !stunned && my.tapT <= 0) { my.tapT = 0.7; const why = quiet ? 'Too late to dig. Go and swap' : slot && slot.by >= 0 ? `${foe} is on that one` : n.why === 'high' ? 'Go lower, right down to it' : 'Nothing here. Look for a glint'; this.no(why); }
     // ---- a dash, and whoever is in its way
     const T = this.T; if (Q && !this.solo) {
@@ -266,19 +278,19 @@ export class ToothGame {
   }
   finale(dt) {
     document.body.classList.toggle('teeth-card', this.play.cardUp && !!this.end.up); document.body.classList.toggle('teeth-two', !this.solo);
-    const { play, game: G, end: E, bed } = this, P = play.P, me = play.me, CUT = K.show[0]; E.t += dt; if (E.t < CUT * 0.75) { P.vel.multiplyScalar(Math.exp(-3 * dt)); return; }
+    const { play, game: G, end: E, bed } = this, P = play.P, me = play.me, CUT = K.show[0], I = G.input; E.t += dt; if (E.t > 0.6 && !play.cardUp && (I.tap('KeyR') || I.tap('Enter'))) play.endT = 99; if (E.t < CUT * 0.75) { P.vel.multiplyScalar(Math.exp(-3 * dt)); return; }
     if (!E.up) {
-      E.up = true; document.body.classList.add('teeth-over'); this.silt.clear(); for (const q of this.toss) q.on = false; for (const f of this.fly) f.on = false; this.held.forEach((h) => (h.visible = false));
+      E.up = true; this.noFish(15); document.body.classList.add('teeth-over'); this.silt.clear(); for (const q of this.toss) q.on = false; for (const f of this.fly) f.on = false; this.held.forEach((h) => (h.visible = false));
       const [x, z] = K.at; let y = -1e9; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) y = Math.max(y, this.Y(x + i, z + j)); const R = E.res, one = (s) => { const c = R.c[s]; return c ? { k: c[0], inch: c[1], tint: c[2], size: inches(c[1]), kind: KINDS[c[0]].name, name: play.name(s), color: play.tint(s), s } : { none: true, inch: 0, name: play.name(s), color: play.tint(s), s }; };
       const w = this.solo && this.was[0], L = this.solo ? [{ ...one(0), name: 'This time' }, ...(w ? [{ k: w.k, inch: w.v, tint: w.n, size: inches(w.v), kind: KINDS[w.k].name, name: 'Your biggest', color: '#fff', s: 1 }] : [])] : [one(0), one(1)]; L.sort((a, b) => a.inch - b.inch); this.show.open(x, y + 0.02, z, 0.35, L); E.list = L;
     }
     // the two of them look on from behind it
     const L = E.list, i = this.solo ? 1 : L.findIndex((o) => o.s === me), t = G.time; this.show.seat(i, 2, _a); P.mode = 'swim'; P.pos.copy(_a); P.pos.y += 0.05 * Math.sin(t * 1.3 + me); P.vel.set(0, 0, 0); const yaw = Math.atan2(K.at[0] - _a.x, K.at[1] - _a.z); P.yaw = P.aimYaw = yaw + 0.05 * Math.sin(t * 0.6 + me * 2); P.pitch = P.aimPitch = -0.3; P.roll = 0.04 * Math.sin(t + me); P.canBreach = false; P.visible = true;
-    const last = L[L.length - 1]; if (!E.snapped && E.t > K.show[2] + 3.0) { E.snapped = true; play.snap(last.none ? 'Not one tooth between us' : `${last.kind}, ${last.size} inches${this.solo ? '' : `. ${last.name}'s`}`); }
+    const last = L[L.length - 1]; if (!E.snapped && E.t > CUT * 0.75 + K.show[2] + K.turn[1] + 0.6) { E.snapped = true; play.snap(last.none ? 'Not one tooth between us' : `${last.kind}, ${last.size} inches${this.solo ? '' : `. ${last.name}'s`}`); }
   }
   showSound(k, v, at) {
     const A = this.game.audio, r = clamp(v / 3, 0.12, 1.6), E = this.end; if (k === 'land') { this.silt.puff(at.x, at.y, at.z, 3 + Math.round(r * 5), 0.25 + 0.35 * r); if (v > 3) this.game.rig.shake(0.3); }
-    if (!A.ready) return; if (k === 'turn') { A.tone(A.now, 'sine', 420, 760, 0.7, 0.07); if (E.list.length > 1 && v === E.list[1].inch) for (let i = 0; i < 9; i++) A.noiseHit(A.now + i * 0.17, 0.07, 'bandpass', 240, 180, 0.13 + i * 0.014, 1.2); } else if (k === 'none') { A.tone(A.now, 'triangle', 300, 170, 0.4, 0.22); } else { A.tone(A.now, 'triangle', 900 - 480 * Math.min(1, r), 300, 0.07, 0.3); A.thud(0.25 + r * 0.7); const big = !E.list[1] || v === E.list[1].inch; if (big) [60, 64, 67, 72].forEach((n, i) => A.pluck(A.now + 0.15 + i * 0.07, 440 * 2 ** ((n - 69) / 12), 0.25)); }
+    if (!A.ready) return; if (k === 'turn') { A.tone(A.now, 'sine', 420, 760, 0.7, 0.07); if (E.list.length > 1 && v === E.list[1].inch) for (let i = 0; i < 9; i++) A.noiseHit(A.now + i * 0.115, 0.07, 'bandpass', 240, 180, 0.13 + i * 0.014, 1.2); } else if (k === 'none') { A.tone(A.now, 'triangle', 300, 170, 0.4, 0.22); } else { A.tone(A.now, 'triangle', 900 - 480 * Math.min(1, r), 300, 0.07, 0.3); A.thud(0.25 + r * 0.7); const big = !E.list[1] || v === E.list[1].inch; if (big) [60, 64, 67, 72].forEach((n, i) => A.pluck(A.now + 0.15 + i * 0.07, 440 * 2 ** ((n - 69) / 12), 0.25)); }
   }
   card(res) {
     const { play, game: G } = this, F = G.treasures, side = res.win === 0 || res.win === 1 ? res.win : 0, c = res.c[side], find = c && F.def('tooth_' + KINDS[c[0]].id) ? 'tooth_' + KINDS[c[0]].id : c ? undefined : null, sz = (x) => (x ? `${inches(x[1])} in` : 'None'), b = this.best || [], best = (s) => (b[s] ? `${inches(b[s].v)} in` : 'None');
