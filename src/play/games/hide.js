@@ -50,7 +50,7 @@ canvas.hide-dizzy { animation: hide-dizzy 1.5s ease-in-out; }
 
 export class HideSeek {
   static meta = {
-    id: 'hide', name: 'Hide and seek', short: 'Become a coral, hold still',
+    id: 'hide', name: 'Hide and seek', tab: 'Hide', short: 'Become a coral, hold still',
     line: 'Hide as a coral and try not to giggle. Seeking? Watch for bubbles',
     solo: 'Three octopuses are pretending to be coral. Watch for bubbles',
     keys: '<b>E</b> become a thing, or tap one',
