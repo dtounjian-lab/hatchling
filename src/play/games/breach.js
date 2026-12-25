@@ -1,7 +1,7 @@
 // Breach contest: down through a ring, up through the surface, and as many flips as will fit before the water comes
 // back. Three pelicans on a channel marker judge it, each one thing: how high, how many turns, how clean she went in.
 // The other turtle floats in the front row and has to hold up a score before the birds show theirs. As mean as she
-// likes, but further than three from their average and she is caught: her score is thrown out and the leaper is paid.
+// likes, but further than four from their average and she is caught: her score is thrown out and the leaper is paid.
 //
 // Who decides what. The leaper's own window flies her and measures the leap; the watcher's own window says what she
 // voted, what she called and whether her mullet hit. The lead only says when the boards turn and whose turn it is
@@ -43,26 +43,32 @@ function words(L) {
   return s[0].toUpperCase() + s.slice(1);
 }
 
+// how much water flies as she goes in (0: hardly a drop, 1.55: flat on her belly), and what that sounds like
+const flatIn = (L) => L[KIND] === BELLY || L[KIND] === BACK;
+const waterOf = (L) => (flatIn(L) ? 1.55 : L[KIND] === TAIL ? 0.85 : lerp(0.05, 0.75, smoothstep(12, T.flop[0], L[OFF])));
+const soundOf = (L) => (flatIn(L) ? 'slap' : waterOf(L) < 0.25 ? 'plip' : 'splash');
+
 // The three birds: each gives 1 to 10 for one thing
 export function pelicans(L, call) {
   if (L[KIND] === NONE) return [0, 0, 0];
   const h = Math.round(clamp(1 + 9 * (L[H] - T.high[0]) / (T.high[1] - T.high[0]), 1, 10));
-  const f = T.turns[Math.min(3, L[FL])];
+  const f = T.turns[Math.min(4, L[FL])];
   let e = Math.round(clamp(10 - 9 * (L[OFF] - T.clean) / (T.flat - T.clean), 1, 10));
   if (call && call.flop && call.ok(L)) e = 10; // (she was asked to)
   return [h, f, e];
 }
 // Everything about a leap's points. vote: 1 to 10, or 0 when nobody (or nobody awake) held one up
 export function judge(L, vote, { call = null, seen = false, pair = true } = {}) {
-  const P = pelicans(L, call), sum = P[0] + P[1] + P[2], avg = sum / 3, r = { P, sum, avg, vote, how: 'alone', fourth: 0, wet: 0, mult: 1, seen: false, called: false, pts: 0 };
+  const P = pelicans(L, call), sum = P[0] + P[1] + P[2], avg = sum / 3, r = { P, sum, avg, vote, how: 'alone', fourth: 0, wet: 0, four: 0, mult: 1, seen: false, called: false, pts: 0 };
   if (L[KIND] === NONE) { r.how = 'none'; return r; }
   if (pair) {
     const gap = vote - avg;
-    if (!vote) { r.how = 'dozed'; r.fourth = Math.round(avg); } else if (gap < -T.near - 1e-6) { r.how = 'robbed'; r.fourth = Math.round(avg) + Math.round(-gap); } else if (gap > T.near + 1e-6) { r.how = 'bribe'; r.fourth = Math.round(avg); } else { r.how = 'fair'; r.fourth = vote; }
+    if (!vote) { r.how = 'dozed'; r.fourth = Math.round(avg); } else if (gap < -T.near - 1e-6) { r.how = 'robbed'; r.fourth = Math.min(T.most, Math.round(avg) + Math.round(-gap)); } else if (gap > T.near + 1e-6) { r.how = 'bribe'; r.fourth = Math.round(avg); } else { r.how = 'fair'; r.fourth = vote; }
   }
   if (L[WET]) r.wet = T.soak;
+  if (L[FL] >= 4 && L[KIND] === CLEAN) r.four = T.four;
   if (call && call.ok(L)) { r.called = true; r.mult = 2; } else if (seen) { r.seen = true; r.mult = 0.5; }
-  r.pts = Math.ceil((sum + r.fourth + r.wet) * r.mult);
+  r.pts = Math.ceil((sum + r.fourth + r.wet + r.four) * r.mult);
   return r;
 }
 
@@ -72,6 +78,7 @@ body[data-game="breach"] .play-call { text-shadow: 0 1px 3px rgba(0,22,36,0.55),
 body.breach-show .play-call { top: 8.6vh; }
 .breach-ui { position: absolute; inset: 0; pointer-events: none; }
 .breach-hint { padding: 7px 16px; border-radius: 22px; background: rgba(5,24,34,0.42); }
+.breach-hint.now { padding: 9px 20px; font-size: 1.22em; color: #12304a; background: rgba(244,230,189,0.95); } .breach-hint.now b { color: #12304a; border-color: rgba(18,48,74,0.4); }
 .breach-chip { position: absolute; left: 50%; top: 66px; transform: translateX(-50%); padding: 5px 15px; border-radius: 20px; font-size: 14.5px; color: #fff; background: rgba(5,24,34,0.5); white-space: nowrap; opacity: 0; transition: opacity 0.25s; }
 .breach-chip.show { opacity: 1; } .breach-chip b { font-weight: 500; color: var(--moon); }
 .breach-count { position: absolute; left: 21%; top: 25vh; transform: translateX(-50%); font: 400 clamp(46px, 5.6vw, 78px)/1 var(--display); color: var(--moon); text-shadow: 0 2px 22px rgba(0,22,36,0.6); opacity: 0; }
@@ -79,7 +86,7 @@ body.breach-show .play-call { top: 8.6vh; }
 @keyframes breach-count { 0% { opacity: 0; transform: translateX(-50%) scale(0.5); } 16%, 66% { opacity: 1; transform: translateX(-50%) scale(1); } 100% { opacity: 0; transform: translateX(-50%) scale(1); } }
 .breach-row { position: absolute; left: 50%; bottom: 128px; transform: translate(-50%, 14px); text-align: center; opacity: 0; transition: opacity 0.2s, transform 0.2s; }
 .breach-row.show { opacity: 1; transform: translate(-50%, 0); }
-.breach-row b { display: inline-block; padding: 1px 9px; margin: 0 5px 0 2px; border-radius: 6px; font-weight: 500; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.14); } .breach-row .breach-calls b { padding: 0; margin: 0 0 4px; border: 0; background: none; } .breach-row em { font-style: normal; } .breach-row.sent em { display: none; }
+.breach-row b { display: inline-block; padding: 1px 9px; margin: 0 5px 0 2px; border-radius: 6px; font-weight: 500; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.14); } .breach-row .breach-calls b { padding: 0; margin: 0 0 4px; border: 0; background: none; } .breach-row em { font-style: normal; } .breach-row p + p { margin-top: -2px; } .breach-row.sent em { display: none; }
 .breach-row p { margin: 0 0 14px; font-size: 16px; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,0.75); white-space: nowrap; }
 .breach-nums { --c: #fff; display: flex; justify-content: center; gap: 7px; }
 .breach-nums i { display: block; width: 45px; height: 52px; border-radius: 7px; font: normal 400 29px/52px var(--display); color: #12304a; background: linear-gradient(#f2ead6, #ddd2b8); box-shadow: 0 5px 14px rgba(0,16,26,0.4); transition: transform 0.12s, opacity 0.2s; }
@@ -88,7 +95,7 @@ body.breach-show .play-call { top: 8.6vh; }
 .breach-time { width: 200px; height: 4px; margin: 12px auto 0; border-radius: 3px; background: rgba(255,255,255,0.22); overflow: hidden; } .breach-time u { display: block; height: 100%; background: #fff; transform-origin: left; }
 .breach-calls { display: flex; justify-content: center; gap: 12px; }
 .breach-calls span { min-width: 158px; padding: 13px 18px 14px; border-radius: 11px; font: 400 22px/1.15 var(--display); color: #12304a; background: linear-gradient(#f2ead6, #ddd2b8); box-shadow: 0 6px 18px rgba(0,16,26,0.4); white-space: nowrap; }
-.breach-calls span b { display: block; margin-bottom: 4px; font: 500 14px/1.2 var(--ui); color: rgba(18,48,74,0.7); }
+.breach-row.theirs .breach-calls span { opacity: 0.8; } .breach-row.theirs .breach-calls b { display: none; } .breach-calls span b { display: block; margin-bottom: 4px; font: 500 14px/1.2 var(--ui); color: rgba(18,48,74,0.7); }
 .breach-sum { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 9px; opacity: 0; transition: opacity 0.2s; }
 .breach-sum.show { opacity: 1; }
 .breach-sum div { --c: #fff; min-width: 74px; padding: 7px 12px 8px; border-radius: 12px; text-align: center; background: rgba(5,24,34,0.56); opacity: 0; transform: translateY(12px); }
@@ -124,9 +131,9 @@ export class BreachContest {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     this.ui = el('breach-ui');
     this.chip = el('breach-chip');
-    this.row = el('breach-row', `<p><span class="breach-hint">Hold up a score <em>&nbsp; <b>E</b> Send a mullet</em></span></p><div class="breach-nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<i>${n}</i>`).join('')}</div><div class="breach-time"><u></u></div>`);
+    this.row = el('breach-row', `<p><em class="breach-hint"><b>E</b> Send a mullet</em></p><p><span class="breach-hint">Hold up a score. Too mean and the birds throw it out</span></p><div class="breach-nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<i>${n}</i>`).join('')}</div><div class="breach-time"><u></u></div>`);
     this.calls = el('breach-row', '<p><span class="breach-hint">Call the last leap. It counts double</span></p><div class="breach-calls"><span></span><span></span><span></span></div><div class="breach-time"><u></u></div>');
-    this.sum = el('breach-sum', '<div></div>'.repeat(6));
+    this.sum = el('breach-sum', '<div></div>'.repeat(7));
     this.count = el('breach-count'); // (the flips, said beside her and not across her)
     this.ui.append(this.count, this.chip, this.row, this.calls, this.sum);
     (document.getElementById('hud') || document.body).appendChild(this.ui);
@@ -151,7 +158,7 @@ export class BreachContest {
     this.tot = [0, 0]; this.shown = [0, 0]; this.done = [[], []]; this.res = [[], []];
     this.stat = [0, 1].map(() => ({ rob: 0, wet: 0, flop: 0, neat: 0, hit: 0, bonk: 0, high: 0, turns: 0, doze: 0, bribe: 0 }));
     for (const r of this.rec) r.n = 0;
-    this.F = null; this.started = false; this.replayT = -1;
+    this.F = null; this.started = false; this.replayT = -1; this.tipped = this.told = false; this.blinkT = 0;
     if (!G.stats.breaches) G.stats.breaches = 1; // (the first breach of a day has a word of its own; not in here)
     this.ownKeys = true;
     this.set.show(true);
@@ -167,20 +174,20 @@ export class BreachContest {
   // a turn begins, in either window
   begin(i, at, quiet = false) {
     const { play, game: G } = this, P = play.P;
-    this.S = { i, at, show: false, call: -1, vote: 0, leap: null, ring: false, up: 0, down: 0, r: null, fish: 0, flips: 0, said: 0 };
+    this.S = { i, at, d0: at, ringT: 0, again: false, show: false, call: -1, vote: 0, leap: null, ring: false, up: 0, down: 0, r: null, fish: 0, flips: 0, said: 0 };
     const S = this.S, set = this.set;
+    if (this.last && play.pair && !quiet) S.d0 = -1; // (her clock stands still until her last leap has been called)
+    this.unblink(); G.lookFree = false; this.topT = 0; this.out = false; this.ringSide = null;
     this.slide = 0; this.air = null; this.landing = null; this.lookAt = null; this.waterK = 0;
     set.pop = 0; set.ringK = 1; set.lineA = 1; set.lineB = 0.35; set.hideBoards(); set.mood('watch');
     if (set.fly) { set.fly = null; set.fish.mesh.visible = false; }
     this.clearUI(); document.body.classList.remove('breach-show');
     for (const n of this.row.querySelectorAll('i')) n.classList.remove('on'); this.row.querySelector('.breach-nums').classList.remove('set');
     this.calls.querySelectorAll('.breach-calls span').forEach((c, n) => { c.innerHTML = `<b>${n + 1}</b>${CALLS[this.offer[this.leaper][n]].t}`; });
+    this.calls.classList.toggle('theirs', this.mine); this.calls.querySelector('.breach-hint').textContent = this.mine ? `${play.name(1 - this.leaper)} is choosing your last leap. It counts double` : 'Call the last leap. It counts double';
     P.airHook = this.fly; P.dashRest = 99; P.dashCD = 99; P.canBreach = false; P.slowT = 0; P.auto = { forward: false }; P.spinT = 0;
     if (this.mine) {
-      const y = T.start[1];
-      P.placeAt(_v.set(this.c.x + T.start[0], y, this.c.z), HALF, 'swim');
-      P.aimPitch = P.pitch = -0.35; P.vel.set(3, -0.6, 0); P.control = true; P.roll = 0;
-      this.cutT = 0.12; G.rig.override = null; G.rig.blend = 0; G.rig.lensUnder = true; G.rig.sideT = 9; G.rig.snap(P); G.rig.fov = 60;
+      this.toStart(P);
     } else {
       const s = this.seatAt(_v);
       P.placeAt(s, this.poolYaw(s), 'swim'); P.control = false; P.pitch = P.aimPitch = 0.1;
@@ -194,17 +201,39 @@ export class BreachContest {
     this.chips();
   }
 
+  // at the top of the line of light. (W may still be down from the last score: it says nothing until it is let go once, or she steers)
+  toStart(P) {
+    const R = this.game.rig;
+    P.placeAt(_v.set(this.c.x + T.start[0], T.start[1], this.c.z), HALF, 'swim');
+    P.aimPitch = P.pitch = T.aim; P.vel.set(1.5, -0.5, 0); P.control = true; P.roll = 0;
+    this.latch = true; this.heldT = 0; this.topT = 0; this.ringSide = null;
+    this.cutT = 0.12; R.override = null; R.blend = 0; R.lensUnder = true; R.sideT = 9; R.snap(P); R.fov = 60;
+  }
+  // waiting to be told her last leap, or W still held: she hangs there, and may look round
+  holdStill(dt, P, wait) {
+    const I = this.game.input;
+    if (this.latch && (!I.forward || !wait && (I.left || I.right || I.rise || I.dive || Math.abs(P.aimPitch - T.aim) + Math.abs(wrapAngle(P.aimYaw - HALF)) > 0.06))) this.latch = false;
+    const still = wait || this.latch; this.game.lookFree = still;
+    if (still) { P.control = false; P.auto = { forward: false, left: I.left, right: I.right, rise: false, dive: false, back: false, dash: false }; P.vel.multiplyScalar(Math.exp(-2.5 * dt)); this.heldT += dt; } else if (!P.control) { P.control = true; P.auto = { forward: false }; }
+    return still;
+  }
+  // past the ring, under it, or up at the top without it
+  missed(P, dt) {
+    const p = this.set.ringAt, far = T.reach + T.past; this.topT = P.pos.y > -0.8 ? this.topT + dt : 0;
+    return P.pos.x > p.x + far || P.pos.y < p.y - far || Math.abs(P.pos.z - p.z) > 9 || this.topT > T.top;
+  }
+  unblink() { if (this.blinkT > 0 && !this.play.busy) this.game.ui.fade(0, 200); this.blinkT = 0; }
+
   chips() {
     const { play, S } = this; let h = '';
     if (this.last && play.pair) {
       const c = CALLS[S.call], w = play.name(1 - this.leaper);
       if (c) h = this.mine ? `${this.esc(w)} wants <b>${c.say}</b>. Double if you do it` : `You called <b>${c.say}</b>`;
-      else if (this.mine) h = `${this.esc(w)} is choosing what you do`;
     }
     if (!h && this.mine && this.done[play.me].length) h = `Again counts half: <b>${[...new Set(this.done[play.me])].map(trickName).join(', ')}</b>`;
     this.chip.innerHTML = h; this.chip.classList.toggle('show', !!h && !S.show);
   }
-  hint(h) { this.play.keyHint(h && `<span class="breach-hint">${h}</span>`); }
+  hint(h, now = false) { this.play.keyHint(h && `<span class="breach-hint${now ? ' now' : ''}">${h}</span>`); }
   esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
 
   // ---------------------------------------------------------------- every frame
@@ -221,8 +250,8 @@ export class BreachContest {
     if (play.lead && play.phase === 'run') { this.run(t); if (this.F) return; }
     // ---- the line at the top
     const me = play.me, sc = (s) => ({ v: String(this.shown[s]), hot: s === this.leaper && !S.show });
-    const left = Math.ceil(T.dive - (t - S.at)), n = this.turn ? this.turn.r + 1 : 3;
-    play.score(play.pair || !me ? sc(0) : sc(me), play.pair ? sc(1) : null, !S.show && !S.up && left <= 9 && left > 0 ? String(left) : `Leap\u00a0${n}\u00a0of\u00a03`);
+    const left = Math.ceil(S.ring ? T.grace - (t - S.ringT) : S.d0 < 0 ? 99 : T.dive - (t - S.d0)), n = this.turn ? this.turn.r + 1 : 3;
+    play.score(play.pair || !me ? sc(0) : sc(me), play.pair ? sc(1) : null, !S.show && !S.up && left <= 9 && left > 0 ? `${left}\u00a0s` : `Leap\u00a0${n}\u00a0of\u00a03`);
     this.drawSet(dt);
   }
   drawSet(dt) {
@@ -254,7 +283,19 @@ export class BreachContest {
       this.hint(this.tucked ? 'Let go of <b>Space</b> to open out' : '<b>Space</b> Tuck and spin &nbsp; <b>W</b> <b>S</b> Forward or back');
       return;
     }
-    // under water
+    // ---- under water
+    if (this.blinkT > 0) { // (round again: a blink, and she is back at the top of the line)
+      this.blinkT += dt; P.vel.multiplyScalar(Math.exp(-5 * dt)); this.hint('');
+      if (this.blinkT > 0.16) { this.toStart(P); this.unblink(); }
+      return;
+    }
+    const wait = this.last && play.pair && S.call < 0; // (her last leap is still being chosen)
+    if (this.calls.classList.toggle('show', wait)) this.calls.querySelector('u').style.transform = `scaleX(${clamp(1 - (t - S.at) / T.call, 0, 1)})`;
+    if (this.holdStill(dt, P, wait) && !S.ring) {
+      P.dashCD = 99; play.pin(0, set.ringAt, '', '#ffe2a0'); play.pin(1, null);
+      this.hint(wait ? '' : this.heldT > 0.45 ? 'Let go of <b>W</b> first, then down through the ring' : 'Down through the ring');
+      return;
+    }
     if (!S.ring) {
       P.dashCD = 99;
       // through the ring? (or near enough: nobody is sent round again for a flipper's width)
@@ -262,10 +303,13 @@ export class BreachContest {
       if ((was < 0) !== (side < 0) && _v.length() < T.reach || _v.length() < T.reach * 0.55) this.tell('ring', 0);
       play.pin(0, S.ring ? null : set.ringAt, '', '#ffe2a0');
       this.hint('Down through the ring');
+      if (!S.ring && !S.again && this.missed(P, dt)) { this.tell('again', 0); return; }
     } else {
       play.pin(0, null);
-      const upward = P.pitch > 0.75, deep = P.pos.y < -2;
-      this.hint(P.dashCD > 1 ? (deep ? 'Up and out' : '') : upward ? '<b>Shift</b> Dash' : 'Turn up');
+      // (the word comes only when it is time: a dash down in the deep is spent before she is out)
+      const up = P.pitch > 0.6 && P.vel.y > 1, y = -P.pos.y, now = up && P.dashCD <= 0 && y < T.dash + P.vel.y * 0.12 && y > 0.3;
+      if (now && !this.nowSaid) { this.nowSaid = true; this.sound('now'); } if (!up) this.nowSaid = false;
+      this.hint(now ? '<b>Shift</b> Dash' : up ? 'Up and out' : 'Turn up', now);
     }
     const w = this.body(1 - play.me);
     let seen = false; if (S.ring && play.pair && w) { _u.copy(w.pos).project(G.camera); seen = _u.z < 1 && Math.abs(_u.x) < 0.9 && Math.abs(_u.y) < 0.66; }
@@ -285,7 +329,8 @@ export class BreachContest {
     let A = this.air;
     if (!A) {
       // ---- the moment she leaves the water: what she brought up with her is what she gets
-      const sp = v.y, k = clamp((sp - T.from[0]) / (T.from[1] - T.from[0]), 0, 1);
+      // (and a dash is worth the most when it is fresh)
+      const sp = v.y, since = P.dashCD > 0 ? P.dashRest - P.dashCD : 9, k = clamp((sp - T.from[0]) / (T.from[1] - T.from[0]), 0, 1) * lerp(1, T.stale, smoothstep(T.fresh[0], T.fresh[1], since));
       const h = Math.hypot(v.x, v.z) || 1e-3, across = clamp(h * 0.75, T.across[0], T.across[1]);
       v.y = lerp(T.up[0], T.up[1], k); v.x *= across / h; v.z *= across / h;
       A = this.air = { t: 0, w: 0, rot: 0, dir: 0, y0: surfaceHeight(P.pos.x, P.pos.z, G.time), peak: 0, flips: 0, knock: 0, kick: 0, kept: -1, yaw: Math.atan2(v.x, v.z), rec: this.rec[this.turn ? this.turn.r : 0] };
@@ -294,10 +339,11 @@ export class BreachContest {
     } else v.y += (15 - T.g * lerp(T.hang, 1, smoothstep(0.8, 4.2, Math.abs(v.y)))) * dt;
     A.t += dt;
     if (!I.forward) A.fw = true; // (W is still down from swimming up here: that is not yet a word about flips)
-    const pull = I.down('Space'), back = I.back && !I.forward, fwd = I.forward && !I.back && A.fw;
+    A.daze = Math.max(0, (A.daze || 0) - dt);
+    const able = !A.daze, pull = able && I.down('Space'), back = able && I.back && !I.forward, fwd = able && I.forward && !I.back && A.fw;
     if (back) A.dir = 1; else if (fwd || !A.dir) A.dir = -1;
     let want, rate;
-    if (pull) { want = A.dir * T.tuck; rate = 13; } else if (back || fwd) { want = A.dir * T.turn; rate = 8; } else { const e = wrapAngle(Math.atan2(v.y, Math.hypot(v.x, v.z)) - P.pitch); want = clamp(e * 3.4, -T.level, T.level); rate = 9; }
+    if (pull) { want = A.dir * T.tuck; rate = 13; } else if (back || fwd) { want = A.dir * T.turn; rate = 8; } else if (!able) { want = 0; rate = 3; } else { const e = wrapAngle(Math.atan2(v.y, Math.hypot(v.x, v.z)) - P.pitch); want = clamp(e * 3.4, -T.level, T.level); rate = 9; }
     A.w = damp(A.w, want, rate, dt);
     if (A.knock > 0) { A.knock = Math.max(0, A.knock - dt * 1.6); }
     const w = A.w + A.kick * A.knock;
@@ -329,6 +375,8 @@ export class BreachContest {
       v.y = 1e-4; P.mode = 'swim'; P.canBreach = false;
     }
   }
+  // a mullet in the ribs: thrown back the way she came, and for a moment her flippers do as they like
+  struck() { const A = this.air; if (!A) return; A.knock = 1; A.kick = -(A.dir || -1) * T.mullet.kick; A.w = 0; A.daze = T.mullet.daze; this.game.rig.shake(0.35); }
   // the first frame after
   landed(dt, t) {
     const { play } = this, P = play.P, L = this.landing; this.landing = null;
@@ -380,20 +428,22 @@ export class BreachContest {
       this.calls.querySelector('u').style.transform = `scaleX(${clamp(1 - (t - S.at) / T.call, 0, 1)})`;
     }
     // ---- the mullet: one a leap
-    if (!S.fish && !S.down && set.fish && I.tap('KeyE', 'Mouse0')) this.heckle(o);
+    const aim = this.aimable(o); if (aim && I.tap('KeyE', 'Mouse0')) this.heckle(o);
     // ---- her score: from the moment there is something to score
     const voting = S.up && !S.show;
-    this.row.classList.toggle('show', !!voting); this.row.classList.toggle('sent', !!S.fish || !!S.down);
+    this.row.classList.toggle('show', !!voting); this.row.classList.toggle('sent', !!S.fish || !!S.down || !set.fish);
     if (voting) {
       for (let n = 1; n <= 10; n++) if (I.tap(`Digit${n % 10}`, `Numpad${n % 10}`)) this.tell('vote', n);
       this.row.querySelector('u').style.transform = `scaleX(${S.down ? clamp(1 - (t - S.down) / T.vote, 0, 1) : 1})`;
     }
-    this.hint(calling || voting ? '' : S.fish ? '<b>A</b> <b>D</b> Drift along the front row' : '<b>E</b> Send a mullet across the leap &nbsp; <b>A</b> <b>D</b> Drift');
+    this.hint(calling || voting ? '' : aim ? '<b>E</b> Send a mullet' : '<b>A</b> <b>D</b> Drift along the front row');
   }
+  // there is something to throw at: she is coming up, or in the air
+  aimable(o) { const S = this.S; return !!o && !S.fish && !S.down && !!this.set.fish && (o.mode === 'air' || !!S.up || S.ring && o.pos.y > -T.mullet.see && o.vel.y > 2); }
+  // (it goes for where she will be, at the height she has now: sent on the way up it flies under her, sent on the way down over her)
   heckle(o) {
-    const k = T.mullet.cross; let x = this.c.x - 1, z = this.c.z;
-    if (o) { const near = o.mode === 'air' || o.pos.y > -6; x = near ? o.pos.x + clamp(o.vel.x * k, -4, 4) : x; z = near ? o.pos.z + clamp(o.vel.z * k, -4, 4) : z; }
-    this.tell('mu', [Math.round(x * 10) / 10, Math.round(z * 10) / 10]);
+    const M = T.mullet, k = M.cross, q = (v) => Math.round(v * 10) / 10;
+    this.tell('mu', [q(o.pos.x + clamp(o.vel.x * k, -4, 4)), q(o.pos.z + clamp(o.vel.z * k, -4, 4)), q(clamp(o.pos.y, M.from, M.to))]);
   }
 
   // ---------------------------------------------------------------- word from either window (this one's own words come here too)
@@ -402,10 +452,15 @@ export class BreachContest {
     if (!this.turn) return;
     if (k === 'ring') {
       if (S.ring) return;
-      S.ring = true; set.pop = 0.001; set.lineA = 0; set.lineB = 1;
+      S.ring = true; S.ringT = this.t; set.pop = 0.001; set.lineA = 0; set.lineB = 1;
       const p = set.ringAt; for (let i = 0; i < 40; i++) { const a = Math.random() * TAU; _v.set(Math.cos(a) * T.ringR, Math.sin(a) * T.ringR, 0).applyQuaternion(set.ring.quaternion).add(p); G.particles.bubbles.spawn(_v.x, _v.y, _v.z, (_v.x - p.x) * 0.8, 0.6, (_v.z - p.z) * 0.8, 1.5, 0.11); }
       if (this.mine) { play.P.canBreach = true; play.P.dashCD = 0; }
       this.sound('ring');
+    } else if (k === 'again') {
+      if (S.again || S.ring || S.show) return;
+      S.again = true; S.d0 = this.t; this.sound('again');
+      if (this.mine) { this.blinkT = 1e-3; play.P.control = false; play.P.auto = { forward: false }; G.ui.fade(1, 120); }
+      play.say(this.mine ? 'Missed the ring. Have another go' : `${play.name(this.leaper)} missed the ring. One more go`, '', 2000);
     } else if (k === 'up') {
       if (S.up) return;
       S.up = this.t || 0.01; set.lineB = 0; set.ringK = 0;
@@ -415,9 +470,8 @@ export class BreachContest {
       if (this.mine) { this.airCam(0, true); G.rig.shake(0.12); }
     } else if (k === 'fl') { S.flips = d; this.count.textContent = COUNT[Math.min(5, d)]; this.count.classList.remove('go'); void this.count.offsetWidth; this.count.classList.add('go'); this.sound('flip', d); } else if (k === 'down') {
       if (S.leap) return;
-      S.leap = d; S.down = this.t; const kind = d[KIND], flat = kind === BELLY || kind === BACK;
-      const pow = flat ? 1.55 : kind === TAIL ? 0.85 : lerp(0.05, 0.75, smoothstep(10, T.flop[0], d[OFF]));
-      set.splash(d[X], d[Z], pow); this.sound(flat ? 'slap' : pow < 0.25 ? 'plip' : 'splash', pow);
+      S.leap = d; S.down = this.t; const kind = d[KIND], flat = flatIn(d), pow = waterOf(d);
+      set.splash(d[X], d[Z], pow); this.sound(soundOf(d), pow);
       if (flat) G.rig.shake(this.mine ? 0.5 : 0.3);
       const c = this.last && CALLS[S.call], asked = c && c.ok(d);
       play.say(words(d), !d[WET] && !asked && (flat || kind === TAIL) ? 'bad' : 'good', 2300);
@@ -428,19 +482,19 @@ export class BreachContest {
       }
       if (d[WET] === 2 || flat && Math.hypot(set.mk.x - d[X], set.mk.z - d[Z]) < 8) set.mood('soaked');
       const B = this.stat[this.leaper]; if (flat) B.flop++; if (kind === CLEAN && d[OFF] <= 20) B.neat++; B.high = Math.max(B.high, d[H]); B.turns += d[FL];
-    } else if (k === 'call') { if (S.call < 0) { S.call = d; this.calls.classList.remove('show'); this.chips(); this.sound('call'); if (this.mine) play.say(CALLS[d].t, 'good', 1500); } } else if (k === 'vote') {
+    } else if (k === 'call') { if (S.call < 0) { S.call = d; if (S.d0 < 0) S.d0 = this.t; this.calls.classList.remove('show'); this.chips(); this.sound('call'); if (this.mine) play.say(CALLS[d].t, 'good', 1500); } } else if (k === 'vote') {
       if (S.show) return;
       S.vote = d; set.hold(d, play.tint(1 - this.leaper)); this.sound('vote', d);
       if (!this.mine) { const B = this.row.querySelectorAll('i'); B.forEach((b, i) => b.classList.toggle('on', i === d - 1)); const N = this.row.querySelector('.breach-nums'); N.classList.add('set'); N.style.setProperty('--c', play.tint(me)); }
     } else if (k === 'mu') {
       if (S.fish || !set.fish) return;
       const w = this.body(1 - this.leaper); if (!w) return;
-      S.fish = 1; set.throwFish(d[0], d[1], w, T.mullet); this.sound('mullet');
+      S.fish = 1; set.throwFish(d[0], d[1], d[2], w, T.mullet); this.sound('mullet');
     } else if (k === 'hit') {
       if (S.fish !== 1) return;
       S.fish = 2; this.stat[1 - this.leaper].hit++; set.knockFish(1); this.sound('smack'); play.say(this.mine ? 'Mullet' : 'Got one', this.mine ? 'bad' : 'good', 900);
       const m = set.fish.mesh.position; G.particles.splash.burst(m, 26, 3.2, 0.7, 0.13, null, 1);
-      if (this.mine && this.air) { this.air.knock = 1; this.air.kick = (this.air.dir || -1) * T.mullet.kick; G.rig.shake(0.35); }
+      if (this.mine) this.struck();
     } else if (k === 'bonk') {
       if (S.fish !== 1) return;
       S.fish = 3; this.stat[1 - this.leaper].bonk++; if (set.fly) { set.fly.mode = 'head'; set.fly.t = 0; } this.sound('bonk');
@@ -455,8 +509,8 @@ export class BreachContest {
     if (S.show) { if (t - S.at > this.showFor()) this.next(t); return; }
     if (this.last && play.pair && S.call < 0 && t - S.at > T.call && !S.up) this.tell('call', this.offer[this.leaper][Math.floor(Math.random() * 3)]);
     if (!S.leap) {
-      const over = t - S.at;
-      if (S.up ? t - S.up > 7 : over > T.dive + (S.ring ? T.grace : 0) + (this.mine ? 0 : 0.35)) { S.leap = [0, 0, -1, 90, NONE, 0, 0, 0]; S.down = t; this.reveal(t); }
+      const late = this.mine ? 0 : 0.35;
+      if (S.up ? t - S.up > 7 : S.ring ? t - S.ringT > T.grace + late : S.d0 >= 0 && t - S.d0 > T.dive + late) { S.leap = [0, 0, -1, 90, NONE, 0, 0, 0]; S.down = t; this.reveal(t); }
       return;
     }
     const k = t - S.down;
@@ -493,6 +547,7 @@ export class BreachContest {
   reveal(t, given = null) {
     const { play, S, set } = this, who = this.leaper, P = play.P;
     if (given) { S.leap = given.leap; S.vote = given.vote; S.call = given.call; }
+    this.unblink(); this.game.lookFree = false;
     const key = trickOf(S.leap), call = play.pair ? CALLS[S.call] || null : null;
     S.r = judge(S.leap, play.pair ? S.vote : 0, { call: this.last ? call : null, seen: S.leap[KIND] !== NONE && this.done[who].includes(key), pair: play.pair });
     document.body.classList.add('breach-show'); S.show = true; S.at = given ? given.at : t; S.step = 0;
@@ -511,9 +566,9 @@ export class BreachContest {
     if (r.how !== 'none') {
       cell(0, r.P[0], 'height'); cell(1, r.P[1], 'flips'); cell(2, r.P[2], this.last && r.called && call.flop ? 'flop' : 'entry');
       if (play.pair) cell(3, r.vote || r.fourth, r.how === 'dozed' ? 'nobody voted' : play.name(1 - who), 1 - who);
-      const extra = r.how === 'robbed' ? ['+' + r.fourth, 'robbed'] : r.wet ? ['+' + r.wet, 'soaked'] : null;
-      if (extra) cell(4, extra[0], extra[1]);
-      cell(5, r.pts, play.pair ? (r.called ? 'called, double' : r.seen ? 'again, half' : this.last && call ? 'not as called' : 'points') : r.seen ? 'again, half' : `they wanted ${T.solo[this.turn.r]}`, null, 'tot');
+      const more = r.how === 'robbed' ? ['+' + r.fourth, 'robbed'] : r.how === 'bribe' ? ['+' + r.fourth, 'instead'] : null, plus = r.wet ? ['+' + r.wet, 'soaked'] : r.four ? ['+' + r.four, 'four clean'] : null;
+      if (more) cell(4, more[0], more[1]); if (plus) cell(5, plus[0], plus[1]);
+      cell(6, r.pts, play.pair ? (r.called ? 'called, double' : r.seen ? 'again, half' : this.last && call ? 'not as called' : 'points') : r.seen ? 'again, half' : `they wanted ${T.solo[this.turn.r]}`, null, 'tot');
       this.sum.classList.add('show');
     }
   }
@@ -522,7 +577,11 @@ export class BreachContest {
     this.lookAt = null;
     if (r.how === 'none') { this.turnNone = true; return; } this.turnNone = false;
     const c = this.sum.children, at = [0.3, 0.62, 0.94], step = S.step;
-    if (step < 3 && k > at[step]) { set.reveal(step, r.P[step]); c[step].classList.add('in'); this.sound('board', r.P[step]); this.game.rig.shake(0.05); S.step++; } else if (step === 3 && k > (play.pair ? 1.28 : 0.99)) {
+    if (step < 3 && k > at[step]) { set.reveal(step, r.P[step]); c[step].classList.add('in'); this.sound('board', r.P[step]); this.game.rig.shake(0.05); S.step++;
+      // (told once, as the bird who minds the height turns her board)
+      if (step === 0 && this.mine && !this.tipped && S.leap[H] < T.low && !r.called && !r.seen && r.how !== 'robbed' && r.how !== 'bribe') { this.tipped = true; play.say('Low. Dash just under the surface', '', 2500); }
+      else if (step === 1 && this.mine && !this.told && S.leap[FL] === 3 && S.leap[KIND] === CLEAN && r.how !== 'robbed' && r.how !== 'bribe') { this.told = true; play.say(`A clean fourth flip pays ${T.four} more`, '', 2300); }
+    } else if (step === 3 && k > (play.pair ? 1.28 : 0.99)) {
       S.step++;
       if (play.pair) c[3].classList.add('in');
       const w = play.name(1 - this.leaper), mine = !this.mine;
@@ -531,7 +590,7 @@ export class BreachContest {
         play.say(mine ? 'Robbery. Your score is thrown out' : `${w} was caught robbing you`, mine ? 'bad' : 'good', 2600);
       } else if (r.how === 'bribe') { c[3].classList.add('out'); set.mood('laugh'); set.toss(2.2, 2.4); this.sound('laugh'); play.say(mine ? 'Too kind. The pelicans smell a bribe' : `${w} was too kind. It does not count`, 'bad', 2600); }
     } else if (step === 4 && k > (r.how === 'robbed' || r.how === 'bribe' ? 2.05 : play.pair ? 1.55 : 1.25)) {
-      S.step++; c[4].classList.add('in'); c[5].classList.add('in'); this.shown[this.leaper] = this.tot[this.leaper]; this.sound('total', r.pts);
+      S.step++; c[4].classList.add('in'); c[5].classList.add('in'); c[6].classList.add('in'); this.shown[this.leaper] = this.tot[this.leaper]; this.sound('total', r.pts);
       if (r.how === 'robbed') { set.mood('tip', 2); if (!this.mine) this.soakT = 0.28; }
       else if (r.called) { set.mood('cheer'); this.sound('cheer'); play.say('Just as it was called. Double', 'good', 1600); }
       else if (r.seen) { set.mood('nod'); play.say('Seen that one. Half', 'bad', 1600); }
@@ -569,7 +628,7 @@ export class BreachContest {
     if (!turn) return;
     const rest = this.seq.slice(i + 1).filter((s) => s.who === 0);
     this.set.hold(0, '#fff');
-    if (turn.who === 0) { this.seq = [...this.seq.slice(0, i + 1), ...rest]; S.at = S.show ? S.at : Math.max(S.at, this.t - 4); this.chips(); return; }
+    if (turn.who === 0) { this.seq = [...this.seq.slice(0, i + 1), ...rest]; S.d0 = S.d0 < 0 ? this.t : Math.max(S.d0, this.t - 4); this.chips(); return; }
     // (it was the other one's leap: on to the next of hers, or to the end)
     this.seq = [...this.seq.slice(0, i + 1), ...rest];
     if (this.play.phase === 'run') this.next(this.t); else { this.seq = this.seq.filter((s) => s.who === 0); this.begin(0, 0, true); }
@@ -587,14 +646,19 @@ export class BreachContest {
     } else if (!this.over1) { this.over1 = true; this.opened = false; if (this.mine) { const R = this.game.rig; this.cutT = 0.12; R.override = null; R.blend = 0; R.lensUnder = true; R.sideT = 9; R.snap(P); } else this.watchCam(1, true); }
     this.play.score({ v: '0' }, this.play.pair ? { v: '0' } : null, 'Three\u00a0leaps');
   }
-  // from the front row: under the surface while there is something to see down there, and up in time for the leap
+  // from the front row: under the surface while there is something to see down there. She is watched all the way up, and a breath
+  // before she is out the lens is out before her
   watchCam(dt, cut = false) {
-    const { S, set, c, ov: o } = this, P = this.play.P, l = this.body(this.leaper), sy = surfaceHeight(P.pos.x, P.pos.z, this.game.time), under = !S.ring && !S.up;
-    const px = P.pos.x + 1.5, pz = P.pos.z - 2.9;
-    o.pos.set(px, under ? -1.55 : sy + 1.0, pz);
-    if (under) { _u.copy(set.ringAt); if (l) _u.lerp(l.pos, 0.55); _u.y = Math.min(_u.y, -3.2); o.look.copy(_u); o.fov = 44; } else {
-      const y = l && S.up ? Math.max(1.6, l.pos.y * 0.86 + 0.4) : 1.9, x = l && S.up ? lerp(c.x - 0.5, l.pos.x, 0.85) : c.x - 3, z = l && S.up ? lerp(c.z, l.pos.z, 0.85) : c.z;
-      o.look.set(x, y, z); o.fov = l && S.up ? 45 : 54;
+    const { S, set, c, ov: o } = this, P = this.play.P, l = this.body(this.leaper), sy = surfaceHeight(P.pos.x, P.pos.z, this.game.time);
+    let out = !!S.up || this.out; if (!S.up && l) { if (S.ring && l.pos.y > -2.6 && l.vel.y > 4) out = true; else if (l.pos.y < -4) out = false; }
+    if (out !== this.out) { this.out = out; cut = true; }
+    o.pos.set(P.pos.x + 1.5, out ? sy + 1.0 : -1.55, P.pos.z - 2.9);
+    if (!out) {
+      _u.copy(set.ringAt); if (l) _u.lerp(l.pos, S.ring ? 1 : 0.55); if (!S.ring) _u.y = Math.min(_u.y, -3.2);
+      o.look.copy(_u); o.fov = S.ring ? 38 : 44;
+    } else {
+      const y = l && S.up ? Math.max(1.6, l.pos.y * 0.86 + 0.4) : 1.7, x = l ? lerp(c.x - 0.5, l.pos.x, 0.85) : c.x - 3, z = l ? lerp(c.z, l.pos.z, 0.85) : c.z;
+      o.look.set(x, y, z); o.fov = 45;
     }
     o.follow = 8; this.aim(cut);
   }
@@ -656,7 +720,7 @@ export class BreachContest {
         if (!this.wasAir && L.mode === 'air') { this.wasAir = true; const a = L.pos; set.splash(a.x, a.z, 0.8); this.sound('up', 10); }
         // the photo, at the top of it
         if (L.pos.y > this.topY) this.topY = L.pos.y; else if (!this.snapped && this.topY > 1.2 && L.pos.y < this.topY - 0.04) { this.snapped = true; play.snap(`Breach contest: ${play.pair ? play.name(b.s) + ', ' : ''}${b.w[0].toLowerCase() + b.w.slice(1)}, ${b.pts} points`); this.sound('snap'); set.mood('cheer'); }
-        if (this.wasAir && L.mode !== 'air') { this.wasAir = false; this.replayT = -1; this.sank = this.endT; set.splash(L.pos.x, L.pos.z, 0.9); this.sound('splash', 0.6); }
+        if (this.wasAir && L.mode !== 'air') { this.wasAir = false; this.replayT = -1; this.sank = this.endT; const R = this.res[b.s].find((q) => q.round === b.k), l = R ? R.leap : [0, 0, 0, 0, CLEAN]; set.splash(L.pos.x, L.pos.z, waterOf(l)); this.sound(soundOf(l), waterOf(l)); }
       }
     } else if (b && this.side && this.endT - this.sank < 0.55) this.aim(false);
     else { const m = set.mk, first = this.side !== 2, k = Math.min(1, (this.endT - this.sank) / 6); this.side = 2; o.pos.set(m.x + 0.7, 2.5, m.z + 9.4 - k); o.look.set(m.x + 0.1, 1.9, m.z); o.fov = 52; o.follow = 6; this.aim(first); }
@@ -685,6 +749,7 @@ export class BreachContest {
     const P = this.play.P, G = this.game, o = G.coop.partner;
     this.set.show(false); this.set.boards.visible = false; for (const m of this.set.all) m.visible = false;
     this.clearUI(); document.body.classList.remove('breach-show'); this.ui.style.display = 'none'; this.ownKeys = false; this.started = false; this.opened = false; this.wasPair = false; this.F = null;
+    this.unblink(); G.lookFree = false;
     P.canBreach = true; P.dashCD = 0; P.airHook = null; P.chomp = 0; P.auto = { forward: false }; P.pitch = clamp(wrapAngle(P.pitch), -1.2, 1.2); P.aimPitch = 0;
     if (P.mode === 'air') { P.mode = 'swim'; P.pos.y = Math.min(P.pos.y, -0.5); P.vel.set(0, 0, 0); }
     if (o) o.chomp = 0;
@@ -695,6 +760,8 @@ export class BreachContest {
     const A = this.game.audio; if (!A.ready) return; const t = A.now, N = (n) => 440 * 2 ** ((n - 69) / 12);
     switch (k) {
       case 'ring': [72, 79, 84].forEach((n, i) => A.pluck(t + i * 0.06, N(n), 0.2)); A.noiseHit(t, 0.5, 'bandpass', 500, 1900, 0.18, 1.2); for (let i = 0; i < 5; i++) A.bubble(t + i * 0.05, 0.12); break;
+      case 'now': A.pluck(t, N(86), 0.13); break;
+      case 'again': [71, 67].forEach((n, i) => A.pluck(t + i * 0.1, N(n), 0.18)); A.noiseHit(t, 0.35, 'bandpass', 900, 300, 0.14, 1.2); break;
       case 'up': A.noiseHit(t, 0.75, 'bandpass', 700, 3000, 0.4, 0.9); A.noiseHit(t + 0.05, 1.7, 'highpass', 5200, 3600, 0.07); A.splash(clamp(v / 14, 0.4, 1)); break;
       case 'flip': A.noiseHit(t, 0.2, 'bandpass', 500, 1700, 0.3, 2.2); A.pluck(t, N(67 + v * 4), 0.26); A.pluck(t + 0.05, N(74 + v * 4), 0.16); break;
       case 'plip': A.tone(t, 'sine', 480, 1300, 0.08, 0.3); A.noiseHit(t, 0.35, 'highpass', 4200, 2600, 0.1); A.bubble(t + 0.12, 0.16); A.pluck(t + 0.12, N(88), 0.12); break;
@@ -723,7 +790,7 @@ export class BreachContest {
   robot(dt) {
     const { play, S, game: G } = this, P = play.P, I = G.input, K = I.keys;
     if (!this.started || play.phase !== 'run' || !this.turn || this.F) { K.clear(); return; }
-    const B = this.bot && this.bot.i === S.i && this.bot.n === play.n ? this.bot : (K.clear(), this.bot = { i: S.i, n: play.n, back: Math.random() < 0.4, flips: Math.random() < 0.18 ? 0 : Math.random() < 0.45 ? 1 : Math.random() < 0.88 ? 2 : 3, late: (Math.random() + Math.random() - 1) * 0.16, dash: 0.95 + Math.random() * 0.4, fix: Math.random() < 0.6, seeAt: 0.4 + Math.random() * 1.6, off: Math.round((Math.random() + Math.random() + Math.random() - 1.5) * 3.6 - 1), fish: Math.random() < 0.8 ? 1.05 + Math.random() * 0.95 : 9, veer: Math.random() < 0.25 ? 0.5 : (Math.random() - 0.5) * 0.3 });
+    const B = this.bot && this.bot.i === S.i && this.bot.n === play.n ? this.bot : (K.clear(), this.bot = { i: S.i, n: play.n, back: Math.random() < 0.4, flips: Math.random() < 0.18 ? 0 : Math.random() < 0.45 ? 1 : Math.random() < 0.7 ? 2 : Math.random() < 0.85 ? 3 : 4, late: (Math.random() + Math.random() - 1) * 0.16, dashY: Math.random() < 0.2 ? 6 + Math.random() * 3 : 0.8 + Math.random() * 3.6, fix: Math.random() < 0.6, seeAt: 0.4 + Math.random() * 1.6, off: Math.round((Math.random() + Math.random() + Math.random() - 1.5) * 3.6 - 1), fish: Math.random() < 0.85, fishV: 2.6 + (Math.random() + Math.random() - 1) * 6, veer: Math.random() < 0.25 ? 0.5 : (Math.random() - 0.5) * 0.3 });
     const hold = (k, v) => { if (v) K.add(k); else K.delete(k); };
     if (this.mine) {
       if (S.show || S.leap) { K.clear(); return; }
@@ -732,7 +799,9 @@ export class BreachContest {
       if (P.mode === 'air') {
         const A = this.air; if (!A) return;
         // tuck for as long as the turns she wants need, a little too long or too short
-        const need = (B.back ? 1.15 : 0.86) * Math.PI + B.flips * TAU - (B.flips ? 1.1 : 0), go = B.flips > 0 && Math.abs(A.rot) < need + B.late * T.tuck - 0.5;
+        const need = (B.back ? 1.15 : 0.86) * Math.PI + B.flips * TAU - (B.flips ? 1.1 : 0), land = (P.vel.y + Math.sqrt(P.vel.y ** 2 + 2 * T.g * Math.max(0, P.pos.y))) / T.g;
+        if (A.daze) B.hurt = true; // (knocked about, she finishes the turn only if there is time for it)
+        const left = need + B.late * T.tuck - 0.5 - Math.abs(A.rot), go = B.flips > 0 && left > 0 && !(B.hurt && left / T.tuck + 0.5 > land);
         // (and with the turns done, or knocked about, she steers her nose round into the fall)
         const e = wrapAngle(Math.atan2(P.vel.y, Math.hypot(P.vel.x, P.vel.z)) - P.pitch), fix = !go && B.fix && Math.abs(e) > 0.4 && P.vel.y < -1;
         hold('Space', go); hold('KeyS', go ? B.back : fix && e > 0); hold('KeyW', go ? !B.back : fix && e < 0);
@@ -741,14 +810,14 @@ export class BreachContest {
       hold('KeyW', true);
       if (!S.ring) { const p = this.set.ringAt, dx = p.x - P.pos.x, dy = p.y - P.pos.y, dz = p.z - P.pos.z; P.aimYaw = Math.atan2(dx, dz); P.aimPitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)) - 0.1, -1.2, 1.2); } else {
         P.aimPitch = 1.3; P.aimYaw = HALF + B.veer; hold('Space', P.pitch < 1.0);
-        if (P.pitch > B.dash && P.dashCD <= 0) I.pressed.add('ShiftLeft');
+        if (P.pitch > 0.6 && P.pos.y > -B.dashY && P.dashCD <= 0) I.pressed.add('ShiftLeft');
       }
       return;
     }
     if (S.show) { K.clear(); return; }
     if (this.last && S.call < 0 && this.t - S.at > B.seeAt) I.pressed.add(`Digit${1 + (Math.random() * 3 | 0)}`);
     const o = this.body(this.leaper);
-    if (!S.fish && B.fish < 5 && S.up && this.t - S.up > Math.max(0, B.fish)) I.pressed.add('KeyE');
+    if (!S.fish && B.fish && o && o.mode === 'air' && this.t - S.up > 0.35 && o.vel.y < B.fishV) I.pressed.add('KeyE');
     if (S.leap && !S.vote && this.t - S.down > B.seeAt) { const p = pelicans(S.leap, null), avg = (p[0] + p[1] + p[2]) / 3; I.pressed.add(`Digit${clamp(Math.round(avg + B.off), 1, 10) % 10}`); }
     hold('KeyA', !!(o && S.up && Math.sin(this.t) > 0.4)); hold('KeyD', !!(o && S.up && Math.sin(this.t) < -0.4));
   }
