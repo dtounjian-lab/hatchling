@@ -9,6 +9,7 @@
 //   ['prop', name]              the beach kit               ['landmark', file]        a scanned shell
 //   ['tooth', kind]             a fossil tooth              ['wear', id]              a hitchhiker
 //   ['shore', id]               a whole shell of the tide line (world/shells.js)
+//   ['deep', id]                one of those that come out of the dark at the drop (creatures/deep.js) [deep]
 // `r` is how near (world units, before her own size is added) an animal has to come to count as met.
 
 const sm = 9, lg = 14, sh = 18, huge = 42;
@@ -145,6 +146,17 @@ export const CREATURES = [
     line: 'Rows of small lights along its belly. Every night they rise toward the surface to feed' },
   { id: 'anglerfish', group: 'deep', name: 'Deep sea anglerfish', latin: 'suborder Ceratioidei', r: 12, art: ['angler'],
     line: 'The light on her lure is made by bacteria that live in it. Only the females carry one' },
+  // [deep] (met by seeing them: creatures/deep.js says when)
+  { id: 'deep_gulper', group: 'deep', name: 'Gulper eel', latin: 'Eurypharynx pelecanoides', r: 0, art: ['deep', 'gulper'],
+    line: 'Mostly mouth. It opens like an umbrella, and the light at the tip of its tail may be bait' },
+  { id: 'deep_goblin', group: 'deep', name: 'Goblin shark', latin: 'Mitsukurina owstoni', r: 0, art: ['deep', 'goblin'],
+    line: 'Its jaws shoot forward to catch what it cannot chase. Its family is older than most of the ocean floor' },
+  { id: 'deep_squid', group: 'deep', name: 'Giant squid', latin: 'Architeuthis dux', r: 0, art: ['deep', 'squid'],
+    line: 'Eyes as large as dinner plates, made to see a sperm whale coming. Nobody filmed one alive in the deep before 2012' },
+  { id: 'deep_siphon', group: 'deep', name: 'Giant siphonophore', latin: 'Praya dubia', r: 0, art: ['deep', 'siphon'],
+    line: 'Thousands of small animals on one stem, longer than a blue whale. Each has its own job' },
+  { id: 'deep_legend', group: 'deep', name: 'The one sailors tell of', latin: 'no name, and no picture of all of it', r: 0, art: ['deep', 'legend'],
+    line: 'They say the lights go out when it passes. They say it looked back' },
 ];
 
 // what the sea's own names for things map to in the guide

@@ -238,6 +238,8 @@ export class Studio {
         const g = new THREE.Group();
         a.grp.children.forEach((c, i) => { const m = new THREE.Mesh(c.geometry, i === 0 ? new THREE.MeshStandardMaterial({ color: 0x3a3440, roughness: 0.45 }) : new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.0, 0.95) })); m.position.copy(c.position); g.add(m); });
         s = { obj: g, view: 'side', pad: 1.16 };
+      } else if (kind === 'deep') { // [deep]
+        s = G.deep && G.deep.portrait(art[1]); if (!s) return null;
       } else if (kind === 'prop') {
         const kit = G.debris && G.debris.kit, src = kit && kit[art[1]];
         if (!src) return kit ? this.miss(key) : null;
