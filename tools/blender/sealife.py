@@ -5,6 +5,7 @@ Run:  blender -b --python tools/blender/sealife.py            (everything: all g
   --groups A,B,C,D     which groups to build (default all)
   --render side,below,top,weights   check renders into tools/blender/out/sealife/
   --export             write public/assets/models/<group>.glb (meshopt + WebP, float positions, vertex colours kept)
+  --render portrait --views quarter,front,low,side,whole,behind   close looks, one picture each
   --only name,name     only these species (check renders; do not combine with --export)
   --tex 1024           atlas size for quick look renders (shipping size is 2048)
   --res 1500x1000 --samples 40 --cols 4 --tag r1
@@ -29,7 +30,7 @@ GROUPS = {
 
 def parse():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    o = dict(groups='A,B,C,D', render='', export=False, only='', tex=2048, res='1500x1000', samples=40, cols=0, tag='')
+    o = dict(groups='A,B,C,D', render='', export=False, only='', tex=2048, res='1500x1000', samples=40, cols=0, tag='', views='quarter,front,low,whole')
     if not argv:                       # plain run rebuilds every deliverable
         o.update(render='side,below,weights', export=True)
     i = 0
@@ -65,7 +66,7 @@ def build_group(key, o):
     inr = scene.save_image(g['file'] + '_normal', atlas.nrm, os.path.join(src, g['file'] + '_normal.png'), 'Non-Color')
     io = scene.save_image(g['file'] + '_orm', atlas.orm, os.path.join(src, g['file'] + '_orm.png'), 'Non-Color')
     mat = scene.make_material(g['file'], ib, inr, io)
-    objs = []
+    objs, far = [], []
     for an in animals:
         ob, tris = scene.make_object(an, mat)
         lo, hi = mod.BUDGET.get(an.name, mod.BUDGET['default'])
@@ -74,8 +75,20 @@ def build_group(key, o):
         scene.log('%-28s %5d tris  %.3f x %.3f x %.3f m (w, len, h)%s' % (an.name, tris, d.x, d.y, d.z, flag))
         ob.hide_render = True
         objs.append(ob)
+    # the cheap shape of every schooling fish, for all but the few right at the lens
+    if getattr(mod, 'HAS_FAR', False) and not only:
+        core.FAR = True
+        for fn, cell in zip(mod.SPECIES, mod.CELLS):
+            an = fn(S, tuple(int(round(v * k)) for v in cell))
+            an.name += '_far'
+            an.build()
+            ob, tris = scene.make_object(an, mat)
+            scene.log('%-32s %5d tris' % (an.name, tris))
+            ob.hide_render = True
+            far.append(ob)
+        core.FAR = False
     scene.log('group %s built in %.1fs' % (key, time.time() - t0))
-    return g, mod, objs
+    return g, mod, objs, far
 
 
 def compress(src, dst, S):
@@ -96,22 +109,24 @@ def main():
     os.makedirs(out, exist_ok=True)
     wmat = None
     for key in o['groups'].split(','):
-        g, mod, objs = build_group(key, o)
+        g, mod, objs, far = build_group(key, o)
         cols = int(o['cols']) or g['cols']
         tag = ('_' + o['tag']) if o['tag'] else ''
         topv = getattr(mod, 'TOP_VIEW', ())
         for v in views:
             path = os.path.join(out, '%s_%s%s.png' % (g['file'], v, tag))
-            if v == 'weights':
+            if v == 'portrait':
+                scene.portraits(objs, out, tag, samples=int(o['samples']), views=[q for q in o['views'].split(',')])
+            elif v == 'weights':
                 wmat = wmat or scene.weights_material()
                 scene.lineup(objs, path, 'side', cols, res, 4, top_view=topv, mat_override=wmat, flat_bg=(0.02, 0.02, 0.02))
             else:
                 scene.lineup(objs, path, v, cols, res, int(o['samples']), top_view=topv)
         if o['export'] and not o['only']:
             raw = os.path.join(ROOT, 'assets_src', 'sealife', g['file'] + '_raw.glb')
-            scene.export_glb(objs, raw)
+            scene.export_glb(objs + far, raw)
             compress(raw, os.path.join(ROOT, 'public', 'assets', 'models', g['file'] + '.glb'), 2048)
-        for ob in objs:
+        for ob in objs + far:
             ob.hide_viewport = True
 
 

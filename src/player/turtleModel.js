@@ -227,12 +227,19 @@ const skinDiffuse = (kind, part) => /* glsl */ `
     // bright line along her rim from behind)
     col = mix(col, pale, under * (0.92 - 0.3 * young));
     ${kind === 2 ? 'col = mix(col, pale, 0.45 - 0.2 * young);' : ''}
-    ${kind === 0 ? 'col = mix(col, mix(A, vec3(0.42, 0.36, 0.27), 0.14 + 0.31 * mature) * 1.1, mk.a * 0.85);' : ''}
+    ${kind === 0 ? `{
+      // the beak is horn: warm, streaked down toward the cutting edge, darker on the ridge and along the bite
+      float st = sdn(vec2(abs(vObj.x) * 9.0 + vObj.z * 5.0, vObj.y * 2.2)) , sp = sdn(vObj.zy * 14.0 + 7.0);
+      vec3 horn = mix(A, vec3(0.44, 0.32, 0.17), 0.14 + 0.42 * mature) * (0.72 + 0.42 * st + 0.18 * sp);
+      horn *= 1.0 - 0.32 * smoothstep(0.12, 0.42, vObj.y) - 0.20 * smoothstep(0.80, 1.0, vObj.z);
+      col = mix(col, horn, mk.a * 0.88);
+    }` : ''}
     ${kind === 0 ? `{
       // the lids are paler than the scales around them: a dark eye needs that ring to read as an eye
       vec4 ey = vec4(${EYE[part === 'head_hooked' ? 'hooked' : 'normal'].map((v) => v.toFixed(4)).join(', ')});
       float de = length(vec3(abs(vObj.x), vObj.y, vObj.z) - ey.xyz) / ey.w;
-      col = mix(col, mix(A, B, 0.6), smoothstep(1.45, 1.05, de) * 0.34);
+      col = mix(col, mix(A, B, 0.6), smoothstep(1.45, 1.08, de) * 0.24);
+      col *= 0.5 + 0.5 * smoothstep(1.0, 1.10, de);
     }` : ''}
     // (a hatchling's flippers are edged with a pale band along the trailing edge: it is what shows of her in poor light)
     ${kind === 1 ? 'col = mix(col, mix(B, vec3(0.9), 0.08 + 0.3 * mature), mk.a * (0.2 + 0.3 * young));' : ''}
@@ -362,7 +369,7 @@ function eyeMaterial(instanced) {
   return phys(
     { color: 0x0a0705, roughness: 0.18, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 2.6 },
     {
-      key: 'eye3' + (instanced ? 'I' : 'S'),
+      key: 'eye4' + (instanced ? 'I' : 'S'),
       caustics: 0.2,
       // a dark brown iris around a black pupil, inside a matte dark rim where the lids meet the eye (without it the
       // whole opening is one black bead, far too big). The eyeball is a unit sphere in the head's frame, looking out
@@ -373,16 +380,26 @@ function eyeMaterial(instanced) {
           vec3 pe = normalize(vec3(abs(vObj.x), vObj.y, vObj.z));
           float ce = dot(pe, normalize(vec3(0.89, 0.1, 0.44)));
           float iris = smoothstep(0.835, 0.875, ce) * (1.0 - smoothstep(0.952, 0.972, ce));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.09, 0.04), iris);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.060, 0.030, 0.012), iris); // (the surroundings light the eye 2.6 times as hard as the skin: dark numbers, warm brown)
           gLid = 1.0 - smoothstep(0.80, 0.85, ce);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.045, 0.034), gLid);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016, 0.012, 0.009), gLid);
+          // the heavy upper lid: an arch that rests just above the pupil and droops a little toward the back
+          // (without it she stares; as a straight line it makes her cross; as an arch she looks at you)
+          float lf = dot(pe, vec3(-0.435, -0.049, 0.899)), lidY = dot(pe, normalize(vec3(-0.10, 0.995, -0.05)));
+          float over = lidY - (0.335 + 0.10 * lf - 0.62 * lf * lf);
+          float lid = smoothstep(-0.008, 0.012, over);
+          float fold = 0.62 + 0.38 * smoothstep(0.0, 0.10, over);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.6 * smoothstep(-0.16, 0.0, over)), vec3(0.062, 0.046, 0.030) * fold, lid);
+          gLid = max(gLid, lid);
         }
       `,
       fragRoughness: 'roughnessFactor = mix(roughnessFactor, 0.62, gLid);',
       fragAO: /* glsl */ `
         #ifdef USE_CLEARCOAT
-          material.clearcoat *= 1.0 - 0.85 * gLid;
+          material.clearcoat *= 1.0 - 0.95 * gLid;
         #endif
+        // (skin, not glass: no sky in it, or the rim turns into a pale ring round the eye)
+        reflectedLight.indirectSpecular *= 1.0 - 0.94 * gLid; reflectedLight.directSpecular *= 1.0 - 0.8 * gLid;
       `,
       // the catchlight: the sun or the moon mirrored in the wet surface, drawn wider than the true glint (which
       // is smaller than a pixel at any distance she is seen from), and the brightness of the sky above

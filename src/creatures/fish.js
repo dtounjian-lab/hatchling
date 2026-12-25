@@ -1171,7 +1171,7 @@ export class FishSchools {
     const cam = this.game && this.game.camera;
     if (cam) { _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _frustum.setFromProjectionMatrix(_pm); }
     this.turtle = turtle; this.now = time;
-    for (const b of this.batches.values()) b.begin();
+    for (const b of this.batches.values()) b.begin(camPos);
     let awake = 0, drawn = 0;
     for (const s of this.schools) {
       if (!s.f) continue;

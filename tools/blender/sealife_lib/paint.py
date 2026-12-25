@@ -167,7 +167,7 @@ def body_ctx(body, tile, L, K=72, mirror=True):
     c = Ctx()
     A, B = tile.grid()
     h, w = A.shape
-    xs = body.x0 + A[0] * (body.x_end - body.x0)
+    xs = body.x_of(A[0])
     th = np.linspace(0, PI, K)
     _, Yk, Lk = body.section(xs[None, :], th[:, None])
     seg = np.hypot(np.diff(Yk, axis=0), np.diff(Lk, axis=0))
@@ -181,9 +181,12 @@ def body_ctx(body, tile, L, K=72, mirror=True):
         v, side = 1.0 - np.abs(2.0 * vfull - 1.0), np.where(vfull <= 0.5, 1.0, -1.0)
     Y = np.empty((h, w))
     LAT = np.empty((h, w))
+    TH = np.empty((h, w))
     for j in range(w):
         Y[:, j] = np.interp(v, arcn[:, j], Yk[:, j])
         LAT[:, j] = np.interp(v, arcn[:, j], Lk[:, j])
+        TH[:, j] = np.interp(v, arcn[:, j], th)
+    c.TH = TH                                  # section angle: 0 dorsal midline .. pi ventral midline
     dv = np.gradient(v)[:, None] * hg[None, :]
     dv = np.where(np.abs(dv) < 1e-9, 1e-9, dv)
     NU = np.clip(np.gradient(LAT, axis=0) / dv, -1, 1)
@@ -278,7 +281,7 @@ class Atlas:
                 self.put(t, p['paint'](body_ctx(p['body'], t, an.L, mirror=p.get('mirror', True))))
             elif k in ('median', 'paired', 'tileonly'):
                 self.put(t, p['paint'](strip_ctx(p, t, an.L)))
-            elif k in ('eye', 'dots'):
+            elif k in ('eye', 'dots', 'teeth'):
                 self.put(t, p['paint'](disc_ctx(t, an.L)))
             elif k == 'wing':
                 self.put(t, p['paint'](wing_ctx(p, t, an.L, True)))
@@ -297,12 +300,15 @@ def fin_paint(base, edge=None, rays=0.22, nrays=12, rough=0.5, metal=0.0, tip=No
         col = mix(base, edge, sstep(0.15, 1.0, t))
         if base_col is not None:
             col = mix(np.asarray(base_col, dtype=float), col, sstep(0.0, basew, t))
-        ray = 0.5 + 0.5 * np.cos(2 * PI * s * nrays)
-        ray = ray ** 2
+        fk = sstep(0.35, 0.75, t)
+        ray = mix((0.5 + 0.5 * np.cos(2 * PI * s * nrays)) ** 2, (0.5 + 0.5 * np.cos(4 * PI * s * nrays)) ** 2, 0.75 * fk)
         hmap = None
         if not fleshy:
             col = col * (1.0 - rays * (ray * (0.35 + 0.65 * t)))[..., None]
             col = col * (1.0 + 0.10 * fbm(s * 40, t * 6, 3, seed=5)[..., None] - 0.05)
+            seg = 0.5 + 0.5 * np.cos(2 * PI * t * 26)                          # the joints of the rays
+            col = col * (1.0 - 0.07 * ray * seg - 0.16 * sstep(0.90, 1.0, t))[..., None]
+            col = col + 0.06 * ((1 - ray) * sstep(0.2, 0.9, t))[..., None]
             hmap = ray * 0.6
         if tip is not None:
             tm = sstep(1 - tipw, 1 - tipw * 0.3, t)

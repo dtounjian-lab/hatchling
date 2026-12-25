@@ -272,6 +272,49 @@ def lineup(objs, path, view='side', cols=4, res=(1200, 800), samples=40, top_vie
     log('rendered', path)
 
 
+def portraits(objs, out, tag='', res=(900, 600), samples=32, views=('quarter', 'front', 'low', 'whole')):
+    """Close looks the way a swimmer gets them, one picture per view: out/<name>_<view><tag>.png"""
+    sc = bpy.context.scene
+    setup_render(res, samples)
+    setup_world(None)
+    for o in [o for o in sc.objects if o.type == 'LIGHT']:
+        bpy.data.objects.remove(o)
+    lit = add_top_light(4.2)
+    lit.data.angle = math.radians(8)
+    lit.rotation_euler = (math.radians(18), math.radians(28), 0)
+    cam_d = bpy.data.cameras.new('cam')
+    cam_d.lens = 45
+    cam = bpy.data.objects.new('cam', cam_d)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    for ob in objs:
+        for o in objs:
+            o.hide_render = o is not ob
+        V = np.empty(len(ob.data.vertices) * 3)
+        ob.data.vertices.foreach_get('co', V)
+        V = V.reshape(-1, 3)
+        L = float(V[:, 1].max() - V[:, 1].min())
+        nose = Vector((0, float(V[:, 1].min()), 0))
+        look = dict(quarter=(nose + Vector((0, 0.13 * L, 0)), Vector((0.62, -0.66, 0.10)), 0.62),
+                    front=(nose + Vector((0, 0.10 * L, 0)), Vector((0.12, -1.0, 0.02)), 0.52),
+                    low=(nose + Vector((0, 0.16 * L, 0)), Vector((0.55, -0.55, -0.42)), 0.70),
+                    side=(nose + Vector((0, 0.13 * L, 0)), Vector((1.0, 0.0, 0.03)), 0.42),
+                    whole=(Vector((0, 0, 0.02 * L)), Vector((0.86, -0.50, 0.20)), 1.30),
+                    behind=(Vector((0, 0.05 * L, 0)), Vector((0.70, 0.72, 0.30)), 1.35))
+        for v in views:
+            at, d, dist = look[v]
+            d = d.normalized()
+            cam.location = at + d * dist * L
+            cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+            cam_d.clip_start, cam_d.clip_end = 0.001, 500
+            sc.render.filepath = os.path.join(out, '%s_%s%s.png' % (ob.name, v, tag))
+            bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam)
+    bpy.data.objects.remove(lit)
+    for o in objs:
+        o.hide_render = True
+
+
 # ----------------------------------------------------------------------------------------------- export
 def export_glb(objs, path):
     for o in bpy.context.scene.objects:

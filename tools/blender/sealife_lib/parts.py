@@ -186,3 +186,40 @@ def ray_thick(body_keys, bulge_w, wing_t, half, bot=0.5, wing_pw=0.8):
         core = float(bt(z)) * math.exp(-(l / bulge_w) ** 2) * edge
         return wing + core, wing + core * bot
     return thick
+
+
+def cleft(path, depth=0.004, width=0.003, lip=0.0012, end=0.012):
+    """disp for Body: a mouth line pressed into the side of a head along (x, y) points, with a lip on both sides."""
+    xs, ys = [p[0] for p in path], [p[1] for p in path]
+
+    def f(x, th, y, lat):
+        x = np.asarray(x, float)
+        d = (y - np.interp(x, xs, ys)) / width
+        on = sstep(xs[-1] + end, xs[-1] - end * 0.3, x) * (lat > 1e-5)
+        return on * (-depth * np.exp(-d * d) + lip * np.exp(-((np.abs(d) - 2.0) / 0.9) ** 2))
+    return f
+
+
+def side_teeth(body, path, x0, x1, n, h, low=0.8, gap=0.0016, jitter=0.35, seed=3):
+    """Needles along a jaw line: upper ones point down, lower ones up, uneven like the real thing."""
+    rng = np.random.RandomState(seed)
+    xs, ys = [p[0] for p in path], [p[1] for p in path]
+    out = []
+    for up in (True, False):
+        e = np.linspace(x0, x1, n + 1)
+        for k in range(n):
+            if not up and k % 2:
+                continue
+            hh = h * (1 if up else low) * (1 - jitter * rng.rand()) * (1.25 if k in (1, 4, 7) else 1.0)
+            a, b = e[k] + 0.12 * (e[1] - e[0]), e[k + 1] - 0.2 * (e[1] - e[0])
+            pts = []
+            for x in (a, b, 0.5 * (a + b) + 0.25 * hh):
+                y = float(np.interp(x, xs, ys)) + (gap if up else -gap)
+                p, _ = body.surf(x, y)
+                pts.append(p)
+            pts[2] = pts[2] + np.array([0, -hh if up else hh, 0.0])
+            for q in pts:
+                q[2] += 0.0004
+            pts[2][2] += 0.0016 if up else 0.0002
+            out.append(tuple(pts))
+    return out

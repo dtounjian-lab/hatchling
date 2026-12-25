@@ -87,6 +87,42 @@ def smooth_poly(pts, n):
     return np.array(out)
 
 
+def densify(A, B, k, corner=62.0, corners=None):
+    """k points for every segment of a fin outline: the free edge B becomes a smooth curve except at its corners
+    (where it turns by more than `corner` degrees, or the given indices), the base A stays a polyline."""
+    A, B = np.asarray(A, float), np.asarray(B, float)
+    n = len(B)
+    if k <= 1 or n < 3:
+        return A, B
+    cs = set() if corners is None else {i % n for i in corners}
+    if corners is None:
+        for i in range(1, n - 1):
+            a, b = B[i] - B[i - 1], B[i + 1] - B[i]
+            la, lb = np.linalg.norm(a), np.linalg.norm(b)
+            if la > 1e-9 and lb > 1e-9 and math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(a, b)) / (la * lb))))) > corner:
+                cs.add(i)
+    oa, ob = [], []
+    for i in range(n - 1):
+        p1, p2 = B[i], B[i + 1]
+        p0 = B[i - 1] if i > 0 and i not in cs else p1 * 2 - p2
+        p3 = B[i + 2] if i + 2 < n and (i + 1) not in cs else p2 * 2 - p1
+        # tangents no longer than the segment itself, so that a short one next to a long one does not loop
+        L = np.linalg.norm(p2 - p1)
+        m1, m2 = 0.5 * (p2 - p0), 0.5 * (p3 - p1)
+        for m in (m1, m2):
+            lm = np.linalg.norm(m)
+            if lm > L:
+                m *= L / lm
+        for j in range(k):
+            f = j / k
+            f2, f3 = f * f, f * f * f
+            ob.append((2 * f3 - 3 * f2 + 1) * p1 + (f3 - 2 * f2 + f) * m1 + (-2 * f3 + 3 * f2) * p2 + (f3 - f2) * m2)
+            oa.append(A[i] * (1 - f) + A[i + 1] * f)
+    oa.append(A[-1])
+    ob.append(B[-1])
+    return np.array(oa), np.array(ob)
+
+
 # ----------------------------------------------------------------------------------------------- tiles
 class Tile:
     """A pixel rectangle in the group atlas (top-left origin). UVs are inset by `pad` px so edge texels pad it."""
@@ -113,11 +149,19 @@ class Body:
     ymid: height of the widest point as a fraction from bottom to top. etop/ebot: superellipse exponents
     (2 = ellipse, higher = boxier). shear: x offset per unit of normalised height (positive = lower jaw forward)."""
 
-    def __init__(self, top, bot, wid, ymid=0.5, etop=2.0, ebot=2.0, shear=0.0):
+    def __init__(self, top, bot, wid, ymid=0.5, etop=2.0, ebot=2.0, shear=0.0, warp=1.0, disp=None):
         self.top, self.bot, self.wid = pchip(top), pchip(bot), pchip(wid)
         self.x0 = top[0][0]
         self.x_end = top[-1][0]
         self.ymid, self.et, self.eb, self.shear = curve(ymid), curve(etop), curve(ebot), curve(shear)
+        self.warp = warp      # texture along the body: below 1 the head gets more of the tile than its length
+        self.disp = disp      # disp(x, th, y, lat): distance to push the skin out (mouth, brow, keel), in body lengths
+
+    def u_of(self, x):
+        return np.clip((np.asarray(x, dtype=float) - self.x0) / (self.x_end - self.x0), 0, 1) ** self.warp
+
+    def x_of(self, u):
+        return self.x0 + (self.x_end - self.x0) * np.asarray(u, dtype=float) ** (1.0 / self.warp)
 
     def section(self, x, th):
         """Points of the right half ring at station x for angle th (0 = dorsal midline, pi = ventral)."""
@@ -133,6 +177,12 @@ class Body:
         y = np.where(up, ym + (yt - ym) * ca ** (2 / et), ym - (ym - yb) * sa ** (2 / eb))
         hn = np.where(up, ca ** (2 / et), -(sa ** (2 / eb)))
         xx = x + self.shear(x) * hn
+        if self.disp is not None:
+            d = self.disp(x, th, y, lat)
+            nl, ny = lat / np.maximum(w, 1e-6) ** 2, (y - ym) / np.maximum(np.where(up, yt - ym, ym - yb), 1e-6) ** 2
+            ln = np.maximum(np.hypot(nl, ny), 1e-9)
+            y = y + d * ny / ln
+            lat = np.maximum(lat + d * nl / ln, 0.0)
         return xx, y, lat
 
     def arc(self, x, K=64):
@@ -194,6 +244,9 @@ def wave_weight(x):
 
 
 # ----------------------------------------------------------------------------------------------- parts
+FAR = False         # True while the cheap shape of a schooling fish is built: same skin, same tiles, a third of the triangles
+
+
 class Animal:
     """Collects parts, lays their tiles out in the atlas cell, then builds geometry and paints the tiles."""
 
@@ -215,23 +268,32 @@ class Animal:
         """mirror=True: left and right flanks share the texture (v = 0 dorsal .. 1 ventral). mirror=False: the tile
         wraps the whole girth (right flank in the top half, left flank in the bottom half), for blotchy skins that
         must not look symmetric from above."""
+        if FAR:
+            rings, around = max(8, round(rings * 0.54)), max(6, 2 * round(around * 0.26))
         self.parts.append(dict(kind='body', name=name, body=body, paint=paint, rings=rings, around=around, x1=x1,
                                pw=pw, xs=xs, main=main, weight=weight, cap=cap, g=g, mirror=mirror))
         if self.body_ref is None:
             self.body_ref = body
         return body
 
-    def median(self, name, A, B, paint, rows=1, thick=0.0, g_tip=1.0, weight=1.0, sink=0.0, zoff=0.0, ease=1.0):
+    fine = 1        # points per segment of every fin outline (see densify)
+    root = 0.0      # how much thicker a thick fin is where it grows out of the body
+
+    def median(self, name, A, B, paint, rows=1, thick=0.0, g_tip=1.0, weight=1.0, sink=0.0, zoff=0.0, ease=1.0, fine=None, corners=None):
         """Fin in the sagittal plane. A (base) and B (free edge) are equal-length lists of (x, y) in fish space."""
+        A, B = densify(A, B, 1 if FAR else self.fine if fine is None else fine, corners=corners)
+        rows = 1 if FAR else rows
         self.parts.append(dict(kind='median', name=name, A=np.asarray(A, float), B=np.asarray(B, float), paint=paint,
                                rows=rows, thick=thick, g_tip=g_tip, weight=weight, main=False, zoff=zoff, ease=ease))
 
     def paired(self, name, root, A, B, paint, sweep=60.0, droop=20.0, hint='y', rows=1, thick=0.0, g_tip=1.0,
-               weight=1.0, root3=None, sink=0.0, curl=0.0, under=None):
+               weight=1.0, root3=None, sink=0.0, curl=0.0, under=None, ease=1.0, fine=None, corners=None):
         """Mirrored pair of fins. root = (x, y) on the body side view (surface point is looked up), or root3 = (x, y, z).
         A/B are (c, s) points: c along the base chord, s out along the span. sweep: degrees back from straight out,
         droop: degrees down from horizontal. hint: 'y' base runs vertically, 'x' base runs along the body."""
-        part = dict(kind='paired', name=name, root=root, root3=root3, A=np.asarray(A, float),
+        A, B = densify(A, B, 1 if FAR else self.fine if fine is None else fine, corners=corners)
+        rows = 1 if FAR else rows
+        part = dict(kind='paired', name=name, ease=ease, root=root, root3=root3, A=np.asarray(A, float),
                     B=np.asarray(B, float), paint=paint, sweep=sweep, droop=droop, hint=hint, rows=rows,
                     thick=thick, g_tip=g_tip, weight=weight, main=False, sink=sink, curl=curl, under_part=None)
         self.parts.append(part)
@@ -242,10 +304,23 @@ class Animal:
             self.parts.append(up)
             part['under_part'] = up
 
-    def eye(self, pos, r, paint, k=6, bulge=0.35, center=True, weight=0.6, pos3=None, normal=None, b=1.0, name='eye',
+    def eye(self, pos, r, paint, k=10, bulge=0.45, center=True, weight=0.6, pos3=None, normal=None, b=1.0, name='eye',
             sink=0.12, tilt=0.0):
+        k = 5 if FAR else k
         self.parts.append(dict(kind='eye', name=name, pos=pos, r=r, paint=paint, k=k, bulge=bulge, center=center,
                                weight=weight, main=False, pos3=pos3, normal=normal, b=b, sink=sink))
+
+    def teeth(self, rows, paint, weight=0.35):
+        """rows: list of (points, tips): each tooth is a flat blade between two neighbouring base points and its tip, all in
+        fish space on the +z side; mirrored to the other side."""
+        self.parts.append(dict(kind='teeth', name='teeth', rows=rows, paint=paint, weight=weight, main=False))
+
+    def _build_teeth(self, p):
+        tile = p['tile']
+        for sg in (1.0, -1.0):
+            for a, b, t in p['rows']:
+                q = [self.mb.vert((v[0], v[1], v[2] * sg), self._col(v[0])) for v in (a, b, t)]
+                self.mb.face(q, [tile.uv(0.1, 0.05), tile.uv(0.9, 0.05), tile.uv(0.5, 0.95)])
 
     def wing(self, name, spec, paint_top, paint_bot, ns=10, nc=8, weight=1.0):
         self.parts.append(dict(kind='wing', name=name, spec=spec, paint=paint_top, paint_bot=paint_bot, ns=ns, nc=nc,
@@ -337,7 +412,7 @@ class Animal:
         for i, x in enumerate(xs):
             xx, y, lat = body.section(x, ths)
             vv = np.interp(ths, thK, arcK[:, i])
-            u = (x - x0) / (xe - x0)
+            u = float(body.u_of(x))
             if (y.max() - y.min()) < 1e-6 and lat.max() < 1e-6:
                 vid = mb.vert((float(xx[0]), float(y[0]), 0.0), self._col(x, p['g']))
                 rings.append(dict(point=True, ids=[vid] * around, v=[vmap(k, k / half if k <= half else (around - k) / half) for k in range(around)], u=u))
@@ -367,10 +442,16 @@ class Animal:
                         [tile.uv(r0['u'], v0a), tile.uv(r0['u'], v0b), tile.uv(r1['u'], v1b), tile.uv(r1['u'], v1a)])
         for end, uu in (((rings[-1], 1.0), (rings[0], 0.0)) if p['cap'] else ()):
             if not end['point']:
+                # a shallow dome over the open end: every sector keeps its own part of the skin (a flat fan would smear it)
                 ids = end['ids']
-                for k in range(1, around - 1):
-                    mb.face([ids[0], ids[k], ids[k + 1]],
-                            [tile.uv(uu, end['v'][0]), tile.uv(uu, end['v'][k]), tile.uv(uu, end['v'][k + 1])])
+                P = np.array([mb.v[q] for q in ids])
+                mid, r = P.mean(axis=0), float(np.ptp(P[:, 1]) + np.ptp(P[:, 2])) * 0.25
+                mid[0] += (-0.32 if uu == 0.0 else 0.10) * r
+                hub = mb.vert(mid, self._col(float(mid[0]), p['g']))
+                for k in range(around):
+                    k1 = (k + 1) % around
+                    va, vb = end['v'][k], (end['v'][k1] if k1 else vwrap)
+                    mb.face([hub, ids[k], ids[k1]], [tile.uv(uu, 0.5 * (va + vb)), tile.uv(uu, va), tile.uv(uu, vb)])
         p['xs_used'] = xs
 
     def _strip(self, p, frame, mirror=False):
@@ -388,7 +469,7 @@ class Animal:
                 for j in range(n):
                     u = j / (n - 1)
                     q = A[j] * (1 - t) + B[j] * t
-                    th = thick * (1 - t) ** 0.75 * (4 * (u ** 0.8) * (1 - u ** 0.8)) ** 0.8 if thick > 0 else 0.0
+                    th = thick * ((1 - t) ** 0.75 + self.root * math.exp(-t / 0.07)) * (4 * (u ** 0.8) * (1 - u ** 0.8)) ** 0.8 if thick > 0 else 0.0
                     edge = thick > 0 and (th < 1e-7)
                     if edge and sd < 0:
                         ids[i][j] = grids[0][i][j]

@@ -85,6 +85,14 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 - *Riptide and currents* (`TUNE.rip`, `TUNE.current`): in the rip she is taken 0.7 sideways (was 6.8); a river of the reef takes 0.7 in 3 s from somebody crossing it or resting (was 6.5 and 9.4) and still 23 from somebody riding it. `weak.mjs drag`.
 - High after this and the first version of the schools: chapters 1, 2, 3, 8 at 60.0 fps, p99 16.8 ms, longest frame 17 ms.
 
+**Animals (2026-12-25, Devon: "more realistic, impressive animals, the ones we see most first"):**
+- Sharks rebuilt: a cut mouth with lips and real teeth, brows, gill flaps, a torn edge between back and belly, a tail that grows out of the spine (2,700 to 11,700 triangles; there are never more than a few).
+- Dolphin and manatee: the smile and the folds are in the shape now, not painted on it. Barracuda with needles in an underbite. Rounded wings on the rays, fins with forked rays on every fish.
+- Every schooling fish has two shapes with one skin: a fine one within 26 body lengths of the lens (13 on Low), a cheap one beyond with fewer triangles than before (`SwimBatch` in `creatures/sealife.js`).
+- Turtles: the eye is large and dark under a soft lid (it was a pale ring that stared), the beak has the color of horn. Shader only (`player/turtleModel.js`).
+- `tools/shots/animals.js` takes the portraits (`&only=dolphin,turtle`), `tools/shots/turtle-face.js` her face. How the models are made: `tools/notes/sealife.md`.
+- Measured with them (M5 Max, High, 1728 x 1000): chapters 3 and 8 at 60.0 fps, p99 16.8 ms, longest 17 ms, none late. The pretended slow laptop (`weak.mjs life`, 640 x 400): 60 fps in chapters 1 to 4.
+
 ## How to run and capture
 
 - Dev server: Browser pane `preview_start {name: "hatchling"}` (port 5173), or `npx vite --port 5173`.

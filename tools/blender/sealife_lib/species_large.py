@@ -3,12 +3,13 @@ import math
 import numpy as np
 from .core import Animal, Body, pchip
 from .paint import hexc, sstep, mix, ramp, fbm, cells, seg_dist, path_dist, fin_paint, eye_paint, PI
-from .parts import dfin, afin, cfin, fan, pec, skin, bars, sharkfin, on_back, ray_thick
+from .parts import dfin, afin, cfin, fan, pec, skin, bars, sharkfin, on_back, ray_thick, cleft, side_teeth
 
 BLACK = hexc('#131517')
 
 
 def _fins(an, b, paints, dorsals=(), anals=(), tail=None, pect=None, pelv=None, rows=2):
+    an.fine = 3
     for k, pts in enumerate(dorsals):
         A, B = dfin(b, pts)
         nm = 'dorsal' if k == 0 else 'dorsal%d' % (k + 1)
@@ -35,6 +36,9 @@ def barracuda(S, cell):
              wid=[(0, 0), (0.03, 0.010), (0.10, 0.024), (0.22, 0.04), (0.40, 0.047), (0.60, 0.042), (0.76, 0.026), (0.87, 0.012)],
              shear=[(0, 0.022), (0.08, 0.008), (0.2, 0)])
 
+    jaw = [(0.0, 0.004), (0.05, -0.004), (0.105, -0.012)]
+    b.disp = cleft(jaw, depth=0.0045, width=0.0026, lip=0.0012)
+
     def paint(c):
         col = ramp(c.V, [(0, hexc('#35423f')), (0.22, hexc('#56645f')), (0.40, hexc('#c2cacd')), (1.0, hexc('#f0f2f2'))])
         ph = (c.X + 0.45 * c.Y) / 0.037
@@ -43,14 +47,14 @@ def barracuda(S, cell):
         d, rid = cells(c.X / 0.05, c.S / 0.05, seed=12, jitter=1.0)
         blot = sstep(0.26, 0.14, d) * (rid > 0.62) * sstep(0.45, 0.55, c.X) * sstep(0.50, 0.58, c.V) * sstep(0.9, 0.8, c.V)
         col = mix(col, BLACK, 0.9 * blot)
-        # teeth along the jaw line
-        d, t = seg_dist(c.X, c.Y, (0.0, 0.004), (0.105, -0.012))
-        teeth = sstep(0.008, 0.003, d) * (np.cos(2 * PI * t * 16) > 0.2) * (d > 0.0025)
-        col = mix(col, hexc('#f4f2ea'), 0.9 * teeth)
+        dj, _ = path_dist(c.X, c.Y, jaw)
+        col = mix(col, hexc('#241a1a'), 0.85 * sstep(0.0030, 0.0014, dj))
+        col = col * (1 + 0.16 * (fbm(c.X * 30, c.S * 60, 4, seed=5) - 0.5) * 2)[..., None]
         return skin(c, col, pitch=0.0065, scale_h=0.35, rim_dark=0.07, head=0.26, gill=(0.265, 0.0, 0.05, 0.05),
                     mouth=(0.105, -0.012, 0.004), eye=(0.115, 0.022, 0.0115), rough=0.30, metal=0.6)
 
-    an.body(b, paint, rings=38, around=16)
+    b.warp = 0.72
+    an.body(b, paint, rings=56, around=24, pw=1.45)
     fd = fin_paint(hexc('#3a4442'), hexc('#59625f'), tip=hexc('#d9dcd8'), tipw=0.18, nrays=10)
     fp = dict(dorsal=fd, anal=fd, caudal=fin_paint(hexc('#333c3b'), hexc('#4e5857'), tip=hexc('#b9bfbc'), tipw=0.1, nrays=20),
               pectoral=fin_paint(hexc('#7f8a88'), hexc('#aab3b1'), rays=0.15), pelvic=fin_paint(hexc('#aab2b0'), hexc('#d5dad8')))
@@ -58,10 +62,11 @@ def barracuda(S, cell):
           dorsals=[[(0.40, 0.405, 0.006), (0.415, 0.44, 0.058), (0.44, 0.47, 0.035), (0.47, 0.485, 0.006)],
                    [(0.665, 0.67, 0.006), (0.68, 0.71, 0.062), (0.71, 0.745, 0.035), (0.745, 0.765, 0.008)]],
           anals=[[(0.685, 0.69, 0.006), (0.70, 0.73, 0.058), (0.73, 0.765, 0.03), (0.76, 0.78, 0.008)]],
-          tail=[(1.0, 0.115), (0.93, 0.052), (0.946, 0.02), (0.925, 0.0), (0.946, -0.02), (0.93, -0.052), (1.0, -0.115)],
+          tail=[(1.0, 0.115), (0.952, 0.050), (0.930, 0.0), (0.952, -0.050), (1.0, -0.115)],
           pect=((0.29, -0.025), pec(0.10, 0.04, 0.022, n=4), 76, 30),
           pelv=((0.40, -0.058), fan(0.07, 0.035, 0.02, n=3), 72, 55))
-    an.eye((0.115, 0.022), 0.0115, eye_paint(hexc('#c9c8a8')), k=8)
+    an.teeth(side_teeth(b, jaw, 0.006, 0.098, 13, 0.0105), lambda c: dict(col=np.broadcast_to(hexc('#f6f3e8'), (c.h, c.w, 3)), h=None, rough=0.2, metal=0.0), weight=0.2)
+    an.eye((0.115, 0.022), 0.0125, eye_paint(hexc('#d9d2a0'), pupil=0.5), k=16)
     return an
 
 
@@ -79,7 +84,8 @@ def tarpon(S, cell):
                     mouth=(0.075, -0.05, 0.0), eye=(0.075, 0.012, 0.02), rough=0.22, metal=0.88, nstr=4.0,
                     lips=hexc('#b9c2c4'))
 
-    an.body(b, paint, rings=38, around=16)
+    b.warp = 0.72
+    an.body(b, paint, rings=56, around=24, pw=1.45)
     fd = fin_paint(hexc('#3f4f55'), hexc('#6d7c82'), nrays=12)
     fp = dict(dorsal=fd, anal=fin_paint(hexc('#7d8b90'), hexc('#aab5b8'), nrays=18), caudal=fin_paint(hexc('#44545a'), hexc('#6f7f85'), nrays=24),
               pectoral=fin_paint(hexc('#8f9a9e'), hexc('#b9c3c6'), rays=0.15), pelvic=fin_paint(hexc('#aeb8ba'), hexc('#d5dbdc')))
@@ -89,7 +95,7 @@ def tarpon(S, cell):
           tail=[(1.0, 0.15), (0.94, 0.09), (0.895, 0.04), (0.87, 0.0), (0.895, -0.04), (0.94, -0.09), (1.0, -0.15)],
           pect=((0.215, -0.082), pec(0.11, 0.045, 0.025, n=4), 76, 55),
           pelv=((0.46, -0.118), fan(0.08, 0.04, 0.02, n=3), 72, 60))
-    an.eye((0.075, 0.012), 0.02, eye_paint(hexc('#d9d8c0')), k=8)
+    an.eye((0.075, 0.012), 0.02, eye_paint(hexc('#d9d8c0')), k=16)
     return an
 
 
@@ -109,7 +115,8 @@ def snook(S, cell):
         return skin(c, col, pitch=0.012, scale_h=0.6, rim_dark=0.09, head=0.24, gill=(0.25, -0.005, 0.06, 0.065),
                     mouth=(0.09, -0.022, 0.0), eye=(0.105, 0.022, 0.014), rough=0.30, metal=0.6, lips=hexc('#b5b6a0'))
 
-    an.body(b, paint, rings=38, around=16)
+    b.warp = 0.72
+    an.body(b, paint, rings=56, around=24, pw=1.45)
     fy = fin_paint(hexc('#b9ae62'), hexc('#d6cf98'), nrays=12)
 
     def tfn(c, out):
@@ -123,7 +130,7 @@ def snook(S, cell):
           tail=[(1.0, 0.125), (0.95, 0.075), (0.915, 0.035), (0.895, 0.0), (0.915, -0.035), (0.95, -0.075), (1.0, -0.125)],
           pect=((0.265, -0.03), pec(0.11, 0.05, 0.025, n=4), 74, 30),
           pelv=((0.30, -0.08), fan(0.10, 0.045, 0.02, n=3), 72, 55))
-    an.eye((0.105, 0.022), 0.014, eye_paint(hexc('#c9b97a')), k=8)
+    an.eye((0.105, 0.022), 0.014, eye_paint(hexc('#c9b97a')), k=16)
     return an
 
 
@@ -153,7 +160,8 @@ def goliath_grouper(S, cell):
         return skin(c, col, pitch=0.009, scale_h=0.3, rim_dark=0.06, head=0.30, gill=(0.31, -0.02, 0.09, 0.12),
                     mouth=(0.14, -0.06, -0.006), eye=(0.085, 0.06, 0.009), rough=0.62, metal=0.0, lips=hexc('#a8986c'), noise=0.07)
 
-    an.body(b, paint, rings=36, around=18, mirror=False)
+    b.warp = 0.8
+    an.body(b, paint, rings=52, around=28, mirror=False)
 
     def spotfn(c, out):
         d, rid = cells(c.Sg * 9, c.Tg * 3.5, seed=14)
@@ -166,7 +174,7 @@ def goliath_grouper(S, cell):
           tail=[(0.945, 0.10), (0.975, 0.075), (0.993, 0.04), (1.0, 0.0), (0.993, -0.04), (0.975, -0.075), (0.945, -0.10)],
           pect=((0.30, -0.06), fan(0.15, 0.13, 0.07, n=5, rnd=0.85), 60, 30),
           pelv=((0.33, -0.148), fan(0.10, 0.07, 0.04, n=3), 68, 50))
-    an.eye((0.085, 0.06), 0.009, eye_paint(hexc('#8a7a4a')), k=8)
+    an.eye((0.085, 0.06), 0.009, eye_paint(hexc('#8a7a4a')), k=16)
     return an
 
 
@@ -184,7 +192,8 @@ def mahi(S, cell):
         return skin(c, col, pitch=0.006, scale_h=0.25, rim_dark=0.05, head=0.2, gill=(0.20, -0.005, 0.06, 0.085),
                     mouth=(0.05, -0.02, 0.0), eye=(0.065, 0.035, 0.014), rough=0.32, metal=0.4)
 
-    an.body(b, paint, rings=38, around=16)
+    b.warp = 0.72
+    an.body(b, paint, rings=56, around=24, pw=1.45)
     fb = fin_paint(hexc('#17508f'), hexc('#1f6fb0'), nrays=40, rough=0.4)
     fy = fin_paint(hexc('#d9c62c'), hexc('#e8dc70'), nrays=14)
     fp = dict(dorsal=fb, anal=fin_paint(hexc('#c9b92c'), hexc('#3f8fb0'), nrays=24), caudal=fin_paint(hexc('#d8c52a'), hexc('#c9a81e'), nrays=22),
@@ -195,7 +204,7 @@ def mahi(S, cell):
           tail=[(1.0, 0.17), (0.93, 0.10), (0.875, 0.045), (0.845, 0.0), (0.875, -0.045), (0.93, -0.10), (1.0, -0.17)],
           pect=((0.21, -0.02), pec(0.16, 0.045, 0.025, n=4), 74, 25),
           pelv=((0.21, -0.082), fan(0.14, 0.04, 0.02, n=3), 76, 50))
-    an.eye((0.065, 0.035), 0.014, eye_paint(hexc('#d9cf70')), k=8)
+    an.eye((0.065, 0.035), 0.014, eye_paint(hexc('#d9cf70')), k=16)
     return an
 
 
@@ -224,14 +233,14 @@ def green_moray(S, cell):
         h = 0.4 * fbm(c.X * 90, c.S * 30, 3, seed=8) - 1.2 * gape
         return skin(c, col, pitch=None, head=0.14, eye=(0.036, 0.011, 0.0055), rough=0.28, metal=0.0, noise=0.06, extra_h=h, nstr=2.2)
 
-    an.body(b, paint, rings=52, around=14, x1=0.008, pw=1.05)
+    an.body(b, paint, rings=74, around=18, x1=0.008, pw=1.15)
     # thin trailing margins of the two fins carry the flutter weight
     ff = fin_paint(green * 0.9, green * 1.05, fleshy=True, rough=0.3)
     A, B = dfin(b, [(0.14, 0.145, 0.002), (0.22, 0.23, 0.010), (0.40, 0.41, 0.012), (0.60, 0.61, 0.012), (0.78, 0.79, 0.011), (0.92, 0.93, 0.009), (0.99, 1.0, 0.002)], sink=0.006)
     an.median('dorsal', A, B, ff, rows=1, weight=1.0)
     A, B = afin(b, [(0.52, 0.525, 0.002), (0.60, 0.61, 0.009), (0.78, 0.79, 0.010), (0.92, 0.93, 0.008), (0.99, 1.0, 0.002)], sink=0.006)
     an.median('anal', A, B, ff, rows=1, weight=1.0)
-    an.eye((0.036, 0.011), 0.0055, eye_paint(hexc('#8aa0b8'), pupil=0.45, ring=hexc('#cfd8e0')), k=8, weight=0.3)
+    an.eye((0.036, 0.011), 0.0055, eye_paint(hexc('#8aa0b8'), pupil=0.45, ring=hexc('#cfd8e0')), k=16, weight=0.3)
 
     def pose(P):
         x = P[:, 0]
@@ -249,7 +258,8 @@ def _ray(name, width, cell, S, spec, top, bot, tail, eye, ns, nc, zc, extras=Non
     an = Animal(name, width, cell, S, main_frac=0.80)
     an.wave = lambda x: 0.0            # only the wings carry body-wave weight (set per vertex in the wing builder)
     an.ycenter, an.zcenter = 0.0, zc
-    an.wing('wing', spec, top, bot, ns=ns, nc=nc)
+    an.fine = 3
+    an.wing('wing', spec, top, bot, ns=ns + 10, nc=nc + 8)
     z0, z1, r0, tcol = tail
     tb = Body(top=[(z0, r0 * 0.8), (z0 + 0.06, r0), (z0 + 0.3 * (z1 - z0), r0 * 0.55), (z1, 0.0012)],
               bot=[(z0, -r0 * 0.8), (z0 + 0.06, -r0), (z0 + 0.3 * (z1 - z0), -r0 * 0.55), (z1, -0.0012)],
@@ -258,9 +268,9 @@ def _ray(name, width, cell, S, spec, top, bot, tail, eye, ns, nc, zc, extras=Non
     def tpaint(c):
         col = np.broadcast_to(tcol, (c.h, c.w, 3)) * (0.9 + 0.2 * fbm(c.X * 60, c.V * 4, 3, seed=2)[..., None])
         return dict(col=col, h=None, rough=0.5, metal=0.0)
-    an.body(tb, tpaint, rings=10, around=6, x1=0.02, main=False, weight=1.2, name='tail')
+    an.body(tb, tpaint, rings=16, around=8, x1=0.02, main=False, weight=1.2, name='tail')
     pos, nrm, r, ep = eye
-    an.eye(None, r, ep, k=8, pos3=pos, normal=nrm, weight=0.5)
+    an.eye(None, r, ep, k=16, pos3=pos, normal=nrm, weight=0.5)
     if extras:
         extras(an)
     return an
@@ -386,5 +396,5 @@ def manta(S, cell):
 SPECIES = [barracuda, tarpon, snook, goliath_grouper, mahi, green_moray, southern_stingray, cownose_ray, manta]
 CELLS = [(0, 0, 1366, 300), (0, 530, 1024, 500), (1024, 530, 1024, 440), (0, 1030, 1024, 560), (1024, 970, 1024, 460),
          (0, 300, 1366, 230), (1366, 0, 682, 530), (0, 1590, 1024, 458), (1024, 1430, 1024, 618)]
-BUDGET = {'default': (1200, 3000)}
+BUDGET = {'default': (2500, 7000)}
 TOP_VIEW = ('ray_southern_stingray', 'ray_cownose', 'ray_manta')

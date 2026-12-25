@@ -9,6 +9,7 @@ BLACK = hexc('#131517')
 
 def _std_fins(an, b, dorsal, anal, tail, pect, pelv, paints, drows=1):
     """Common bony-fish fin set. paints: dict of fin painters keyed dorsal/anal/caudal/pectoral/pelvic."""
+    an.fine, drows = 3, max(drows, 2)
     if dorsal:
         A, B = dfin(b, dorsal)
         an.median('dorsal', A, B, paints['dorsal'], rows=drows, weight=1.6)
@@ -16,7 +17,7 @@ def _std_fins(an, b, dorsal, anal, tail, pect, pelv, paints, drows=1):
         A, B = afin(b, anal)
         an.median('anal', A, B, paints['anal'], rows=drows, weight=1.0)
     A, B = cfin(b, tail)
-    an.median('caudal', A, B, paints['caudal'], rows=1, g_tip=0.0, weight=1.2)
+    an.median('caudal', A, B, paints['caudal'], rows=2, g_tip=0.0, weight=1.2)
     if pect:
         root, (A, B), sweep, droop = pect
         an.paired('pectoral', root, A, B, paints['pectoral'], sweep=sweep, droop=droop, hint='y', weight=0.8)
@@ -50,7 +51,8 @@ def sergeant_major(S, cell):
         return skin(c, col, pitch=0.024, head=0.21, gill=(0.225, 0.0, 0.07, 0.125), mouth=(0.03, -0.012, 0.0),
                     eye=(0.085, 0.045, 0.024), rough=0.40, metal=0.22)
 
-    an.body(b, paint, rings=16, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
 
     def dfn(c, out):
         out['col'] = mix(out['col'], BLACK, 0.55 * barmask(c.X, np.zeros_like(c.X)) * (1 - 0.5 * c.Tg))
@@ -90,7 +92,8 @@ def yellowtail_snapper(S, cell):
         return skin(c, col, pitch=0.017, head=0.20, gill=(0.215, 0.0, 0.055, 0.075), mouth=(0.05, -0.016, 0.0),
                     eye=(0.10, 0.03, 0.019), rough=0.42, metal=0.2)
 
-    an.body(b, paint, rings=17, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
     fp = dict(dorsal=fin_paint(hexc('#e2c23a'), hexc('#d9c97a')), anal=fin_paint(hexc('#e6d9a8'), hexc('#efe7c8')),
               caudal=fin_paint(yel, hexc('#f0b810'), nrays=18), pectoral=fin_paint(hexc('#bdaeb9'), hexc('#d6cace'), rays=0.12),
               pelvic=fin_paint(hexc('#eee6dc'), hexc('#f4eee6')))
@@ -123,7 +126,8 @@ def french_grunt(S, cell):
         return skin(c, col, pitch=0.020, head=0.22, gill=(0.235, 0.0, 0.065, 0.10), mouth=(0.045, -0.02, -0.004),
                     eye=(0.095, 0.045, 0.028), rough=0.42, metal=0.18)
 
-    an.body(b, paint, rings=16, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
     fy = fin_paint(hexc('#e8bf2a'), hexc('#f0d568'))
     fp = dict(dorsal=fy, anal=fy, caudal=fin_paint(hexc('#e2b822'), hexc('#d8c060'), nrays=16), pectoral=fin_paint(hexc('#d9c46a'), hexc('#e6d898'), rays=0.12), pelvic=fy)
     _std_fins(an, b,
@@ -155,7 +159,8 @@ def blue_tang(S, cell):
         return skin(c, col, pitch=0.009, scale_h=0.25, rim_dark=0.05, var=0.03, head=0.2, gill=(0.20, 0.03, 0.05, 0.11),
                     mouth=(0.022, -0.008, 0.0), eye=(0.115, 0.12, 0.02), rough=0.52, metal=0.0)
 
-    an.body(b, paint, rings=16, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
     fb = fin_paint(hexc('#4a7edc'), hexc('#5a90e6'), tip=hexc('#9fd6ff'), tipw=0.18, nrays=22)
     fp = dict(dorsal=fb, anal=fb, caudal=fin_paint(hexc('#4a7edc'), hexc('#6096e8'), tip=hexc('#9fd6ff'), tipw=0.14, nrays=16),
               pectoral=fin_paint(hexc('#4f84dc'), hexc('#8fb6ee'), rays=0.15), pelvic=fin_paint(hexc('#4a7edc'), hexc('#6a9ee8')))
@@ -191,7 +196,8 @@ def stoplight_parrotfish(S, cell):
         return skin(c, col, pitch=0.038, scale_h=0.7, rim_dark=0.12, var=0.10, rim_col=hexc('#145f78'), head=0.235, nstr=3.0,
                     gill=(0.25, 0.0, 0.065, 0.10), mouth=(0.03, -0.014, 0.0), eye=(0.10, 0.065, 0.017), rough=0.45, metal=0.05)
 
-    an.body(b, paint, rings=17, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
 
     def tailfn(c, out):
         out['col'] = ramp(c.Tg, [(0, yel), (0.28, hexc('#f6c22a')), (0.5, hexc('#f09a2a')), (0.68, hexc('#2ba3b0')), (1, hexc('#2060b0'))]) * (out['col'].mean(-1, keepdims=True) / 0.5).clip(0.75, 1.1)
@@ -236,7 +242,8 @@ def queen_angelfish(S, cell):
                    gill=(0.215, -0.01, 0.06, 0.13), mouth=(0.02, -0.008, 0.0), eye=(0.085, 0.07, 0.02), rough=0.45, metal=0.05)
         return out
 
-    an.body(b, paint, rings=16, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
 
     def dfn(c, out):
         shade = (out['col'].mean(-1, keepdims=True) / 0.5).clip(0.8, 1.1)
@@ -280,7 +287,8 @@ def spadefish(S, cell):
         return skin(c, col, pitch=0.016, scale_h=0.45, head=0.2, gill=(0.21, -0.01, 0.06, 0.13), mouth=(0.02, -0.008, 0.0),
                     eye=(0.085, 0.07, 0.021), rough=0.40, metal=0.3)
 
-    an.body(b, paint, rings=16, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
 
     def ffn(c, out):
         out['col'] = mix(out['col'], dark, 0.5 * barmask(c.X, np.zeros_like(c.X)))
@@ -316,7 +324,8 @@ def lookdown(S, cell):
         return skin(c, col, pitch=None, head=0.19, gill=(0.20, 0.10, 0.055, 0.14), mouth=(0.03, 0.02, 0.0),
                     eye=(0.075, 0.15, 0.022), rough=0.26, metal=0.75, noise=0.03)
 
-    an.body(b, paint, rings=16, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
     fs = fin_paint(hexc('#aeb8bc'), hexc('#d3dadc'), nrays=16, rough=0.4)
     fl = fin_paint(hexc('#8f9aa0'), hexc('#c5cdd0'), nrays=6, rough=0.4)
     A, B = dfin(b, [(0.43, 0.44, 0.02), (0.55, 0.57, 0.016), (0.66, 0.68, 0.014), (0.76, 0.775, 0.006)])
@@ -354,7 +363,8 @@ def pinfish(S, cell):
         return skin(c, col, pitch=0.020, head=0.21, gill=(0.225, 0.0, 0.06, 0.10), mouth=(0.03, -0.012, 0.0),
                     eye=(0.09, 0.045, 0.023), rough=0.40, metal=0.3)
 
-    an.body(b, paint, rings=16, around=12)
+    b.warp = 0.8
+    an.body(b, paint, rings=26, around=16)
     fy = fin_paint(hexc('#c9bb62'), hexc('#ddd49a'), nrays=12)
     fp = dict(dorsal=fy, anal=fy, caudal=fin_paint(hexc('#c5b860'), hexc('#a9a67c'), nrays=16), pectoral=fin_paint(hexc('#b9bca4'), hexc('#d0d3be'), rays=0.12), pelvic=fy)
     _std_fins(an, b,
@@ -382,7 +392,7 @@ def scaled_sardine(S, cell):
         return skin(c, col, pitch=0.036, scale_h=0.5, rim_dark=0.08, head=0.22, gill=(0.225, -0.01, 0.06, 0.09),
                     mouth=(0.04, 0.012, 0.0), eye=(0.085, 0.012, 0.026), rough=0.26, metal=0.8)
 
-    an.body(b, paint, rings=12, around=6, x1=0.03)
+    an.body(b, paint, rings=14, around=8, x1=0.02)
     ft = fin_paint(hexc('#b9b88a'), hexc('#6d7068'), nrays=12)
     fc = fin_paint(hexc('#b4bcbc'), hexc('#d5dada'), nrays=8)
     A, B = dfin(b, [(0.40, 0.435, 0.085), (0.52, 0.535, 0.02)])
@@ -413,7 +423,7 @@ def lanternfish(S, cell):
         return skin(c, col, pitch=0.030, scale_h=0.5, rim_dark=0.14, head=0.26, gill=(0.27, 0.0, 0.08, 0.10),
                     mouth=(0.12, -0.035, 0.0), eye=(0.095, 0.035, 0.04), rough=0.34, metal=0.6)
 
-    an.body(b, paint, rings=14, around=8)
+    an.body(b, paint, rings=18, around=12)
     fd = fin_paint(hexc('#4a4852'), hexc('#8a8894'), nrays=10)
     fp = dict(dorsal=fd, anal=fd, caudal=fin_paint(hexc('#3c3a44'), hexc('#77757f'), nrays=14), pectoral=fd, pelvic=fd)
     _std_fins(an, b,
@@ -435,4 +445,5 @@ SPECIES = [sergeant_major, yellowtail_snapper, french_grunt, blue_tang, stopligh
            spadefish, lookdown, pinfish, scaled_sardine, lanternfish]
 # atlas cells in 2048 space: 3 columns x 4 rows
 CELLS = [(c * 682, r * 512, 682, 512) for r in range(4) for c in range(3)]
-BUDGET = {'default': (250, 500), 'fish_scaled_sardine': (60, 150)}
+HAS_FAR = True      # every fish here also gets a cheap `<name>_far` shape
+BUDGET = {'default': (600, 1500), 'fish_scaled_sardine': (120, 420)}

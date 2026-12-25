@@ -96,8 +96,8 @@ export function loadSeaKit(tier) {
 }
 
 // A fresh geometry that shares the model's buffers. COLOR_0 goes in as `aData`, so no material ever tints with it.
-export function swimGeometry(kit, sp) {
-  const src = kit.geo[sp.mesh];
+export function swimGeometry(kit, sp, far = false) {
+  const src = kit.geo[far ? sp.mesh + '_far' : sp.mesh];
   const g = new THREE.BufferGeometry();
   g.setIndex(src.index);
   for (const [name, attr] of Object.entries(src.attributes)) g.setAttribute(name === 'color' ? 'aData' : name, attr);
@@ -203,7 +203,7 @@ const FRAG_EMISSIVE = /* glsl */ `
       totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y);
     }
     // (a reef fish carries its color through the haze: a little of the light it stands in comes back out of it)
-    if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition));
+    if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * (0.14 + 0.86 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)));
     // the school turns, and for a moment every flank the turn passes stands square to the sun: silver goes white, color goes bright
     if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * mix(0.16, 1.0, smoothstep(3.0, 22.0, distance(vWPos, cameraPosition))) * downS * vLook.w * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
     // light organs along the belly, and the eye shine of a deep-water shark
@@ -251,7 +251,7 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
     // (vivid: the water takes the red and the yellow out of everything, and a reef fish seen through ten meters of it should still sing)
     fragDiffuse: `diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w * (0.35 + 0.65 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)))), 0.0);
       // (a pale fish right at the lens, with no water in between, would burn out)
-      diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y) * mix(0.5, 1.0, smoothstep(1.5, 12.0, distance(vWPos, cameraPosition)));`,
+      diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y) * mix(0.78, 1.0, smoothstep(1.0, 9.0, distance(vWPos, cameraPosition)));`,
     fragNormal: FRAG_NORMAL,
     fragEmissive: FRAG_EMISSIVE,
   });
@@ -273,17 +273,22 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
 }
 
 // One draw call for every animal of a species: an InstancedMesh that grows when asked.
+// A schooling fish has two shapes with one skin: the fine one for the few near the lens and a cheap one (`far`) for the
+// rest of the school. begin(camera) says where the lens is; writeSwimmer() sorts each fish into the right one.
+const NEAR_LENGTHS = 26; // body lengths from the lens at which a fish changes shape (about 35 pixels long there)
 export class SwimBatch {
-  constructor(scene, kit, sp, cap = 32) {
-    this.scene = scene; this.kit = kit; this.sp = sp;
-    this.mat = swimMaterial(kit, sp, { instanced: true });
-    this.n = 0; this.cap = 0; this.mesh = null;
+  constructor(scene, kit, sp, cap = 32, far = null) {
+    this.scene = scene; this.kit = kit; this.sp = sp; this.isFar = !!far;
+    this.mat = far || swimMaterial(kit, sp, { instanced: true });
+    this.n = 0; this.cap = 0; this.mesh = null; this.far = null; this.eye = null; this.near = 0;
+    if (!far && kit.geo[sp.mesh + '_far']) this.far = new SwimBatch(scene, kit, sp, cap, this.mat);
     this.grow(cap);
   }
   grow(cap) {
+    if (this.far) this.far.grow(cap);
     if (cap <= this.cap) return;
     cap = Math.ceil(cap * 1.25);
-    const geo = swimGeometry(this.kit, this.sp);
+    const geo = swimGeometry(this.kit, this.sp, this.isFar);
     const swim = new Float32Array(cap * 4), look = new Float32Array(cap * 4);
     geo.setAttribute('aSwim', new THREE.InstancedBufferAttribute(swim, 4).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 4).setUsage(THREE.DynamicDrawUsage));
@@ -296,9 +301,13 @@ export class SwimBatch {
     this.scene.add(mesh);
     this.mesh = mesh; this.swim = swim; this.look = look; this.im = mesh.instanceMatrix.array; this.cap = cap;
   }
-  begin() { this.n = 0; }
+  begin(eye = null) {
+    this.n = 0; this.eye = eye;
+    if (this.far) { this.far.n = 0; this.near = this.sp.len * NEAR_LENGTHS * (this.kit.low ? 0.5 : 1); }
+  }
   // send what was written this frame
   end() {
+    if (this.far) this.far.end();
     const m = this.mesh, n = this.n;
     m.count = n;
     m.visible = n > 0;
@@ -308,12 +317,13 @@ export class SwimBatch {
     s.clearUpdateRanges(); s.addUpdateRange(0, n * 4); s.needsUpdate = true;
     l.clearUpdateRanges(); l.addUpdateRange(0, n * 4); l.needsUpdate = true;
   }
-  dispose() { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.dispose(); this.mat.dispose(); }
+  dispose() { if (this.far) this.far.dispose(); this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.dispose(); this.mat.dispose(); }
 }
 
 // Write one animal into a batch: position, heading (unit vector), roll about the heading, scale in world units.
 // up (optional) lays it on a slope instead of keeping its back to the sky.
 export function writeSwimmer(b, px, py, pz, fx, fy, fz, roll, sc, phase, amp, bend, arch, seed, sun, glow, ux = 0, uy = 1, uz = 0, flash = 0) {
+  if (b.far && b.eye) { const r = b.near * sc, ex = px - b.eye.x, ey = py - b.eye.y, ez = pz - b.eye.z; if (ex * ex + ey * ey + ez * ez > r * r) b = b.far; }
   if (b.n >= b.cap) return;
   // left = up x forward, back = forward x left
   let lx = uy * fz - uz * fy, ly = uz * fx - ux * fz, lz = ux * fy - uy * fx;
