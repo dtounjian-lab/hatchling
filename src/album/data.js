@@ -189,7 +189,7 @@ export const SHELLS = [
 ];
 
 // ---------------------------------------------------------------- fossil shark teeth (Venice, Florida)
-// w: how often one turns up along the wrack line; cm: real length. The megalodon piece is the rare one.
+// w: how often one turns up along the wrack line; cm: real length. The megalodon tooth is the rare one.
 export const TEETH = [
   { id: 'sand_tiger', name: 'Sand tiger tooth', latin: 'Carcharias taurus', w: 30, cm: 2.6, art: ['tooth', 'sand_tiger'],
     line: 'A long narrow dagger with a small cusp at each side, made for holding slippery fish',
@@ -203,9 +203,9 @@ export const TEETH = [
   { id: 'tiger', name: 'Tiger shark tooth', latin: 'Galeocerdo cuvier', w: 20, cm: 2.4, art: ['tooth', 'tiger'],
     line: 'Curved, notched and saw edged, a shape that can cut through turtle shell',
     toast: 'Tiger shark tooth. Curved, notched and saw edged' },
-  { id: 'megalodon', name: 'Megalodon fragment', latin: 'Otodus megalodon', w: 0, cm: 6.5, rare: true, art: ['tooth', 'megalodon'],
-    line: 'A broken piece of the largest shark that ever lived, gone more than three million years. A whole tooth could cover a hand',
-    toast: 'A megalodon fragment. The largest shark that ever lived' },
+  { id: 'megalodon', name: 'Megalodon tooth', latin: 'Otodus megalodon', w: 0, cm: 6.5, rare: true, art: ['tooth', 'megalodon'],
+    line: 'A tooth of the largest shark that ever lived, gone more than three million years. This is a small one, chipped at the edge: the biggest could cover a hand',
+    toast: 'A megalodon tooth. The largest shark that ever lived' },
 ];
 export const TEETH_NOTE = 'Venice, a few miles down this coast, calls itself the shark tooth capital of the world. The teeth are fossils: minerals from the seabed turned them dark over millions of years';
 

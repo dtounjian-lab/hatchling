@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
-import { toothGeometry, toothMaterial, TOOTH_COLOR } from '../album/finds.js';
+import { toothGeometry, toothLook } from '../album/tooth.js';
 import { relic } from '../today/relics.js';
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'assets/find/';
@@ -153,7 +153,7 @@ export class Treasures {
       else if (t.kind === 'tooth') {
         // (painted per tooth: one material does for all of them)
         this.toothMat ||= {};
-        const m = (this.toothMat[t.tooth] = toothMaterial()); m.color.set(TOOTH_COLOR[t.tooth]);
+        const m = (this.toothMat[t.tooth] = toothLook(t.tooth));
         const g = toothGeometry(t.tooth).clone(); g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y, 0);
         this.shape[t.id] = [[g, m]];
       } else if (t.kind === 'shell') { try { this.shape[t.id] = await this.shell(t.file); } catch (e) { console.warn('no shell', t.file); this.shape[t.id] = [[pebble('#e8dcc4', k++), toyMaterial()]]; } }

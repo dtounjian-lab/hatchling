@@ -9,7 +9,7 @@ import { CS } from '../world/skyfx.js';
 import { TurtleModel, turtleGeos, computeRig, flipperPose, newPose, loadTurtleSpecies } from '../player/turtleModel.js';
 import { SPECIES as TURTLES } from '../species.js';
 import { JELLY_KINDS } from '../creatures/jellies.js';
-import { toothGeometry, toothMaterial, TOOTH_COLOR } from './finds.js';
+import { toothGeometry, toothLook } from './tooth.js';
 import { wearSubject } from './accessories.js';
 
 // which way the lens looks at each kind of subject: `dir` from the subject toward the lens, `up` on the page
@@ -259,9 +259,7 @@ export class Studio {
         const g = new THREE.Group(); g.add(m);
         s = { obj: g, view: 'three', pad: 1.2 };
       } else if (kind === 'tooth') {
-        const mat = toothMaterial();
-        mat.color.set(TOOTH_COLOR[art[1]] || 0x33363c).multiplyScalar(1.5);
-        s = { obj: new THREE.Mesh(toothGeometry(art[1]), mat), view: 'flat', pad: 1.3 };
+        s = { obj: new THREE.Mesh(toothGeometry(art[1]), toothLook(art[1])), view: 'flat', pad: 1.3 };
       } else if (kind === 'ride') {
         // her, with a rider on: ['ride', species, rider or 'none', how grown]. One model, set up afresh each time
         const sp = TURTLES.find((x) => x.id === art[1]);
