@@ -40,7 +40,7 @@ export class OctopusHat {
     this.H = G.hats.list.map((d, i) => ({ i, d, node: this.W.nodes[d.id], st: 'sand', who: -1, x: 0, y: 0, z: 0, yaw: 0, tilt: 0, fly: null, at: new THREE.Vector3() }));
     this.told = new ToldPill(); this.lights = new SignLights(G.scene);
     this.eyes = [new THREE.Vector3(), new THREE.Vector3()]; // where the two of them have theirs
-    this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 46, follow: 60, lambda: 60 };
+    this.start0 = new THREE.Vector3(); this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 46, follow: 60, lambda: 60 };
     this.live = false;
   }
 
@@ -58,7 +58,7 @@ export class OctopusHat {
     // side by side before him
     for (const s of this.solo ? [0] : [0, 1]) if (s === play.me) {
       const a = K.yaw + (this.solo ? 0 : s ? 0.13 : -0.13), x = K.x + Math.sin(a) * K.start, z = K.z + Math.cos(a) * K.start, y = this.A.foot + 2.3;
-      G.player.placeAt(_a.set(x, Math.max(y, this.A.floor(x, z) + 1.6), z), a + Math.PI, 'swim');
+      G.player.placeAt(this.start0.set(x, Math.max(y, this.A.floor(x, z) + 1.6), z), a + Math.PI, 'swim');
     }
     this.frame(-9);
   }
@@ -220,7 +220,7 @@ export class OctopusHat {
     for (const h of this.H) this.move(h, dt);
     this.lights.update(dt, this.A.crownAt(_a, 1.75));
     if (play.phase === 'end') { this.finale(dt); return; }
-    if (play.phase === 'wait' || play.phase === 'count') { this.frame(t); P.vel.multiplyScalar(Math.exp(-3 * dt)); return; }
+    if (play.phase === 'wait' || play.phase === 'count') { this.frame(t); P.pos.copy(this.start0); P.vel.set(0, 0, 0); return; } // (held there: a chapter begun by two moves each of them aside)
     this.stage(dt, P);
     const mine = this.held(play.me), d = this.fromHim(P.pos);
     P.mod = damp(P.mod, mine ? K.carry : 1, 5, dt);

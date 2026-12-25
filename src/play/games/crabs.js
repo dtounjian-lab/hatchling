@@ -41,7 +41,7 @@ export class CrabRun {
     if (!document.getElementById('crabs-css')) { const s = document.createElement('style'); s.id = 'crabs-css'; s.textContent = CSS; document.head.appendChild(s); }
     const hud = document.getElementById('hud') || document.body, mk = (cls, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; hud.appendChild(e); return e; };
     this.bubble = mk('crabs-say'); this.bar = mk('crabs-nerve', '<span>His nerve</span><i><u></u></i>'); this.fill = this.bar.querySelector('u');
-    this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 44, follow: 60, lambda: 60 };
+    this.start0 = new THREE.Vector3(); this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 44, follow: 60, lambda: 60 };
     this.C = this.W.crabs.map((c, s) => ({ s, c, mode: 'ride', nerve: 0, cover: 0, pos: new THREE.Vector3(), v: new THREE.Vector3(), to: new THREE.Vector3(), spot: new THREE.Vector3(), ang: 0, dir: 1, t: 0, safe: 0, falls: 0, at: 0, spin: 0, from: new THREE.Vector3(), scream: 0, lastV: new THREE.Vector3(), yaw: 0 }));
     this.live = false;
   }
@@ -56,7 +56,7 @@ export class CrabRun {
       const on = q.s === 0 || !this.solo; q.c = this.W.crabs[q.s]; Object.assign(q, { mode: 'ride', nerve: K.start, cover: 0, t: 0, safe: 0, falls: 0, at: 0, scream: 0, heard: false }); q.c.nerve = K.start; q.c.cover = 0; q.c.scrT = 0; q.c.hug = 0; q.c.look = null; q.c.node.visible = on; q.c.node.removeFromParent();
     }
     const side = this.solo ? 0 : (play.me + play.n) % 2 ? 1.9 : -1.9, // (they change sides every round: the current is kinder to one of them)
-      x = _a.x + _b.z * side, z = _a.z - _b.x * side; G.player.placeAt(new THREE.Vector3(x, this.way.floor(x, z) + 1.9, z), yaw, 'swim'); this.yaw0 = yaw;
+      x = _a.x + _b.z * side, z = _a.z - _b.x * side; G.player.placeAt(this.start0.set(x, this.way.floor(x, z) + 1.9, z), yaw, 'swim'); this.yaw0 = yaw;
     this.bar.classList.remove('show'); this.hush(); this.frame(-9);
   }
   start() { this.play.game.rig.override = null; this.bar.classList.add('show'); this.sayT = 2.2; }
@@ -158,7 +158,7 @@ export class CrabRun {
     const { play } = this, P = play.P, G = play.game, W = this.way, run = play.phase === 'run', q = this.C[play.me];
     W.update(dt, Math.max(t, -6), G.time);
     if (play.phase === 'end') { this.finale(dt); return; }
-    if (!run) { for (const c of this.C) this.pose(c, dt); this.frame(t); P.vel.multiplyScalar(Math.exp(-3 * dt)); P.vel.y += Math.sin(G.time * 1.1 + play.me) * 0.1 * dt; return; }
+    if (!run) { for (const c of this.C) this.pose(c, dt); this.frame(t); P.pos.copy(this.start0); P.pos.y += Math.sin(G.time * 1.1 + play.me) * 0.05; P.vel.set(0, 0, 0); return; } // (held there: a chapter begun by two moves each of them aside)
     if (G.rig.override === this.cam) G.rig.override = null; G.rig.wide = K.lens; // (a longer lens than usual: he is small, and he is what there is to see)
     P.mod = damp(P.mod, q.mode === 'ride' ? K.ride : K.chase, 4, dt);
     const f = W.push(P.pos); if (f > 0) P.vel.addScaledVector(W.fd, K.flow.push * f * 2.2 * dt);
@@ -200,7 +200,8 @@ export class CrabRun {
   // before "go": him, from close behind, looking back at whoever is to carry him
   frame(t) {
     const G = this.play.game, C = this.cam; if (!(t < -1.35 || t === -9)) { if (G.rig.override === C) G.rig.override = null; return; }
-    const P = this.play.P; C.fov = 44; this.way.at(0, _a); const y = P.pos.y, r = this.solo ? 3.3 : 5.4, a = this.yaw0 + Math.PI - (this.solo ? 0.3 : 0); C.pos.set((this.solo ? P.pos.x : _a.x) + Math.sin(a) * r, y + 1.25, (this.solo ? P.pos.z : _a.z) + Math.cos(a) * r); C.look.set(this.solo ? P.pos.x : _a.x, y + (this.solo ? 0.85 : 1.0), this.solo ? P.pos.z : _a.z);
+    const P = this.play.P, r = this.solo ? 3.9 : 7.6, a = this.yaw0 + Math.PI - (this.solo ? 0.3 : 0); C.fov = 44; if (this.solo) _a.copy(P.pos); else this.way.at(0, _a).setY(P.pos.y);
+    C.pos.set(_a.x + Math.sin(a) * r, _a.y + 1.25, _a.z + Math.cos(a) * r); C.look.set(_a.x, _a.y + (this.solo ? 1.1 : 1.35), _a.z);
     if (G.rig.override !== C) { G.rig.override = C; G.rig.blend = 1; G.rig.pos.copy(C.pos); G.rig.look.copy(C.look); G.rig.fov = C.fov; }
     // (he looks into the lens. He thinks about what is to come. He would rather not)
     if (t > -9) for (const q of this.C) { q.nerve = K.start + 0.55 * smoothstep(-4.6 + q.s * 0.3, -3.2, t) - 0.45 * smoothstep(-1.9, -1.35, t); q.cover = t > -3.3 + q.s * 0.35 && t < -2 ? 1 : 0; }

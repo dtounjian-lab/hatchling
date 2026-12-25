@@ -49,6 +49,9 @@ async function two(id, tag) {
   await a.p.waitForFunction(() => game.net.peers.size === 1, { timeout: 30000 }); await wait(800);
   await a.p.evaluate((g) => game.play.fromTitle(g), id); await Promise.all(both.map((x) => phase(x, 'count', 150000)));
   for (const x of both) await x.p.evaluate(() => { let was = performance.now(); window.__r = setInterval(() => { const now = performance.now(), L = game.play; if (L.cur && L.cur.robot && L.phase === 'run') L.cur.robot(Math.min(0.05, (now - was) / 1000)); was = now; }, 16); });
+  // both begin as far from where they are going, in both windows (a chapter begun by two moves each of them aside)
+  const far = await Promise.all(both.map((x) => x.p.evaluate(async () => { await new Promise((r) => { const w = () => (game.play.phase === 'run' || game.play.t > -0.6 ? r() : setTimeout(w, 20)); w(); }); const L = game.play, C = L.cur, V = game.player.pos.constructor, o = C.way ? C.way.at(0, new V()) : new V(L.worlds.octopus.A.group.position.x, 0, L.worlds.octopus.A.group.position.z), t = C.way ? C.way.tan(0, new V()) : null; return [0, 1].map((s) => { const d = L.turtle(s).pos.clone().sub(o).setY(0); return +(t ? d.dot(t) : d.length()).toFixed(2); }); })));
+  check('they start level', far.every((l) => Math.abs(l[0] - l[1]) < 0.5), JSON.stringify(far));
   return { a, b, both };
 }
 
