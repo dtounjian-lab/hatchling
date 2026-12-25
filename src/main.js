@@ -624,7 +624,7 @@ class Game {
     const first = !this.chapter;
     if (this.ui.fadeValue < 1) await this.ui.fade(1, first ? 300 : 700);
     this.frozen = true;
-    this.ui.dark(true);
+    if (this.chapterIndex === 0 && i === 1) this.ui.dark(true, 'Up, toward the moonlight', 'Nearly there. This computer needs a moment'); else this.ui.dark(true);
     if (!this.warmed) await this.gather();
     if (this.state !== 'play') { this.travelTo = null; this.frozen = false; this.ui.dark(false); return; }
     i = this.travelTo; opts = this.travelOpts;

@@ -293,11 +293,32 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .title-note { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); width: min(92vw, 480px); padding: 9px 16px; border-radius: 12px; font-size: 13px; line-height: 1.4; text-align: center; color: var(--ink); background: rgba(6,20,28,0.72); border: 1px solid rgba(255,255,255,0.18); z-index: 3; }
 #dark { position: fixed; inset: 0; z-index: 31; display: grid; place-content: center; justify-items: center; gap: 18px; pointer-events: none; opacity: 0; transition: opacity 0.6s; color: var(--ink-dim); font-size: 14px; }
 #dark.show { opacity: 1; }
-#dark div { display: flex; gap: 12px; height: 34px; align-items: flex-end; }
-#dark i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--accent); animation: rise 1.8s ease-in infinite; }
-#dark i:nth-child(2) { animation-delay: 0.5s; width: 13px; height: 13px; }
-#dark i:nth-child(3) { animation-delay: 1.05s; }
-@keyframes rise { 0% { transform: translateY(6px) scale(0.5); opacity: 0; } 25% { opacity: 0.9; } 100% { transform: translateY(-34px) scale(1.1); opacity: 0; } }
+#dark .dk { position: relative; width: 300px; height: 300px; zoom: 1.15; }
+#dark .dk b { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(224,250,244,0.74) 0%, rgba(128,212,214,0.42) 26%, rgba(38,104,128,0.14) 50%, transparent 70%); animation: dk-moon 5.2s ease-in-out infinite alternate; }
+#dark .dk b:nth-child(2) { inset: 34px; opacity: 0.6; animation: dk-moon 3.4s ease-in-out -1.6s infinite alternate-reverse; }
+#dark .dk-her { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: dk-drift 7s ease-in-out infinite alternate; }
+#dark .dk-her i { position: absolute; background: #04141c; }
+#dark .dk-her .sh { left: -31px; top: -40px; width: 62px; height: 82px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; }
+#dark .dk-her .hd { left: -11px; top: -61px; width: 22px; height: 29px; border-radius: 50% 50% 46% 46%; }
+#dark .dk-her .fl, #dark .dk-her .fr { top: -31px; width: 66px; height: 21px; }
+#dark .dk-her .fl { right: 15px; border-radius: 90% 20% 40% 70% / 100% 40% 60% 60%; transform-origin: 100% 50%; animation: dk-left 1.9s ease-in-out infinite alternate; }
+#dark .dk-her .fr { left: 15px; border-radius: 20% 90% 70% 40% / 40% 100% 60% 60%; transform-origin: 0 50%; animation: dk-right 1.9s ease-in-out infinite alternate; }
+#dark .dk-her .bl, #dark .dk-her .br { top: 24px; width: 31px; height: 14px; }
+#dark .dk-her .bl { right: 11px; border-radius: 60% 20% 20% 60%; transform-origin: 100% 50%; animation: dk-back-left 1.9s ease-in-out -0.5s infinite alternate; }
+#dark .dk-her .br { left: 11px; border-radius: 20% 60% 60% 20%; transform-origin: 0 50%; animation: dk-back-right 1.9s ease-in-out -0.5s infinite alternate; }
+#dark .dk u { position: absolute; left: 34%; top: 72%; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid rgba(214,246,240,0.8); opacity: 0; animation: dk-rise 4.2s ease-in infinite; }
+#dark .dk u:nth-of-type(2) { left: 63%; width: 10px; height: 10px; animation-delay: 0.9s; }
+#dark .dk u:nth-of-type(3) { left: 27%; width: 5px; height: 5px; animation-delay: 1.8s; }
+#dark .dk u:nth-of-type(4) { left: 70%; width: 6px; height: 6px; animation-delay: 2.6s; }
+#dark .dk u:nth-of-type(5) { left: 42%; width: 9px; height: 9px; animation-delay: 3.3s; }
+@keyframes dk-moon { from { transform: scale(0.94); } to { transform: scale(1.06); } }
+@keyframes dk-drift { from { transform: translate(-7px, 9px) rotate(-5deg); } to { transform: translate(7px, -9px) rotate(5deg); } }
+@keyframes dk-left { from { transform: rotate(16deg); } to { transform: rotate(-38deg); } }
+@keyframes dk-right { from { transform: rotate(-16deg); } to { transform: rotate(38deg); } }
+@keyframes dk-back-left { from { transform: rotate(-34deg); } to { transform: rotate(-58deg); } }
+@keyframes dk-back-right { from { transform: rotate(34deg); } to { transform: rotate(58deg); } }
+@keyframes dk-rise { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 20% { opacity: 0.85; } 100% { transform: translateY(-190px) scale(1.1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #dark .dk *, #dark .dk-her i { animation-play-state: paused; } }
 
 /* chapter card */
 .card { flex-direction: column; z-index: 35; background: radial-gradient(ellipse at center, rgba(0,0,0,0.35), transparent 70%); }

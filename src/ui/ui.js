@@ -210,13 +210,14 @@ export class UI {
   }
   // one line at the foot of the title screen, for something she ought to know about this computer
   note(text) { const d = document.createElement('div'); d.className = 'title-note'; d.textContent = text; this.el.title.appendChild(d); }
-  // the screen is dark while something is got ready. A moment of that is a cut; longer than a second or so and it looks broken: then a
-  // few bubbles rise in it, and a word
-  dark(on) {
+  // the screen is dark while something is got ready. A moment of that is a cut; longer than a second or so and it looks broken: then there
+  // is moonlight from above, a small turtle rowing against it, and a word. (Drawn by the page, in movements the browser makes by itself:
+  // they go on while the game is too busy to draw)
+  dark(on, say = 'A little further', long = 'Still swimming. This computer needs a moment') {
     clearTimeout(this.darkTO);
-    const e = (this.darkEl ||= (() => { const d = document.createElement('div'); d.id = 'dark'; d.innerHTML = '<div><i></i><i></i><i></i></div><span></span>'; document.body.appendChild(d); return d; })());
+    const e = (this.darkEl ||= (() => { const d = document.createElement('div'); d.id = 'dark'; d.innerHTML = `<div class="dk"><b></b><b></b><div class="dk-her">${['fl', 'fr', 'bl', 'br', 'hd', 'sh'].map((k) => `<i class="${k}"></i>`).join('')}</div>${'<u></u>'.repeat(5)}</div><span></span>`; document.body.appendChild(d); return d; })());
     if (!on) { e.classList.remove('show'); return; }
-    this.darkTO = setTimeout(() => { e.lastChild.textContent = 'A little further'; e.classList.add('show'); this.darkTO = setTimeout(() => { e.lastChild.textContent = 'Still swimming. This computer needs a moment'; }, 7000); }, 1300);
+    this.darkTO = setTimeout(() => { e.lastChild.textContent = say; e.classList.add('show'); this.darkTO = setTimeout(() => { e.lastChild.textContent = long; }, 7000); }, 1300);
   }
   pause(v) { this.el.pause.classList.toggle('show', v); }
   capture(v) { this.el.capture.classList.toggle('show', v); }
