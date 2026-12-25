@@ -39,4 +39,18 @@ export const TUNE = {
     along: 0.35, // how far her nose must point its way to count as riding (1: exactly, 0: across)
     find: 9, // within this of a tooth, a piece of glass, food or anything else to pick up it only nudges
   },
+  // The six pack ring, for two (play/sixpack.js)
+  ring: {
+    chance: [0.85, 0.4], // how likely the first one is in a life, and the second
+    first: [40, 90], // seconds side by side in Growing Up before the first one comes drifting
+    second: [45, 90], // and in a later chapter
+    near: 16, // how close the two must be for it to count as side by side
+    beat: [1.08, 0.74, 0.04], // seconds from one pull to the next: at the start, at the end, and how much shorter each one is
+    good: 0.2, // this close to the beat, before or after, is on the beat
+    on: 0.05, off: 0.016, both: 0.05, // what a pull stretches it: on the beat, beside it, and on top if both were on the same beat
+    back: 0.018, // what it creeps back in a second
+    tired: 11, // after so many seconds the plastic gives way more and more easily, however they pull
+    far: 70, farFor: 40, // so far apart for so many seconds, and it slips off by itself
+    most: 150, // and after so many seconds in any case
+  },
 };

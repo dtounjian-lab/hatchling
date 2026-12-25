@@ -33,6 +33,7 @@ import { addCollider } from './world/colliders.js';
 import { WreckHunt } from './chapters/wreckHunt.js';
 import { TUNE } from './tuning.js';
 import { ShellDesigner } from './ui/shelldesign.js';
+import { SixPack } from './play/sixpack.js';
 import { inherit, saveDesign, code as shellCode } from './paint/shellArt.js';
 import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, SITES, SIRES } from './lineage.js';
 import { RemotePlayer } from './net/remotePlayer.js';
@@ -252,6 +253,7 @@ class Game {
     this.wreck = new Wreck(S, { seed: this.worldSeed, sand: this.terrain.mat, depth: this.post.scenePass.opaque.depthTexture }); // [wreck]
     // what there is to do in the ship (treasure hunt, the song, air), and a lens that respects her plates
     this.hunt = new WreckHunt(this);
+    this.sixpack = new SixPack(this); // the six pack ring, for two
     this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out);
     // (it starts once the title is up, so the beach is on screen as early as it can be)
     const seaNow = parseInt(params.get('ch') || '0', 10) >= 2 || params.has('sea');
@@ -1127,11 +1129,13 @@ class Game {
       if (this.chapterIndex === 3 && (this.keepT = (this.keepT ?? 20) - dt) <= 0) { this.keepT = 20; this.remember(); }
       if (P.control || this.lookFree) P.look(mdx, mdy);
       this.chapter && this.chapter.update(dt);
+      this.sixpack.update(dt);
       P.update(dt, this.input);
       this.keepWhole(P);
       for (let i = 1; i < this.players.length; i++) this.players[i].update(dt);
       this.net.update(dt, P);
       this.coop.update(dt);
+      this.sixpack.late(dt);
       if (this.hunt) this.hunt.update(dt);
     }
     if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? (this.shellshop ? this.shellshop.lamp : 2.5) : 0;

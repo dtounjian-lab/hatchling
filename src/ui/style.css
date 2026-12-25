@@ -692,3 +692,19 @@ body.designing #title { opacity: 0; pointer-events: none; }
   .ss-colors { max-width: 246px; margin: 0 auto; gap: 9px; } .ss-dot { width: 33px; height: 33px; }
 }
 @media (prefers-reduced-motion: reduce) { .ss-tile, .ss-dot { transition: none; } }
+
+/* ---------- the six pack ring, for two (src/play/sixpack.js) */
+#ringbeat { position: fixed; left: 50%; bottom: 7vh; z-index: 21; transform: translateX(-50%); text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+#ringbeat.show { opacity: 1; }
+#ringbeat .rb { position: relative; width: 74px; height: 74px; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; }
+#ringbeat .rb i { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid #f4e6bd; }
+#ringbeat .rb-out { border-color: rgba(255,255,255,0.9) !important; }
+#ringbeat .rb b { position: relative; font-family: var(--ui); font-weight: 600; font-size: 14px; color: #fff; text-shadow: 0 1px 8px rgba(0,16,26,0.8); }
+#ringbeat .rb u { position: absolute; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #f4e6bd; opacity: 0.28; }
+#ringbeat .rb u:nth-of-type(1) { left: -96px; } #ringbeat .rb u:nth-of-type(2) { right: -96px; background: #8fe3cf; }
+#ringbeat p { margin: 0; font-family: var(--display); font-size: 21px; color: #fbf6e6; text-shadow: 0 2px 14px rgba(0,16,26,0.75); }
+.ringtag { position: fixed; left: 0; top: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #f4e6bd; opacity: 0; pointer-events: none; transition: opacity 0.4s; filter: drop-shadow(0 1px 6px rgba(0,16,26,0.7)); font-family: var(--ui); font-size: 13px; }
+.ringtag svg { width: 34px; height: 24px; }
+/* (while they pull, only what the pull needs is on the screen) */
+#hud > div { transition: opacity 0.35s; }
+body.ringing #hud > div:not(.toasts), body.ringing .hunt { opacity: 0 !important; }

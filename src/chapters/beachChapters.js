@@ -77,7 +77,7 @@ export class Hatching extends Chapter {
       await G.sleep(1.2);
       G.ui.fade(0, 2600);
       await G.sleep(2.4);
-      if (this.stage !== 'dark') return;
+      if (this.stage !== 'dark' || G.chapter !== this) return; // (the other one may have fetched her out of the nest by now)
       this.stage = 'pip';
       G.ui.setObjective(`Cut your way out of the egg, ${G.turtleName || 'little one'}`);
       G.ui.prompt('Tap Space');

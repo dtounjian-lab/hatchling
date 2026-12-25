@@ -65,6 +65,8 @@ export class Coop {
       } else if (kind === 'guide') {
         // one field guide for the two of them: what she has met is added to this book too
         if (G.album) { try { G.album.merge(data); } catch (e) { /* a note that does not fit is left out */ } }
+      } else if (kind === 'ring') {
+        if (G.sixpack) G.sixpack.hear(data, from); // the six pack ring round one of their heads
       } else if (kind === 'wear') {
         // what rides on her partner's shell
         this.partnerWear = (data && typeof data.id === 'string' && data.id) || null; this.partnerShell = data ? decode(data.shell) : null;
