@@ -183,6 +183,9 @@ export class Deep {
     if (b.k === 'took') { this.leg(1); return; }
     if (b.k === 'end') { if (this.beat && !this.leads) this.beat = { ...this.beat, k: 'end' }; return; }
     if (this.leads && this.game.net.isHost) return;
+    // (only a beat that makes sense is played: it comes from outside)
+    const num = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+    if (!num(b.p) || !num(b.v) || ![b.t0, b.yaw, b.dur, b.s].every(Number.isFinite) || !(b.k in { wait: 1, sign: 1, hush: 1, show: 1, calm: 1 }) || (b.k === 'show' && !DEEP.show[b.what]) || (b.k === 'sign' && !DEEP.sign[b.what])) return;
     if (this.dive) { this.dive.left = b.left; this.dive.shown = b.shown || []; }
     else { const R = mulberry32((this.seed ^ b.s) >>> 0); this.dive = { n: b.dn, R, shown: b.shown || [], signs: [], left: b.left, pool: Object.keys(DEEP.sign), t: b.t0 }; }
     this.start(b);
