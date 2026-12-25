@@ -55,7 +55,7 @@ export class ToothGame {
     const box = document.getElementById('hud') || document.body, el = (c, h) => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; box.appendChild(d); return d; };
     this.lastEl = el('teeth-last', '<b></b><small></small>'); this.digEl = el('teeth-dig', '<i><u></u></i><span></span>'); this.gotEl = el('teeth-got', '<b></b><span></span>');
     this.live = false; this.end = null; this.dugBy = [];
-    this.lens = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, lambda: 5, follow: 8 }; this.mid = new THREE.Vector3(); this.homes = new Map(); this.digLens = null;
+    this.lens = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, lambda: 5, follow: 8 }; this.mid = new THREE.Vector3(); this.near = new THREE.Vector3(); this.homes = new Map(); this.digLens = null;
   }
   get solo() { return !this.play.pair; }
   // (the whole length of this round: whoever is left alone in the middle of one plays it to its end)
@@ -117,7 +117,7 @@ export class ToothGame {
   lensOff() { if (this.game.rig.override === this.lens) this.game.rig.override = null; }
   lensAt(x, y, z, yaw) { const [r, b, u] = K.lens, s = Math.sin(yaw), c = Math.cos(yaw), L = this.lens; L.pos.set(x - c * r - s * b, 0, z + s * r - c * b); L.pos.y = Math.max(y + u, this.Y(L.pos.x, L.pos.z) + 0.7); L.look.set(x - s * 0.35, y + 0.75, z - c * 0.35); this.lensYaw = Math.atan2(L.pos.x - x, L.pos.z - z); L.lambda = 5; L.follow = 8; }
   // (a swap is seen from the side in both windows, with the two of them left and right: nobody misses who got what)
-  lensBoth(P, Q) { const [d, u, t] = K.both, L = this.lens, m = this.mid.copy(P.pos).add(Q.pos).multiplyScalar(0.5), c = this.game.camera.position; let x = Q.pos.z - P.pos.z, z = P.pos.x - Q.pos.x; const l = Math.hypot(x, z) || 1; x /= l; z /= l; if (x * (c.x - m.x) + z * (c.z - m.z) < 0) { x = -x; z = -z; } L.pos.set(m.x + x * d, 0, m.z + z * d); L.pos.y = Math.max(m.y + u, this.Y(L.pos.x, L.pos.z) + 0.9); L.look.copy(m); L.look.y += 0.65; L.lambda = 10; L.follow = 13; this.my.lensT = this.my.swapT = t; }
+  lensBoth(P, Q) { const [d, u, t] = K.both, L = this.lens, m = this.mid.copy(P.pos).add(Q.pos).multiplyScalar(0.5), c = this.game.camera.position; let x = Q.pos.z - P.pos.z, z = P.pos.x - Q.pos.x; const l = Math.hypot(x, z) || 1; x /= l; z /= l; if (x * (c.x - m.x) + z * (c.z - m.z) < 0) { x = -x; z = -z; } this.near.set(m.x + x * 1.7, m.y, m.z + z * 1.7); L.pos.set(m.x + x * d, 0, m.z + z * d); L.pos.y = Math.max(m.y + u, this.Y(L.pos.x, L.pos.z) + 0.9); L.look.copy(m); L.look.y += 0.65; L.lambda = 10; L.follow = 13; this.my.lensT = this.my.swapT = t; }
   // what her keys do
   play1(dt, t, floor) {
     const { play, game: G, B, my } = this, P = play.P, I = G.input, me = play.me, Q = play.other, A = G.audio, quiet = B.quiet(t), stunned = t < B.stun[me] || this.spin > 0; this.spin = Math.max(0, this.spin - dt);
@@ -216,9 +216,9 @@ export class ToothGame {
       if (!f.on) return; f.t += dt; const u = Math.min(1, f.t / f.dur), T = play.turtle(s); if (!T || u >= 1) { f.on = false; if (f.then) { const o = f.then; f.then = null; this.throw_(s, o); } return; }
       // (out of the gravel it stands over the hole for a moment and turns, to be looked at)
       if (f.rise) { const up = smoothstep(0, 0.32, u), go = smoothstep(0.72, 1, u); this.beak(s, _a); _b.copy(f.from); _b.y += 0.42 * up + 0.03 * Math.sin(f.t * 7); if (s === play.me) { const ly = this.lensYaw ?? 0; _b.x += Math.sin(ly) * 0.75 * up; _b.z += Math.cos(ly) * 0.75 * up; } _a.lerpVectors(_b, _a, go); _q.setFromEuler(_e.set(1.25 - 1.6 * go, (this.lensYaw ?? 0) - 2.6 * (1 - smoothstep(0.0, 0.5, u)) + 0.5 * Math.sin((u - 0.5) * 5) + go * 2, 0, 'YXZ')); pool.put(f.k, _m.compose(_a, _q, _b.setScalar(f.L * (1 + (bigger(f.L) - 1) * up * (1 - go)))), f.tint); return; }
-      // (between two beaks they hang side by side for a moment, face to the lens: that is where everybody sees who got the better of it)
-      const cam = G.camera, up = smoothstep(0, 0.26, u), go = smoothstep(0.66, 1, u), cx = cam.matrixWorld.elements; _b.copy(this.mid); _b.y += 0.72 + 0.04 * Math.sin(f.t * 9 + s); const O = play.turtle(1 - s) || T, sd = ((T.pos.x - O.pos.x) * cx[0] + (T.pos.z - O.pos.z) * cx[2] < 0 ? -1 : 1) * 0.68; _b.x += cx[0] * sd; _b.z += cx[2] * sd;
-      _a.lerpVectors(f.from, _b, up); if (go > 0) { this.beak(s, _s); _a.lerp(_s, go); } _q.setFromEuler(_e.set(1.25 - 1.6 * go, Math.atan2(cam.position.x - _a.x, cam.position.z - _a.z) + (1 - up) * 5 + go * 3, 0, 'YXZ')); pool.put(f.k, _m.compose(_a, _q, _b.setScalar(f.L * (1 + (0.95 * bigger(f.L) - 1) * up * (1 - go)))), f.tint);
+      // (between two beaks they hang side by side for a moment, face to the lens and in front of the two turtles: that is where everybody sees who got the better of it)
+      const cam = G.camera, up = smoothstep(0, 0.26, u), go = smoothstep(0.66, 1, u), cx = cam.matrixWorld.elements; _b.copy(this.near); _b.y += 0.78 + 0.04 * Math.sin(f.t * 9 + s); const O = play.turtle(1 - s) || T, sd = ((T.pos.x - O.pos.x) * cx[0] + (T.pos.z - O.pos.z) * cx[2] < 0 ? -1 : 1) * 0.5; _b.x += cx[0] * sd; _b.z += cx[2] * sd;
+      _a.lerpVectors(f.from, _b, up); if (go > 0) { this.beak(s, _s); _a.lerp(_s, go); } _q.setFromEuler(_e.set(1.25 - 1.6 * go, Math.atan2(cam.position.x - _a.x, cam.position.z - _a.z) + (1 - up) * 5 + go * 3, 0, 'YXZ')); pool.put(f.k, _m.compose(_a, _q, _b.setScalar(f.L * (1 + (0.72 * bigger(f.L) - 1) * up * (1 - go)))), f.tint);
     });
     // ---- over the shoulder, down, and gone in the sand
     for (const q of this.toss) { if (!q.on) continue; q.t += dt; const y = this.Y(q.p.x, q.p.z) + 0.07; q.v.y -= 6.5 * dt; q.v.multiplyScalar(Math.exp(-0.9 * dt)); if (q.p.y > y || q.v.y > 0) { q.p.addScaledVector(q.v, dt); q.ang += 9 * dt; } else if (!q.down) { q.down = true; this.silt.puff(q.p.x, y, q.p.z, 3, 0.35); } if (q.t > 2.6) { q.on = q.down = false; continue; } q.down = q.down && q.t > 0.1; pool.put(q.k, _m.compose(q.p, _q.setFromAxisAngle(q.a, q.ang), _b.setScalar(q.L * (1 - smoothstep(2.0, 2.6, q.t)))), q.tint); }
