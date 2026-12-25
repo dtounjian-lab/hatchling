@@ -367,15 +367,16 @@ class Game {
     document.getElementById('spPrev').onclick = () => { this.audio.init(); this.cycleSpecies(-1); };
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
     document.getElementById('beginBtn').onclick = () => this.startGame(0, 0);
-    this.coop.bindUI();
-    if (this.today) this.today.bindUI(); // [today] the card on the title screen
-    this.showLineage();
-    document.getElementById('lineageNew').onclick = () => { clearLineage(); this.lineage = null; this.showLineage(); };
+    // (the name first: going into the room tells it to the other one)
     const nameEl = document.getElementById('turtleName');
     const suggestions = ['Nokomis', 'Casey', 'Luna', 'Shelly', 'Marina', 'Pearl', 'Coral', 'Sandy', 'Venice', 'Myakka'];
     let saved = '';
     try { saved = localStorage.getItem('hatchling.name') || ''; } catch (e) { /* storage unavailable */ }
     nameEl.value = saved || suggestions[Math.floor(Math.random() * suggestions.length)];
+    this.coop.bindUI();
+    if (this.today) this.today.bindUI(); // [today] the card on the title screen
+    this.showLineage();
+    document.getElementById('lineageNew').onclick = () => { clearLineage(); this.lineage = null; this.showLineage(); };
     nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { nameEl.blur(); this.startGame(0, 0); } });
     document.getElementById('resumeBtn').onclick = () => this.resume();
     document.getElementById('capture').onclick = () => this.resume();
@@ -398,7 +399,8 @@ class Game {
         if (e.code === 'Enter') this.startGame(0, 0);
       } else if (this.state === 'play' && e.code === 'KeyP') {
         // P is the camera: photo mode (Esc pauses)
-        if (!this.paused) this.photo.toggle();
+        // (not in the middle of a game: the other one plays on, and the round takes its own picture)
+        if (!this.paused && !(this.play && this.play.on && this.play.phase !== 'end')) this.photo.toggle();
       } else if (this.state === 'play' && e.code === 'Escape' && this.photo.on) {
         this.photo.exit();
       } else if (this.state === 'play' && e.code === 'KeyV' && (!this.rig.noClip || this.rig.inside)) {

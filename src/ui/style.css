@@ -478,7 +478,12 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 .pt-row svg, .pp-t svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* only the game's own things on the screen while it is on */
 .playing #hudObjective, .playing #hudChapter, .playing #hudZone, .playing #hudShells, .playing #hudCompass, .playing #tips, .playing #zoneBanner, .playing #mHealth, .playing #mAir, .playing .today-tag, .playing .today-list { display: none !important; }
-.play-bar { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; }
+.play-bar { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; }
+/* (its own shade behind it: in the sun's rays, and in front of three pelicans, the score could not be read) */
+.play-bar::before { content: ''; position: absolute; inset: -34px -90px; z-index: -1; background: radial-gradient(closest-side, rgba(4,26,36,0.56), rgba(4,26,36,0.4) 50%, rgba(4,26,36,0)); }
+.play-esc { position: absolute; right: 30px; bottom: 26px; font-size: 12.5px; color: rgba(255,255,255,0.72); opacity: 0; text-shadow: 0 1px 8px rgba(0,0,0,0.7); }
+.playing .play-esc { opacity: 1; } .play-esc b { display: inline-block; padding: 0 7px; margin-right: 3px; border-radius: 5px; font-weight: 500; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); }
+.play-intro em { display: block; margin-top: 12px; font-style: normal; font-size: 15px; color: #8ff0dc; }
 .pb-side { --c: #fff; display: flex; align-items: center; gap: 11px; width: 270px; }
 .pb-side.a { justify-content: flex-end; }
 .pb-side.off { display: none; }
@@ -486,11 +491,13 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 .pb-side em { min-width: 34px; text-align: center; font-family: var(--display); font-style: normal; font-size: 27px; line-height: 1; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,0.55); font-variant-numeric: tabular-nums; }
 .pb-side i { width: 92px; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.18); overflow: hidden; }
 .pb-side i u { display: block; height: 100%; border-radius: 4px; background: var(--c); }
-.pb-side.a i u { margin-left: auto; }
+.pb-side.a i u { margin-left: auto; } .play-bar.one .pb-side.a i u { margin-left: 0; }
 .pb-side.hot em { color: var(--c); }
 .pb-mid { white-space: nowrap; min-width: 66px; text-align: center; font-size: 15px; font-weight: 500; letter-spacing: 0.03em; color: var(--ink); text-shadow: 0 1px 8px rgba(0,0,0,0.6); font-variant-numeric: tabular-nums; }
 .play-intro { position: absolute; left: 50%; top: 23vh; transform: translate(-50%, 8px); width: min(640px, 86vw); text-align: center; opacity: 0; transition: opacity 0.35s, transform 0.35s; text-shadow: 0 2px 22px rgba(0,10,20,0.75); }
 .play-intro.show { opacity: 1; transform: translate(-50%, 0); }
+/* (a soft shade behind the words: they are read in ten seconds, in the sun's rays and with bubbles rising through them) */
+.play-intro::before { content: ''; position: absolute; inset: -60px -120px; z-index: -1; background: radial-gradient(closest-side, rgba(3,28,40,0.5), rgba(3,28,40,0.32) 50%, rgba(3,28,40,0)); }
 .play-intro h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(38px, 4.6vw, 62px); line-height: 1.05; color: var(--moon); }
 .play-intro p { margin: 10px 0 0; font-size: clamp(17px, 1.6vw, 22px); line-height: 1.35; color: #fff; }
 .play-intro small { display: block; margin-top: 14px; font-size: 14px; color: var(--ink-dim); }

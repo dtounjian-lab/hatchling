@@ -52,7 +52,7 @@ async function act(w, line) {
   for (const part of line.split(';').map((s) => s.trim()).filter(Boolean)) {
     const [c, ...a] = part.split(/\s+/);
     if (c === 'hold') { await p.keyboard.down(key(a[0])); await wait(+a[1] * 1000); await p.keyboard.up(key(a[0])); } else if (c === 'down') await p.keyboard.down(key(a[0]));
-    else if (c === 'up') await p.keyboard.up(key(a[0])); else if (c === 'tap') await p.keyboard.press(key(a[0]), { delay: 50 }); else if (c === 'wait') await wait(+a[0] * 1000);
+    else if (c === 'up') await p.keyboard.up(key(a[0])); else if (c === 'tap') { await p.keyboard.press(key(a[0]), { delay: 50 }); if (key(a[0]) === 'Escape') await p.evaluate(() => { if (document.pointerLockElement) document.exitPointerLock(); }); /* (a real browser does this by itself) */ } else if (c === 'wait') await wait(+a[0] * 1000);
     else if (c === 'look') { const s = +(a[2] || 0.3), k = Math.max(1, Math.round(s * 30)); for (let i = 0; i < k; i++) { w.x += +a[0] / k; w.y += +a[1] / k; await p.mouse.move(w.x, w.y); await wait((s * 1000) / k); } } else if (c === 'click') { if (a.length) { w.x = +a[0]; w.y = +a[1]; } await p.mouse.move(w.x, w.y); await p.mouse.down(); await wait(50); await p.mouse.up(); } else if (c === 'type') await p.keyboard.type(part.slice(5));
     else if (c === 'clear') { await p.keyboard.down('Meta'); await p.keyboard.press('KeyA'); await p.keyboard.up('Meta'); await p.keyboard.press('Backspace'); } else throw new Error(`what is "${part}"?`);
   }

@@ -78,9 +78,10 @@ export class Play {
     // the line at the top: her side, the middle, the other side
     this.bar = el('play-bar hidden', '<div class="pb-side a"><b></b><i><u></u></i><em></em></div><div class="pb-mid"></div><div class="pb-side b"><em></em><i><u></u></i><b></b></div>');
     this.call = el('play-call'); this.count = el('play-count'); this.key = el('play-key');
-    this.intro = el('play-intro', '<h2></h2><p></p><small></small>');
+    this.intro = el('play-intro', '<h2></h2><p></p><small></small><em></em>');
     this.pinBox = el('play-pins');
-    hud.append(this.bar, this.pinBox, this.call, this.count, this.key, this.intro);
+    this.esc = el('play-esc', '<b>Esc</b> leave');
+    hud.append(this.bar, this.pinBox, this.call, this.count, this.key, this.intro, this.esc);
     this.endCard = el('play-end', '<div class="pe-print"></div><div class="pe-text"><div class="eyebrow"></div><h2></h2><p class="pe-sub"></p><div class="pe-cells"></div><p class="pe-tally"></p><div class="pe-keys"><span><kbd>R</kbd> again</span><span><kbd>T</kbd> another game</span><span><kbd>Enter</kbd> swim on</span></div></div>');
     this.pick = el('play-pick', `<div class="pp-box glass"><div class="eyebrow">Play</div><div class="pp-row">${GAMES.map((g, i) => `<div class="pp-t" data-i="${i}"><kbd>${i + 1}</kbd><i>${g.meta.icon || ''}</i><b>${g.meta.name}</b><span>${g.meta.short}</span></div>`).join('')}</div><div class="pp-foot"></div></div>`);
     document.body.append(this.endCard, this.pick);
@@ -120,6 +121,7 @@ export class Play {
   showPick(v) {
     this.picking = v;
     this.pick.classList.toggle('show', v);
+    if (this.cardUp) this.endCard.classList.toggle('show', !v);
     const o = this.game.coop.partner;
     if (v) { this.pick.querySelector('.pp-foot').textContent = this.game.today.pair && o ? `${o.name} comes too  ·  T to close` : 'T to close'; this.game.audio.chirp(); }
   }
@@ -143,6 +145,7 @@ export class Play {
     };
     const s = this.bar.children;
     put(s[0], L, mine); put(s[2], R, 1 - mine);
+    this.bar.classList.toggle('one', !R); // (alone, her bar fills like any other: left to right)
     if (this.midText !== mid) { this.midText = mid; s[1].textContent = mid; }
   }
   // a word that pops up and is gone: "Stolen!"
@@ -173,9 +176,12 @@ export class Play {
       const behind = _v.z > 1;
       let x = _v.x, y = _v.y;
       if (behind) { x = -x; y = -y; }
-      const m = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), out = behind || m > 1;
+      // (clear of the score above and of the dash bar below)
+      const m = Math.max(Math.abs(x) / 0.94, y > 0 ? y / 0.8 : -y / 0.72), out = behind || m > 1;
       if (out) { const k = 1 / Math.max(m, 1e-3); x *= k; y *= k; }
-      p.el.style.transform = `translate(${((x + 1) / 2) * w}px, ${((1 - y) / 2) * h}px)`;
+      const px = ((x + 1) / 2) * w, half = p.label.length * 3.6 + 12, sx = Math.round(Math.min(w - half, Math.max(half, px)) - px);
+      p.el.style.transform = `translate(${px}px, ${((1 - y) / 2) * h}px)`;
+      if (p.sx !== sx) { p.sx = sx; p.el.lastChild.style.marginLeft = `${sx}px`; } // (the words never run off the side)
       p.el.style.opacity = out ? 1 : Math.max(0, Math.min(0.9, (d - 5) / 8));
       p.el.classList.toggle('out', out);
       if (out) p.el.style.setProperty('--a', `${Math.atan2(x, y)}rad`);
@@ -186,7 +192,7 @@ export class Play {
   get(id) { const C = GAMES.find((g) => g.meta.id === id); if (!C) return null; return this.made[id] || (this.made[id] = new C(this)); }
   // she picked a game (or "again"): both windows go
   propose(id) {
-    const R = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0 };
+    const R = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0, by: this.game.turtleName };
     if (this.going && this.going.id === id) return;
     if (this.game.today.pair) this.game.net.event('pl', { k: 'go', ...R });
     this.go(R);
@@ -211,7 +217,7 @@ export class Play {
     const o = G.coop.partner;
     this.pair = !!(G.today.inRoom && o && (G.today.partnerIn || R.wait));
     this.foe = o ? o.name : ''; this.goneT = 0;
-    this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false;
+    this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false; this.otherGone = false;
     if (this.readyFor !== `${R.n}|${R.seed}`) { this.ready = [false, false]; this.readyFor = `${R.n}|${R.seed}`; }
     if (first) { this.sys = { ...G.sys }; G.today.quietly(true); G.ui.hush = true; }
     Object.assign(G.sys, { food: false, shells: false, sharks: false, currents: false });
@@ -230,10 +236,12 @@ export class Play {
     this.bar.classList.remove('hidden');
     this.intro.children[0].textContent = m.name;
     this.intro.children[1].textContent = this.pair ? m.line : m.solo;
+    this.intro.children[3].textContent = R.by && R.by !== G.turtleName ? `${R.by} is calling you` : '';
     this.intro.children[2].innerHTML = (!this.pair && m.soloKeys) || m.keys || '';
     this.intro.classList.add('show');
     this.ready[this.me] = true;
     this.quitBtn.classList.remove('hidden');
+    { const r = document.getElementById('resumeBtn'); if (r) r.after(this.quitBtn); } // (first under Resume, whatever else stands there)
     if (this.pair) G.net.event('pl', { k: 'rdy', n: this.n, seed: this.seed });
   }
   setStart(t0) {
@@ -246,6 +254,7 @@ export class Play {
     if (!this.on) return;
     const G = this.game, P = G.player;
     P.breath = 1; P.health = P.maxHealth;
+    if (this.pair) for (let s = 0; s < 2; s++) { const o = this.turtle(s); if (o && o.model && o.model.setMark) o.model.setMark(this.tint(s)); } // (which one is which)
     // ---- the other one: still there?
     if (this.pair && !G.coop.partner) { this.goneT += dt; if (this.goneT > GRACE) this.goAlone(); } else this.goneT = 0;
     if (this.phase === 'wait') {
@@ -334,10 +343,13 @@ export class Play {
     const key = (i) => (names[0] === names[1] ? `${names[i]} ${i + 1}` : names[i]);
     q('.pe-tally').textContent = T ? `Between you two: ${names[0]} ${T[key(0)] || 0}  ·  ${names[1]} ${T[key(1)] || 0}` : c.foot || '';
     E.classList.toggle('won', !!this.pair && this.res.win === this.me);
+    this.tellGone();
     E.classList.add('show');
     const A = this.game.audio;
     if (A.ready) { const up = !this.pair || this.res.win === this.me || this.res.win === -1, t = A.now; (up ? [60, 64, 67, 72, 76] : [67, 64, 60]).forEach((k, i) => A.pluck(t + i * (up ? 0.09 : 0.16), 440 * 2 ** ((k - 69) / 12), 0.24)); }
   }
+  // the other one has swum on from the card
+  tellGone() { if (this.cardUp && this.otherGone && this.pair) this.endCard.querySelector('.pe-tally').textContent = `${this.name(1 - this.me)} swam on. R asks for one more`; }
   hideCard() { this.cardUp = false; this.endCard.classList.remove('show'); }
 
   // A print of what is on the screen now, for the card and the scrapbook (taken right after the frame is drawn)
@@ -353,7 +365,8 @@ export class Play {
   // ---------------------------------------------------------------- leaving
   putAway() {
     this.guard('stop');
-    const P = this.game.player;
+    const P = this.game.player, o = this.game.coop.partner;
+    for (const q of [P, o]) if (q && q.model && q.model.setMark) q.model.setMark(null);
     P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.fair = false; P.airHook = null; P.visible = true; P.control = true;
     this.game.rig.override = null; this.game.rig.distScale = 1; this.game.rig.wide = 0;
     this.lens.clear(); this.keyHint(''); this.intro.classList.remove('show'); this.count.classList.remove('show'); this.call.classList.remove('show');
@@ -365,7 +378,7 @@ export class Play {
   leave(tell) {
     if (!this.on) return;
     const G = this.game, mid = this.phase !== 'end';
-    if (tell && this.pair && mid) G.net.event('pl', { k: 'bye', n: this.n });
+    if (tell && this.pair) G.net.event('pl', { k: 'bye', n: this.n, mid });
     this.hideCard(); this.showPick(false);
     this.putAway();
     this.phase = 'off'; this.pair = false; this.again = null; G.ui.hush = false;
@@ -398,7 +411,7 @@ export class Play {
       // (both pressed at once: the lower seat's pick stands)
       if (mine && mine.n === m.n && from > G.net.slot) return;
       if (!mine && m.n <= this.n && this.on && this.phase !== 'end') return;
-      this.go({ id: m.id, n: m.n, seed: m.seed });
+      this.go({ id: m.id, n: m.n, seed: m.seed, by: this.on && !this.otherGone ? '' : m.by }); // (by: she was swimming about, so she is told who calls)
       return;
     }
     if (m.k === 'rdy') {
@@ -408,7 +421,7 @@ export class Play {
     }
     if (!this.on || m.n !== this.n) return;
     if (m.k === 'w') { if (!this.lead) this.guard('apply', m.d); } else if (m.k === 'g') this.guard('on', m.g, m.d, from);
-    else if (m.k === 'bye') this.goAlone();
+    else if (m.k === 'bye') { if (m.mid === false) { this.otherGone = true; this.tellGone(); } else this.goAlone(); }
   }
   onShared(p) {
     if (!this.on || !this.pair) return;

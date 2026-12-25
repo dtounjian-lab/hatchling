@@ -58,6 +58,13 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 - **River race, merged** (`play/games/race.js`, `play/race-*.js`, numbers in `RACE`): two laps, 70 to 77 s. Test swimmers of equal skill end about 1 s apart with 6 to 7 changes of the lead; 0.7 against 0.4 wins 12 of 20. No person has played it: every feel number is a guess.
 - **Keep-away, merged** (`play/games/keepaway.js`, `play/keepaway-*.js`, numbers in `KEEP`; `Dolphins.lend` hands the pod to a game): 200 robot rounds: median 60 s, kelp changes hands about 8 times, a typical hold is 5.8 s, a roll beats a dash half the time. On probation until two people have played it.
 - **Breach contest, merged** (`play/games/breach.js`, `play/breachSet.js`, numbers in `BREACH`): 67 s for two, about 37 s alone with robots (people will be slower).
+- **Hide and seek, merged** (`play/games/hide.js`, `play/hide-props.js`, numbers in `HIDE`): hidden about 50 s with robots, 2 of 8 never found; alone 16 of 30 rounds found all three.
+- **Two fresh testers** (agents who had seen no code, real key and mouse events through `tools/hands.mjs`, time held between their moves, so they cannot judge what is too fast). Would they play again: race "yes, strongly", breach "yes, strongly, my favourite",
+  hide and seek yes with two and only for time alone, keep-away "yes, but less than the race". What was wrong and what was done:
+  - shared: no visible way out of a round (now "Esc leave", the other one is told, a call back in names the caller), the two turtles looked the same (a band of each one's color round the shell, `TurtleModel.setMark`), the score lost in the sun's rays (a shade behind
+    it), labels off the side or on the dash bar, the title panel said your own name instead of the other's (`main.js`: the name is filled in before the room is joined), the camera key opened photo mode mid-round.
+  - breach: one missed ring ruined the match, the dash hint taught the wrong moment, robbery was hidden and overpaid. Hide: nobody said to watch for bubbles, corals changed shape as you came nearer, the hider only waited.
+  - race: one key did two jobs and threw the squid away, ink missed in silence. Keep-away: misses felt random, 40 s with nobody holding the kelp, a finish that could not be won any more.
 - High draws at pixel ratio 1.5 of the screen's 2 (`maxPR` in `core/quality.js`, as in the repair job). Races and keep-away measured there on a 1728 x 1000 window: 60.0 fps, p99 16.8 ms, longest frame 17 ms.
 
 ## How to run and capture

@@ -199,6 +199,10 @@ const SHELL_DIFFUSE = /* glsl */ `
     float sandy = sandStuck(vObj, -0.12 + 0.07 * core + 0.2 * smoothstep(0.7, 1.0, ring), uWet);
     col = mix(col, vec3(0.52, 0.47, 0.38), sandy * 0.42);
     gSandy = sandy; gSeam = core;
+    // (in a game for two each has a band of her own color around the margin: at any distance, which one is which)
+    // (the horn shows through it, scute by scute: a stain in the shell, not a plastic skirt)
+    gMark = uMark.a * smoothstep(0.87, 0.95, ring) * (1.0 - smoothstep(1.04, 1.2, ring)) * (1.0 - 0.85 * core) * (0.62 + 0.5 * sdn(vObj.xz * 7.0 + 3.0));
+    col = mix(col, uMark.rgb * (0.45 + 1.6 * dot(col, vec3(0.3, 0.5, 0.2))), gMark * 0.8);
     gTurtleAO = mk.b;
     diffuseColor.rgb = col * mix(1.0, mk.b, 0.5);
   }
@@ -244,10 +248,10 @@ const skinDiffuse = (kind, part) => /* glsl */ `
 function shellMaterial(id, instanced, wet) {
   const part = shellPart(id), tx = slot(part);
   const u = instanced
-    ? { uMsk: tx.mskU, uGlow: { value: 0 }, uWet: wet }
+    ? { uMsk: tx.mskU, uGlow: { value: 0 }, uMark: { value: new THREE.Vector4() }, uWet: wet }
     : {
       uMsk: tx.mskU, uColA: { value: new THREE.Color() }, uColB: { value: new THREE.Color() }, uColC: { value: new THREE.Color() },
-      uPat: { value: new THREE.Vector2() }, uGlow: { value: 0 }, uWet: wet,
+      uPat: { value: new THREE.Vector2() }, uGlow: { value: 0 }, uMark: { value: new THREE.Vector4() }, uWet: wet,
     };
   const vHead = instanced
     ? 'attribute vec3 aColA; attribute vec3 aColB; attribute vec3 aColC; attribute vec2 aPat;'
@@ -288,7 +292,7 @@ function shellMaterial(id, instanced, wet) {
           float kdet = dot(ksx, kr1);
           normal = normalize(abs(kdet) * normal - sign(kdet) * (khx * kr1 + khy * kr2));
         }`,
-      fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform float uWet; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; varying float vKnob; float gTurtleAO = 1.0; float gSandy = 0.0; float gSeam = 0.0; float gRough = 0.0;' + GLSL_SANDY,
+      fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform vec4 uMark; uniform float uWet; float gMark = 0.0; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; varying float vKnob; float gTurtleAO = 1.0; float gSandy = 0.0; float gSeam = 0.0; float gRough = 0.0;' + GLSL_SANDY,
       // (wet, the film of water gives the sheen: the scute itself stays fairly rough, or every groove draws a bright line)
       // (dry horn is not chalk: new scutes have a waxy sheen, old ones a dull one, and that soft light off the
       // sky is what gives her back its form before sunrise. The grooves and the sand stay matte)
@@ -307,6 +311,7 @@ function shellMaterial(id, instanced, wet) {
         ${SKY_RIM}
         // (the warmth of the eggs she carries: a hint under the shell, scaled to the light she is in)
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6)) * (0.1 + 0.9 * uDay);
+        totalEmissiveRadiance += uMark.rgb * gMark * 0.16 * (0.15 + 0.85 * uDay);
       `,
     }
   )) - 1];
@@ -585,6 +590,14 @@ export class TurtleModel {
   }
 
   setGlow(v) { for (const id in this.mats.shells) this.mats.shells[id].userData.uniforms.uGlow.value = v; }
+
+  // a band of this color around the edge of her shell (null: none)
+  setMark(c) {
+    if (this.markOf === c) return;
+    this.markOf = c;
+    const k = new THREE.Color(c || '#000');
+    for (const id in this.mats.shells) this.mats.shells[id].userData.uniforms.uMark.value.set(k.r, k.g, k.b, c ? 1 : 0);
+  }
 
   // 1 = just out of the water (glossy), 0 = dry and sandy
   setWet(v) {
