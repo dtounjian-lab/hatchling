@@ -1,0 +1,318 @@
+// Fish with a life of their own, a few at a time, next to the schools: pairs that feed their way over the rock and slip
+// into a hole when she comes too fast, a goliath grouper that has himself cleaned at the arch and then takes a turn round
+// it beside her, a string of tarpon that rolls past at the height of her eyes.
+// Each group has a brain here that says where every fish wants to be; how it gets there (turning, beating, banking) is
+// the same as for every other fish (FishSchools._integrate). They answer to whichever turtle is nearer, never to "me",
+// so both players see them do the same thing.
+import * as THREE from 'three';
+import { resolve as resolveCollider } from '../world/colliders.js';
+import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
+import { M } from './sealife.js';
+
+const D = 7, DS = 10, SEED = 16, FLOOR = 18, DR = 19, FEAR = 17, SIZE = 15, STRIDE = 29, TAU = Math.PI * 2;
+const _hit = new THREE.Vector3(), _p = new THREE.Vector3(), _sandC = new THREE.Color(0x9a8d6e);
+
+// ---------------------------------------------------------------- who is about
+// The turtles as the fish see them: where, how big, how fast. (One list, the same on both screens)
+const seen = [{ on: false }, { on: false }];
+export function watchTurtles(game, dt) {
+  const L = (game && game.players) || [];
+  for (let i = 0; i < 2; i++) {
+    const o = seen[i], p = L[i];
+    if (!p || !p.pos || p.visible === false) { o.on = false; continue; }
+    if (!o.on || (p.pos.x - o.x) ** 2 + (p.pos.z - o.z) ** 2 > 9) { o.x = p.pos.x; o.y = p.pos.y; o.z = p.pos.z; o.vx = o.vy = o.vz = 0; }
+    const k = Math.min(1, dt * 5);
+    o.vx += ((p.pos.x - o.x) / dt - o.vx) * k; o.vy += ((p.pos.y - o.y) / dt - o.vy) * k; o.vz += ((p.pos.z - o.z) / dt - o.vz) * k;
+    o.x = p.pos.x; o.y = p.pos.y; o.z = p.pos.z; o.spd = Math.hypot(o.vx, o.vy, o.vz); o.size = p.size || 1; o.yaw = p.yaw || 0; o.on = p.pos.y < 0.4;
+  }
+}
+function nearest(x, y, z) {
+  let b = null, bd = 1e9;
+  for (const o of seen) if (o.on) { const d = Math.hypot(o.x - x, o.y - y, o.z - z); if (d < bd) { bd = d; b = o; } }
+  if (b) b.d = bd;
+  return b;
+}
+
+// ---------------------------------------------------------------- the name, once in a life
+const LINES = {
+  snook: 'Snook, waiting in the lee of the bar for breakfast to drift by',
+  tarpon: 'Tarpon, the silver king, on their way along the coast',
+  goliath_grouper: 'A goliath grouper, as big as a car. He only wants to look at you',
+  spotted_eagle_ray: 'Spotted eagle rays, flying more than swimming',
+};
+const told = new Set(); let lastCh = -1;
+function tell(F, kind) {
+  const G = F.game;
+  if (!G || !G.ui || G.state !== 'play') return;
+  if (G.chapterIndex < lastCh) told.clear(); // (a new life)
+  lastCh = G.chapterIndex;
+  if (told.has(kind)) return;
+  told.add(kind);
+  G.ui.toast(LINES[kind], 'good');
+}
+
+// ---------------------------------------------------------------- steering one fish
+// toward a point, nose first, slowing as it gets there; `v` its speed on the way
+function go(f, o, x, y, z, v, bl) {
+  const dx = x - f[o], dy = y - f[o + 1], dz = z - f[o + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-4;
+  f[o + D] = dx / l; f[o + D + 1] = dy / l; f[o + D + 2] = dz / l;
+  const facing = f[o + D] * f[o + 3] + f[o + D + 1] * f[o + 4] + f[o + D + 2] * f[o + 5];
+  f[o + DS] = v * Math.min(1, 0.12 + l / (1.6 * bl)) * (0.35 + 0.65 * Math.max(0, facing));
+  f[o + DR] *= 0.86; f[o + DR + 1] *= 0.86; f[o + DR + 2] *= 0.86;
+  return l;
+}
+// in one place, pointing one way, sculling with its fins
+function hang(f, o, x, y, z, hx, hy, hz, bl, stiff = 1.4) {
+  f[o + D] = hx; f[o + D + 1] = hy; f[o + D + 2] = hz; f[o + DS] = 0;
+  let kx = (x - f[o]) * stiff, ky = (y - f[o + 1]) * stiff, kz = (z - f[o + 2]) * stiff;
+  const l = Math.sqrt(kx * kx + ky * ky + kz * kz), m = 0.9 * bl;
+  if (l > m) { kx *= m / l; ky *= m / l; kz *= m / l; }
+  f[o + DR] = kx; f[o + DR + 1] = ky; f[o + DR + 2] = kz;
+}
+// out of the rock and out of her way (every few frames)
+function shoulder(F, s, o, i, rock = true) {
+  const f = s.f, bl = s.bl * f[o + SIZE];
+  if ((F.frame + i) % 3) return;
+  f[o + FLOOR] = F._top(f[o], f[o + 2]) + 0.12 + bl * 0.2;
+  if (rock && s.camDist < 45) {
+    _hit.set(f[o], f[o + 1], f[o + 2]);
+    if (resolveCollider(_hit, bl * 0.25)) { f[o + DR] += (_hit.x - f[o]) * 6; f[o + DR + 1] += (_hit.y - f[o + 1]) * 6; f[o + DR + 2] += (_hit.z - f[o + 2]) * 6; }
+  }
+  const T = nearest(f[o], f[o + 1], f[o + 2]);
+  const r = T ? 0.5 + T.size * 0.75 + bl * 0.35 : 0;
+  if (T && T.d < r) { const k = (r - T.d) / r * 3 / (T.d || 0.1); f[o + DR] += (f[o] - T.x) * k; f[o + DR + 1] += (f[o + 1] - T.y) * k * 0.6; f[o + DR + 2] += (f[o + 2] - T.z) * k; }
+}
+const finish = (s) => { const f = s.f; let x = 0, y = 0, z = 0; for (let o = 0; o < f.length; o += STRIDE) { x += f[o]; y += f[o + 1]; z += f[o + 2]; } s.anchor.set(x / s.n, y / s.n, z / s.n); };
+
+// ---------------------------------------------------------------- feeding, hiding, coming along
+// One to three fish that live on a piece of reef. o.life: shy (how near she may come, in units), curious (0 to 1: how
+// likely they come along with her), sand (they root in the sand instead of picking at rock), range (how far they feed)
+function browse(F, s) {
+  const L = { shy: 2.6, curious: 0.3, sand: false, range: 9, ...s.opts.life }, r = s.rnd, f = s.f, bl = s.bl, C = s.center, eat = [], P = F.game && F.game.particles;
+  for (let t = 0; t < 90 && eat.length < 9; t++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * L.range, x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d, h = F._rock(x, z);
+    if (L.sand ? h > 0.05 : h < 0.3) continue;
+    eat.push([x, F._top(x, z), z]);
+  }
+  if (!eat.length) eat.push([C.x, F._top(C.x, C.z), C.z]);
+  // the hole: the foot of the highest rock about
+  let hole = null, best = 0.3;
+  for (let t = 0; t < 80; t++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * (L.range + 3), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
+    if (F._rock(x, z) > 0.2) continue;
+    let hi = 0, hx = 0, hz = 0;
+    for (let k = 0; k < 6; k++) { const c = Math.cos(k * 1.047), q = Math.sin(k * 1.047), h = F._rock(x + c * 1.1, z + q * 1.1); if (h > hi) { hi = h; hx = c; hz = q; } }
+    if (hi > best) { best = hi; hole = [x + hx * 0.35, F._top(x, z) + 0.2 + bl * 0.32, z + hz * 0.35, -hx, -hz]; }
+  }
+  if (!hole) hole = [eat[0][0], eat[0][1] + bl, eat[0][2], 1, 0];
+  const S = { mode: 'eat', t: 2 + r() * 5, at: eat[Math.floor(r() * eat.length)], calm: 0, cool: 6 + r() * 12, ang: r() * TAU };
+  s.life = S;
+  return (dt, time) => {
+    const T = nearest(s.anchor.x, s.anchor.y, s.anchor.z), d = T ? T.d : 99;
+    S.t -= dt; S.cool -= dt;
+    // too near, or coming too fast: into the hole, one after the other
+    const scare = T && (d < L.shy * 0.55 + T.size * 0.4 || (T.spd > 3.2 && d < L.shy + 1.5 + T.size) || (T.spd > 5.5 && d < 11));
+    if (scare && S.mode !== 'hide') { S.mode = 'hide'; S.t = 3.5 + r() * 3; }
+    if (S.mode === 'hide') {
+      if (S.t <= 0 && d > L.shy + 1) { S.mode = 'go'; S.t = 12; S.cool = 14; S.at = eat[Math.floor(r() * eat.length)]; } // (and out again, noses first)
+    } else if (S.mode === 'along') {
+      if (S.t <= 0 || d > 14 || Math.hypot(s.anchor.x - C.x, s.anchor.z - C.z) > L.range + 26) { S.mode = 'go'; S.t = 14; S.cool = 28 + r() * 20; S.at = eat[Math.floor(r() * eat.length)]; }
+    } else {
+      if (S.cool <= 0 && T && d < 8.5 && T.spd < 3.4) { if (r() < L.curious) { S.mode = 'along'; S.t = 7 + r() * 6; } S.cool = 9; }
+      else if (S.t <= 0) { if (S.mode === 'eat') { S.at = eat[Math.floor(r() * eat.length)]; S.mode = 'go'; S.t = 11; } else { S.mode = 'eat'; S.t = 5 + r() * 7; } }
+    }
+    let there = 0;
+    for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {
+      const b = bl * f[o + SIZE], a = S.ang + i * 2.1, seed = f[o + SEED];
+      if (S.mode === 'hide') {
+        const l = go(f, o, hole[0] + hole[4] * (i - (s.n - 1) / 2) * bl * 0.7, hole[1], hole[2] - hole[3] * (i - (s.n - 1) / 2) * bl * 0.7, s.cruise * 3.2, bl);
+        if (l < bl * 0.7) hang(f, o, hole[0] + hole[4] * (i - (s.n - 1) / 2) * bl * 0.7, hole[1], hole[2] - hole[3] * (i - (s.n - 1) / 2) * bl * 0.7, hole[3], 0, hole[4], bl); // (looking out)
+        f[o + FEAR] = Math.max(f[o + FEAR], l > bl ? 0.5 : 0);
+      } else if (S.mode === 'along') {
+        // off her shoulder, a little behind, never in her face
+        const vl = T.spd > 0.4 ? T.spd : 1, dx = T.spd > 0.4 ? T.vx / vl : f[o + 3], dz = T.spd > 0.4 ? T.vz / vl : f[o + 5], side = (i % 2 ? 1 : -1) * (seed < 0.5 ? 1 : -1), k = 1.5 + T.size * 0.9 + i * 0.5;
+        go(f, o, T.x + dz * side * k - dx * (0.4 + i * bl), T.y + 0.25 * Math.sin(time * 0.7 + seed * 9) + 0.2, T.z - dx * side * k - dz * (0.4 + i * bl), Math.max(s.cruise, T.spd * 1.25), bl);
+      } else {
+        // the one behind keeps to the one in front; over the food each finds its own bite
+        const hx = Math.cos(a), hz = Math.sin(a), y0 = L.sand ? S.at[1] : S.at[1], out = 0.42 * b, up = (L.sand ? 0.5 : 0.42) * b;
+        const px = S.at[0] + hx * (out + i * b * 0.55), py = y0 + up + 0.06, pz = S.at[2] + hz * (out + i * b * 0.55);
+        const l = Math.hypot(px - f[o], py - f[o + 1], pz - f[o + 2]);
+        if (S.mode === 'go' && l > 1.1 * bl) go(f, o, px, py + Math.min(1.4, l * 0.18), pz, s.cruise * (i ? 1.12 : 1), bl);
+        else {
+          there++;
+          // head down: a bite, a look, a bite
+          const beat = time * (L.sand ? 1.5 : 2.3) + seed * 40, bite = Math.max(0, Math.sin(beat)) ** 6, look = Math.sin(time * 0.35 + seed * 20) > 0.72;
+          const pit = look ? 0.05 : L.sand ? -0.72 : -0.5, ch = Math.sqrt(1 - pit * pit);
+          hang(f, o, px - hx * bite * b * 0.13, py - bite * b * 0.13 * (look ? 0 : 1), pz - hz * bite * b * 0.13, -hx * ch, pit, -hz * ch, bl, 2.4);
+          if (L.sand && bite > 0.9 && !look && s.camDist < 22 && P && P.sand && (s.puff = (s.puff || 0) - dt) < 0) { s.puff = 0.7; P.sand.burst(_p.set(S.at[0], S.at[1] + 0.05, S.at[2]), 9, 0.5, 0.7, 0.07, _sandC, 1.1); }
+        }
+      }
+      shoulder(F, s, o, i, S.mode !== 'hide');
+    }
+    if (S.mode === 'go' && there === s.n) { S.mode = 'eat'; S.t = 5 + r() * 7; }
+    if (S.mode === 'eat') S.ang += dt * 0.03;
+    finish(s);
+  };
+}
+
+// ---------------------------------------------------------------- the goliath at the arch
+// He hangs at its mouth with his own mouth open while the cleaners go over him. She comes: he turns to look. She stays:
+// he takes a slow turn round the arch and through it, at her pace if she swims with him, and goes back to his place.
+function sentinel(F, s) {
+  const o0 = s.opts, post = s.center.clone(), way = (o0.way || []).map((p) => new THREE.Vector3(...p)), f = s.f, S = { mode: 'post', t: 0, i: 0, cool: 10, gape: 0.8 };
+  s.life = S; s.gape = 0;
+  let hx = s.face.x, hz = s.face.z;
+  return (dt, time) => {
+    const x = f[0], y = f[1], z = f[2], T = nearest(x, y, z), d = T ? T.d : 99;
+    S.cool -= dt;
+    let gape = 0.12 + 0.1 * Math.sin(time * 1.1); // (breathing)
+    if (S.mode === 'post') {
+      if (T && d < 20) {
+        // the look: slowly round, and then he holds it
+        const wx = (T.x - x) / d, wz = (T.z - z) / d, k = Math.min(1, dt * 0.7);
+        hx += (wx - hx) * k; hz += (wz - hz) * k; const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l;
+        S.t += dt;
+        if (d < 15) tell(F, 'goliath_grouper');
+        if (S.t > 6 && S.cool < 0 && d < 13 && way.length) { S.mode = 'stroll'; S.i = 0; S.t = 0; }
+      } else { S.t = Math.max(0, S.t - dt); const k = Math.min(1, dt * 0.25); hx += (s.face.x - hx) * k; hz += (s.face.z - hz) * k; const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l; gape = 0.75 + 0.2 * Math.sin(time * 0.9); }
+      const ty = post.y + 0.22 * Math.sin(time * 0.37);
+      const dy = T && d < 20 ? clamp((T.y - y) / d, -0.25, 0.25) : 0.04;
+      if (Math.hypot(post.x - x, post.z - z) > s.bl * 0.8) go(f, 0, post.x, ty, post.z, s.cruise * 2.6, s.bl); else hang(f, 0, post.x, ty, post.z, hx, dy, hz, s.bl, 0.5);
+    } else {
+      const w = way[S.i], beside = T && d < 13, v = beside ? clamp(T.spd * 1.02, 1.3, 3.2) : 1.5;
+      // (he waits for her: slower and slower the further back she is)
+      const wait = T && d > 13 && d < 30 ? 0.45 : 1;
+      if (go(f, 0, w.x, w.y, w.z, v * wait, s.bl * 0.35) < 2.4) { S.i++; if (S.i >= way.length) { S.mode = 'post'; S.cool = 26; S.t = 0; hx = f[3]; hz = f[5]; } }
+    }
+    s.gape += (gape - s.gape) * Math.min(1, dt * 2.2);
+    if (F.frame % 4 === 0) f[FLOOR] = F._top(x, z) + s.bl * 0.2;
+    s.busy = S.mode !== 'post' || (T && d < 5);
+    s.anchor.set(x, y, z);
+  };
+}
+
+// ---------------------------------------------------------------- the cleaners
+// Young porkfish over the grouper's back and cheeks, a peck here and there; when he swims off they wait at his place.
+function clean(F, s) {
+  const f = s.f, r = s.rnd, host = s.opts.host, home = s.center.clone(), at = [];
+  for (let i = 0; i < s.n; i++) at.push({ t: 0, u: 0, a: 0, k: 1 });
+  return (dt, time) => {
+    const h = host.f, H = host.bl * h[SIZE], busy = host.busy;
+    const fx = h[3], fy = h[4], fz = h[5], q = Math.hypot(fx, fz) || 1, lx = fz / q, lz = -fx / q;
+    for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {
+      const c = at[i], seed = f[o + SEED];
+      if ((c.t -= dt) < 0) { c.t = 2.5 + r() * 4; c.u = i === 0 ? 0.47 : lerp(-0.3, 0.42, r()); c.a = i === 0 ? -0.2 : (r() - 0.35) * 2.6; c.k = r() < 0.5 ? -1 : 1; }
+      if (busy) {
+        const a = seed * TAU + time * 0.5;
+        go(f, o, home.x + Math.cos(a) * 1.3, home.y - 0.2 + 0.4 * Math.sin(time * 0.6 + seed * 9), home.z + Math.sin(a) * 1.3, s.cruise, s.bl);
+      } else {
+        // how thick he is there: about a sixth of his length each way at the shoulder
+        const w = H * 0.155 * Math.sqrt(Math.max(0.05, 1 - ((c.u - 0.12) / 0.5) ** 2)), v = H * 0.17 * Math.sqrt(Math.max(0.05, 1 - ((c.u - 0.1) / 0.55) ** 2));
+        const nx = lx * Math.cos(c.a) * c.k, ny = Math.sin(c.a), nz = lz * Math.cos(c.a) * c.k, off = 1 + (0.1 + 0.08 * Math.max(0, Math.sin(time * 3.1 + seed * 30))) * s.bl / w * 2.2;
+        const front = i === 0; // (one is always at his lips)
+        const x = h[0] + fx * H * c.u + (front ? fx * 0.3 : nx * w * off), y = h[1] + fy * H * c.u + (front ? -0.1 : ny * v * off), z = h[2] + fz * H * c.u + (front ? fz * 0.3 : nz * w * off);
+        const l = Math.hypot(x - f[o], y - f[o + 1], z - f[o + 2]);
+        if (l > s.bl * 1.4) go(f, o, x, y, z, s.cruise * 1.3, s.bl);
+        else hang(f, o, x, y, z, front ? -fx : -nx * 0.8 + fx * 0.5, front ? 0 : -ny * 0.6, front ? -fz : -nz * 0.8 + fz * 0.5, s.bl, 3);
+      }
+      if ((F.frame + i) % 5 === 0) f[o + FLOOR] = F._top(f[o], f[o + 2]) + 0.15;
+    }
+    finish(s);
+  };
+}
+
+// ---------------------------------------------------------------- the string that rolls past
+// Big fish one behind the other, out of the haze on one side, across her way at the height of her eyes, slower and slower
+// as they pass, one after the other rolling a side into the sun, and off into the haze on the other side.
+// o.pass: { zone: [z0, z1] where, first and every: seconds, gap: body lengths between them, near: how close, slow: speed as they pass }
+function parade(F, s) {
+  const o0 = { first: 14, every: [80, 130], gap: 1.0, near: 8, slow: 2.3, fast: 7, ...s.opts.pass }, f = s.f, r = s.rnd, S = { on: false, t: o0.first, u: 0 }, P0 = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
+  s.life = S;
+  const reach = 58, len = (s.n - 1) * o0.gap * s.bl;
+  const think = (dt, time) => {
+    const T = nearest(s.anchor.x, s.anchor.y, s.anchor.z);
+    if (!S.on) {
+      s.center.set(0, -400, 0); s.anchor.copy(s.center); // (nowhere, until they are due)
+      if (!T || T.z < o0.zone[0] || T.z > o0.zone[1] || T.y > -0.6) return;
+      if ((S.t -= dt) > 0) return;
+      // across her way, a little ahead: from the side with more water
+      const sp = Math.hypot(T.vx, T.vz), hx = sp > 0.5 ? T.vx / sp : Math.sin(T.yaw), hz = sp > 0.5 ? T.vz / sp : Math.cos(T.yaw), k = r() < 0.5 ? 1 : -1;
+      const an = (r() - 0.35) * 0.5; // (never quite square on: more a long slant toward the way she is going)
+      dir.set(hz * k * Math.cos(an) + hx * Math.sin(Math.abs(an)), 0, -hx * k * Math.cos(an) + hz * Math.sin(Math.abs(an))).normalize();
+      side.set(hx, 0, hz);
+      S.on = true; S.u = -reach; S.fw = 0; S.y = T.y;
+      P0.set(T.x + hx * (o0.near + sp * 6), T.y, T.z + hz * (o0.near + sp * 6));
+      for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) { f[o] = P0.x + dir.x * (S.u - i * o0.gap * s.bl); f[o + 1] = T.y; f[o + 2] = P0.z + dir.z * (S.u - i * o0.gap * s.bl); f[o + 3] = dir.x; f[o + 4] = 0; f[o + 5] = dir.z; f[o + DR] = f[o + DR + 1] = f[o + DR + 2] = 0; }
+      s.asleep = false;
+    }
+    // where the middle of the string is with respect to her
+    const mid = S.u - len / 2, a = Math.abs(mid), slow = 1 - smoothstep(len / 2 + 2, len / 2 + 26, a), v = lerp(o0.fast, o0.slow, slow);
+    S.u += v * dt;
+    if (T) {
+      // (while they pass they keep up with her, so it is one long slant across her bows and not a line she leaves behind)
+      const lead = o0.near + T.size * 1.2, al = (T.x + side.x * lead - P0.x) * side.x + (T.z + side.z * lead - P0.z) * side.z, by = mid < len * 0.45;
+      S.fw += ((by ? clamp((T.vx * side.x + T.vz * side.z) + al * 0.9, -2, 7) : 0) - S.fw) * Math.min(1, dt * 1.5);
+      P0.x += side.x * S.fw * dt; P0.z += side.z * S.fw * dt;
+      S.y += (clamp(T.y + 0.9, -14, -1.7) - S.y) * Math.min(1, dt * 0.6);
+      if (Math.min(Math.abs(mid), Math.abs(S.u)) < 9 && T.d < 24) tell(F, s.kind);
+    }
+    let x0 = 0, y0 = 0, z0 = 0;
+    for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {
+      const seed = f[o + SEED], u = S.u - i * o0.gap * s.bl + (seed - 0.5) * s.bl * 0.5, w = Math.sin(u * 0.055 + 0.8) * 3.2 + ((i * 0.618) % 1 - 0.5) * s.bl * 0.95, yy = S.y + ((i * 0.382) % 1 - 0.5) * s.bl * 0.62 + 0.35 * Math.sin(u * 0.11 + seed * 6);
+      const x = P0.x + dir.x * u + side.x * w, z = P0.z + dir.z * u + side.z * w, y = Math.max(yy, f[o + FLOOR] + s.bl * 0.25);
+      const ahead = 3.5, wa = Math.sin((u + ahead) * 0.055 + 0.8) * 3.2 - Math.sin(u * 0.055 + 0.8) * 3.2;
+      const sl = clamp(S.fw / v, -0.9, 0.9) * ahead, hx = dir.x * ahead + side.x * (wa + sl), hz = dir.z * ahead + side.z * (wa + sl), hl = Math.hypot(hx, hz);
+      f[o + D] = hx / hl; f[o + D + 1] = clamp((y - f[o + 1]) * 0.15, -0.25, 0.25); f[o + D + 2] = hz / hl; f[o + DS] = Math.hypot(v, S.fw);
+      const e = clamp((x - f[o]) * 1.2, -3, 3), g = clamp((z - f[o + 2]) * 1.2, -3, 3);
+      f[o + DR] = e; f[o + DR + 1] = clamp((y - f[o + 1]) * 0.8, -1.2, 1.2); f[o + DR + 2] = g;
+      shoulder(F, s, o, i, false);
+      x0 += f[o]; y0 += f[o + 1]; z0 += f[o + 2];
+    }
+    s.anchor.set(x0 / s.n, y0 / s.n, z0 / s.n);
+    if (S.u - len > reach) { S.on = false; S.t = lerp(o0.every[0], o0.every[1], r()); s.center.set(0, -400, 0); s.anchor.copy(s.center); }
+  };
+  think.always = true; // (it goes on counting while they are out of sight)
+  return think;
+}
+
+// ---------------------------------------------------------------- snook under the bar
+// They hang nose to the current in the lee of the sandbar, big and still, and slide aside to let her through.
+function lurkers(F, s) {
+  const f = s.f, home = [];
+  for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) home.push([f[o], f[o + 1], f[o + 2]]);
+  return (dt, time) => {
+    const T = nearest(s.anchor.x, s.anchor.y, s.anchor.z);
+    if (T && T.d < 8) tell(F, s.kind);
+    for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {
+      const h = home[i], seed = f[o + SEED], an = s.fa + Math.sin(time * 0.21 + seed * 20) * 0.22;
+      let x = h[0] + Math.sin(time * 0.13 + seed * 9) * 0.5, y = h[1] + 0.12 * Math.sin(time * 0.5 + seed * 30), z = h[2];
+      if (T) {
+        const dx = x - T.x, dz = z - T.z, d = Math.hypot(dx, dz) || 0.1, room = 1.5 + T.size + s.bl * 0.3;
+        if (d < room) { x += dx / d * (room - d); z += dz / d * (room - d); }
+      }
+      const l = Math.hypot(x - f[o], y - f[o + 1], z - f[o + 2]);
+      if (l > s.bl * 1.3) go(f, o, x, y, z, s.cruise * 2, s.bl); else hang(f, o, x, y, z, Math.sin(an), 0, Math.cos(an), s.bl, 1.1);
+      shoulder(F, s, o, i, false);
+    }
+    finish(s);
+  };
+}
+
+export const BRAINS = { browse, sentinel, clean, parade, lurkers };
+
+// ---------------------------------------------------------------- who lives at the five places
+export function populateReefLife(F) {
+  const R = F.reef && F.reef.places, Dn = F.density, r = mulberry32(F.seed ^ 0x2f6e2b1), V = (x, y, z) => new THREE.Vector3(x, y, z);
+  if (!R || !R.window) return;
+  const low = Dn < 0.5, few = (n) => Math.max(1, Math.round(n * (low ? 0.5 : Dn < 1 ? 0.75 : 1)));
+  const top = (x, z) => F._top(x, z), W = R.window;
+
+  // ---- the three big ones, on her way
+  // snook: in the trough under the bar she swims over first of all, and again where the grass ends
+  for (const [x, z, n] of [[-2.5, -41, 4], [6.5, -60, 3]]) F.addSchool({ kind: 'snook', count: n, center: V(x, top(x, z) + 1.0, z), radius: 2.6, behaviour: 'lurkers', scale: 1.25, face: Math.PI * 0.5 + 0.2, bottom: [0.7, 1.7] });
+  // tarpon: a string of them past her in the shallows, on the reef and over the weed; as many on every machine
+  F.addSchool({ kind: 'tarpon', count: low ? 6 : 9, center: V(0, -400, 0), radius: 4, behaviour: 'parade', scale: 1.3, pass: { zone: [-430, -58], first: 9, every: [75, 120], near: 5.6 } });
+  // the goliath: at the mouth of the arch
+  const gy = W.floor + 2.6, goliath = F.addSchool({ kind: 'goliath_grouper', count: 1, center: V(W.x - 0.5, gy, W.z + 9.5), radius: 0.2, behaviour: 'sentinel', scale: 1.3, face: 0.5,
+    way: [[W.x - 7, gy + 0.6, W.z + 14], [W.x - 15, gy + 0.8, W.z + 7], [W.x - 17, gy + 0.8, W.z - 4], [W.x - 12, gy + 0.8, W.z - 13], [W.x - 2, gy + 0.3, W.z - 14], [W.x, gy, W.z - 6], [W.x, gy, W.z + 2], [W.x - 0.5, gy, W.z + 8]] });
+}

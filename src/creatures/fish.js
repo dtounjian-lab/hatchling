@@ -8,6 +8,7 @@ import { U } from '../core/shared.js';
 import { groundHeight, siteMask, WRECK_SITE } from '../world/terrain.js';
 import { resolve as resolveCollider } from '../world/colliders.js';
 import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
+import { BRAINS, watchTurtles, populateReefLife } from './reef-life.js';
 import { M, speciesOf, loadSeaKit, SwimBatch, writeSwimmer, seabedY } from './sealife.js';
 
 // One fish = one row of STRIDE floats.
@@ -45,6 +46,8 @@ const BEHAVE = {
   rest: { ...school, custom: 'rest', route: 'fixed' },
   den: { ...school, custom: 'den', route: 'fixed' },
 };
+// (fish that think for themselves, a few at a time: reef-life.js)
+for (const id of Object.keys(BRAINS)) BEHAVE[id] = { ...school, custom: id, route: 'fixed', maxPitch: 1.0 };
 const DEFAULT = {
   sergeant_major: 'hover', yellowtail_snapper: 'curious', french_grunt: 'ledge', blue_tang: 'band', stoplight_parrotfish: 'graze',
   queen_angelfish: 'graze', spadefish: 'circle', lookdown: 'school', pinfish: 'hover', sardine: 'ball', lanternfish: 'swarm',
@@ -187,7 +190,7 @@ export class FishSchools {
     s.wave = null; s.waveAt = -9;
     s.wait = 0; s.pause = 0; s.fear = 0; s.ext = s.radius; s.speed = 0;
     s.grid = null; s.clear = false; s.asleep = false; s.tick = 0;
-    s.code = B.custom === 'rest' ? 1 : B.custom === 'den' ? 2 : 0;
+    s.code = B.custom === 'rest' ? 1 : B.custom === 'den' ? 2 : BRAINS[B.custom] ? 3 : 0;
     s.flick = B.flick || FLICK[sp.id] || 0;
     const n = s.n, f = (s.f = new Float32Array(n * STRIDE));
     const Rh = s.radius * B.shape[0], Rv = s.radius * B.shape[1];
@@ -218,6 +221,7 @@ export class FishSchools {
     }
     if (s.code === 1) this._layDown(s);
     if (s.code === 2) this._digIn(s);
+    if (s.code === 3) s.brain = BRAINS[B.custom](this, s);
     let b = this.batches.get(s.kind);
     if (!b) { b = new SwimBatch(this.scene, this.kit, sp, n); b.total = 0; this.batches.set(s.kind, b); }
     b.total += n;
@@ -367,6 +371,9 @@ export class FishSchools {
 
     // --- the escarpment: lanternfish, each with its row of lights
     for (let i = 0; i < 4; i++) atDepth('lanternfish', cnt(60), -1330, -1090, 4.5, [-150, -112], { scale: 1.5, visit: i < 2 ? DEEP : null }, 110);
+
+    // --- the fish that live at the five places, and the big ones on her way (reef-life.js)
+    populateReefLife(this);
 
     // until the wreck's rooms are handed over (populateWreck), only the company a wreck keeps on the outside
     this._wreckOutside(V(WRECK_SITE.x, WRECK_SITE.floor + 19, WRECK_SITE.z), V(Math.sin(WRECK_SITE.yaw), 0, Math.cos(WRECK_SITE.yaw)), 65, null);
@@ -960,11 +967,11 @@ export class FishSchools {
   }
 
   _write(s) {
-    const f = s.f, n = s.n, b = s.batch, sc0 = M * s.scale, shade = s.shade, glow = s.sp.glow ? 1 : 0;
+    const f = s.f, n = s.n, b = s.batch, sc0 = M * s.scale, shade = s.shade, glow = s.sp.glow ? 1 : 0, gape = s.gape || 0;
     const lying = s.code === 1;
     for (let i = 0, o = 0; i < n; i++, o += STRIDE) {
       writeSwimmer(b, f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + ROLL], sc0 * f[o + SIZE],
-        f[o + PH], f[o + AMP], f[o + BEND], f[o + ARCH], f[o + SEED], shade, glow * (0.5 + f[o + SEED]),
+        f[o + PH], f[o + AMP], f[o + BEND], f[o + ARCH], f[o + SEED], shade, gape || glow * (0.5 + f[o + SEED]),
         lying ? f[o + SO] : 0, lying ? f[o + SO + 1] : 1, lying ? f[o + SO + 2] : 0, f[o + FLASH]);
     }
   }
@@ -1133,6 +1140,7 @@ export class FishSchools {
     }
     dt = Math.min(dt, 0.05);
     if (dt <= 0) return;
+    watchTurtles(this.game, dt);
     this.frame++;
     const frame = this.frame;
     // --- who is dangerous, where it is going and how fast
@@ -1181,6 +1189,7 @@ export class FishSchools {
       const A = s.anchor;
       const dist = Math.max(0, Math.sqrt((A.x - camPos.x) ** 2 + (A.y - camPos.y) ** 2 + (A.z - camPos.z) ** 2) - s.ext);
       s.camDist = dist;
+      if (s.brain && s.brain.always) s.brain(dt, time);
       if (dist > drawR + 18) {
         // out of sight: only its middle keeps wandering; the fish catch up when it comes back into range
         if (!s.asleep) { s.asleep = true; s.last.copy(A); s.visitT = 4 + s.rnd() * 7; }
@@ -1194,8 +1203,9 @@ export class FishSchools {
         if (s.code === 0) for (let o = 0; o < f.length; o += STRIDE) { f[o] += dx; f[o + 1] += dy; f[o + 2] += dz; }
       }
       awake++;
-      this._moveAnchor(s, dt, time, turtle);
-      if (s.code === 1) this._rest(s, dt, time, turtle);
+      if (s.code !== 3) this._moveAnchor(s, dt, time, turtle);
+      if (s.code === 3) { if (!s.brain.always) s.brain(dt, time); this._integrate(s, dt, time); }
+      else if (s.code === 1) this._rest(s, dt, time, turtle);
       else if (s.code === 2) this._den(s, dt, time, turtle);
       else {
         if (!s.box) this._ground(s);

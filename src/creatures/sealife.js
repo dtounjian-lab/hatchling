@@ -42,7 +42,7 @@ export const SPECIES = {
   barracuda: large('fish_barracuda', 1.2, { sweep: 0.05, cruise: 0.5, flash: 0.6 }),
   tarpon: large('fish_tarpon', 1.8, { sweep: 0.11, k: 4.6, cruise: 0.55, f0: 0.45, turn: 1.0, flash: 1.0, bank: 0.12 }),
   snook: large('fish_snook', 0.9, { sweep: 0.09, cruise: 0.6, f0: 0.6, flash: 0.5 }),
-  goliath_grouper: large('fish_goliath_grouper', 2.0, { sweep: 0.06, k: 4, fin: 0.035, finHz: 1.1, cruise: 0.12, f0: 0.25, turn: 0.5, flash: 0 }),
+  goliath_grouper: large('fish_goliath_grouper', 2.0, { sweep: 0.06, k: 4, fin: 0.035, finHz: 1.1, cruise: 0.12, f0: 0.25, turn: 0.5, flash: 0, gape: 0.075 }),
   mahi: large('fish_mahi', 1.2, { sweep: 0.065, k: 4.2, head: 0.04, cruise: 1.7, f0: 1.0, f1: 1.2, turn: 2.2, flash: 0.5 }),
   green_moray: large('eel_green_moray', 1.6, { sweep: 0.05, k: 9.5, head: 0.3, pw: 1, cruise: 0.3, f0: 0.35, flash: 0, jaw: 0.02, cast: false }),
   southern_stingray: ray('ray_southern_stingray', 0.6, { sweep: 0.075, k: 7.0, cruise: 1.2, f0: 0.9, f1: 0.8 }),
@@ -161,6 +161,11 @@ void swimPose(vec3 p, inout vec3 n, out vec3 off) {
       off.y = (wave + arch) * L; off.x = (turn + flut) * L;
       n = normalize(vec3(n.x, n.y, n.z - (dwave + darch) * n.y - dturn * n.x));
     #endif
+    #ifdef SWIM_GAPE
+      // a mouth that opens as wide as it is told (the light organ's channel, which such a fish has no use for)
+      float gp = smoothstep(0.115, 0.02, r) * smoothstep(0.012, -0.03, p.y / L + 0.012);
+      off.y -= gp * uBody2.w * L * aLook.z; off.z -= gp * uBody2.w * L * aLook.z * 0.3;
+    #endif
     #ifdef SWIM_JAW
       // the lower jaw works slowly, the way a moray pumps water over its gills
       float jaw = smoothstep(0.1, 0.0, r) * smoothstep(0.004, -0.02, p.y);
@@ -215,7 +220,7 @@ const FRAG_EMISSIVE = /* glsl */ `
 function bodyUniforms(sp) {
   return {
     uBody: { value: new THREE.Vector4(sp.len, sp.k, sp.sweep, sp.fin) },
-    uBody2: { value: new THREE.Vector4(sp.finHz * 6.2832, sp.head, sp.pw, sp.mode === 2 ? sp.tip : sp.jaw || 0) },
+    uBody2: { value: new THREE.Vector4(sp.finHz * 6.2832, sp.head, sp.pw, sp.mode === 2 ? sp.tip : sp.jaw || sp.gape || 0) },
   };
 }
 
@@ -239,9 +244,10 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   const defines = { SWIM_MODE: sp.mode };
   if (instanced) defines.SWIM_INST = '';
   if (sp.jaw) defines.SWIM_JAW = '';
+  if (sp.gape) defines.SWIM_GAPE = '';
   // (keys that start with "fish" stay out of the sun shadow map: see sunshadow.js)
   const mist = instanced && sp.len < 3; // (a whale at the lens stays a whale)
-  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${kit.low ? 'l' : ''}`;
+  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${sp.gape ? 'g' : ''}${kit.low ? 'l' : ''}`;
   patchMaterial(mat, {
     key, caustics: 0, rim: 0.22, uniforms, defines,
     vertexHead: VERT_HEAD,
