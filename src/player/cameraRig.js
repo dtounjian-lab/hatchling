@@ -7,7 +7,7 @@ import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, dampV3, smoothstep, noise2 } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
-const _d = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _l = new THREE.Vector3(), _p2 = new THREE.Vector3();
+const _d = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _l = new THREE.Vector3(), _p2 = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 export class CameraRig {
   constructor(camera) {
@@ -24,6 +24,8 @@ export class CameraRig {
     this.view = 'third'; // 'third' | 'first'
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
     this.tight = false;
+    this.beast = null; // { pos, yaw, pitch, speed, len, at }: a shark near the lens, and whether it is going for her (0..1)
+    this.shove = new THREE.Vector3(); this.beastK = 0;
     this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
     this.wide = 0; // [play] degrees a game adds to how wide the lens is (speed)
     this.wary = 0; this.waryK = 0; // something on the beach is after her: the lens draws back and up, to show the sand around her
@@ -36,6 +38,7 @@ export class CameraRig {
 
   snap(player) {
     this.sideT = 9; this.chooseSide(0, player, this.time || 0);
+    this.clip = undefined; this.holdT = 0; this.crowd = 0; this.easeT = 0; this.sp = player.vel.length(); this.shove.set(0, 0, 0); this.beastK = 0;
     this.compute(player, 1 / 60);
     this.pos.copy(this.desired);
     this.look.copy(this.desiredLook);
@@ -82,12 +85,17 @@ export class CameraRig {
         }
       }
     } else {
-      const sp = player.vel.length();
+      // (her speed as the lens feels it: it does not twitch with every stroke, nor with a kick from rest)
+      const sp = (this.sp = damp(this.sp ?? player.vel.length(), player.vel.length(), 1.8, dt));
       const dir = player.mode === 'air' ? _d.copy(player.vel).normalize().lerp(player.aimDir(_p), 0.5).normalize() : player.aimDir(_d);
       // (a hatchling in the water is as large in the frame as a grown turtle is: the fixed part of the distance
       // shrinks with her, or she is a speck in the surf)
       const grown = clamp((size - 0.34) / 0.9, 0, 1);
-      const dist = (size * lerp(2.7, 3.3, grown) + lerp(0.3, 0.9, grown) + sp * 0.1 * lerp(0.35, 1, grown)) * this.distScale;
+      let dist = (size * lerp(2.7, 3.3, grown) + lerp(0.3, 0.9, grown) + sp * 0.1 * lerp(0.35, 1, grown)) * this.distScale;
+      // (a shark going for her: from further off, or its flank is all there is to see)
+      const B = this.beast, near = B && B.at ? smoothstep(B.len * 2.4, B.len * 1.2, B.pos.distanceTo(player.pos)) * B.at : 0;
+      this.beastK = damp(this.beastK, near, near > this.beastK ? 4 : 0.9, dt); if (B) this.beastLen = B.len;
+      if (this.beastK > 0.002) dist = lerp(dist, Math.max(dist, this.beastLen * TUNE.lens.back), this.beastK);
       _t.copy(player.pos);
       des.copy(_t).addScaledVector(dir, -dist);
       des.y += size * 0.75 + 0.2;
@@ -111,16 +119,31 @@ export class CameraRig {
     const tgt = _p2.copy(player.pos); tgt.y += size * (land ? 0.3 : 0);
     // (exactly where the line meets the ground, and the lens moves in and out gently: found in sixths it jumped a pace
     // nearer or farther every time the bed rose a little)
-    let clip = 1, before = 1;
-    for (let k = 1; k <= 10 && !this.noClip && !(land && this.view === 'first'); k++) {
-      const f = k / 10;
-      _p.lerpVectors(tgt, des, f);
-      const over = _p.y - (groundHeight(_p.x, _p.z) + (land ? size * 0.1 : 0.4 + size * 0.15));
-      if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 10 : 0); break; }
-      before = over;
+    this.full = tgt.distanceTo(des);
+    let clip = this.noClip || (land && this.view === 'first') ? 1 : this.free(tgt, des, land, size);
+    if (land) this.clip = damp(this.clip ?? 1, clip, clip < (this.clip ?? 1) ? 9 : 3, dt);
+    else {
+      // In, wait, and slowly out again. Between rocks something comes between them every second or two: a lens that drew back
+      // each time the way was clear for a moment went in and out like a bellows
+      const L = TUNE.lens, was = this.clip ?? clip;
+      let soon = clip;
+      if (!this.noClip && player.mode === 'swim') {
+        // (and where the two of them will be in a moment, on the turn she is making)
+        const w = player.yawRate * L.soon * 0.7, c = Math.cos(w), s = Math.sin(w), ox = des.x - tgt.x, oz = des.z - tgt.z;
+        _a.copy(tgt).addScaledVector(player.vel, L.soon);
+        // (as far as she can get: a point beyond the wall she swims toward says nothing about the room she is in)
+        if (this.solid) { this.solid(tgt, _a, _b); _a.copy(_b).lerp(tgt, 0.15); }
+        _b.set(_a.x + ox * c + oz * s, _a.y + des.y - tgt.y, _a.z + oz * c - ox * s);
+        soon = Math.min(clip, this.free(_a, _b, false, size));
+      }
+      // (the crowd: how often something has come between them lately. Among many rocks it stays close, instead of trying again and again)
+      this.crowd = Math.max(0, (this.crowd || 0) - dt / 9);
+      if (soon < was - 0.06 && this.holdT <= 0) this.crowd = Math.min(1, this.crowd + 0.45);
+      if (soon < was + 0.04) this.holdT = L.hold + L.crowd * this.crowd; else this.holdT = Math.max(0, (this.holdT || 0) - dt);
+      if (soon < was) { this.clip = damp(was, soon, clip < was - 0.02 ? 6.5 : 3, dt); this.easeT = 0; }
+      else if (this.holdT <= 0) { this.easeT = Math.min(1, (this.easeT || 0) + dt / 0.8); this.clip = was + Math.min((soon - was) * (1 - Math.exp(-1.6 * dt)), L.out * (1 - 0.5 * this.crowd) * this.easeT * dt); }
+      else this.clip = was;
     }
-    if (!land && !this.noClip) clip = Math.min(clip, Math.max(0.25, clearLine(tgt, des, 0.25 + size * 0.08)));
-    this.clip = damp(this.clip ?? 1, clip, clip < (this.clip ?? 1) ? 9 : 3, dt);
     if (this.clip < 0.995) des.lerpVectors(tgt, des, this.clip).y += size * (land ? 0.25 : 0.5) * Math.min(1, (1 - this.clip) * 2.5);
     // solid things in the water (the wreck's plates): the lens comes in along its line to her rather than pass through
     if (this.solid && !land && !this.noClip) this.solid(tgt, des, des);
@@ -138,6 +161,38 @@ export class CameraRig {
       }
       if (best < 1) { des.set(ax + bx * best, Math.max(des.y, tgt.y + (des.y - tgt.y) * best + size * 0.35), az + bz * best); }
     }
+  }
+
+  // How much of the line from her to the lens is clear of the sea bed, rocks and the ship's plates (0..1, never nearer than a quarter)
+  free(tgt, des, land, size) {
+    let clip = 1, before = 1;
+    for (let k = 1; k <= 10; k++) {
+      const f = k / 10;
+      _p.lerpVectors(tgt, des, f);
+      const over = _p.y - (groundHeight(_p.x, _p.z) + (land ? size * 0.1 : 0.4 + size * 0.15));
+      if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 10 : 0); break; }
+      before = over;
+    }
+    if (land) return clip;
+    clip = Math.min(clip, Math.max(0.25, clearLine(tgt, des, 0.25 + size * 0.08)));
+    if (this.solid) { this.solid(tgt, des, _p); clip = Math.min(clip, Math.max(0.22, size * 2.1 / Math.max(1e-3, this.full), _p.distanceTo(tgt) / Math.max(1e-3, des.distanceTo(tgt)))); } // (nearer than that only while a wall really holds it there)
+    return clip;
+  }
+
+  // A shark never swims through the lens, nor so close past it that its side is the whole picture: the lens gives way, up and aside,
+  // before it is there (along its body, and along the way it will come in the next moment)
+  giveWay(dt, player) {
+    const B = this.beast; _a.set(0, 0, 0);
+    if (B && player.mode === 'swim' && !(this.override && this.blend > 0.5) && this.view !== 'first') {
+      const cp = Math.cos(B.pitch), fx = Math.sin(B.yaw) * cp, fy = Math.sin(B.pitch), fz = Math.cos(B.yaw) * cp, R = B.len * TUNE.lens.beast;
+      // (from where it wants to be, not from where it has been pushed to: or it would swing there and back)
+      const D = this.desired, px = D.x - B.pos.x, py = D.y - B.pos.y, pz = D.z - B.pos.z, t = clamp(px * fx + py * fy + pz * fz, -B.len * 0.55, B.len * 0.55 + B.speed * 0.45);
+      _a.set(px - fx * t, py - fy * t, pz - fz * t);
+      const d = _a.length();
+      if (d < R) { _a.y += R * 0.35; if (_a.lengthSq() < 1e-4) _a.y = 1; _a.normalize().multiplyScalar(R - d); } else _a.set(0, 0, 0);
+    }
+    const more = _a.lengthSq() > this.shove.lengthSq();
+    dampV3(this.shove, _a, more ? 7 : 1.2, dt);
   }
 
   // Which side of the surface the lens belongs on. She bobs through it with every swell and the lens must not: it changes
@@ -167,7 +222,8 @@ export class CameraRig {
       fov = lerp(fov, this.override.fov ?? fov, this.blend);
       lambda = lerp(lambda, this.override.follow ?? 3, this.blend);
     }
-    dampV3(this.pos, this.desired, lambda, dt);
+    if (player.mode === 'swim') { this.giveWay(dt, player); if (this.shove.lengthSq() > 1e-5) this.desired.add(this.shove); } else this.shove.set(0, 0, 0);
+    dampV3(this.pos, this.desired, lambda + Math.min(6, this.shove.length() * 4), dt);
     dampV3(this.look, this.desiredLook, lambda * 1.6, dt);
     if (this.inside) this.inside(this.pos);
 
@@ -177,6 +233,9 @@ export class CameraRig {
       _p.copy(this.pos);
       this.solid(player.pos, this.pos, this.pos);
       pulled = _p.distanceToSquared(this.pos) > 1e-4;
+      // (a wall has stopped it short: that is how near it stays for a while. It used to spring back at once, and be stopped again)
+      if (pulled && this.full > 0.1) { const f = Math.max(this.pos.distanceTo(player.pos), player.size * 2.1) / this.full; // (never held so near that she is not to be seen)
+        if (f < this.clip) { this.clip = Math.max(0.2, f); this.holdT = TUNE.lens.hold + TUNE.lens.crowd * this.crowd; this.crowd = Math.min(1, this.crowd + dt); this.easeT = 0; } }
     }
     // (squeezed against her by a wall, the lens would sit inside her shell: tell her to hide her own body, as in
     // first person. Only a wall does this: in open water the lens may come as close as it likes)

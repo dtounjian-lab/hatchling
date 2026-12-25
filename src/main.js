@@ -1369,7 +1369,7 @@ class Game {
     } else P.inCurrent = false;
     // predators
     P.hidden = (zi === 2 && P.pos.y > -6) || (zi === 1 && P.pos.y < groundHeight(P.pos.x, P.pos.z) + 2.5);
-    this.sharkEye = null;
+    this.sharkEye = null; let beast = null, bd = 1.6;
     for (const s of this.sharks) {
       if (s.pos.distanceToSquared(P.pos) > 260 * 260 && this.state === 'play' && !this.world.near(s.pos, 260)) continue; // [world] (or near her partner)
       const dmg = this.world.shark(s, dt, P, this.sys.sharks && active && underPlayer); // [world] alone: s.update(dt, P, active)
@@ -1379,7 +1379,13 @@ class Game {
         this.particles.bubbles.burst(P.pos, 20, 2, 1, 0.06 + P.size * 0.04);
       }
       this.sharkSays(s, active);
+      // (the one nearest the lens, counted in its own lengths: the lens keeps out of its way)
+      const d = s.pos.distanceTo(this.camera.position) / s.T.len; if (d < bd) { bd = d; beast = s; }
     }
+    if (beast) {
+      const B = (this._beast ||= {}); B.pos = beast.pos; B.yaw = beast.yaw; B.pitch = beast.pitch; B.speed = beast.speed; B.len = beast.T.len;
+      B.at = this.sharkEye === beast || (beast.state === 'retreat' && beast.stateT < 2) ? 1 : 0; this.rig.beast = B;
+    } else this.rig.beast = null;
     const a = this.anglers.update(dt, time, P); // [deep] (a click of teeth and a flash: it does not hurt)
     if (a) { this.particles.bubbles.burst(a.grp.position, 14, 1.4, 1.2, 0.07); this.deep.sound.click(); }
 

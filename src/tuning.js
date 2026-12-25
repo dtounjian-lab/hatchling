@@ -40,6 +40,14 @@ export const TUNE = {
     bump: 2.5, bumpRest: 0.4, // rock hit harder than this thuds (a young one: harder than 0.45 of her own top speed), at most every so many seconds
     rush: 0.08, turn: 0.022, // how loud the water is past her at full speed, and in a hard turn. Quiet on purpose: nobody has listened to it yet
   },
+  // The lens under water: comes in when something stands between it and her, waits, and draws back slowly
+  lens: {
+    hold: 1.2, crowd: 2.6, // seconds the way must stay clear before it draws back, and how much longer among many rocks
+    out: 0.2, // and how much of its full distance it draws back in a second, at most
+    soon: 0.5, // it looks this many seconds ahead, so it can come in gently
+    beast: 0.42, // it keeps this share of a shark's length away from it, and from where it will be in a moment
+    back: 0.78, // while one goes for her it draws back to this share of the shark's length, if it is nearer
+  },
   settle: 1.1, // how firmly she comes to rest when nobody touches the keys (0: she glides on and on)
   // The rip behind the breakers, for a hatchling: something to feel, never something to fight
   rip: {
