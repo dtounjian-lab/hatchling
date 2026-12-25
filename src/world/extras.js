@@ -4,6 +4,7 @@ import { std, U } from '../core/shared.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundHeight, WORLD } from './terrain.js';
 import { rand, TAU, clamp } from '../core/util.js';
+import { toothGeometry, toothMaterial, toothTint } from '../album/tooth.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -69,22 +70,6 @@ export class Eggs {
 }
 
 // ------------------------------------------------------------------ shark teeth and sea glass
-function toothGeo() {
-  const sh = new THREE.Shape();
-  // a fossil tooth: broad root, triangular blade with a slightly curved tip
-  sh.moveTo(-0.4, 0);
-  sh.quadraticCurveTo(-0.44, -0.2, -0.22, -0.22);
-  sh.lineTo(0.22, -0.22);
-  sh.quadraticCurveTo(0.44, -0.2, 0.4, 0);
-  sh.quadraticCurveTo(0.12, 0.5, 0.03, 1.1);
-  sh.lineTo(-0.01, 1.1);
-  sh.quadraticCurveTo(-0.16, 0.5, -0.4, 0);
-  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 2, curveSegments: 10 });
-  g.translate(0, -0.3, -0.04);
-  g.rotateX(-Math.PI / 2);
-  g.computeVertexNormals();
-  return g;
-}
 function glassGeo() {
   let g = new THREE.IcosahedronGeometry(1, 3);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
@@ -114,11 +99,6 @@ export class Shells {
     this.totalTeeth = this.items.filter((i) => i.kind === 'tooth').length;
     this.totalGlass = this.items.filter((i) => i.kind === 'glass').length;
     this.teeth = 0; this.glass = 0;
-    const toothMat = std({ color: 0xffffff, roughness: 0.28, metalness: 0.1 }, {
-      key: 'tooth', rim: 0.6,
-      fragDiffuse: 'diffuseColor.rgb *= 0.8 + 0.3 * vnoise(vObj.xz * 14.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.2, 0.12), smoothstep(0.1, 0.35, vObj.z) * 0.8);',
-      fragEmissive: 'totalEmissiveRadiance += vec3(0.5, 0.55, 0.65) * 0.12 * (0.6 + 0.4 * sin(uTime * 3.0 + vWPos.x));',
-    });
     const glassMat = std({ color: 0xffffff, roughness: 0.5, transparent: true, opacity: 0.88 }, {
       key: 'seaglass', rim: 0.35,
       // (it glows only down in the water; on the sand it is a small frosted pebble that catches the light)
@@ -126,12 +106,21 @@ export class Shells {
     });
     const teeth = this.items.filter((i) => i.kind === 'tooth');
     const glass = this.items.filter((i) => i.kind === 'glass');
-    this.toothMesh = new THREE.InstancedMesh(toothGeo(), toothMat, teeth.length);
-    this.glassMesh = new THREE.InstancedMesh(glassGeo(), glassMat, glass.length);
+    // real fossils, a mix of the common kinds: dark and glossy, found by their shine and their outline
+    // (the sparkle over each stays, so none is lost in poor light)
+    const toothMat = toothMaterial(), kinds = ['bull', 'lemon', 'tiger', 'sand_tiger', 'bull', 'tiger', 'lemon'];
     const c = new THREE.Color();
-    teeth.forEach((t, i) => { t.i = i; t.mesh = this.toothMesh; this.toothMesh.setColorAt(i, c.set(['#2b2d33', '#3d3a36', '#4a4f5a', '#5b4a3a'][i % 4])); });
+    this.toothMeshes = [...new Set(kinds)].map((k) => {
+      const mine = teeth.filter((t, i) => kinds[i % kinds.length] === k);
+      const m = new THREE.InstancedMesh(toothGeometry(k, true), toothMat, Math.max(1, mine.length));
+      mine.forEach((t, i) => { t.i = i; t.mesh = m; m.setColorAt(i, toothTint(teeth.indexOf(t) * 3 + 2, c)); });
+      m.count = mine.length;
+      return m;
+    });
+    this.toothMesh = this.toothMeshes[0];
+    this.glassMesh = new THREE.InstancedMesh(glassGeo(), glassMat, glass.length);
     glass.forEach((t, i) => { t.i = i; t.mesh = this.glassMesh; this.glassMesh.setColorAt(i, c.set(['#7fc79a', '#a0e0d6', '#e8f4ef', '#9a6a3a', '#4f7fe0'][i % 5])); });
-    for (const m of [this.toothMesh, this.glassMesh]) { m.frustumCulled = false; scene.add(m); }
+    for (const m of [...this.toothMeshes, this.glassMesh]) { m.frustumCulled = false; scene.add(m); }
     // sparkles
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.items.flatMap((p) => [p.pos.x, p.pos.y + 0.25, p.pos.z]), 3));
@@ -151,7 +140,8 @@ export class Shells {
   setVisible(land, sea = land) {
     this.land = land; this.sea = sea;
     const any = land || sea;
-    this.toothMesh.visible = this.glassMesh.visible = this.spark.visible = any;
+    this.glassMesh.visible = this.spark.visible = any;
+    for (const m of this.toothMeshes) m.visible = any;
   }
   update(time, player) {
     let got = null;
@@ -166,7 +156,7 @@ export class Shells {
       }
       const idx = this.items.indexOf(s);
       if (arr.getY(idx) < -9999) { arr.setY(idx, s.pos.y + 0.25); dirty = true; }
-      const sc = (s.land ? 0.13 : 0.45) * (s.kind === 'glass' ? 0.7 : 1);
+      const sc = (s.land ? 0.13 : 0.45) * (s.kind === 'glass' ? 0.7 : 1.3); // (a tooth is one unit long: this keeps them the size they were)
       _q.setFromEuler(_e.set(0, time * (s.land ? 0 : 0.8) + s.ph, 0));
       _p.copy(s.pos); if (!s.land) _p.y += Math.sin(time * 1.5 + s.ph) * 0.1;
       _m.compose(_p, _q, _s.setScalar(sc));
@@ -178,7 +168,7 @@ export class Shells {
       }
     }
     if (dirty) arr.needsUpdate = true;
-    this.toothMesh.instanceMatrix.needsUpdate = true;
+    for (const m of this.toothMeshes) m.instanceMatrix.needsUpdate = true;
     this.glassMesh.instanceMatrix.needsUpdate = true;
     return got;
   }
