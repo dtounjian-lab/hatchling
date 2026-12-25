@@ -2,7 +2,7 @@
 //   her mate      a swift young male or a big old one (the daughter is quicker, or harder to hold)
 //   her nest      up by the dunes (every egg survives, a long crawl) or on the open beach
 //                 (a short dash to the sea, but the spring tide takes part of the clutch)
-//   her diet      every piece of plastic she swallowed costs eggs
+//   her diet      plastic: the first two pieces cost nothing, then two hatchlings each, ten at most
 // Kept in this browser only. A different species starts a new line.
 const KEY = 'hatchling.lineage';
 
@@ -21,8 +21,9 @@ export function clearLineage() { try { localStorage.removeItem(KEY); } catch (e)
 // how many of the clutch hatch and crawl beside her
 export function clutchOf(site, plastic) {
   const base = site === 'beach' ? 30 : 44;
-  return Math.max(16, base - 3 * Math.min(6, plastic || 0));
+  return Math.max(16, base - plasticCost(plastic));
 }
+export const plasticCost = (n) => Math.min(10, 2 * Math.max(0, (n || 0) - 2));
 
 export function describe(l) {
   if (!l) return '';

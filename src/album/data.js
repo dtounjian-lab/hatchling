@@ -111,7 +111,7 @@ export const CREATURES = [
   { id: 'jelly_moon', group: 'drift', name: 'Moon jelly', latin: 'Aurelia aurita', r: 7, art: ['jelly', 'moon'],
     line: 'Four pale rings show through the bell. Its sting is too weak to trouble a turtle' },
   { id: 'jelly_cannonball', group: 'drift', name: 'Cannonball jelly', latin: 'Stomolophus meleagris', r: 7, art: ['jelly', 'cannonball'],
-    line: 'A firm round bell with a brown rim and no long tentacles. Leatherbacks eat them' },
+    line: 'The round golden one she can eat: a snack for most turtles, a meal for a leatherback' },
   { id: 'jelly_nettle', group: 'drift', name: 'Sea nettle', latin: 'Chrysaora', r: 8, art: ['jelly', 'nettle', 0.5],
     line: 'Long trailing tentacles that sting. A leatherback eats them anyway' },
   { id: 'jelly_comb', group: 'drift', name: 'Comb jelly', latin: 'Mnemiopsis leidyi', r: 5, art: ['jelly', 'comb'],
@@ -150,7 +150,7 @@ export const CREATURES = [
 export const JELLY_ID = { moon: 'jelly_moon', cannonball: 'jelly_cannonball', nettle: 'jelly_nettle', comb: 'jelly_comb', salp: 'jelly_salp', manowar: 'jelly_manowar' };
 export const FOOD_ID = {
   crab_blue: 'crab_blue', sargassum_crab: 'sargassum_crab', shrimp_pink: 'shrimp_pink', conch_queen: 'conch_queen', conch_fighting: 'conch_fighting',
-  sponge_tube_yellow: 'sponge_tube_yellow', sponge_vase_azure: 'sponge_vase_azure', tunicate_cluster: 'tunicate', salp_chain: 'jelly_salp', jelly_moon: 'jelly_moon',
+  sponge_tube_yellow: 'sponge_tube_yellow', sponge_vase_azure: 'sponge_vase_azure', tunicate_cluster: 'tunicate', salp_chain: 'jelly_salp', jelly_cannonball: 'jelly_cannonball',
 };
 
 // ---------------------------------------------------------------- shells and beach finds

@@ -594,10 +594,12 @@ class Portrait extends Mission {
     if (id === 'manatee') {
       const M = G.dolphins && G.dolphins.manatees;
       if (M && M.list) for (const m of M.list) if (near(m.pos.x, m.pos.y, m.pos.z, reach)) cb(m.pos.x, m.pos.y, m.pos.z);
-    } else if (id === 'cannonball' || id === 'moon') {
+    } else if (id === 'cannonball') {
+      if (G.food) for (const it of G.food.items) if (it.type === 'jelly' && it.alive && near(it.pos.x, it.pos.y, it.pos.z, reach)) cb(it.pos.x, it.pos.y, it.pos.z, it.size * 4.1);
+    } else if (id === 'moon') {
       const J = G.jellies;
       if (J && J.swarms) for (const s of J.swarms) {
-        if (s.kind !== id || (id === 'moon' && !J.trench.includes(s))) continue;
+        if (s.kind !== id || !J.trench.includes(s)) continue;
         if (!s.fresh || !near(s.center.x, s.center.y, s.center.z, s.radius + reach)) continue;
         const p = s.pos;
         for (let i = 0; i < s.n; i++) { if (s.fade[i] < 0.4) continue; const k = i * 3; if (near(p[k], p[k + 1], p[k + 2], reach)) cb(p[k], p[k + 1], p[k + 2], s.scale[i]); }
@@ -619,9 +621,9 @@ class Portrait extends Mission {
     let bd = 1e18, has = false;
     const take = (x, y, z) => { const d = (x - P.pos.x) ** 2 + (z - P.pos.z) ** 2; if (d < bd) { bd = d; this.near.set(x, y, z); has = true; } };
     if (id === 'manatee') { const M = G.dolphins && G.dolphins.manatees; if (M && M.list) for (const m of M.list) take(m.pos.x, m.pos.y, m.pos.z); }
-    else if (id === 'cannonball' || id === 'moon') {
+    else if (id === 'cannonball') { if (G.food) for (const it of G.food.items) if (it.type === 'jelly' && it.alive && it.zone === 'reef') take(it.pos.x, it.pos.y, it.pos.z); } else if (id === 'moon') {
       const J = G.jellies;
-      if (J && J.swarms) for (const s of J.swarms) { if (s.kind !== id || (id === 'moon' && !(J.trench || []).includes(s))) continue; take(s.center.x, s.center.y, s.center.z); }
+      if (J && J.swarms) for (const s of J.swarms) { if (s.kind !== id || !(J.trench || []).includes(s)) continue; take(s.center.x, s.center.y, s.center.z); }
       if (has && bd < 60 * 60) this.each(P.pos, 60, take);
     } else {
       const F = G.fish;

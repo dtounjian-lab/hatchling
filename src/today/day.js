@@ -64,7 +64,7 @@ export const FIND_WHERE = {
 // animals for the portrait: ones that are always somewhere to be found, and where (portrait.js finds them)
 export const SUBJECTS = [
   { id: 'manatee', name: 'a manatee', where: 'They graze the seagrass, in toward the beach', r: 2.6, fill: 0.2 },
-  { id: 'cannonball', name: 'a cannonball jellyfish', where: 'They drift just under the surface, out over the arch', r: 0.34, fill: 0.15 },
+  { id: 'cannonball', name: 'a cannonball jellyfish', where: 'Round and golden, drifting in mid water over the reef', r: 0.34, fill: 0.15 },
   { id: 'moon', name: 'a moon jellyfish', where: 'The trench is a river of them', r: 0.42, fill: 0.15 },
   { id: 'sergeant_major', name: 'a sergeant major', where: 'Small striped fish that keep to the tops of the ledges', r: 0.26, fill: 0.07, school: true },
   { id: 'southern_stingray', name: 'a southern stingray', where: 'They rest on the sand between the ledges', r: 1.3, fill: 0.18 },

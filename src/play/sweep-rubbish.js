@@ -1,10 +1,10 @@
-// The rubbish of the big sweep: a dozen kinds, all made here except the bag (the sea's own drifting bag) and two things out of the
+// The rubbish of the big sweep: a dozen kinds, all made here except the bag (creatures/plastic.js) and two things out of the
 // treasure chest. Each kind is one instanced mesh, so sixty pieces cost a dozen draw calls. The same batches draw the litter that lies
 // on the stretch for good (written once, when the stage changes) and, while a round is on, the pieces that are played for.
 import * as THREE from 'three';
 import { std } from '../core/shared.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { glassGeometry } from '../creatures/jellies.js';
+import { bagGeometry, bagMaterial } from '../creatures/plastic.js';
 import { mulberry32 } from '../core/util.js';
 
 const _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
@@ -57,7 +57,7 @@ function adopt(src, hex, size) {
   return g;
 }
 
-const SHAPE = {
+export const SHAPE = {
   bottle: () => weld([
     part(lathe([[0, -0.5], [0.12, -0.5], [0.165, -0.45], [0.165, -0.3], [0.145, -0.27], [0.165, -0.24], [0.165, 0.1], [0.15, 0.2], [0.062, 0.36], [0.056, 0.42], [0, 0.42]], 14), '#8fcfc8', { rough: 0.16, glow: 0.7 }),
     part(new THREE.CylinderGeometry(0.171, 0.171, 0.25, 14, 1, true), (x, y) => (Math.abs(y) > 0.1 ? '#ffffff' : '#f2f2f2'), { rough: 0.5, tint: (x, y) => (Math.abs(y) > 0.1 ? 0 : 1), at: [0, -0.07, 0] }),
@@ -130,20 +130,16 @@ export const pick = (r) => { let x = r * SUM; for (const [i, w] of COMMON) if ((
 
 export class Rubbish {
   constructor(game) {
-    const S = game.scene, chest = (game.treasures && game.treasures.shape) || {}, food = game.food && game.food.kit && game.food.kit.plastic;
+    const S = game.scene, chest = (game.treasures && game.treasures.shape) || {};
     this.meshes = KINDS.map((K) => {
-      let geo, mat = stuffMaterial(), glass = false;
-      if (K.id === 'bag' && food) {
-        // (cut like a bell and beating like one: a jellyfish, from a little way off. That is the whole trouble with bags)
-        glass = true; mat = food[0].mat; geo = glassGeometry(food[0].src.geometry, K.cap); food[0].src.geometry.computeBoundingBox();
-        const b = food[0].src.geometry.boundingBox; K.size = 1.55 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x); K.dy = -(b.max.y + b.min.y) / 2;
-      } else if (K.id === 'gnome' && chest.gnome) geo = adopt(chest.gnome[0][0], [], 1.15);
+      let geo, mat = stuffMaterial();
+      if (K.id === 'bag') { geo = bagGeometry(0); geo.scale(1.35, 1.35, 1.35); mat = bagMaterial(); } else if (K.id === 'gnome' && chest.gnome) geo = adopt(chest.gnome[0][0], [], 1.15);
       else if (K.id === 'flipflop' && chest.flipflop) geo = adopt(chest.flipflop[0][0], ['#ff6f4e', '#2aa7b8'], 0.92);
       else { const f = SHAPE[K.id] || SHAPE.bottle, k = SIZE[K.id] || 1; geo = f(); geo.scale(k, k, k); }
-      if (!glass) geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(K.cap * 4), 4).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(K.cap * 4), 4).setUsage(THREE.DynamicDrawUsage));
       const m = new THREE.InstancedMesh(geo, mat, K.cap);
       m.name = 'sweep:' + K.id; m.count = 0; m.visible = false; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      if (glass) m.renderOrder = 6; else { m.receiveShadow = true; m.userData.shadowDone = true; }
+      m.receiveShadow = true; m.userData.shadowDone = true;
       S.add(m);
       return m;
     });
@@ -154,11 +150,8 @@ export class Rubbish {
     const K = KINDS[k], m = this.meshes[k], i = this.n[k];
     if (i >= K.cap) return;
     this.n[k]++;
-    const glass = K.size !== undefined, z = glass ? K.size * size : size;
-    _m.compose(pos, quat, _s.set(z, z, z)).toArray(m.instanceMatrix.array, i * 16);
-    if (glass) {
-      m.geometry.attributes.aJ.array.set([own, 0.55 + own * 0.3, own, 1], i * 4); m.geometry.attributes.aFx.array.set([0, 0, 1, 0], i * 4);
-    } else { const t = K.tints; _c.set(t ? t[tint % t.length] : '#ffffff'); m.geometry.attributes.aTint.array.set([_c.r, _c.g, _c.b, own], i * 4); }
+    _m.compose(pos, quat, _s.set(size, size, size)).toArray(m.instanceMatrix.array, i * 16);
+    const t = K.tints; _c.set(t ? t[tint % t.length] : '#ffffff'); m.geometry.attributes.aTint.array.set([_c.r, _c.g, _c.b, own], i * 4);
   }
   begin(litter) { for (let k = 0; k < this.n.length; k++) this.n[k] = litter ? this.fixed[k] : 0; }
   end() {
@@ -167,7 +160,7 @@ export class Rubbish {
       m.count = n; m.visible = n > 0 && this.shown;
       if (!n) continue;
       m.instanceMatrix.needsUpdate = true;
-      const g = m.geometry.attributes; if (g.aJ) { g.aJ.needsUpdate = true; g.aFx.needsUpdate = true; } else g.aTint.needsUpdate = true;
+      m.geometry.attributes.aTint.needsUpdate = true;
     }
   }
   show(v) { if (v === this.shown) return; this.shown = v; for (let k = 0; k < this.n.length; k++) this.meshes[k].visible = v && this.meshes[k].count > 0; }

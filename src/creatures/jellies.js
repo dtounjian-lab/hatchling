@@ -1,7 +1,7 @@
-// Every jellyfish in the sea: moon jelly blooms in the open Gulf, cannonballs over the reef,
+// Every jellyfish in the sea that only drifts by: moon jelly blooms in the open Gulf,
 // sea nettles alone in mid water, comb jellies in the shallows, salp chains, a man o' war or two
 // on the surface, and the slow glowing river that lights the trench on the way to the wreck.
-// One glass material draws them all (and the drifting plastic bag, which is the point of the bag).
+// One glass material draws them all (the cannonballs among them are food: food.js draws those).
 // Where each animal is at a given moment is a plain function of the game time, so nothing has to
 // be stepped while it is out of sight, and two players see the same sea.
 import * as THREE from 'three';
@@ -81,6 +81,7 @@ varying vec4 vJW; varying vec4 vJFx; varying vec2 vJs;
 uniform vec4 uJL;     // pigment opacity, rim opacity, wall opacity, rainbow comb rows
 uniform vec4 uJS;     // sun scatter, glow strength, warmth of glowing pigment, specular kept
 uniform vec3 uJTint;  // the color it glows
+uniform vec3 uJPaint; // the color its milk scatters (white, but for the ones she can eat)
 uniform float uJGlow; // how dark the water around the camera is: 0 by day, 1 deep in the trench
 float jFres = 0.0;
 vec3 jHue(float h){ return clamp(abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
@@ -99,7 +100,7 @@ const FRAG_EMISSIVE = /* glsl */ `
   // (and from below she is lit from behind by the whole bright surface, not only the sun's own spot)
   float fromBelow = smoothstep(0.0, 0.7, -jV.y);
   vec3 sc = uSunColor * absorb * sunK * (0.42 + 0.55 * fromBelow + 1.2 * thru * (1.0 - 0.5 * wall)) * uJS.x;
-  totalEmissiveRadiance += (diffuseColor.rgb * 0.6 + 0.4) * sc * (0.5 + 0.5 * jFres + pig * 0.6);
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.6 + 0.4 * uJPaint) * sc * (0.5 + 0.5 * jFres + pig * 0.6);
   a += thru * sunK * 0.2 * uJS.x;
   float dark = vJFx.y * max(uJGlow, smoothstep(-70.0, -130.0, vWPos.y));
   if (uJL.w > 0.0) {
@@ -148,6 +149,7 @@ export function glassMaterial(src, o = {}) {
       uJL: { value: new THREE.Vector4(...look) },
       uJS: { value: new THREE.Vector4(...light) },
       uJTint: { value: new THREE.Color().setRGB(...(o.tint || [0.55, 0.92, 1.0])) },
+      uJPaint: { value: new THREE.Color().setRGB(...(o.paint || [1, 1, 1])) },
       uJGlow: GLOW,
     },
     vertexHead: VERT_HEAD, vertexNormal: VERT_NORMAL, vertexTransform: VERT_BODY,
@@ -221,7 +223,7 @@ const KINDS = {
     tint: [0.45, 0.55, 1.0], look: [0.85, 0.9, 0.3, 0], light: [0.9, 0.5, 0.3, 0.3] },
 };
 
-export const JELLY_KINDS = KINDS; // (the food module draws its edible jellies and the plastic bag with these)
+export const JELLY_KINDS = KINDS; // (the food module draws its edible jellies with these)
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _ax = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -611,9 +613,9 @@ export class Jellies {
     this.addSwarm({ kind: 'moon', count: N(150), center: [-62, -806], radius: 30, depth: [-17, -3], scale: [1.0, 2.2], seed: seed + 1 });
     this.addSwarm({ kind: 'moon', count: N(190), center: [84, -905], radius: 36, depth: [-22, -4], scale: [1.0, 2.2], seed: seed + 2 });
     this.addSwarm({ kind: 'moon', count: N(110), center: [-24, -1000], radius: 26, depth: [-15, -3], scale: [1.0, 2.0], seed: seed + 3 });
-    // cannonballs near the surface over the reef
-    this.addSwarm({ kind: 'cannonball', count: N(14), center: [-48, -210], radius: 26, depth: [-5, -1.5], scale: [0.8, 1.2], seed: seed + 4 });
-    this.addSwarm({ kind: 'cannonball', count: N(12), center: [66, -345], radius: 24, depth: [-6, -1.5], scale: [0.8, 1.2], seed: seed + 5 });
+    // a few moon jellies near the surface over the reef. (No cannonballs here: those are the ones she can eat, and every one of them is in food.js)
+    this.addSwarm({ kind: 'moon', count: N(12), center: [-48, -210], radius: 26, depth: [-5, -1.5], scale: [0.7, 1.1], seed: seed + 4 });
+    this.addSwarm({ kind: 'moon', count: N(10), center: [66, -345], radius: 24, depth: [-6, -1.5], scale: [0.7, 1.1], seed: seed + 5 });
     // sea nettles, alone in mid water
     this.addSwarm({ kind: 'nettle', count: 3, center: [20, -300], radius: 70, depth: [-9, -4], scale: [0.9, 1.4], seed: seed + 6 });
     this.addSwarm({ kind: 'nettle', count: 3, center: [-70, -600], radius: 60, depth: [-14, -5], scale: [0.9, 1.5], seed: seed + 7 });

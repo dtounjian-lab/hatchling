@@ -8,7 +8,7 @@ export const FOODS = {
   crab: { name: 'Crabs', base: 0.03 },
   shrimp: { name: 'Shrimp', base: 0.024 },
   conch: { name: 'Conch', base: 0.034 },
-  jelly: { name: 'Jellyfish', base: 0.028 },
+  jelly: { name: 'Jellyfish', base: 0.034 },
   sponge: { name: 'Sponges', base: 0.028 },
   squirt: { name: 'Sea squirts', base: 0.024 },
   plastic: { name: 'Plastic', base: 0 },
@@ -68,6 +68,7 @@ export const SPECIES = [
     gaitSync: true,
     diet(type, growth) {
       if (type === 'seagrass' || type === 'algae') return 1;
+      if (type === 'jelly') return 0.3;
       if (ANIMAL.includes(type)) return 1 - 0.8 * smoothstep(0.2, 0.5, growth);
       return 0.1;
     },
@@ -111,7 +112,7 @@ export const SPECIES = [
     shape: { head: 0.95, flipper: 1.02, shellW: 0.96, shellL: 1.04, shellH: 1.05, snout: 0.1 },
     gaitSync: false,
     diet(type) {
-      return { sponge: 1, squirt: 1, algae: 0.3 }[type] ?? 0.1;
+      return { sponge: 1, squirt: 1, algae: 0.3, jelly: 0.3 }[type] ?? 0.1;
     },
   },
   {
@@ -131,7 +132,7 @@ export const SPECIES = [
     shape: { head: 1.08, flipper: 0.95, shellW: 1.14, shellL: 0.92, shellH: 0.78, snout: 0.0 },
     gaitSync: false,
     diet(type) {
-      return { crab: 1, shrimp: 1, conch: 0.4 }[type] ?? 0.1;
+      return { crab: 1, shrimp: 1, conch: 0.4, jelly: 0.3 }[type] ?? 0.1;
     },
   },
 ];

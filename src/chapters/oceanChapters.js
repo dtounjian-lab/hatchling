@@ -163,6 +163,7 @@ export class Growing extends Chapter {
     P.mode = P.mode === 'air' ? 'air' : 'swim';
     P.control = true;
     P.bounds = { minX: -215, maxX: 215, minZ: -415, maxZ: -40 };
+    G.food.layPlastic(G.skySeed ?? G.worldSeed);
     G.sys.food = true; G.sys.shells = 'sea'; G.sys.sharks = true; G.sys.currents = true;
     G.hud({ meters: true, growth: true, diet: true });
     G.ui.tips('Follow the compass to food<br>It sparkles when you are close<br>Avoid plastic<br><b>Space</b> up for air');

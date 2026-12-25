@@ -31,7 +31,7 @@ import { TODAY } from './today/day.js';
 import { addCollider } from './world/colliders.js';
 import { WreckHunt } from './chapters/wreckHunt.js';
 import { TUNE } from './tuning.js';
-import { loadLineage, saveLineage, clearLineage, clutchOf, describe, SITES, SIRES } from './lineage.js';
+import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, SITES, SIRES } from './lineage.js';
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight } from './world/water.js';
 import { createSky } from './world/sky.js';
@@ -892,7 +892,8 @@ class Game {
       P.hurt(14);
       P.slowT = 6;
       if (this.chapterIndex === 3) P.growth = Math.max(0, P.growth - 0.012);
-      this.ui.toast('Plastic. It fills the belly but feeds nothing', 'bad');
+      const cost = plasticCost(this.stats.plastic) - plasticCost(this.stats.plastic - 1);
+      this.ui.toast(cost ? `Plastic. It will cost her ${cost} hatchlings` : 'Plastic. It fills the belly but feeds nothing', 'bad');
       return;
     }
     const match = this.species.diet(it.type, P.growth);
@@ -934,8 +935,8 @@ class Game {
         ['Shark teeth', `${this.shells.teeth} / ${this.shells.totalTeeth}`],
         ['Sea glass', `${this.shells.glass} / ${this.shells.totalGlass}`],
         ['Eggs laid', s.eggs || 108],
-        ['Hatchlings', s.hatchlings || 48],
-        ['Plastic eaten', s.plastic],
+        ['Hatchlings', s.nested ? clutchOf(s.site || 'dunes', s.plastic) : s.hatchlings || 44],
+        ['Plastic eaten', `${s.plastic} of ${Math.max(this.food.met || 0, s.plastic)}`],
         ['Second chances', s.deaths + s.caught],
       ],
     });
@@ -947,8 +948,9 @@ class Game {
       const why = [];
       why.push(siteId === 'beach' ? 'She nested on the open beach: a short dash for her hatchlings, though the spring tide took part of the clutch' : 'She nested by the dunes: every egg stayed dry, and her hatchlings have a long crawl ahead');
       why.push(next.sire === 'strong' ? 'Their father was the big old male: they will be hard to hold' : 'Their father was the swift young male: they will be quick');
-      if (next.plastic) why.push(`The plastic she swallowed cost her ${3 * Math.min(6, next.plastic)} eggs`);
-      this.ui.legacy(`${why.join('. ')}. ${sib} of them will hatch together`, `Begin her daughter's life`);
+      // (the sum has to come out: how many would have come up together, how many the plastic cost, how many are left)
+      const lost = plasticCost(next.plastic), all = clutchOf(siteId, 0);
+      this.ui.legacy(`${why.join('. ')}. ${lost ? `Of ${next.eggs} eggs, ${all} would have hatched in the first wave. The plastic she swallowed cost ${all - sib} of them: ${sib} set out together` : `Of ${next.eggs} eggs, ${sib} hatch in the first wave and set out together`}`, `Begin her daughter's life`);
     }
     const total = s.siblingsTotal || 12;
     const saved = Math.min(total, s.siblingsSaved || 0);
@@ -1265,6 +1267,7 @@ class Game {
       }
       const it = this.food.update(dt, time, P, active && underPlayer, diet);
       if (it) this.handleEat(it);
+      if (this.food.metJelly && !this.toldJelly && active && !this.ui.hush) { this.toldJelly = true; this.ui.toast(this.species.id === 'leatherback' ? 'Golden jellyfish are her favorite meal. The clear ones only drift by' : 'Golden jellyfish are a small snack. The clear ones only drift by', 'gold'); }
     }
     const tv = this.sys.shells;
     this.shells.setVisible(tv === 'land' || tv === 'both', tv === 'sea' || tv === 'both');

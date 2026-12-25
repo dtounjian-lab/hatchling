@@ -47,6 +47,7 @@ export class Outing extends Chapter {
     if (who && who.visible && T.partnerIn && who.mode === 'swim' && who.pos.z < -40) P.pos.y = Math.min(P.pos.y, who.pos.y);
     P.aimPitch = 0.02;
     G.rig.snap(P);
+    G.food.layPlastic(seed); // (another set of places every day)
     Object.assign(G.sys, { food: true, shells: false, sharks: false, currents: true });
     G.hud({ meters: true, growth: false, diet: false });
     G.ui.setChapter(`${F.night ? 'Tonight' : 'Today'}  ·  ${dateLabel(day)}`);

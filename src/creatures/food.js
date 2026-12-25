@@ -5,11 +5,13 @@
 import * as THREE from 'three';
 import { Assets } from '../core/assets.js';
 import { glassMaterial, glassGeometry, JELLY_KINDS } from './jellies.js';
+import { bagGeometry, bagMaterial } from './plastic.js';
+import { SHAPE, stuffMaterial } from '../play/sweep-rubbish.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { groundHeight, zoneIndexAt } from '../world/terrain.js';
 import { resolve as resolveColliders } from '../world/colliders.js';
-import { rand, pick, TAU } from '../core/util.js';
+import { rand, pick, mulberry32, TAU } from '../core/util.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
 const merge = (arr) => { const g = mergeGeometries(arr.map(NI)); g.computeVertexNormals(); return g; };
@@ -154,6 +156,7 @@ function squirtGeo() {
   return merge(parts);
 }
 
+// (the ledger's stand-in, never drawn once the kit is there)
 function plasticGeo() {
   const g = new THREE.SphereGeometry(0.5, 14, 10, 0, TAU, 0, Math.PI * 0.75);
   const p = g.attributes.position;
@@ -198,14 +201,14 @@ function makeTypes() {
 
 // counts per zone: reef, kelp, open, deep
 const ZONE_TABLE = {
-  reef: { z: [-95, -415], sizeK: 1.0, counts: { seagrass: 40, algae: 30, crab: 22, shrimp: 22, conch: 14, jelly: 12, sponge: 34, squirt: 24, plastic: 14 } },
-  kelp: { z: [-425, -715], sizeK: 1.6, counts: { seagrass: 12, algae: 44, crab: 26, shrimp: 24, conch: 16, jelly: 26, sponge: 16, squirt: 16, plastic: 16 } },
-  open: { z: [-725, -1045], sizeK: 2.2, counts: { seagrass: 0, algae: 34, crab: 14, shrimp: 28, conch: 0, jelly: 70, sponge: 10, squirt: 24, plastic: 26 } },
-  deep: { z: [-1055, -1360], sizeK: 2.6, counts: { seagrass: 0, algae: 22, crab: 26, shrimp: 26, conch: 14, jelly: 46, sponge: 26, squirt: 12, plastic: 12 } },
+  reef: { z: [-95, -415], sizeK: 1.0, counts: { seagrass: 40, algae: 30, crab: 22, shrimp: 22, conch: 14, jelly: 16, sponge: 34, squirt: 24, plastic: 8 } },
+  kelp: { z: [-425, -715], sizeK: 1.6, counts: { seagrass: 12, algae: 44, crab: 26, shrimp: 24, conch: 16, jelly: 26, sponge: 16, squirt: 16, plastic: 8 } },
+  open: { z: [-725, -1045], sizeK: 2.2, counts: { seagrass: 0, algae: 34, crab: 14, shrimp: 28, conch: 0, jelly: 70, sponge: 10, squirt: 24, plastic: 6 } },
+  deep: { z: [-1055, -1360], sizeK: 2.6, counts: { seagrass: 0, algae: 22, crab: 26, shrimp: 26, conch: 14, jelly: 46, sponge: 26, squirt: 12, plastic: 2 } },
 };
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), _c = new THREE.Color();
 
 export class Food {
   // (again once the reef's rock exists: the reef arrives after the food is laid out)
@@ -253,6 +256,7 @@ export class Food {
     }
     // nothing edible hides inside a rock
     this.settle();
+    this.layPlastic();
     for (const m of Object.values(this.meshes)) m.instanceColor.needsUpdate = true;
     // twinkles that mark food in her diet, so it is easy to spot
     this.glintMax = 72;
@@ -274,6 +278,22 @@ export class Food {
     this.visible = true;
     this.scene = scene;
     this.kit = null; // the drawn meshes, per type (see loadKit)
+  }
+
+  // The plastic of one life: 24 pieces from the reef to the open Gulf, one to a square of a loose grid, so that no two are ever near
+  // each other, and in the same places for both players. On her way through she meets five to eight of them. None is ever put near her,
+  // and one that was swallowed does not come back.
+  layPlastic(seed = 7) {
+    const R = mulberry32((seed ^ 0x91a57) >>> 0), r = (a, b) => a + (b - a) * R(), L = this.items.filter((it) => it.type === 'plastic');
+    let k = 0;
+    for (const it of L) {
+      const deep = it.zone === 'deep', col = k % 3, row = Math.floor(k / 3), out = row % 2 ? 26 : -26;
+      const z = deep ? r(-1090, -1300) : -122 - row * 128 + r(-30, 30), x = deep ? r(-80, 80) : (col - 1) * 82 + out + r(-22, 22), g = groundHeight(x, z);
+      it.home.set(x, deep ? r(-40, -15) : Math.max(g + 1.6, r(-11, -2.2)), z); resolveColliders(it.home, 0.6); it.pos.copy(it.home);
+      it.alive = true; it.respawn = 0; it.met = false; it.onFloor = false; it.phase = r(0, 100); it.yaw = r(0, TAU); it.kind = Math.floor(R() * 8);
+      it.size = r(0.36, 0.42) * (z > -420 ? 1 : z > -720 ? 1.4 : 1.8); if (!deep) k++;
+    }
+    this.met = 0; this.metJelly = false; this._first = true;
   }
 
   setVisible(v) {
@@ -325,15 +345,16 @@ export class Food {
       sponge: solid(P.sponge_tube_yellow.material, 'f_soft', { sway: 0.004 }),
       // (foil with nothing bright to mirror goes black under water: keep it mostly paint)
       foil: solid(D.balloon_with_ribbon.material, 'f_foil', { sway: 0.05, caustics: 0.3, metal: 0.3, rim: 0.3 }),
-      jelly: glassMaterial(D.jelly_moon.material, JELLY_KINDS.moon),
+      // the jellyfish she can eat are the round golden cannonballs, and only those: every clear one in the sea just drifts by
+      jelly: glassMaterial(D.jelly_cannonball.material, { ...JELLY_KINDS.cannonball, look: [1.0, 0.8, 0.62, 0], light: [1.05, 0.7, 0.4, 0.25], paint: [1.0, 0.56, 0.12] }),
       squirt: glassMaterial(P.tunicate_cluster.material, { mode: 4, pulse: 0, trail: 0.0015, bell: 0.02, tint: [0.45, 0.6, 1.0], look: [1.0, 1.1, 0.3, 0], light: [0.9, 0.5, 0.2, 0.3] }),
       salp: glassMaterial(D.salp_chain.material, JELLY_KINDS.salp),
-      // the drifting bag is cut like a bell and beats like one: from a little way off it is a jellyfish
-      bag: glassMaterial(D.plastic_bag_drifting.material, { mode: 0, pulse: 0.75, trail: 0.12, bell: 0.17, tint: [0.8, 0.85, 0.9], look: [0.9, 1.1, 0.5, 0], light: [0.55, 0, 0, 0.5] }),
-      film: glassMaterial(D.plastic_bag_torn.material, { mode: 4, pulse: 0, trail: 0.05, bell: 0.1, tint: [0.8, 0.85, 0.9], look: [1.0, 1.2, 0.5, 0], light: [0.55, 0, 0, 0.6] }),
     };
+    mats.jelly.color.setRGB(1.5, 0.82, 0.34);
     // [mesh, material, size against the old stand-in (1 = real size on the reef), glass, how far it is drawn]
     const V = (src, mat, k = 1, o = {}) => ({ src, mat, k: K * k, glass: !!o.glass, rate: o.rate ?? 0, far: o.far ?? 70, tint: o.tint ?? 0.12 });
+    // (a piece of plastic, its geometry ready as it is; tints: the colours its paint may have)
+    const P1 = (g, mat, k, tints) => ({ own: g, src: { name: 'plastic' }, mat, k, glass: false, rate: 0, far: 100, tint: 0, tints });
     const table = {
       seagrass: { list: [V(P.seagrass_turtle_a, mats.green, 0.67, { tint: 0.3 }), V(P.seagrass_manatee, mats.green, 0.67, { tint: 0.3 })], pick: (it) => it.idx % 3 === 0 ? 1 : 0 },
       // on the bottom, green feather algae and red weed; adrift near the surface it is sargassum
@@ -342,25 +363,26 @@ export class Food {
       crab: { list: [V(A.crab_blue, mats.animal, 1, { far: 60 }), V(D.sargassum_crab, mats.weed, 1.7, { far: 40 })], pick: (it) => (it.onFloor || it.zone !== 'kelp' ? 0 : 1) },
       shrimp: { list: [V(A.shrimp_pink, mats.animal, 1, { far: 50 })], pick: () => 0 },
       conch: { list: [V(A.conch_queen, mats.animal, 1, { far: 60 }), V(A.conch_fighting, mats.animal, 1.5, { far: 50 })], pick: (it) => it.idx % 3 === 0 ? 1 : 0 },
-      jelly: { list: [V(D.jelly_moon, mats.jelly, 1 / 1.4, { glass: true, rate: 0.75, far: 100 })], pick: () => 0 },
+      jelly: { list: [V(D.jelly_cannonball, mats.jelly, 1.5 / 1.4, { glass: true, rate: 1.2, far: 100 })], pick: () => 0 },
       sponge: { list: [V(P.sponge_tube_yellow, mats.sponge, 0.8, { far: 80, tint: 0.06 }), V(P.sponge_vase_azure, mats.sponge, 0.9, { far: 80, tint: 0.06 })], pick: (it) => it.idx % 2 },
       // sea squirts on the bottom; out in the blue their drifting cousins, a chain of salps
       squirt: { list: [V(P.tunicate_cluster, mats.squirt, 2.0, { glass: true, far: 45 }), V(D.salp_chain, mats.salp, 1, { glass: true, rate: 1.2, far: 55 })], pick: (it) => (it.onFloor ? 0 : 1) },
       plastic: { list: [
-        V(D.plastic_bag_drifting, mats.bag, 0.9, { glass: true, rate: 0.7, far: 90 }), V(D.plastic_bag_torn, mats.film, 0.9, { glass: true, far: 80 }),
-        V(D.six_pack_ring, mats.film, 1.2, { glass: true, far: 60 }), V(D.bottle_plastic, mats.film, 1.2, { glass: true, far: 60 }), V(D.balloon_with_ribbon, mats.foil, 0.6, { far: 80, tint: 0 }),
-      ], pick: (it) => [0, 0, 1, 0, 2, 3, 0, 4][it.idx % 8] },
+        P1(bagGeometry(0), bagMaterial(), 3.1), P1(bagGeometry(1, 11), bagMaterial(), 3.1), P1(SHAPE.bottle(), stuffMaterial(), 2.3, ['#e8463c', '#2f78c4']), P1(SHAPE.packet(), stuffMaterial(), 2.5, ['#e23f38', '#f09a22', '#8b3fa0']), P1(SHAPE.cup(), stuffMaterial(), 2.4, ['#c0392f', '#2d7d6b']),
+        V(D.balloon_with_ribbon, mats.foil, 0.6, { far: 80, tint: 0 }),
+      ], pick: (it) => [0, 1, 2, 3, 0, 4, 1, 5][it.kind ?? 0] },
     };
     for (const [t, T] of Object.entries(table)) {
       const cap = this.types[t].max;
       for (const v of T.list) {
-        v.mesh = new THREE.InstancedMesh(v.glass ? glassGeometry(v.src.geometry, cap) : geo(v.src.geometry), v.mat, cap);
+        v.mesh = new THREE.InstancedMesh(v.own || (v.glass ? glassGeometry(v.src.geometry, cap) : geo(v.src.geometry)), v.mat, cap);
+        if (v.own && !v.own.attributes.aSoft) v.own.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4).fill(1), 4).setUsage(THREE.DynamicDrawUsage));
         v.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         v.mesh.count = 0;
         v.mesh.frustumCulled = false;
         v.mesh.visible = this.visible;
         if (v.glass) v.mesh.renderOrder = 6;
-        else { v.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); v.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+        else if (!v.own) { v.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); v.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); }
         this.scene.add(v.mesh);
       }
       this.scene.remove(this.meshes[t]); // (still written to every frame: it is the ledger now)
@@ -384,7 +406,9 @@ export class Food {
       if (v.glass) {
         const aJ = v.mesh.geometry.attributes.aJ.array, aF = v.mesh.geometry.attributes.aFx.array, e = v.n * 4;
         aJ[e] = it.phase % 1; aJ[e + 1] = v.rate * (0.85 + 0.3 * ((it.phase * 7.13) % 1)); aJ[e + 2] = (it.phase * 3.7) % 1; aJ[e + 3] = 1;
-        aF[e] = 0; aF[e + 1] = it.type === 'plastic' ? 0 : 1; aF[e + 2] = 0; aF[e + 3] = 0;
+        aF[e] = 0; aF[e + 1] = 1; aF[e + 2] = 0; aF[e + 3] = 0;
+      } else if (v.own) {
+        if (v.tints) { _c.set(v.tints[it.idx % v.tints.length]); v.own.attributes.aTint.array.set([_c.r, _c.g, _c.b, (it.phase * 3.7) % 1], v.n * 4); v.own.attributes.aTint.needsUpdate = true; }
       } else {
         // a hint of the old color, so no two are quite alike
         const c = book.instanceColor.array, d = v.mesh.instanceColor.array, e = v.n * 3, k = v.tint;
@@ -396,7 +420,7 @@ export class Food {
       v.mesh.count = v.n;
       if (!v.n) continue;
       v.mesh.instanceMatrix.needsUpdate = true;
-      if (v.glass) { v.mesh.geometry.attributes.aJ.needsUpdate = true; v.mesh.geometry.attributes.aFx.needsUpdate = true; } else v.mesh.instanceColor.needsUpdate = true;
+      if (v.glass) { v.mesh.geometry.attributes.aJ.needsUpdate = true; v.mesh.geometry.attributes.aFx.needsUpdate = true; } else if (!v.own) v.mesh.instanceColor.needsUpdate = true;
     }
   }
 
@@ -411,11 +435,14 @@ export class Food {
       const mesh = this.meshes[it.type];
       if (!it.alive) {
         it.respawn -= dt;
-        if (it.respawn <= 0 && it.home.distanceToSquared(pp) > 45 * 45) { it.alive = true; it.pos.copy(it.home); }
+        if (it.type !== 'plastic' && it.respawn <= 0 && it.home.distanceToSquared(pp) > 45 * 45) { it.alive = true; it.pos.copy(it.home); }
         else { mesh.setMatrixAt(it.idx, ZERO); continue; }
       }
       const t = time + it.phase;
       const cfg = this.types[it.type];
+      // (how many pieces she came by in this life, and the first jellyfish: she is told about those once)
+      if (it.type === 'plastic' && !it.met && canEat && it.pos.distanceToSquared(pp) < 22 * 22) { it.met = true; this.met++; }
+      if (it.type === 'jelly' && !this.metJelly && canEat && it.pos.distanceToSquared(pp) < 15 * 15) this.metJelly = true;
       // cheap distance cull for motion updates
       const dx = it.home.x - pp.x, dz = it.home.z - pp.z;
       const far = dx * dx + dz * dz > 200 * 200;
@@ -449,11 +476,12 @@ export class Food {
         }
       }
       if (!eaten && canEat) {
-        const r = reach + it.size * 0.55;
+        // (plastic only when she really runs into it: there is room to turn away at the last moment)
+        const r = it.type === 'plastic' ? reach * 0.8 + it.size * 0.4 : reach + it.size * 0.55;
         if (it.pos.distanceToSquared(mouth) < r * r) {
           eaten = it;
           it.alive = false;
-          it.respawn = it.type === 'plastic' ? 30 : 50;
+          it.respawn = 50;
           mesh.setMatrixAt(it.idx, ZERO);
         }
       }
@@ -484,11 +512,11 @@ export class Food {
     if (!Z || !types.length) return;
     const pp = player.pos;
     const R2 = 42 * 42;
-    let near = 0, nearPlastic = 0;
+    let near = 0;
     for (const it of this.items) {
       if (!it.alive) continue;
       const d = it.pos.distanceToSquared(pp);
-      if (d < R2) { if (types.includes(it.type)) near++; else if (it.type === 'plastic') nearPlastic++; }
+      if (d < R2 && types.includes(it.type)) near++;
     }
     const fwd = player.forward(_p).setY(0).normalize();
     const place = (it) => {
@@ -500,7 +528,7 @@ export class Food {
       const cfg = this.types[it.type];
       let y;
       if (zoneId === 'kelp' && ['algae', 'crab', 'shrimp', 'squirt'].includes(it.type)) y = rand(-4, -0.8);
-      else if (zoneId === 'open' && it.type !== 'jelly' && it.type !== 'plastic') y = Math.min(-1.5, Math.max(g + 2, pp.y + rand(-5, 5)));
+      else if (zoneId === 'open' && it.type !== 'jelly') y = Math.min(-1.5, Math.max(g + 2, pp.y + rand(-5, 5)));
       else if (cfg.place === 'floor') y = g;
       else if (cfg.place === 'low') y = g + rand(0.4, 2.2) * Z.sizeK;
       else y = Math.min(-1.2, Math.max(g + 2, pp.y + rand(-5, 5)));
@@ -518,10 +546,6 @@ export class Food {
     for (const it of this.items) {
       if (need <= 0) break;
       if (types.includes(it.type) && far(it)) { place(it); need--; }
-    }
-    if (nearPlastic < 1) {
-      const it = this.items.find((i) => i.type === 'plastic' && far(i));
-      if (it) place(it);
     }
   }
 
