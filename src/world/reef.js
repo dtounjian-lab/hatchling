@@ -4,6 +4,7 @@
 // in the shallows; darker outcrops under the Sargassum Line; a limestone canyon for the trench.
 // Dense on the rock, bare between. All of it is laid out from the world seed, so both co-op players
 // see the same reef, and drawn as instances that stream in around the camera (reefkit.js).
+import { placeFloor } from './reef-floor.js';
 import * as THREE from 'three';
 import { groundHeight, siteMask, TRENCH, WRECK_SITE } from './terrain.js';
 import { U } from '../core/shared.js';
@@ -1046,6 +1047,9 @@ export function createReef(scene) {
       else if (kind < 0.9) animal(rA, 'scallop_bay', x, y, z, yaw, lerp(1.4, 2.0, s) * M);
       else animal(rA, 'sea_cucumber', x, y, z, yaw, lerp(1, 1.4, s) * M);
     }
+
+    // and the sand between the reefs: drifts of shells, tufts, stars and garden eels, along her way (reef-floor.js)
+    reef.floor = placeFloor({ S, put, surf, rockY, seed, kit, rangeK, frac, animal, green, rubble, stream, PAL, meadowAt });
 
     for (const s of streams) s.build(group, grid, near);
     reef.forms = forms.filter((F) => !F.gone && !F.quiet && F.zone !== 'gulf').map((F) => ({ x: F.x, z: F.z, r: F.r, name: F.name || null, zone: F.zone || 'reef', mix: F.mix }));

@@ -62,13 +62,13 @@ const SINK = { coral_brain: 0.3, coral_brain_b: 0.3, coral_maze: 0.2, coral_lett
 const FADE = { sea_fan_purple: 74, sea_plume: 74, sea_whip_a: 62, sea_whip_b: 58, sponge_barrel: 88, sponge_tube_yellow: 62, sponge_vase_azure: 58, sponge_rope_red: 58, sponge_encrusting_orange: 50, anemone_giant: 24, worms_tree: 12, worms_duster: 14, tunicate_cluster: 13 };
 const UP = new THREE.Vector3(0, 1, 0);
 // her own line across the reef, out and home (tools/shots/way.js)
-const wayX = (z) => 3 + 2 * smoothstep(-205, -250, z) - 1.5 * smoothstep(-300, -400, z) - 14 * smoothstep(-446, -500, z);
+export const wayX = (z) => 3 + 2 * smoothstep(-205, -250, z) - 1.5 * smoothstep(-300, -400, z) - 14 * smoothstep(-446, -500, z);
 // the spots of the garden game that have to stay clear sand
-const spotAt = (x, z) => { let d = 1e9; for (const L of [HIDE.sites, HIDE.beside]) for (let i = 0; i < L.length; i += 2) d = Math.min(d, Math.hypot(L[i] - x, L[i + 1] - z)); return d; };
+export const spotAt = (x, z) => { let d = 1e9; for (const L of [HIDE.sites, HIDE.beside]) for (let i = 0; i < L.length; i += 2) d = Math.min(d, Math.hypot(L[i] - x, L[i + 1] - z)); return d; };
 // how far from the middle of the race's river: it runs close over the sand, so what stands under it stays low
-const riverAt = (x, z) => { let d = 1e9; for (let i = 0; i < MAIN.length; i++) { const a = MAIN[i], b = MAIN[(i + 1) % MAIN.length], ux = b[0] - a[0], uz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[2]) * uz) / (ux * ux + uz * uz))); d = Math.min(d, Math.hypot(a[0] + ux * t - x, a[2] + uz * t - z)); } return d; };
+export const riverAt = (x, z) => { let d = 1e9; for (let i = 0; i < MAIN.length; i++) { const a = MAIN[i], b = MAIN[(i + 1) % MAIN.length], ux = b[0] - a[0], uz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[2]) * uz) / (ux * ux + uz * uz))); d = Math.min(d, Math.hypot(a[0] + ux * t - x, a[2] + uz * t - z)); } return d; };
 // taken: the hollow and the arch, and the ground of the garden by the hour, the tune and the plume field
-const busy = (x, z) => Math.hypot(x - PLACES.glow.x, z - PLACES.glow.z) < 13.5 || (Math.abs(z - PLACES.window.z) < 12 && Math.abs(x - PLACES.window.x) < 14) || Math.hypot(x + 12, z + 200) < 15 || Math.hypot(x + 23, z + 282) < 26 || Math.hypot(x - 35, z + 365) < 24;
+export const busy = (x, z) => Math.hypot(x - PLACES.glow.x, z - PLACES.glow.z) < 13.5 || (Math.abs(z - PLACES.window.z) < 12 && Math.abs(x - PLACES.window.x) < 14) || Math.hypot(x + 12, z + 200) < 15 || Math.hypot(x + 23, z + 282) < 26 || Math.hypot(x - 35, z + 365) < 24;
 
 // ---------------------------------------------------------------- the pinnacle
 // A tower of old reef standing up out of the deep. How far its side is from its middle, by height (0 at the foot,

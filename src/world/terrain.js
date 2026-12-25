@@ -306,6 +306,34 @@ const FRAG_DIFFUSE = /* glsl */ `
   vec3 deepC = mix(vec3(0.16, 0.16, 0.2), vec3(0.08, 0.08, 0.11), rockMask);
   c = mix(c, deepC, deep);
   c *= mix(1.0, 0.86, smoothstep(-0.5, -3.0, wp.y));
+  // the floor of a sea is not swept: long low swells with dark crumbs of grass in their troughs, a golden film where it is quiet,
+  // grit, and the little heaps of whoever lives in it
+  if (wp.y < -0.7 && camD < 48.0) {
+    float sea = smoothstep(-0.7, -1.8, wp.y) * (1.0 - rockMask) * (1.0 - 0.6 * open) * smoothstep(48.0, 26.0, camD);
+    float w = vnoise(sp * 0.13 + 5.0), tr = smoothstep(0.15, 0.95, sin(sp.y * 0.85 + sp.x * 0.17 + 7.5 * w));
+    float crumb = vnoise(sp * vec2(1.3, 4.6) + w * 5.0) * 0.42 + vnoise(sp * vec2(6.0, 11.0)) * 0.36 + vnoise(sp * 21.0) * 0.22;
+    c *= 1.0 + (0.05 - 0.13 * tr) * sea;
+    c = mix(c, c * vec3(0.44, 0.42, 0.33), tr * smoothstep(0.44, 0.66, crumb + 0.35 * (w - 0.5)) * 0.56 * sea);
+    c = mix(c, c * vec3(0.95, 0.86, 0.6), smoothstep(0.5, 0.8, vnoise(sp * 0.21 + 31.0)) * 0.6 * sea);
+    if (uDetail > 0.5) {
+      float fw = max(length(dFdx(sp)), length(dFdy(sp))), k1 = smoothstep(17.0, 6.0, camD) * smoothstep(0.1, 0.035, fw) * sea, k2 = smoothstep(32.0, 16.0, camD) * smoothstep(0.3, 0.1, fw) * sea;
+      if (k1 > 0.01) {
+        vec2 g = sp * 6.0, gi = floor(g); float h = hash12(gi + 0.37), h2 = fract(h * 7.31), h3 = fract(h * 13.7);
+        vec2 o = (fract(g) - 0.5 - (vec2(hash12(gi + 11.3), hash12(gi + 27.1)) - 0.5) * 0.6) * vec2(1.0, 0.65 + 0.7 * h3);
+        float r = 0.03 + 0.1 * h2 * h2, on = step(0.86 - 0.34 * tr, fract(h * 3.77)) * smoothstep(r, r * 0.6, length(o));
+        c = mix(c, h3 > 0.45 ? vec3(0.82, 0.76, 0.66) : vec3(0.25, 0.2, 0.16), on * 0.6 * k1);
+      }
+      if (k2 > 0.01) {
+        vec2 q = sp / 2.1, qi = floor(q); float h = hash12(qi + 3.3);
+        if (h > 0.66) {
+          vec2 p = (q - qi - 0.25 - 0.5 * vec2(hash12(qi + 7.7), hash12(qi + 19.1))) * 2.1; float R = 0.12 + 0.17 * fract(h * 17.0), d2 = dot(p, p), e = exp(-d2 / (R * R));
+          gSandN += p * (1.1 / R) * e * k2;
+          c *= 1.0 + 0.1 * e * k2;
+          c *= 1.0 - 0.72 * smoothstep(0.055, 0.025, sqrt(d2)) * k2;
+        }
+      }
+    }
+  }
   if (z > -3.0 && z < 12.0 && wp.y > -0.6) {
     gWet = swashWet(wp.xz, uTime);
     gWet.x = max(gWet.x, uRain * 0.8);
