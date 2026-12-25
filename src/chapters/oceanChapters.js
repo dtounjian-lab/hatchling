@@ -41,7 +41,9 @@ function swimAhead(a, dt, G, L) {
   a.phase += dt * (0.75 + 0.3 * sp); a.amp = 0.8 + 0.2 * Math.min(1, sp / 2.5); a.glide = 0;
   // (in the dark the water lights up where a flipper stirs it: a few sparks behind each, to follow by)
   if (G.day < 0.3 && sp > 0.7 && Math.random() < dt * 9) G.particles.glow.spawn(a.pos.x + rand(-0.12, 0.12), a.pos.y - 0.03, a.pos.z + rand(-0.12, 0.12), rand(-0.12, 0.12), rand(-0.1, 0.1), rand(-0.12, 0.12), rand(1.4, 2.6), rand(0.035, 0.07), WAKE);
-  if (a.pos.z < -118 || a.pos.distanceToSquared(L.p) > 60 * 60) a.active = false;
+  // (gone for good only where they are decided: the other window is told. It used to judge by itself, in the first moment, from where the
+  // slower of the two still was up on the beach, and she had none of them to follow)
+  if (!a.puppet && (a.pos.z < -118 || a.pos.distanceToSquared(L.p) > 60 * 60)) a.active = false;
 }
 
 // ============================================================== III Breaking the Surf
