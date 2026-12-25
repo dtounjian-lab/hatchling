@@ -47,10 +47,12 @@ export class Book {
   }
   // the print, small. (The first one stays: that was the day)
   print(id, canvas) {
-    if (this.pics[id]) return; const w = 480, h = Math.round((w * canvas.height) / canvas.width), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, 0, 0, w, h);
+    if (this.pics[id]) return true; const w = 480, h = Math.round((w * canvas.height) / canvas.width), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, 0, 0, w, h);
     let q = 0.84, u = c.toDataURL('image/jpeg', q); while (u.length > 38000 && q > 0.3) { q -= 0.09; u = c.toDataURL('image/jpeg', q); }
+    if (u.length < 3400) return false; // (nothing on it: this frame was never drawn)
     this.pics[id] = u; try { localStorage.setItem(`${KEY}${id}.pic`, u); } catch (e) { /* full: it is still in the scrapbook */ }
     const H = this.game.home; if (H && H.inRoom && H.ready && u.length < 39000) H.fetch(`pic.magic.${id}`, (v) => { if (!v) H.set(`pic.magic.${id}`, u); });
+    return true;
   }
 
   write(A, list, entry) {

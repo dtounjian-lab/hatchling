@@ -78,7 +78,7 @@ export class Whale {
     this.ph += dt * TAU * beatHz(this.sp, this.v, 1.08); this.swim.set(this.ph, lerp(1, 0.45, looks), this.bend, 0.05 * Math.sin(s * 0.3));
     const m = this.mesh; m.position.copy(_a); m.rotation.set(-this.pitch, this.yaw, this.roll); m.visible = _a.distanceToSquared(G.camera.position) < 105 * 105;
     // the best second: she looks, and is looked at
-    this.near = Math.min(this.near, near); this.far = near; _b.copy(_a).project(G.camera); const inside = _b.z < 1 && Math.abs(_b.x) < 0.7 && Math.abs(_b.y) < 0.8 && near < 58; this.seenT += inside ? dt : 0;
+    this.near = Math.min(this.near, near); this.far = near; _b.copy(_a).project(G.camera); const inside = G.camera.position.y < -0.5 && _b.z < 1 && Math.abs(_b.x) < 0.7 && Math.abs(_b.y) < 0.8 && near < 58; this.seenT += inside ? dt : 0;
     // (or she was near and in plain sight, and is about to slide out of the picture: that was it, then)
     const x = Math.abs(_b.x), last = near < 40 && this.seenT > 1.2 && x > 0.54 && x > this.xWas; this.xWas = x;
     if (!this.M.told && inside && (last || looks > 0.75 && this.seenT > 1.5 || (this.seenT > 5 && (this.gone > 1.2 || u * d > 12)))) this.M.met('whale');

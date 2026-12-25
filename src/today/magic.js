@@ -112,6 +112,8 @@ export class Magic {
     if (has('card') || has('line') || has('zoneBanner') || has('hudPrompt') || document.querySelector('#toasts .toast')) return false;
     return true;
   }
+  // (from the air the sea is a mirror, and whatever passes below is never seen: the two that come by day come to somebody who is down there)
+  under() { return this.game.camera.position.y < -1.5 && this.game.player.pos.y < -2.5; }
   begin() {
     const R = this.rec, P = this.game.player, act = this.acts[R.id];
     // (where she looks, or if she swims, where she swims)
@@ -129,7 +131,7 @@ export class Magic {
     if (!this.rec && this.t > 3) this.decide();
     const R = this.rec; if (!R || !R.id) return;
     const act = this.acts[R.id]; if (!act) return;
-    if (!R.t0) { if (this.leads && this.t > this.at && !act.wait) { if (this.quiet()) this.begin(); else this.at = Math.max(this.at, this.t + 0.5); } return; }
+    if (!R.t0) { if (this.leads && this.t > this.at && !act.wait) { if (this.quiet() && (this.night || this.under())) this.begin(); else this.at = Math.max(this.at, this.t + 0.5); } return; }
     // it has a beginning: from here on only the clock counts. (the room's, as long as there is one; her own runs along beside it)
     if (!this.on) {
       const T = (this.now() - R.t0) / 1000; if (T < 0 || this.done === R.v) return;
@@ -161,11 +163,11 @@ export class Magic {
     this.notes.dry = 0; this.notes[id] = (this.notes[id] || 0) + 1; this.save(); this.print = id;
     const G = this.game, o = G.today.partnerIn && G.coop && G.coop.partner, me = (G.turtleName || '').trim(); this.book.met(id, { t: Date.now(), s: G.today.florida.stamp(), by: [me, o ? (o.name || '').trim() : ''].filter(Boolean).slice(0, 2) });
   }
-  // she was first at the fallen star, and it is hers. (The things of the sea know no star yet: the day they do, it goes into the chest)
+  // she was first at the fallen star, and it is hers. (It goes into the chest: src/play/treasures.js)
   keepStar(rec) { this.notes.star = (this.notes.star || 0) + 1; this.save(); const F = this.game.treasures; try { if (F && F.def('star')) F.give('star', { once: `star${rec.v}`, quiet: true }); } catch (e) { /* no such thing */ } }
   shoot() {
     const G = this.game, id = this.print; this.print = null;
-    Promise.resolve().then(() => { const c = G.renderer.domElement; this.book.print(id, c); if (G.album && G.album.scrap) return G.album.scrap.keep(c, G.today.florida.stamp()); }).catch(() => {});
+    Promise.resolve().then(() => { const c = G.renderer.domElement; if (!this.book.print(id, c) && (this.tries = (this.tries || 0) + 1) < 60) { this.print = id; return; } this.tries = 0; if (G.album && G.album.scrap) return G.album.scrap.keep(c, G.today.florida.stamp()); }).catch(() => {});
   }
 }
 

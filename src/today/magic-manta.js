@@ -116,9 +116,9 @@ export class Manta {
       if (this.nearT > 0.22) this.takeHold(L, T, R);
     } else this.carry(dt, s, yawWas);
     // the best second: the bank against the light; for somebody who only watched, when it is nearest
-    if (!this.M.told) { if (this.hang > 0.9 && s > 15.6) this.M.met('manta'); else if (!this.hang && s < 0 && T > 16 && this.inFront(24)) this.closest += dt; if (this.closest > 3 && !R.r && T > 46) this.M.met('manta'); if (!this.hang && s > 15.5 && this.inFront(40)) this.M.met('manta'); }
+    if (!this.M.told) { if (this.hang > 0.9 && s > 15.6) this.M.met('manta'); else if (!this.hang && T > 6 && this.inFront(30)) { this.closest += dt; if (this.closest > 3 && (R.r ? s > 6 : T > 46)) this.M.met('manta'); } if (!this.hang && s > 15.5 && this.inFront(40)) this.M.met('manta'); }
   }
-  inFront(far) { const c = this.game.camera; if (this.at.pos.distanceTo(c.position) > far) return false; _p.copy(this.at.pos).project(c); return _p.z < 1 && Math.abs(_p.x) < 0.75 && Math.abs(_p.y) < 0.8; }
+  inFront(far) { const c = this.game.camera; if (c.position.y > -0.5 || this.at.pos.distanceTo(c.position) > far) return false; _p.copy(this.at.pos).project(c); return _p.z < 1 && Math.abs(_p.x) < 0.75 && Math.abs(_p.y) < 0.8; }
 
   takeHold(L, T, R) {
     const G = this.game, o = G.coop && G.coop.partner; this.side = L.x < 0 ? -1 : 1; this.hang = 0.001; this.offT = 0; this.sway = 0; this.along = false;

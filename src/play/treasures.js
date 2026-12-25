@@ -110,7 +110,7 @@ function star() {
   const each = (g, k) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); v.multiplyScalar(lump(v) * k(v)); p.setXYZ(i, v.x * 1.08, v.y * 0.92, v.z); } g.computeVertexNormals(); return g; };
   const crust = each(skin(1, 16), ({ x, y, z }) => {
     const c = Math.min(Math.abs(Math.sin(x * 4.2 + 1.7 * Math.sin(y * 3.1 + 0.6)) + 0.25 * z), Math.abs(Math.sin(z * 3.9 + 1.5 * Math.sin(x * 3.3 + 2.0)) - 0.2 * y));
-    return 1 - 0.17 * Math.max(0, 1 - c / 0.16);
+    return 1 - 0.24 * Math.max(0, 1 - c / 0.2);
   });
   return weld([
     part(crust, (x, y, z) => (Math.sin(x * 40 + y * 31) * Math.sin(z * 37) > 0.2 ? '#3a302a' : '#241d1a'), { rough: 0.8, at: [0, 0.4, 0] }),
