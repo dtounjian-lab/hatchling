@@ -29,14 +29,14 @@ const rounds = async ({ n, solo, skill }) => {
     set('pair', { get: () => true, set() {} }); set('other', { get: () => P2 }); set('me', { get: () => 0 }); set('lead', { get: () => true }); g.sim = { input: inp2, P: P2 };
   }
   set('send', { value() {} }); set('phase', { get: () => phase, set(v) { phase = v; } }); set('finish', { value(r) { res = r; phase = 'end'; } }); set('snap', { value() {} });
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), lens = { min: 99, close: 0, n: 0, inSkin: 0, deep: 0 };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), lens = { min: 99, close: 0, n: 0, inSkin: 0, deep: 9 };
   for (let i = 0; i < n; i++) {
     if (i) { g.stop(); } L.n += 1; L.seed = (Math.random() * 2 ** 31) | 0; phase = 'count'; res = null; g.skill = skill;
     L.pair !== undefined; g.setup(); let t = -2; let go = false, lostAt = 0;
     while (phase !== 'end' && t < 120) {
       game.time += dt; t += dt; L.t = t; if (t >= 0 && !go) { go = true; phase = 'run'; g.start(); }
       g.robot(dt); g.update(dt, t); P.update(dt, game.input); if (P2) P2.update(dt, inp2); game.input.pressed.clear(); if (inp2) inp2.pressed.clear();
-      if (go && !g.S.T0) for (const q of P2 ? [P, P2] : [P]) { const k = g.body.gap(q.pos); lens.n++; if (k < 0) lens.inSkin++; lens.deep = Math.min(lens.deep, k); }
+      if (go && !g.S.T0) for (const q of P2 ? [P, P2] : [P]) { const k = g.body.gap(q.pos); lens.n++; if (k < 0.55) lens.inSkin++; /* (his skin stands about this far out of the simple shape that is measured) */ lens.deep = Math.min(lens.deep, k); }
     }
     const S = g.S; out.push({ t: +t.toFixed(1), itch: S.T0 ? +S.T0.toFixed(1) : null, res, log: g.log.slice(), land: S.land.map((l) => l && l.slice()) }); if (i % 5 === 4) await sleep(1);
   }
@@ -59,7 +59,7 @@ if (part === 'balance' || part === 'solo') {
     const by = (k, f) => f1(mean(R.map((x) => x.land[k] ? f(x.land[k]) : 0))); console.log(`by place: ${by(0, (l) => l[4])} and ${by(1, (l) => l[4])} points for the landing, on top ${R.filter((x) => x.land[0] && x.land[0][3]).length} and ${R.filter((x) => x.land[1] && x.land[1][3]).length} times, itches ${f1(mean(R.map((x) => x.res.itch[0])))} and ${f1(mean(R.map((x) => x.res.itch[1])))} points`);
     console.log(`behind after the itches and still wins: ${back} of ${led.length} (${pct(back, led.length)}). on top of the other one: ${pct(R.filter((x) => x.land.some((l) => l && l[3])).length, n)} of the rounds. somebody took all three: ${pct(R.filter((x) => Math.max(...x.res.took) === 3).length, n)}`);
   }
-  console.log(`inside his skin: ${pct(r.lens.inSkin, r.lens.n)} of the moments, ${f1(-r.lens.deep)} units at the worst`);
+  console.log(`inside his skin: ${pct(r.lens.inSkin, r.lens.n)} of the moments, the nearest anybody's middle came: ${(r.lens.deep - 0.55).toFixed(2)}`);
   check('no errors', !a.errs.length, a.errs.slice(0, 4).join(' | ')); await br.close();
 }
 
