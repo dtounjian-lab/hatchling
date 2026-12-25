@@ -184,7 +184,7 @@ export const SWEEP = {
   // ---- the round
   time: 90, roof: -4.4, // seconds; nobody swims higher than this (the skiff's business is up there)
   nets: [[-11.5, 1.5], [7.5, -8.5], [5.5, 10]], stay: 30, move: 4.4, sign: 8, // where the hoop hangs (x, z), how long, seconds to haul it up, motor on and let it down, and how long before that the next place lights up
-  hoop: 2.5, netHigh: 4.2, reach: 2.7, zone: 10, // the hoop: how wide, how high over the sand, how near its middle counts as through. zone: nobody cuts within this of it
+  hoop: 2.5, netHigh: 4.2, reach: 3.1, zone: 10, // the hoop: how wide, how high over the sand, how near its middle counts as through. zone: nobody cuts within this of it
   // ---- the rubbish
   start: 22, every: 1.35, last: 80, // pieces lying about at the start, seconds from one new one to the next, and when the last one comes down
   low: 1.3, high: 4.2, fall: 3.2, // how high over the sand they hang, and how long one takes to sink there
@@ -194,7 +194,7 @@ export const SWEEP = {
   most: 10, first: 2.3, gap: 1.25, sag: 0.95, // the longest it gets, how far back the first piece hangs, how far apart they are, how low they hang
   slower: 0.02, lens: 0.055, dashRest: 2.4, dashLoad: 0.07, // for each piece: how much slower she is, how far the lens draws back, how much longer until the next dash
   // ---- the cut
-  safe: 2, reachCut: 1.15, reachKnot: 0.8, flat: 0.6, // pieces that cannot be cut off, how near a dash has to pass the line and the knot, and how much up and down counts
+  safe: 2, reachCut: 1.6, reachKnot: 0.8, flat: 0.6, // pieces that cannot be cut off, how near a dash has to pass the line and the knot, and how much up and down counts
   loose: 0.7, spill: [1.4, 3.6], tangle: 1.5, tangled: 0.28, // seconds nobody can touch what came loose, how far it tumbles, how long the one who hit the knot is wound up, and how fast she is then
   // ---- alone: where they live (x, z), when each first comes, seconds between two tries, of warning, how fast, for how long they chase (each at the start and at the end)
   trigger: { homes: [[-8, -13], [11.5, 4.5]], first: [9, 26], gap: [9, 4.5], warn: [1.25, 0.8], pace: [10, 13.5], tire: 3.2, carry: 6.2, boop: 2.1, sulk: 9, size: 1.25 },
@@ -320,4 +320,35 @@ export const BOTTLE = {
   ink: 5.5, // seconds of ink on the lens
 };
 
-export const COVE = {};
+export const COVE = {
+  // ---- the place
+  at: [-62, -104], gap: 1.7, // its middle, and which way the way in looks (0: the shore, 1.57: toward the middle of the reef, where they come from)
+  seed: 7, ring: 11.4, stones: 10, // where the foot of the ring stands, and how many stones are in it (and two at the way in)
+  high: 8.2, low: 4.6, top: -1.5, // the tallest and the lowest of them above the sand, and how near the surface any may come
+  solid: 0.96, foot: 0.42, // how much of a stone's width is solid, and: this much of a stone's upper half is hidden in the sand again below it (more: they widen before they meet the sand)
+  gapWide: 2.9, lintel: 5.75, // half the width of the way in, and how high the stone across it lies
+  lift: 0.1, fill: 1, cast: 0, // the pale sand lies this much above the old and fills its hollows this far, and whether the stones throw a shadow (0 no, 2 on High only)
+  seen: 104, // nothing of it is drawn from farther than about this
+  pebbles: 11, glow: 1, // small glass that was always there, and how strongly glass colours the sand
+  from: 24, // T brings her this far from the middle, outside, looking at the weed
+  // ---- putting things down
+  most: 40, floor: 8.7, // so many things, and so far from the middle they may lie
+  mouse: 0.011, keys: 5.2, // units of sand for each step of the mouse, and a second with the arrows
+  letGo: 0.35, edgeFor: 0.6, idle: 22, // seconds W is held until she swims on (with a mouse), the same at the far edge (without), and of doing nothing
+  aside: 1.35, over: 0.62, hang: 0.95, fall: 0.42, // how far the next one steps aside, how near a thing counts as pointed at, how high the held one hangs, seconds to the sand
+  back: 5.0, up: 5.2, turn: 0.9, // the lens behind and above it (high enough to look over her own shell at it), and how readily it comes round toward the stones
+  hover: 2.55, high0: 1.0, // she hangs so far behind it, and so far above the sand
+  close: 4.4, // from so near she is told whose a thing is
+  // ---- the crab
+  crab: {
+    size: 1.05, wear: 0.8, // how big it is, and how much smaller a find looks on its back
+    leave: 46, from: 17, to: 36, // it only goes when nobody is this near, and hides between so far and so far from the middle
+    see: 30, cone: 0.8, // it notices being looked at from here, within this much of the middle of the view (0.8: about 37 degrees)
+    wait: 0.9, tip: 1.05, // seconds unwatched until it dares, and how fast it tiptoes
+    duck: 7.5, shy: 3, near: 8, // it goes in at this distance, at home at that one, and here it knows
+    startle: 0.25, run: 11, tired: 2.8, wind: 7, runFor: 2.6, lost: 10, roam: 40, // the start, how fast it runs fresh and spent, seconds of breath, when it dares to stop, and how far out it goes
+    jink: 3.2, jinks: 3, // nearly touched it doubles back, so many times
+    catch: 1.6, upFor: 1.5, bare: 6.4, bareFor: 3.4, // touching distance, hands in the air, and the way home without a stitch
+    hint: 7, // every so many seconds it stirs up a little sand
+  },
+};

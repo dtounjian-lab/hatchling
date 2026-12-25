@@ -94,6 +94,10 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
   A crude player finds 13 of 15 under a minute: if "under a minute" always wins, raise `BOTTLE.from`. A room shares one chest, so a gift leaves it and comes back to it.
 - *That is not a hat* (`play/games/octopus.js`, `OCTOPUS`; `tools/octopus-test.mjs`): his wish can be worked out in 2.3 tries by somebody who reads signs and skin, 6 by guessing. Robots: 31.5 s alone, 17 to 55 s with two, 5 to 5.
 - *Are we there?* (`play/games/crabs.js`, `CRABS`; same test): 40 to 45 s alone, about 2 falls, 100 of 101 home before the tea is cold. Between two robots 12 to 4 in the last 16 rounds and 3 to 5 before: too few to say. `CRABS.tea` near 60 would make the clock bite.
+- *The cove* (`play/games/cove.js`, `play/cove-*.js`, `COVE`; `tools/cove-test.mjs`): a ring of stones at (-62, -104). E puts down anything out of the chest, whose it was stands beside it, B makes a postcard. Once a day a hermit crab walks off wearing one of
+  the things and hides; it stands still while you look at it. Forty things of many kinds: 45 draws, 168 thousand triangles (over the budget of 120, still 60 fps here). In the cove the day's list and the little ones' names step aside (`body.in-cove`).
+  Weak: sea fans look stippled from far, one can slip out between some stones.
+- High on 2026-12-25 with all of group 2 in (M5 Max, 1728 x 1000): bottle, octopus, crab, chapter 3 and the free sea 60.0 fps each, p99 16.8 ms, longest 17 ms, none late.
 - Found on the way: joining a chapter together pushed both turtles aside after a game had put them in their places, which gave one a head start in a first round (`Coop.onGoto`, fixed for every game).
 
 **Animals (2026-12-25, Devon: "more realistic, impressive animals, the ones we see most first"):**
@@ -396,6 +400,14 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- **What a fresh tester with two windows found in group 2, and what was done (deployed 2026-12-25 about 05:00).** Would play again: whale, octopus, crab, bottle yes; sweep and cove maybe. Fixed: the cove put them down before the gate and nothing said so (now inside
+  it, E says "pick up the ..." beside a thing, the postcard is held up as a print and the other one gets one too); in the sweep anything that gets to the hoop, its rim or the net counts (`inNet`), cuts reach further (`reachCut` 1.15 to 1.6) and a dash that did nothing
+  says why; the freighter's list no longer shows in a game; labels never lie on each other or on the key hints; the whale says what its points were for; whoever hid a bottle hears the burp and reads how the bet went; the card counts all games as well as this one; "opened the
+  menu" is said to the other; nobody is pulled out of a round she is finishing alone unless the other asks twice. Not judged by the tester: speed, difficulty, sound.
+- **Shark teeth: deployed 2026-12-25 about 04:10** (built by the Fable helper; `src/album/tooth.js`, `tools/shots/teeth.js`). Five kinds lofted from cross sections, serrations in the mesh, one shader for enamel, bourlette, porous root, cracks and mineral
+  colors, no textures. On the beach, in the sea, in the field guide and in the small pictures. In the sea they rock with their face to her, clear of the sand, and are tinted against the blue of the water. High: chapters 1, 6 and 8 at 60.0 fps, p99 16.8 ms,
+  longest 17 ms; chapter 1 on Low 60.0. Weak: megalodon serrations coarser than real ones; from hatchling height a tooth seen from behind is mostly root.
+- **Group 2 complete with the cove: deployed 2026-12-25 about 04:05** (bottle, octopus and crab about 03:50 as version `cf08cf3a`). Checked by `tools/ship.sh`.
 - **The animals: deployed 2026-12-25 about 02:55, version `aaee8238`, bundle `index-B4M5Osrz.js`, commit 0edf3bc.** The old whale, the big sweep and the finished schools went out before that as version `46cc269b`. Both checked by `tools/ship.sh`.
 - **Christine's fixes, riptides, first schools: deployed 2026-12-25 about 02:10, version `8d9fec6e`, bundle `index-B3HlyGK9.js`, commit 8f0618d.** `/` and `/room/health` 200, private paths 404, live still `index-fZxJQt2t.js`.
 - **Fun job, group 1 (four games for two): deployed 2026-12-24 about 22:15, version `30134c5b`, bundle `index-CfxGeLSS.js`.** `/` and

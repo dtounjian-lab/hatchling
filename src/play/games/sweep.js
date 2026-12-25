@@ -194,10 +194,12 @@ export class BigSweep {
       if (d2 < W.touch * W.touch) this.take(s, it); else it.rest.addScaledVector(_a.copy(_d).sub(it.vis), dt * 1.3 * (it.t0 > -9 && t - it.t0 < 0.9 ? 0 : 1));
     }
     // ---- the net
-    if (H.tail.length && !tied && this.skiff.open && P.pos.distanceTo(this.skiff.mid) < W.reach) this.bank(s);
+    if (H.tail.length && !tied && this.skiff.open && this.inNet(P.pos)) this.bank(s);
     // ---- the other one's line
     if (!this.solo && (P.dashT > 0 || t - H.dash < 0.66) && !H.didCut && !tied) this.blade(s, P, H);
     H.prev.copy(P.pos);
+    // (a dash at a line that did nothing says why)
+    if (!this.solo && this.real(s)) { const V = this.hands[1 - s], on = t - H.dash < 0.66; if (on) { for (let j = 0; j < V.tail.length; j++) H.miss = Math.min(H.miss ?? 99, P.pos.distanceTo(V.at[j])); } else { if (H.miss < 4.5 && !H.didCut && !tied) this.once('miss', V.tail.length <= W.safe ? 'The first two cannot be cut' : 'Just past it', '', 1.5); H.miss = 99; } }
   }
   take(s, it) {
     const H = this.hands[s]; it.st = HELD; it.by = s; it.from.copy(it.vis); it.grab = this.t; it.claim = this.t; it.s = W.first;
@@ -208,6 +210,8 @@ export class BigSweep {
     if (A.ready) { A.pluck(A.now, 392 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21][n - 1] / 12), 0.13); this.clink(0.3, 1); }
     if (it.odd) this.play.say(KINDS[it.k].name, 'good', 1300); else if (n === W.most) this.play.say('Ten. Now get it home', 'good', 1500);
   }
+  // through the hoop, over its rim or into the net that hangs from it: whoever got that far has brought it home
+  inNet(p) { const M = this.skiff.mid, y = p.y - M.y; return Math.hypot(p.x - M.x, p.z - M.z) < W.reach && y > -4.6 && y < W.hoop + 1; }
   bank(s) {
     const H = this.hands[s], ids = H.tail.slice(), w = this.worth(ids); H.tail.length = 0;
     H.score += w; H.pieces += ids.length; H.best = Math.max(H.best, w); H.banks.push([++H.bankSeq, w, ...ids]); if (H.banks.length > 3) H.banks.shift(); H.v++; this.kT = 0;
@@ -362,7 +366,7 @@ export class BigSweep {
     const s = (i) => ({ v: String(this.hands[i].score), k: null, hot: this.hands[i].tail.length > 5 }), left = Math.max(0, Math.ceil(W.time - Math.max(0, t)));
     play.score(s(0), this.solo ? null : s(1), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
     // ---- the marks: the net, where it goes next, the other one's haul, her own
-    _a.copy(K.mid); _a.y += W.hoop + 0.6; play.pin(0, t < W.time ? _a : null, K.open ? (n > 0 || t < 6 ? 'The net' : '') : 'Moving', '#ffe9b4');
+    _a.copy(K.mid); _a.y += W.hoop + 0.6; play.pin(0, t < W.time ? _a : null, K.open ? (n > 0 ? 'Bring it here' : t < 6 ? 'The net' : '') : 'Moving', '#ffe9b4');
     play.pin(1, K.sign && run ? K.nextAt : null, `Next, ${Math.max(1, Math.ceil(K.soon))}`, '#ffb066');
     if (!this.solo) { const V = this.hands[1 - me], Q = this.T(1 - me), m = V.tail.length; if (Q) { _b.copy(m > 1 ? V.at[Math.floor(m / 2)] : Q.pos); _b.y += 0.9; } play.pin(2, Q ? _b : null, m ? `${many(m)}, ${this.worth(V.tail)}` : play.name(1 - me), play.tint(1 - me)); const E = play.pins[2]; if (E) { E.el.classList.add('sweep-them'); E.el.classList.toggle('fat', m > 5); } }
     if (n) { _c.copy(H.at[0]); _c.y += 0.55; } play.pin(3, n && !this.fin ? _c : null, n ? `${n === W.most ? 'Full' : many(n)}, ${this.worth(H.tail)}` : '', play.tint(me));

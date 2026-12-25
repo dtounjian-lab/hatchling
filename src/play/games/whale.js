@@ -232,7 +232,7 @@ export class OldWhale {
       const [i, step, s, pts, kk, t, last, ni, ns, z, a, at, sp] = d; if (i !== S.i || step !== S.step || S.T0) return;
       const I = body.spot; this.log.push([i, step, s, pts, kk, r1(t - S.at)]);
       if (s >= 0) {
-        this.tot[s] += pts; this.pt.itch[s] += pts; if (last) this.pt.took[s]++; else this.pt.small[s]++; this.pt.speed[s] = Math.max(this.pt.speed[s], sp); this.popup(s, pts, I.p);
+        this.tot[s] += pts; this.pt.itch[s] += pts; if (last) this.pt.took[s]++; else this.pt.small[s]++; this.pt.speed[s] = Math.max(this.pt.speed[s], sp); this.popup(s, pts, I.p, last ? (kk > 0.7 ? 'Full speed' : kk > 0.28 ? 'A good scratch' : 'Too gentle') : 'Nearly');
         S.groan = this.t; S.gk = last ? 0.35 + 0.65 * kk : 0.12 + 0.25 * kk; S.ga = S.a; this.sound(last ? 'bliss' : 'hum', kk);
         if (last) {
           this.say(kk > 0.28 ? 'Ohhh. There' : 'Mmm. There', 2.6); this.set.hop(I.p, 0.35 + 0.65 * kk); this.shiver(kk);
@@ -248,16 +248,16 @@ export class OldWhale {
     }
     if (k === 'land') {
       const [s, L] = d; if (S.land[s] || !S.up) return; S.land[s] = L; this.tot[s] += L[PTS]; const mine = s === play.me, o = play.turtle(1 - s), flat = L[KIND] === BELLY || L[KIND] === BACK;
-      this.set.splash(L[X], L[Z], flat ? 1.7 : L[KIND] === TAIL ? 1.1 : 0.75); this.sound(flat ? 'slap' : 'splash'); G.rig.shake(flat ? 0.45 : 0.2); if (L[DIST] < W.ringR) this.set.pop(); _a.set(L[X], 1.4, L[Z]); this.popup(s, L[PTS], _a);
-      const who = play.name(1 - s), good = L[DIST] <= W.bull, word = L[TOP] ? `On top of ${who}. Double` : flat ? 'Belly flop' : good ? 'Dead center' : L[DIST] <= W.ringR ? 'In the ring' : L[DIST] < W.ringR + 3 ? 'So close' : 'Missed the ring';
-      if (mine || L[TOP] || flat) play.say(L[TOP] && !mine ? `${play.name(s)} landed on you. Double` : mine ? word : `${play.name(s)}: ${word.toLowerCase()}`, flat || word === 'Missed the ring' ? 'bad' : 'good', 2200);
+      this.set.splash(L[X], L[Z], flat ? 1.7 : L[KIND] === TAIL ? 1.1 : 0.75); this.sound(flat ? 'slap' : 'splash'); G.rig.shake(flat ? 0.45 : 0.2); if (L[DIST] < W.ringR) this.set.pop(); _a.set(L[X], 1.4, L[Z]); this.popup(s, L[PTS], _a, L[DIST] > W.ringR && !flat ? `${Math.round(L[DIST])} feet off` : '');
+      const who = play.name(1 - s), good = L[DIST] <= W.bull, word = L[TOP] ? `On top of ${who}. Double` : flat ? 'Belly flop' : good ? 'Dead center' : L[DIST] <= W.ringR ? 'In the ring' : L[DIST] < W.ringR + 3 ? 'So close' : 'Outside the ring';
+      if (mine || L[TOP] || flat) play.say(L[TOP] && !mine ? `${play.name(s)} landed on you. Double` : mine ? word : `${play.name(s)}: ${word.toLowerCase()}`, flat || word === 'Outside the ring' ? 'bad' : 'good', 2200);
       if (L[TOP]) { this.sound('bonk'); if (this.local.includes(1 - s) && o) { o.vel.y = -8; o.spinT = 0.9; if (1 - s === play.me) { play.lens.throw('water', 1.6); G.rig.shake(0.6); } } }
       if (mine && good) this.sound('good');
     }
   }
   say(text, sec) { const e = this.says; e.textContent = text; e.style.setProperty('--d', `${sec}s`); e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); this.said = text; }
-  popup(s, pts, at) {
-    const e = this.pops[s], c = this.game.camera; _v.copy(at).project(c); if (_v.z > 1) _v.set(0, 0.1, 0); e.style.setProperty('--c', this.play.tint(s)); e.firstChild.textContent = `+${pts}`;
+  popup(s, pts, at, why = '') {
+    const e = this.pops[s], c = this.game.camera; _v.copy(at).project(c); if (_v.z > 1) _v.set(0, 0.1, 0); e.style.setProperty('--c', this.play.tint(s)); e.firstChild.textContent = why ? `+${pts} ${why}` : `+${pts}`;
     e.style.transform = `translate(${((clamp(_v.x, -0.8, 0.8) + 1) / 2) * innerWidth}px, ${((1 - clamp(_v.y, -0.6, 0.6)) / 2) * innerHeight}px)`; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show');
   }
   // the whole sea feels it: sand lifts off the slope
