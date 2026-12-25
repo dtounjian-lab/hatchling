@@ -198,7 +198,7 @@ export const BOTTLE = {
   // ---- finding
   from: 120, astray: 1.05, // the search starts this far off, looking at most this far to one side of it (radians)
   warm: [60, 30, 10], // the picture's edge warms as they come this near
-  lost: 165, // further off than this, a word says so
+  lost: 150, // further off than this, a word says so
   dig: 0.95, // seconds for one hole
   hit: 2.7, close: 6.5, // a hole this near has it; this near, and the word is "close"
   glint: 13, // the neck of the bottle catches the light from here

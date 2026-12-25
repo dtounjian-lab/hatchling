@@ -74,7 +74,7 @@ export class Bottle {
     this.work = new SandWork(S, G.terrain.mat); this.ring = new SpotRing(S); this.glint = new Glint(S); this.bubble = new BigBubble(S);
     this.ducks = new Ducks(S, (G.treasures.shape.duck || G.treasures.shape.glass_sea)[0], T.ducks);
     this.hud = new BottleHud(play);
-    this.spot = new THREE.Vector3(); this.aim = new THREE.Vector3(); this.normal = new THREE.Vector3(0, 1, 0); this.neck = new THREE.Vector3(); this.stand = new THREE.Vector3();
+    this.spot = new THREE.Vector3(); this.aim = new THREE.Vector3(); this.normal = new THREE.Vector3(0, 1, 0); this.lay = new THREE.Vector3(0, 1, 0); this.neck = new THREE.Vector3(); this.stand = new THREE.Vector3();
     this.lens = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 48, follow: 6, lambda: 6 };
     this.corks = this.things.map(() => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), a: 0 }));
     this.extra = null; this.extras = new Map(); // (the gift or the hat of this round, made in the dark and kept)
@@ -105,7 +105,7 @@ export class Bottle {
     // (the sea's own starts from the same place for both of them, all day: their times can be compared)
     const r = this.fromSea ? mulberry32(hash(dayNumber(post.today()) * 31 + 7)) : play.random(1);
     m.name = this.fromSea ? "The sea's own bottle" : `A bottle from ${L.by}`; m.solo = L.area; m.keys = '<b>Q</b> look closer <b>E</b> dig'; m.hold = 0.6;
-    const X = L.at[0], Z = L.at[L.at.length - 1]; this.spot.set(X, this.sea.sand(X, Z), Z); this.yaw = L.yaw || 0;
+    const X = L.at[0], Z = L.at[L.at.length - 1]; this.spot.set(X, this.sea.sand(X, Z), Z); this.sea.facing(X, Z, this.lay); this.yaw = L.yaw || 0;
     const s = this.sea.start(this.spot, r); P.placeAt(s.pos, s.yaw, 'swim');
     if (!L.item && (L.put === 'gift' || !L.put)) L.item = G.treasures.roll(play.random(77)());
     if (L.put === 'gift' && !G.treasures.def(L.item)) L.item = 'glass_sea';
@@ -116,7 +116,7 @@ export class Bottle {
     this.extra = id ? this.extras.get(id) : null;
   }
   // in the sand, with no more of it to be seen than the neck
-  lie(sink = 1, lean = 0.46) { _v.copy(this.spot); _v.y += lerp(0.2, -0.98, sink); this.b.put(_v, this.yaw, lean * sink); this.work.pile(this.spot, 0.55 * sink); this.tip(); }
+  lie(sink = 1, lean = 0.46) { _v.copy(this.spot); _v.y += lerp(0.2, -0.98, sink); this.b.put(_v, this.yaw, lean * sink); this.work.pile(this.spot, 0.55 * sink, this.lay); this.tip(); }
   tip(b = this.b, out = this.neck) { return out.set(0, LENGTH * 0.94 * (b.group.scale.y / LENGTH), 0).applyQuaternion(b.group.quaternion).add(b.group.position); }
 
   start() { if (this.mode === 'find') { this.hud.warmth(0); this.hud.showClue(true, this.letter.area); } }
@@ -151,7 +151,7 @@ export class Bottle {
     if (this.st === 'carry') {
       this.aimSpot(P); const low = this.near(P);
       if (low) {
-        this.checkT -= dt; if (this.checkT <= 0) { this.checkT = 0.1; this.okay = this.sea.check(this.aim); const e = 0.6; this.normal.set(this.sea.sand(this.aim.x - e, this.aim.z) - this.sea.sand(this.aim.x + e, this.aim.z), 2 * e, this.sea.sand(this.aim.x, this.aim.z - e) - this.sea.sand(this.aim.x, this.aim.z + e)).normalize(); }
+        this.checkT -= dt; if (this.checkT <= 0) { this.checkT = 0.1; this.okay = this.sea.check(this.aim); this.sea.facing(this.aim.x, this.aim.z, this.normal); }
         const c = this.okay; _v.copy(this.aim); _v.y += 0.07; this.ring.show(_v, c.ok, this.normal, dt);
         if (t > -3) play.keyHint(c.ok ? `<b>E</b> Tuck it in &nbsp;·&nbsp; ${c.word}` : c.word.charAt(0).toUpperCase() + c.word.slice(1));
         if (c.ok && this.ringing !== c.mark) { this.ringing = c.mark; if (A.ready && t > 0) A.pluck(A.now, 783.99, 0.1); } else if (!c.ok) this.ringing = null;
@@ -166,7 +166,7 @@ export class Bottle {
   }
   tuck() {
     const { play, game: G } = this, P = play.P, m = this.okay.mark;
-    this.st = 'tuck'; this.u = 0; this.puffT = 0; this.spot.copy(this.aim); this.yaw = P.yaw + 0.7; this.mark = { ...m };
+    this.st = 'tuck'; this.u = 0; this.puffT = 0; this.spot.copy(this.aim); this.yaw = P.yaw + 0.7; this.sea.facing(this.spot.x, this.spot.z, this.lay); this.mark = { ...m };
     this.ring.hide(); play.keyHint(''); P.control = false; P.auto = { forward: false }; P.digging = true;
     this.from = { p: this.b.group.position.clone(), q: this.b.group.quaternion.clone() };
     const f = 1.05 + P.size * 0.85; this.face = P.yaw; this.stand.set(this.spot.x - Math.sin(P.yaw) * f, this.spot.y + 0.75 + P.size * 0.2, this.spot.z - Math.cos(P.yaw) * f);
@@ -175,11 +175,11 @@ export class Bottle {
   }
   // a low lens beside the spot, from wherever there is a clear view of it
   closeUp(d, h, lookUp, base = null) {
-    const P = this.play.P, L = this.lens, back = Math.atan2(P.pos.x - this.spot.x, P.pos.z - this.spot.z); let best = -1e9;
+    const P = this.play.P, L = this.lens, back = Math.atan2(P.pos.x - this.spot.x, P.pos.z - this.spot.z), green = this.sea.growth(this.spot); let best = -1e9;
     _w.copy(this.spot); _w.y += 0.6;
     for (const o of base || [1.25, -1.25, 1.7, -1.7, 0.85, -0.85, 2.3, -2.3, 3.1]) {
       const a = back + o; _v.set(this.spot.x + Math.sin(a) * d, 0, this.spot.z + Math.cos(a) * d); _v.y = this.sea.sand(_v.x, _v.z) + h;
-      const s = (this.sea.sees(_v, _w, 0.25) ? 4 : 0) - (this.sea.rock(_v.x, _v.z) > _v.y - 0.5 ? 4 : 0) - Math.abs(Math.abs(o) - 1.3) * 0.5;
+      const hid = this.sea.behind(_v, _w, green) + this.sea.behind(_v, _n.copy(this.stand), green), s = (this.sea.sees(_v, _w, 0.25) ? 4 : 0) - Math.min(3, hid * 0.8) - (this.sea.rock(_v.x, _v.z) > _v.y - 0.5 ? 4 : 0) - Math.abs(Math.abs(o) - 1.3) * 0.5;
       if (s > best) { best = s; L.pos.copy(_v); }
     }
     L.look.copy(this.spot); L.look.y += lookUp; L.fov = 46; L.follow = 5; L.lambda = 7; this.game.rig.override = L;
@@ -197,7 +197,7 @@ export class Bottle {
     if (u < hop) { const k = smoothstep(0, hop, u); this.b.put(_v, this.yaw, 0.46); _w.copy(this.b.group.position); this.b.group.position.lerpVectors(this.from.p, _w, k); this.b.group.position.y += Math.sin(k * Math.PI) * 0.75; _q.copy(this.b.group.quaternion); this.b.group.quaternion.slerpQuaternions(this.from.q, _q, k); }
     else {
       const k = clamp((u - hop) / (d - hop), 0, 1), deep = 1 - (1 - k) ** 2, shake = (1 - k) * 0.12;
-      _v.copy(this.spot); _v.y += lerp(0.25, -0.98, deep); _v.x += Math.sin(u * 31) * shake * 0.4; this.b.put(_v, this.yaw + Math.sin(u * 23) * shake * 2, 0.46 + Math.sin(u * 27) * shake); this.work.pile(this.spot, 0.55 * smoothstep(0.1, 1, k));
+      _v.copy(this.spot); _v.y += lerp(0.25, -0.98, deep); _v.x += Math.sin(u * 31) * shake * 0.4; this.b.put(_v, this.yaw + Math.sin(u * 23) * shake * 2, 0.46 + Math.sin(u * 27) * shake); this.work.pile(this.spot, 0.55 * smoothstep(0.1, 1, k), this.lay);
     }
     this.puffT -= dt;
     if (u > hop && u < d && this.puffT <= 0) { this.puffT = 0.13; this.puff(this.spot, 6, 0.8); if (A.ready && (this.dn = (this.dn || 0) + 1) % 2) A.dig(); }
@@ -310,7 +310,7 @@ export class Bottle {
     if (this.digT < T.dig) return;
     this.holes++; P.digging = false; const d = Math.hypot(this.aim.x - this.spot.x, this.aim.z - this.spot.z);
     if (d < T.hit) { this.open(); return; }
-    P.control = true; this.st = 'look'; _v.copy(this.aim); _v.y -= 0.02; this.work.hole(_v, 0.85 + this.r() * 0.25, this.r() * 6);
+    P.control = true; this.st = 'look'; _v.copy(this.aim); _v.y -= 0.02; this.work.hole(_v, 0.85 + this.r() * 0.25, this.r() * 6, this.sea.facing(_v.x, _v.z, _n));
     play.say(d < T.close ? (d < (T.hit + T.close) / 2 ? 'So close' : 'Close') : pick(NOTHING, this.nothing = (this.nothing ?? Math.floor(this.r() * 9)) + 1), d < T.close ? 'good' : 'bad', 1100);
     if (A.ready) A.flump(0.35);
   }
@@ -332,7 +332,7 @@ export class Bottle {
     if (this.ph !== 'put' || L.put !== 'burp') this.watch(dt, this.neck.y);
     const hang = (b, base, k = 1) => { _v.copy(this.spot); _v.y += base + 0.05 * Math.sin(G.time * 1.9); b.put(_v, this.yaw, 0.07 * Math.sin(G.time * 1.4) * k, G.time * 0.7); this.tip(b); };
     if (this.ph === 'rise') {
-      const k = smoothstep(0, 1, u / T.rise), up = 1 - (1 - k) ** 3; this.lie(1 - up, 0.46); this.b.group.position.y = this.spot.y + lerp(-0.98, 0.62, up); this.b.group.position.x += Math.sin(u * 40) * 0.03 * (1 - k); this.work.pile(this.spot, 0.55 * (1 - 0.7 * k)); this.tip();
+      const k = smoothstep(0, 1, u / T.rise), up = 1 - (1 - k) ** 3; this.lie(1 - up, 0.46); this.b.group.position.y = this.spot.y + lerp(-0.98, 0.62, up); this.b.group.position.x += Math.sin(u * 40) * 0.03 * (1 - k); this.work.pile(this.spot, 0.55 * (1 - 0.7 * k), this.lay); this.tip();
       this.puffT -= dt; if (this.puffT <= 0) { this.puffT = 0.08; this.puff(k < 0.4 ? this.spot : this.b.group.position, k < 0.4 ? 8 : 3, k < 0.4 ? 1.1 : 0.4); if (A.ready && u < 0.5 && (this.dn = (this.dn || 0) + 1) % 2) A.dig(); }
       if (u >= T.rise) { this.ph = 'cork'; this.u = 0; this.wr = 0; }
       return;
@@ -462,7 +462,7 @@ export class Bottle {
       hud.endKeys('<span class="c"><kbd>C</kbd>copy a line to send them</span>');
       return { title: 'It is in the sand', sub: `Whenever ${who || 'the other one'} opens the game, it is waiting`, cells: [[SHORT[this.chosen ?? 1], 'minutes, you say']], again: false };
     }
-    const L = this.letter, cells = [[clock(this.sec), 'to find it'], [this.holes, this.holes === 1 ? 'hole, and the right one' : 'holes dug'], [this.over_(), this.over === 1 ? 'time swum over it' : 'times swum over it']];
+    const L = this.letter, cells = [[clock(this.sec), 'to find it'], [this.holes, this.holes === 1 ? 'hole dug' : 'holes dug'], [this.over_(), this.over === 1 ? 'time over it' : 'times over it']];
     if (this.fromSea) {
       const B = this.best || {}, O = this.res && this.res.theirs;
       return { title: `Found in ${clock(this.sec)}`, sub: B.fresh ? (B.was != null ? 'Your quickest yet' : 'The first of many') : `Your quickest is ${clock(B.best)}`, cells, find: this.prize, again: false, foot: O != null ? `${who} took ${clock(O)} today` : who ? `${who} has not found today's yet` : 'Another one washes in tomorrow' };
@@ -501,7 +501,7 @@ export class Bottle {
   robot(dt) {
     const { play, game: G, sea } = this, P = play.P, I = G.input, R = Math.random, press = (k) => I.pressed.add(k);
     if (play.phase !== 'run') { this.robotKeys(false); return; }
-    if (this.bot !== play.n) { this.bot = play.n; this.botT = 0; this.goal = null; this.waitT = 0.6 + R(); this.wander = 0; this.skill = window.__skill ?? 0.25 + R() * 0.7; this.sure = false; }
+    if (this.bot !== play.n) { this.bot = play.n; this.botT = 0; this.goal = null; this.waitT = 0.6 + R(); this.wander = 0; this.skill = window.__skill ?? 0.25 + R() * 0.7; this.sure = false; this.botWas = null; this.botK = 0; }
     this.botT += dt; this.waitT -= dt;
     const swim = (g, low) => {
       this.robotKeys(true); I.keys.add('KeyW'); const dx = g.x - P.pos.x, dz = g.z - P.pos.z, d = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz); this.wander += dt * 0.7;
@@ -524,14 +524,22 @@ export class Bottle {
       // turns round when the picture cools
       const eye = 9 + this.skill * 30; this.eyeT = (this.eyeT || 0) - dt;
       if (this.eyeT <= 0) { this.eyeT = 0.4; if (!this.sure && this.far < eye && (this.far < 11 || sea.sees(G.camera.position, _w.copy(this.spot).setY(this.spot.y + 1.2), 0.1)) && R() < 0.12 + this.skill * 0.4) { this.sure = true; this.goal = null; } }
-      if (this.botK > this.k && !this.sure) this.goal = null; this.botK = this.k;
+      // (the thread of bubbles is seen from afar, and the mark after it from everywhere)
+      if (!this.sure && ((this.sec > T.bubbles && this.far < 60) || this.sec > T.mercy)) { this.sure = true; this.goal = null; }
+      if (!this.botWas) { this.botWas = [P.pos.clone()]; this.botIn = P.pos.clone(); this.botYaw = P.yaw; }
+      if (this.k >= (this.botK || 0)) { if (this.k) this.botIn.copy(P.pos); } else if (!this.sure) this.goal = this.botIn.clone(); // colder: back to where it was warm
+      this.botK = this.k;
       if (!this.goal || this.waitT < -26) {
         this.waitT = 0;
         if (this.sure) { const e = this.far < 12 ? 1.1 : 4.5 * (1.1 - this.skill); this.goal = new THREE.Vector3(this.spot.x + (R() - 0.5) * 2 * e, 0, this.spot.z + (R() - 0.5) * 2 * e); }
-        else { const far = [70, 48, 26, 12][this.k], turn = this.k ? 2.6 : 1.5; let best = null, bs = 1e9; for (let i = 0; i < 60; i++) { const a = P.yaw + (R() - 0.5) * 2 * turn, d = far * (0.4 + R() * 0.8), x = clamp(P.pos.x + Math.sin(a) * d, -200, 200), z = clamp(P.pos.z + Math.cos(a) * d, -740, -52); let near = 40; for (const m of sea.marks) near = Math.min(near, Math.abs(Math.hypot(m.x - x, m.z - z) - m.r - 5)); const s = near + R() * 9 + (this.t0 + d > 0 ? Math.abs(Math.hypot(x - this.lastX || 0, z - this.lastZ || 0) - 50) * 0.05 : 0); if (s < bs) { bs = s; best = new THREE.Vector3(x, 0, z); } } this.goal = best; }
+        else {
+          // somewhere it has not been: ahead of where it began while the picture is cold, round about here once it is not
+          const from = this.k ? P.pos : this.botWas[0], far = [150, 60, 32, 12][this.k]; let bs = 1e9; this.botWas.push(P.pos.clone());
+          for (let i = 0; i < 80; i++) { const a = this.k ? R() * 6.283 : this.botYaw + (R() - 0.5) * 2.2, d = far * (0.3 + R() * 0.7), x = clamp(from.x + Math.sin(a) * d, -200, 200), z = clamp(from.z + Math.cos(a) * d, -740, -52); let near = 40, been = 1e9; for (const m of sea.marks) near = Math.min(near, Math.abs(Math.hypot(m.x - x, m.z - z) - m.r - 5)); for (const w of this.botWas) been = Math.min(been, Math.hypot(w.x - x, w.z - z)); const q = near + R() * 6 + Math.max(0, far * 0.4 - been) * 1.5 + Math.hypot(P.pos.x - x, P.pos.z - z) * 0.12; if (q < bs) { bs = q; this.goal = new THREE.Vector3(x, 0, z); } }
+        }
       }
       const d = swim(this.goal, this.sure);
-      if (d < 3 || (this.sure && Math.hypot(this.aim.x - this.goal.x, this.aim.z - this.goal.z) < 1.4)) { if (this.sure) { I.keys.delete('KeyW'); if (this.near(P)) { press('KeyE'); this.goal = null; } } else { this.lastX = this.goal.x; this.lastZ = this.goal.z; this.goal = null; } }
+      if (d < 3 || (this.sure && Math.hypot(this.aim.x - this.goal.x, this.aim.z - this.goal.z) < 1.4)) { if (this.sure) { I.keys.delete('KeyW'); if (this.near(P)) { press('KeyE'); this.goal = null; } } else this.goal = null; }
     } else { this.robotKeys(false); if (this.st === 'open' && this.ph === 'read' && this.done > 1.4) press('KeyE'); }
   }
 }

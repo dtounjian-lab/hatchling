@@ -31,6 +31,8 @@ export class BottleSea {
   }
   // the seabed as it is drawn
   sand(x, z) { const R = this.game.reef; return R && R.surface ? R.surface(x, z) : groundHeight(x, z); }
+  // which way the sand faces
+  facing(x, z, out, e = 0.6) { return out.set(this.sand(x - e, z) - this.sand(x + e, z), 2 * e, this.sand(x, z - e) - this.sand(x, z + e)).normalize(); }
   rock(x, z) { const R = this.game.reef; return R && R.rockY ? R.rockY(x, z) : -1e9; }
 
   // how far from the freighter's plates, and the nearest of them (null when nowhere near)
@@ -96,6 +98,22 @@ export class BottleSea {
     for (let i = 1; i < n; i++) { _c.lerpVectors(a, b, i / n); if (_c.y < this.sand(_c.x, _c.z) + 0.12 || this.rock(_c.x, _c.z) > _c.y - 0.05) return false; }
     const W = this.game.wreck; if (W && W.ready) { W.clearCamera(a, b, _c, 0.15); if (_c.distanceToSquared(b) > 0.01) return false; }
     return true;
+  }
+
+  // what grows about a place and would stand between it and a lens (sea fans, corals): looked up once, when it is needed
+  growth(p, far = 7.5) {
+    const out = [], M = new THREE.Matrix4();
+    this.game.scene.traverseVisible((m) => {
+      if (!m.isInstancedMesh || !m.count) return; const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const B = g.boundingSphere, A = m.instanceMatrix.array; if (!B || !(B.radius < 6)) return;
+      for (let i = 0; i < m.count; i++) { const o = i * 16; if (Math.abs(A[o + 12] - p.x) > far || Math.abs(A[o + 14] - p.z) > far) continue; M.fromArray(A, o); const r = B.radius * M.getMaxScaleOnAxis(); if (r < 0.35 || r > 5) continue; const c = B.center.clone().applyMatrix4(M); if (c.y + r > p.y + 0.3) out.push({ x: c.x, y: c.y, z: c.z, r }); }
+    });
+    return out;
+  }
+  // how much of it stands in the way from a to b
+  behind(a, b, list) {
+    let n = 0; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = dx * dx + dy * dy + dz * dz;
+    for (const o of list) { const k = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.y - a.y) * dy + (o.z - a.z) * dz) / L)); if (Math.hypot(a.x + dx * k - o.x, a.y + dy * k - o.y, a.z + dz * k - o.z) < o.r * 0.7) n++; }
+    return n;
   }
 
   // Where to take the picture from: a few good views, the best first. from: the way the one who hides it is looking (a yaw)

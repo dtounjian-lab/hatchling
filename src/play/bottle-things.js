@@ -6,6 +6,7 @@ import { std, U } from '../core/shared.js';
 import { part, weld, lathe, toyMaterial } from './treasures.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0), _t = new THREE.Quaternion();
 export const LENGTH = 1.3; // from the foot of the bottle to the top of its cork, in the world
 
 let GLASS = null;
@@ -55,7 +56,10 @@ export class SandWork {
         uv.push(0, 0);
         if (r < R) { const p = r * S + i, q = r * S + ((i + 1) % S); idx.push(p, q, p + S, q, q + S, p + S); }
       }
-      const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(idx); o.computeVertexNormals(); return o;
+      const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(idx); o.computeVertexNormals();
+      // (the seabed turns to rock where it is steep, and this heap is only sand: so its sides say they are nearly flat)
+      const N = o.attributes.normal; for (let i = 0; i < N.count; i++) { _s.set(N.getX(i) * 0.34, N.getY(i) * 0.34 + 0.66, N.getZ(i) * 0.34).normalize(); N.setXYZ(i, _s.x, _s.y, _s.z); }
+      return o;
     };
     this.heap = new THREE.Mesh(bump(0), sand); this.heap.receiveShadow = true; this.heap.visible = false;
     this.holes = new THREE.InstancedMesh(bump(1.7), sand, holes); this.holes.receiveShadow = true; this.holes.frustumCulled = false; this.holes.visible = false; this.most = holes; this.n = 0;
@@ -65,8 +69,9 @@ export class SandWork {
     scene.add(this.heap, this.holes, this.dark);
   }
   // k: 0 flat, 1 a full heap
-  pile(p, k, wide = 0.95) { this.heap.visible = k > 0.01; this.heap.position.copy(p); this.heap.scale.set(wide * (0.6 + 0.4 * k), Math.max(0.01, k) * wide, wide * (0.6 + 0.4 * k)); }
-  hole(p, size, yaw) { const i = this.n++ % this.most; this.holes.count = Math.min(this.n, this.most); this.holes.visible = true; _m.compose(_p.copy(p), _q.setFromEuler(_e.set(0, yaw, 0)), _s.set(size, size, size)); for (const h of [this.holes, this.dark]) { h.count = this.holes.count; h.visible = true; h.setMatrixAt(i, _m); h.instanceMatrix.needsUpdate = true; } }
+  // n: which way the sand faces there, so nothing sticks out of a slope
+  pile(p, k, n, wide = 0.95) { this.heap.visible = k > 0.01; this.heap.quaternion.setFromUnitVectors(UP, n); this.heap.position.copy(p); this.heap.scale.set(wide * (0.6 + 0.4 * k), Math.max(0.01, k) * wide, wide * (0.6 + 0.4 * k)); }
+  hole(p, size, yaw, n) { const i = this.n++ % this.most; this.holes.count = Math.min(this.n, this.most); this.holes.visible = true; _m.compose(_p.copy(p), _q.setFromUnitVectors(UP, n).multiply(_t.setFromAxisAngle(UP, yaw)), _s.set(size, size, size)); for (const h of [this.holes, this.dark]) { h.count = this.holes.count; h.visible = true; h.setMatrixAt(i, _m); h.instanceMatrix.needsUpdate = true; } }
   clear() { this.heap.visible = false; this.holes.visible = this.dark.visible = false; this.n = 0; this.holes.count = this.dark.count = 0; }
 }
 

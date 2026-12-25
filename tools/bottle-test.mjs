@@ -2,7 +2,7 @@
 // at the same time.
 //   npx vite build && (npx wrangler dev -c wrangler.next.jsonc --port 8791 --inspector-port 8891 &)
 //   node tools/bottle-test.mjs http://localhost:8791            the whole story, checked (add a part of a check's group: panel, pair, sea, put)
-//   node tools/bottle-test.mjs <base> runs 12                   the crude player looks for so many bottles: how long it takes
+//   node tools/bottle-test.mjs <base> runs 9                    the crude player looks for so many bottles: how long it takes
 //   node tools/bottle-test.mjs <base> look                      large pictures of every moment, to look at (.shots/play-bottle)
 //   node tools/bottle-test.mjs <base> same                      twelve pictures at the lowest and at the highest quality, to compare
 //   node tools/bottle-test.mjs <base> places                    takes the ten old photographs of the sea's own bottles again (src/play)
@@ -13,7 +13,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0; const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  (' + info + ')' : ''}`); };
 const open_ = []; process.on('exit', () => { for (const b of open_) { try { b.process().kill(); } catch (e) { /* closed already */ } } });
 const launch = async (w = 640, h = 400) => { const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', `--window-size=${w},${h}`, '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], defaultViewport: { width: w, height: h, deviceScaleFactor: 1 }, protocolTimeout: 900000 }); open_.push(b); return b; };
-const open = async (br, url) => { const p = await br.newPage(), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 260))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errs.push(m.text().slice(0, 260)); }); await p.goto(base + url, { waitUntil: 'load' }); return { p, errs, br }; };
+// a page that no longer answers says where it is stuck, and the test stops there
+const dog = async (p) => {
+  const c = await p.createCDPSession(); await c.send('Debugger.enable'); c.on('Debugger.paused', (m) => { console.log('STUCK in ' + m.callFrames.slice(0, 9).map((f) => `${f.functionName || '?'} ${f.url.split('/').pop()}:${f.location.lineNumber}:${f.location.columnNumber}`).join(' < ')); process.exit(1); });
+  let from = Date.now(), out = false; const t = setInterval(async () => { if (out) { if (Date.now() - from > 45000) { clearInterval(t); c.send('Debugger.pause').catch(() => {}); } return; } out = true; from = Date.now(); try { await c.send('Runtime.evaluate', { expression: '1' }); out = false; } catch (e) { clearInterval(t); } }, 2000);
+};
+const open = async (br, url) => { const p = await br.newPage(), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 260))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errs.push(m.text().slice(0, 260)); }); await p.goto(base + url, { waitUntil: 'load' }); dog(p); return { p, errs, br }; };
 const ev = (q, f, ...a) => q.p.evaluate(f, ...a);
 const until = (q, f, ms = 60000, ...a) => q.p.waitForFunction(f, { timeout: ms }, ...a).then(() => true, () => false);
 const phase = (q, ph, ms = 90000) => until(q, (x) => window.game && game.play && game.play.phase === x, ms, ph);
@@ -126,7 +131,7 @@ if (part === 'all' || part === 'sea') {
   await key(q, 'Escape'); check('Esc closes it', !(await panel(q))); await ask(q); await key(q, 'Enter');
   check('one press, and into the water', await phase(q, 'run', 150000));
   const w = await ev(q, async () => { const { sea, spot } = game.play.cur, P = game.player, out = []; return { far: Math.hypot(P.pos.x - spot.x, P.pos.z - spot.z), pic: !!game.play.cur.pic, clue: document.querySelector('.bottle-clue').classList.contains('show') }; });
-  check('it starts about 120 away, with the picture in the corner', Math.abs(w.far - 120) < 35 && w.pic && w.clue, `${Math.round(w.far)} away`);
+  check('it starts about 120 away, with the picture in the corner', Math.abs(w.far - 120) < 30 && w.pic && w.clue, `${Math.round(w.far)} away`);
   const O = await openIt(q); let s = await st(q); check('found, opened and read', !!O && O.line.length > 20 && /Found in/.test(s.card), s.card);
   await over(q); check('nothing of it is left behind', await clean(q));
   // all ten, one after the other: each can be stood beside, is in no rock, and starts in open water
@@ -192,15 +197,27 @@ if (part === 'all' || part === 'put') {
   const m = await ev(b, () => ({ gone: !game.home.get('bottle.b.devon'), hat: (game.hats.on(game.coop.partner ? game.net.slot : 0) || {}).id })); check('left in the middle of the letter: found all the same, and the hat is on', m.gone && m.hat === 'cone' && await clean(b), JSON.stringify(m));
   check('what is in it: no errors', !b.errs.length, b.errs.join(' | ')); await b.br.close();
 }
-if (part === 'runs') {
-  // hidden by the crude player, looked for by the crude player, over and over
-  const b = await player('Christine'), N = +process.argv[4] || 8, rows = [];
+// the sea stepped as fast as it goes, with the crude player in it, until something is so (an expression of c, the game) or so many seconds have gone
+const sim = async (b, stop, max) => { for (let s = 0; s < max; s += 5) { const r = await ev(b, (stop) => { const G = game, L = G.play, over = new Function('c', 'L', 'return ' + stop); for (let i = 0; i < 150; i++) { const c = L.cur; if (L.phase !== 'run' || over(c, L)) return true; if (c.keep) break; c.robot(1 / 30); G.update(1 / 30); G.input.endFrame(); } return false; }, stop); if (r) return true; await wait(60); } return false; };
+if (part === 'soak') {
+  // the sea's own, opened over and over, each time with something else in it: does the page ever stand still?
+  const b = await player('Christine'), N = +process.argv[4] || 40; let t = Date.now();
   for (let i = 0; i < N; i++) {
-    const skill = [0.2, 0.5, 0.8][i % 3];
-    await ev(b, (first) => game.play[first ? 'fromTitle' : 'propose']('bottle', { m: 'hide', line: 'A line', put: 'ink', item: null }), !i); await phase(b, 'run', 150000); await robot(b, skill); const t0 = Date.now(); await phase(b, 'end', 200000); const hid = (Date.now() - t0) / 1000; await until(b, () => game.play.cardUp, 9000);
-    const k = await ev(b, () => { const p = game.bottlePost, o = p.out(); p.own.hid = []; p.own.tok = 'other' + Math.random(); const { k, ...r } = o; game.home.set(k, null); game.home.set('bottle.b.devon', { ...r, by: 'Devon' }); return o.mark; }); await ev(b, () => game.play.quit()); await wait(500);
-    await ev(b, () => game.play.propose('bottle', { m: 'find', k: 'bottle.b.devon' })); await phase(b, 'run', 40000); const ok = await until(b, () => game.play.cur.st === 'open' || game.play.cur.sec > 420, 440000), s = await st(b); rows.push({ skill, hid, sec: s.sec, holes: s.holes, over: s.over, ok, k });
-    console.log(`eye ${skill}  hidden in ${hid.toFixed(0)} s by ${k}  found in ${(s.sec / 60) | 0}:${String(Math.round(s.sec % 60)).padStart(2, '0')}  holes ${s.holes}  swum over ${s.over}${s.st === 'open' ? '' : '  NOT FOUND'}`); await noRobot(b); await over(b);
+    await ev(b, (i) => game.play[i ? 'propose' : 'fromTitle']('bottle', { m: 'sea', i: i % 10 }), i); await phase(b, 'run', 150000); await beside(b, 0.3); await sim(b, 'false', 5); await key(b, 'KeyE'); const ok = await until(b, () => game.play.cur.st === 'open', 9000); await sim(b, "c.st === 'end'", 60); const s = await st(b);
+    if (!ok || s.st !== 'end') check(`round ${i}`, false, JSON.stringify(s)); await over(b); if (i % 10 === 9) { console.log(`${i + 1} opened, ${((Date.now() - t) / 10000).toFixed(1)} s each`); t = Date.now(); }
+  }
+  check('nothing stood still, no errors', !b.errs.length, b.errs.join(' | ')); process.exit(failed ? 1 : 0);
+}
+if (part === 'runs') {
+  // hidden by the crude player, looked for by the crude player, over and over. The sea is stepped as fast as it goes, not watched
+  const b = await player('Christine'), N = +process.argv[4] || 9, rows = [];
+  for (let i = 0; i < N; i++) {
+    const skill = [0.2, 0.5, 0.8][i % 3]; await ev(b, (s) => { window.__skill = s; }, skill);
+    await ev(b, (first) => game.play[first ? 'fromTitle' : 'propose']('bottle', { m: 'hide', line: 'A line', put: 'ink', item: null }), !i); await phase(b, 'run', 150000); const t0 = await ev(b, () => game.play.t); await sim(b, "L.phase !== 'run' || c.st === 'end'", 200); const hid = await ev(b, () => game.play.t) - t0; if (!await until(b, () => game.play.cardUp, 9000)) { console.log('not hidden', JSON.stringify(await st(b)), await ev(b, () => { const c = game.play.cur, P = game.player.pos; return `${P.x.toFixed()},${P.y.toFixed(1)},${P.z.toFixed()} goal ${c.goal && c.goal.x.toFixed() + ',' + c.goal.z.toFixed()}`; })); await over(b); continue; }
+    const k = await ev(b, () => { const p = game.bottlePost, o = p.out(); p.own.hid = []; p.own.tok = 'other' + Math.random(); const { k, ...r } = o; game.home.set(k, null); game.home.set('bottle.b.devon', { ...r, by: 'Devon' }); return o.mark; }); await over(b);
+    await ev(b, () => game.play.propose('bottle', { m: 'find', k: 'bottle.b.devon' })); await phase(b, 'run', 40000); await sim(b, "c.st === 'open'", 480); const s = await st(b); rows.push({ skill, sec: s.sec });
+    const end = await ev(b, () => { const c = game.play.cur, P = game.player.pos; return `${Math.round(c.far)} away, sure ${c.sure}, at ${P.x.toFixed()},${P.y.toFixed(1)},${P.z.toFixed()}, spot ${c.spot.x.toFixed()},${c.spot.z.toFixed()}`; });
+    console.log(`eye ${skill}  hidden in ${hid.toFixed(0)} s by ${k}  found in ${(s.sec / 60) | 0}:${String(Math.round(s.sec % 60)).padStart(2, '0')}  holes ${s.holes}  swum over ${s.over}${s.st === 'open' ? '' : '  NOT FOUND, ' + end}`); await over(b);
   }
   for (const k of [0.2, 0.5, 0.8]) { const R = rows.filter((r) => r.skill === k).map((r) => r.sec).sort((x, y) => x - y); if (R.length) console.log(`eye ${k}: middle ${Math.round(R[R.length >> 1])} s, from ${Math.round(R[0])} to ${Math.round(R[R.length - 1])}`); }
   const B = [0, 0, 0]; for (const r of rows) B[r.sec < 60 ? 0 : r.sec <= 180 ? 1 : 2]++; console.log(`under a minute ${B[0]}, one to three ${B[1]}, over three ${B[2]};  errors: ${b.errs.join(' | ') || 'none'}`); process.exit(0);
