@@ -56,7 +56,7 @@ export class BigSweep {
   static meta = { id: 'sweep', name: 'Big sweep', tab: 'Sweep', short: 'Rubbish on a string', soon: true,
     line: 'Touch rubbish and it follows you. Through the net to bank it. Dash through a tail to cut it',
     solo: 'Touch rubbish and it follows you. Bring it through the net. Mind the triggerfish',
-    keys: '<b>Shift</b> dash', hold: 2.6 };
+    keys: '<b>Shift</b> dash', hold: 2.35 }; // (hold: seconds from the end to the card. The whole of finale() has to fit in there: nobody who wants another go is kept waiting)
   constructor(play) {
     this.play = play; const G = (this.game = play.game), S = G.scene;
     this.world = play.worlds.sweep || null; this.rubbish = rubbishOf(G); this.skiff = new Skiff(G); this.triggers = new Triggers(G); this.ring = new LightRing(S, '#8ff0dc', 6);
@@ -76,7 +76,7 @@ export class BigSweep {
   setup() {
     const { play } = this, G = this.game, r = play.random(1);
     this.solo = this.fakes ? this.fakes.length < 2 : !play.pair; this.local = this.fakes ? this.fakes.map((f, i) => i) : [play.me]; this.fin = null; this.t = -9;
-    if (this.world) { this.world.held = true; this.world.litterShown(false); this.world.show(true); }
+    if (this.world) { this.world.held = this.world.busy = true; this.world.litterShown(false); this.world.show(true); }
     this.rubbish.show(true); this.skiff.show(true); this.skiff.reset(play.random(2)); this.triggers.stop();
     this.ring.place(W.at[0], W.at[1], W.radius + 2); this.ringK = 0;
     this.scatter();
@@ -397,21 +397,21 @@ export class BigSweep {
   // ---------------------------------------------------------------- the end: the net goes up, and the lens goes where the whole stretch can be seen
   over(res) {
     const { play } = this, add = res.p[0] + res.p[1], n1 = res.n0 + add, fresh = stageOf(n1) > stageOf(res.n0), H = this.game.home;
-    this.fin = { t: 0, res, n1, add, fresh, step: 0 }; BigSweep.meta.hold = fresh ? 2.8 : 2.4; // (seconds until the card: nobody who wants another go is kept waiting)
+    this.fin = { t: 0, res, n1, add, fresh, step: 0 };
     if (H && add) H.once(`sweep:${play.seed}.${play.n}`, (h) => h.add('sweep.n', add));
     const P = play.P; P.control = false; P.auto = NONE; P.mod = 1; for (let i = 0; i < 5; i++) play.pin(i, null); this.plain();
     const me = play.me, left = res.left[me]; play.say(left > 3 ? `Still ${left} on the line` : 'Net up', left > 3 ? 'bad' : '', 900);
   }
   finale(dt) {
-    const F = this.fin, { play } = this, G = this.game, w = this.world, T = (F.t += dt), C = this.cam, P = play.P, CUT = 0.65;
-    if (F.step === 0) { this.t = W.time + T; this.skiff.set(this.t, dt, null); this.place(dt); this.draw(dt, this.t); if (T < CUT) return; F.step = 1; this.clearField(); if (w) { w.to(grown(F.res.n0), 0); w.litterShown(true); } }
+    const F = this.fin, { play } = this, G = this.game, w = this.world, T = (F.t += dt), C = this.cam, P = play.P, CUT = 0.55;
+    if (F.step === 0) { this.t = W.time + T; this.skiff.set(this.t, dt, null); this.place(dt); this.draw(dt, this.t); if (T < CUT) return; F.step = 1; this.clearField(); if (w) { w.busy = false; w.to(grown(F.res.n0), 0); w.litterShown(true); } }
     const x = W.at[0], z = W.at[1], y = W.bed, e = Math.min(5, T - CUT); C.pos.set(x - 0.6 + e * 0.2, y + 6.7, z + 22.5 - e * 0.3); C.look.set(x, y + 1.6, z);
     if (G.rig.override !== C) { G.rig.override = C; G.rig.blend = 1; G.rig.pos.copy(C.pos); G.rig.look.copy(C.look); G.rig.fov = C.fov; G.rig.distScale = 1; } G.rig.blend = 1;
     // the two of them hang there and look at it
     const sd = play.pair ? (play.me ? 1 : -1) : 0; P.mode = 'swim'; P.pos.set(x + 2.2 + sd * 1.7, y + 5.3 + 0.12 * Math.sin(T * 1.4 + sd), z + 13); P.vel.set(0, 0, 0); P.yaw = P.aimYaw = Math.PI + sd * 0.12; P.pitch = P.aimPitch = -0.12; P.roll = 0.05 * Math.sin(T + sd);
-    if (F.fresh && F.step === 1 && T > 0.95) { F.step = 2; this.grab(0); }
-    if (F.step < 3 && T > (F.fresh ? 1.02 : 0.85)) { F.step = 3; if (w) w.to(grown(F.n1), F.fresh ? 1.45 : 0.9); if (F.fresh) { play.say(STAGE[stageOf(F.n1)], 'good', 1800); const A = G.audio; if (A.ready) [55, 62, 67, 71, 74, 79].forEach((k, i) => A.pluck(A.now + i * 0.19, 440 * 2 ** ((k - 69) / 12), 0.2)); } }
-    if (F.step === 3 && T > (F.fresh ? 2.55 : 1.9)) { F.step = 4; if (F.fresh) this.grab(1); play.snap(F.fresh ? `The stretch: ${STAGE[stageOf(F.n1)].toLowerCase()}` : F.res.win == null ? `${F.res.p[0]} pieces off the reef` : `${F.add} pieces off the reef between them`); }
+    if (F.fresh && F.step === 1 && T > 0.8) { F.step = 2; this.grab(0); }
+    if (F.step < 3 && T > 0.85) { F.step = 3; if (w) w.to(grown(F.n1), F.fresh ? 1.2 : 0.9); if (F.fresh) { play.say(STAGE[stageOf(F.n1)], 'good', 1800); const A = G.audio; if (A.ready) [55, 62, 67, 71, 74, 79].forEach((k, i) => A.pluck(A.now + i * 0.17, 440 * 2 ** ((k - 69) / 12), 0.2)); } }
+    if (F.step === 3 && T > (F.fresh ? 2.15 : 1.9)) { F.step = 4; if (F.fresh) this.grab(1); play.snap(F.fresh ? `The stretch: ${STAGE[stageOf(F.n1)].toLowerCase()}` : F.res.win == null ? `${F.res.p[0]} pieces off the reef` : `${F.add} pieces off the reef between them`); }
   }
   // the marks are everybody's: ours look like themselves again
   plain() { for (const p of this.play.pins) if (p) p.el.classList.remove('sweep-mine', 'sweep-them', 'fat', 'bump'); }
@@ -438,7 +438,7 @@ export class BigSweep {
     if (this.solo && !this.fakes && !this.fin && got && G.home) G.home.once(`sweep:${this.play.seed}.${this.play.n}`, (h) => h.add('sweep.n', got));
     this.clearField(); this.fin = null; this.left = false; G.lookFree = false; const P = this.play.P; P.canBreach = true; P.auto = { forward: false }; P.roll = 0;
     this.play.endCard.classList.remove('sweep-two', 'sweep-on'); this.plain();
-    if (w) { w.held = false; w.litterShown(true); w.to(grown(+(G.home && G.home.get('sweep.n')) || 0), 0); w.wrote = -1; }
+    if (w) { w.held = w.busy = false; w.litterShown(true); w.to(grown(+(G.home && G.home.get('sweep.n')) || 0), 0); w.wrote = -1; }
   }
 
   // ---------------------------------------------------------------- a crude player, for the tests: greedy to its own degree, a little late, not quite straight

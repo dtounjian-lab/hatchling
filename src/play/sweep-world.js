@@ -87,7 +87,7 @@ export class SweepWorld {
     this.reef = G.reef; this.kit = G.reef.kit;
     this.at = new THREE.Vector3(W.at[0], W.bed, W.at[1]);
     this.rubbish = rubbishOf(G);
-    this.r = mulberry32(4711); this.on = false; this.held = false; this.litterOn = true; this.g = this.want = 1; this.rate = 0; this.wrote = -1;
+    this.r = mulberry32(4711); this.on = false; this.held = this.busy = false; this.litterOn = true; this.g = this.want = 1; this.rate = 0; this.wrote = -1;
     const tier = G.quality.tier.id; this.k = tier === 'high' ? 1 : tier === 'medium' ? 0.72 : 0.42;
     this.groves = []; this.rocks = []; this.stones = [];
     this.buildRocks(); this.buildPlants(); this.buildFloor(); this.buildAnimals(); this.layLitter();
@@ -261,7 +261,7 @@ export class SweepWorld {
     if (!on) return;
     if (this.g !== this.want) { const s = this.rate * dt; this.g = this.rate <= 0 || Math.abs(this.want - this.g) <= s ? this.want : this.g + Math.sign(this.want - this.g) * s; }
     if (this.wrote !== this.g) this.write();
-    this.shoal.update(dt, this.game.time, this.g >= 4 ? 1 : this.g >= 3 ? 0.42 : 0, this.game.player.pos, this.rate > 0);
+    this.shoal.update(dt, this.game.time, this.g >= 4 ? 1 : this.g >= 3 ? 0.42 : 0, this.game.player.pos, this.rate > 0, this.busy);
     if (this.horses.count && d < 45) {
       const t = this.game.time, A = this.horses.geometry.attributes.aTint;
       for (let i = 0; i < 3; i++) {
