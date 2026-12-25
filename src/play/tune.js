@@ -188,7 +188,7 @@ export const WHALE = {
   beside: 1.75, // how far from his side the two of them wait (in his meters)
   pad: 0.85, lensPad: 0.9, // how near his skin a turtle's middle may come, and the lens
   first: 1.0, spots: [-1.9, -0.9, 0.2, 1.2, 2.3, 3.4, 4.2], apart: 10, // where along him it can itch (his meters, nose 6, tail -6), and how far the next one is from the last at the least (units)
-  asks: [[1], [1, -1], []], // before he is satisfied he sends you on, this often: 1 a little to the left, -1 the other left
+  asks: [[1], [1, -1], [], [1, 1, -1]], // before he is satisfied he sends you on, this often: 1 a little to the left, -1 the other left
   over: 0.95, along: 1.25, slideFor: 0.5, // the itch sits this far round from the top of his back (radians), slides this far along him as well (meters), in so many seconds
   sore: 1.9, reach: 2.7, // how big the glow is, and how near a turtle's middle has to come (units)
   slow: 3, fast: 14.5, // speed at the touch: at the first it is a polite hum, at the second pure bliss

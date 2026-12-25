@@ -3,7 +3,7 @@
 //   the itch    it glows on his back. Whoever hits it first takes it, and the faster the better. He is hard to please: the first touch
 //               only gets "A little to the left", and the glow slides across him, often to right in front of the one who came second
 //   the lens    never inside him, and he is never between it and the turtle (whale-body.js)
-//   the thanks  after the third he takes the two of them on his blowhole, comes up, and blows
+//   the thanks  after the last one he takes the two of them on his blowhole, comes up, and blows
 //   the cut     he blows at the edge of the deep, and they come out of the spray over the reef, with the island in front of them. Nobody
 //               can see that far under water, and the white of the blow hides it
 //   the flight  both go up on the same clock and hang there face to face. Coming down each is her own: steer for the ring of golden weed,
@@ -37,7 +37,7 @@ export function worth(d, kind, flips, top) {
 
 export class OldWhale {
   static meta = {
-    id: 'whale', name: 'A little to the left', tab: 'Whale', short: 'Scratch an old whale\'s back', soon: true,
+    id: 'whale', name: 'A little to the left', tab: 'Whale', short: 'Scratch an old whale\'s back',
     line: 'Find the itch and hit it. Then hold on',
     solo: 'Find the itch and hit it. Then hold on',
     keys: '<b>Shift</b> hit the itch',
