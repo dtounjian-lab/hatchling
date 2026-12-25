@@ -76,10 +76,11 @@ if (part === 'crabs') {
       const C = L.cur, W = C.way, at = [], why = []; let g = 0, sum = 0, m = 0, off = 0; const fall = C.fall; C.fall = (q, y, ...r) => { if (q.mode === 'ride') { at.push(Math.round(W.s(L.P.pos))); why.push(y); } return fall.call(C, q, y, ...r); };
       while (L.phase !== 'end' && g++ < 4000) { C.robot(1 / 30); game.step(1 / 30, 1 / 30); const q = C.C[0]; if (q.mode === 'ride') { sum += q.nerve; m++; } else off++; if (g % 200 === 0) await new Promise((r) => setTimeout(r, 0)); }
       delete C.fall; if (L.phase !== 'end') shy++; else out.push({ ...L.res, at, why, nerve: sum / m, off: off / 30, woke: W.woke >= 0 });
-      if (n === N - 1) break; L.hideCard(); L.phase = 'wait'; L.seed = Math.floor(Math.random() * 1e9); L.n++; L.res = null; L.cur.stop(); L.cur.setup(); L.setStart(performance.now()); L.t = 0; L.phase = 'run'; L.cur.start();
+      if (n === N - 1) break; L.hideCard(); L.phase = 'wait'; L.seed = Math.floor(Math.random() * 1e9); L.n++; L.res = null; L.cur.stop(); L.cur.setup(); { const p = L.P.pos, W = L.cur.way, a = p.clone(); W.tan(0, a); const s = n % 2 ? 1.9 : -1.9; p.x += a.z * s; p.z -= a.x * s; } L.setStart(performance.now()); L.t = 0; L.phase = 'run'; L.cur.start();
     }
     game.post.render = draw; return { out, shy };
   }, N || 60);
+  { const m = (k) => { const l = R.out.slice(1).filter((r, i) => i % 2 === k); return (l.reduce((x, r) => x + r.t, 0) / l.length).toFixed(1); }; console.log(`from the one side ${m(0)} s, from the other ${m(1)} s`); }
   const g = R.out.filter((r) => r.home), s = g.map((r) => r.t).sort((x, y) => x - y), at = {}; for (const r of R.out) for (const x of r.at) { const k = Math.floor(x / 15) * 15; at[k] = (at[k] || 0) + 1; }
   console.log(`${R.out.length} rounds alone, ${g.length} home in time, ${R.shy} never ended`); console.log(`seconds  shortest ${s[0]}, a quarter under ${s[s.length >> 2]}, middle ${s[s.length >> 1]}, longest ${s[s.length - 1]}`); console.log('falls  ', spread(R.out.map((r) => r.falls[0])), '| off his turtle', (R.out.reduce((x, r) => x + r.off, 0) / Math.max(1, R.out.reduce((x, r) => x + r.falls[0], 0))).toFixed(1), 's each');
   console.log('where   ', JSON.stringify(at), '| woke the shark in', R.out.filter((r) => r.woke).length, '| nerve', (R.out.reduce((x, r) => x + r.nerve, 0) / R.out.length).toFixed(2));
@@ -90,7 +91,7 @@ if (part === 'crabs2') {
   const { a, b, both } = await two('crabs', 'crab');
   const say = (x) => x.p.evaluate(() => { const L = game.play, C = L.cur; return { res: L.res, card: document.querySelector('.play-end h2').textContent, sub: document.querySelector('.play-end .pe-sub').textContent, modes: C.C.map((q) => q.mode), kept: game.home.get('crabs.home') }; }), all = [];
   for (let n = 0; n < (N || 5); n++) {
-    const e = await Promise.all(both.map((x) => phase(x, 'end', 150000))); await wait(4600); const [p, q] = [await say(a), await say(b)]; all.push(p.res);
+    const e = await Promise.all(both.map((x) => phase(x, 'end', 150000))); await wait(4000); const [p, q] = [await say(a), await say(b)]; all.push(p.res);
     check(`round ${n + 1}: the same in both`, e[0] && e[1] && JSON.stringify([p.res, p.card, p.sub, p.kept]) === JSON.stringify([q.res, q.card, q.sub, q.kept]), `${p.card} / ${p.sub} / ${p.res && p.res.t} s, falls ${JSON.stringify(p.res && p.res.falls)}`);
     if (n === (N || 5) - 1) break; await a.p.keyboard.press('KeyR'); await b.p.keyboard.press('KeyR'); await Promise.all(both.map((x) => phase(x, 'run', 30000)));
   }
@@ -98,7 +99,7 @@ if (part === 'crabs2') {
   await a.p.keyboard.press('KeyR'); await b.p.keyboard.press('KeyR'); await Promise.all(both.map((x) => phase(x, 'run', 30000))); await wait(3000);
   // a bump throws the other one's crab, in both windows
   await a.p.evaluate(() => { const C = game.play.cur; C.bumped = game.play.t; game.play.send('bump', [1, 0]); }); await wait(500); const m = await Promise.all(both.map((x) => x.p.evaluate(() => game.play.cur.C.map((q) => q.mode)))); check('a bump throws him off, and both see it', m[0][1] !== 'ride' && m[1][1] !== 'ride', JSON.stringify(m));
-  await b.p.evaluate(() => { clearInterval(window.__r); game.play.quit(); }); await wait(1200); const s = await a.p.evaluate(() => ({ ph: game.play.phase, pair: game.play.pair })); check('one leaves: the other goes on', s.ph === 'run' && !s.pair, JSON.stringify(s)); const fin = await phase(a, 'end', 150000); await wait(4600); check('and it still ends', fin, (await say(a)).card);
+  await b.p.evaluate(() => { clearInterval(window.__r); game.play.quit(); }); await wait(1200); const s = await a.p.evaluate(() => ({ ph: game.play.phase, pair: game.play.pair })); check('one leaves: the other goes on', s.ph === 'run' && !s.pair, JSON.stringify(s)); const fin = await phase(a, 'end', 150000); await wait(4000); check('and it still ends', fin, (await say(a)).card);
   const left = await b.p.evaluate(() => ({ off: game.play.phase === 'off', mod: game.player.mod, over: !!game.rig.override, bar: document.querySelector('.crabs-nerve').classList.contains('show'), say: document.querySelector('.crabs-say').classList.contains('show'), onHer: game.player.model.body.children.some((c) => c === game.play.worlds.crabs.crabs[0].node || c === game.play.worlds.crabs.crabs[1].node) }));
   check('no trace of it in the other window', left.off && left.mod === 1 && !left.over && !left.bar && !left.say && !left.onHer, JSON.stringify(left)); check('no errors', !a.errs.length && !b.errs.length, [...a.errs, ...b.errs].slice(0, 6).join(' | '));
 }
@@ -108,7 +109,7 @@ if (part === 'pair') {
   const say = (x) => x.p.evaluate(() => { const L = game.play, C = L.cur, hat = (s) => { const r = game.hats.on(s); return r ? r.id : null; }; return { res: L.res, wish: C.H[C.wish].d.id, tries: C.tries.map((t) => [t.i, t.s]), told: C.told.now, hats: [hat(0), hat(1)], keeps: (game.home.get('octopus.hat') || {}).id, card: document.querySelector('.play-end h2').textContent, sub: document.querySelector('.play-end .pe-sub').textContent }; });
   const all = [];
   for (let n = 0; n < (N || 6); n++) {
-    const e = await Promise.all(both.map((x) => phase(x, 'end', 240000))); await wait(4600); const [p, q] = [await say(a), await say(b)]; all.push(p.res);
+    const e = await Promise.all(both.map((x) => phase(x, 'end', 240000))); await wait(4000); const [p, q] = [await say(a), await say(b)]; all.push(p.res);
     check(`round ${n + 1}: the same in both`, e[0] && e[1] && JSON.stringify([p.res, p.wish, p.tries, p.told, p.keeps, p.card]) === JSON.stringify([q.res, q.wish, q.tries, q.told, q.keeps, q.card]), `${p.card} / ${p.sub} / ${p.res && p.res.t} s, ${JSON.stringify(p.res && p.res.n)}, bumps ${JSON.stringify(p.res && p.res.k)}`);
     if (p.res && p.res.win >= 0) { const h = await a.p.evaluate((i) => game.play.cur.H[i].d.id, p.res.worst); check('  the loser wears it in both windows', p.hats[1 - p.res.win] === h && q.hats[1 - p.res.win] === h, `${h}: ${p.hats} / ${q.hats}`); check('  he keeps the right one', p.keeps === p.wish); }
     if (n === (N || 6) - 1) break; await a.p.keyboard.press('KeyR'); await Promise.all(both.map((x) => phase(x, 'run', 30000)));
@@ -118,7 +119,7 @@ if (part === 'pair') {
   // one goes in the middle of a try
   await a.p.keyboard.press('KeyR'); await Promise.all(both.map((x) => phase(x, 'run', 30000))); await a.p.waitForFunction(() => game.play.cur.busy, { timeout: 60000 }).catch(() => {}); await b.p.evaluate(() => game.play.quit()); await wait(1200);
   const s = await a.p.evaluate(() => ({ ph: game.play.phase, pair: game.play.pair, who: game.play.cur.H.map((h) => h.who) })); check('one leaves in the middle of a try: the other goes on', s.ph === 'run' && !s.pair && s.who.every((v) => v < 1), JSON.stringify(s));
-  const fin = await phase(a, 'end', 240000); await wait(4600); const p = await say(a); check('and it still ends', fin && !!p.card, p.card);
+  const fin = await phase(a, 'end', 240000); await wait(4000); const p = await say(a); check('and it still ends', fin && !!p.card, p.card);
   const left = await b.p.evaluate(() => { const L = game.play, W = L.worlds.octopus; return { off: L.phase === 'off', shown: Object.values(W.nodes).filter((n) => n.visible).length, id: W.id, mod: game.player.mod, over: !!game.rig.override, pill: document.querySelector('.octopus-told').classList.contains('show') }; });
   check('no trace of it in the other window', left.off && left.shown === (left.id ? 1 : 0) && left.mod === 1 && !left.over && !left.pill, JSON.stringify(left));
   check('no errors', !a.errs.length && !b.errs.length, [...a.errs, ...b.errs].slice(0, 6).join(' | '));

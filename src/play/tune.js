@@ -195,7 +195,33 @@ export const OCTOPUS = {
   greet: 14, greetRest: 40, // in the free sea: he lifts his hat to whoever comes this near, then not again for so many seconds
 };
 
-export const CRABS = {};
+export const CRABS = {
+  // ---- the way home, on the sand, from the hollow where they wait to the teapot (x, z)
+  way: [[-36, -98], [-47, -109], [-58, -118], [-69, -130], [-77, -141], [-79.5, -150], [-82.2, -158.2], [-88, -164], [-93, -172], [-97, -183], [-101, -196]],
+  rocks: [['rock_a', -87.6, -156.6, 6.4, 5.2, 0.4], ['rock_a', -76.6, -160.4, 6.2, 5.0, 2.1], ['rock_c', -83.0, -167.8, 6.6, 5.4, 3.9]], // the bend: which stone, where, how wide, how high, turned how
+  tea: 90, // seconds until his tea is cold
+  home: 3.8, // this close to the door is home
+  size: 1.05, // how big he is on her back
+  lens: -11, // degrees taken off the lens while he rides, so he is worth looking at
+  // ---- her pace with him on her back, and without
+  ride: 0.64, chase: 0.95,
+  // ---- his nerve, 0 to 1. At 1 he lets go. All of these are so much a second
+  easy: 2.8, // below this pace he settles (all out she makes about 5)
+  fast: 0.3, // ... and at full pace it climbs by so much
+  calm: 0.5, // lying still it falls by so much
+  turnEasy: 0.7, turn: 0.75, // a turn quicker than this frightens him (radians a second), and by how much
+  high: 3.8, highMore: 0.2, // he does not like heights: so far above the sand, and so much more for every unit higher
+  dash: 1, // a dash throws him at once
+  start: 0.12, back: 0.3, // his nerve at the beginning, and when he has been fetched
+  // ---- off, and on again
+  scoop: 2.7, safe: 3.5, ring: 1.9, // how near to scoop him up, how long he cannot be thrown again by a bump, and how wide he runs
+  // ---- what lies in wait (s: so far along the way)
+  flow: { from: 17, to: 33, side: 1, push: 2.4, nerve: 0.07 }, // the current: how hard it pushes, and how little he likes it
+  ray: { s: 48, r: 15, every: 13, first: 6, low: 3.6, near: 7.5, nerve: 0.42 }, // the manta's circle, how long it takes, when she first comes over, how low; how near is near; swimming fast under her costs so much
+  shark: { s: 97, off: 1.7, lie: 0.32, hear: 6, loud: 3.4, nerve: 0.55 }, // the nurse shark asleep: she hears whoever is this close and faster than this
+  // ---- the two of them
+  bump: 2.7, bumpFast: 1.6, bumpCost: 0.22, // touching distance, how fast she must close in, and what it costs the nerve of her own
+};
 
 export const WHALE = {};
 

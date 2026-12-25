@@ -26,7 +26,7 @@ const the = (d) => `the ${d.name.toLowerCase()}`;
 
 export class OctopusHat {
   static meta = {
-    id: 'octopus', name: 'That is not a hat', tab: 'Octopus', short: 'A grumpy octopus wants a hat', soon: true, low: true, hold: 3.6,
+    id: 'octopus', name: 'That is not a hat', tab: 'Octopus', short: 'A grumpy octopus wants a hat', soon: true, low: true, hold: 2.3,
     line: 'He wants one particular hat. First to bring the right one wins',
     solo: 'He wants one particular hat. Watch his skin: red is warm',
     keys: '<b>E</b> pick up, offer',
@@ -317,12 +317,12 @@ export class OctopusHat {
   }
   // the end of it: he in the middle, whoever brought it beside him
   finale(dt) {
-    const { play } = this, G = play.game, C = this.cam, A = this.A, T = (this.finT += dt), r = play.res || {}; if (T < 0.25) return;
+    const { play } = this, G = play.game, C = this.cam, A = this.A, T = (this.finT += dt), r = play.res || {}; if (T < 0.2) return;
     const a = K.yaw + 0.3, P = play.P, s = play.me, side = this.solo ? 1 : s === this.fin ? 1 : -1.25, x = K.x + Math.sin(a) * 1.4 + Math.cos(a) * 2.7 * side, z = K.z + Math.cos(a) * 1.4 - Math.sin(a) * 2.7 * side;
     P.pos.set(x, A.foot + 2.5 + 0.12 * Math.sin(G.time * 1.2 + s), z); P.vel.set(0, 0, 0); P.yaw = P.aimYaw = a - side * 0.75; P.pitch = P.aimPitch = 0.05; P.roll = 0.05 * Math.sin(G.time + s);
-    const cr = 7.4 - 0.7 * smoothstep(0, 3, T); C.pos.set(K.x + Math.sin(a) * cr, A.foot + 3.0, K.z + Math.cos(a) * cr); C.look.set(K.x + Math.cos(a) * (this.solo ? 0.9 : 0), A.foot + 2.75, K.z - Math.sin(a) * (this.solo ? 0.9 : 0));
+    const cr = 7.4 - 0.7 * smoothstep(0, 2.4, T); C.pos.set(K.x + Math.sin(a) * cr, A.foot + 3.0, K.z + Math.cos(a) * cr); C.look.set(K.x + Math.cos(a) * (this.solo ? 0.9 : 0), A.foot + 2.75, K.z - Math.sin(a) * (this.solo ? 0.9 : 0));
     if (!this.cut) { this.cut = true; A.facing(_a.copy(C.pos)); G.rig.override = C; G.rig.pos.copy(C.pos); G.rig.look.copy(C.look); G.rig.fov = C.fov; } G.rig.blend = 1;
-    if (!this.snapped && T > 3.1) { this.snapped = true; play.snap(r.got ? `${this.H[r.i].d.name}. He would not take it off` : 'He wanted a hat. He did not get one'); }
+    if (!this.snapped && T > 2.1) { this.snapped = true; play.snap(r.got ? `${this.H[r.i].d.name}. He would not take it off` : 'He wanted a hat. He did not get one'); }
   }
 
   card(res) {

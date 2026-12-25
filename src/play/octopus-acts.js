@@ -77,9 +77,9 @@ function almost(A, o, at) {
 export function bliss(A, eyes) {
   A.act([
     [0, () => { A.mood('bliss', 1.5); A.face('bliss'); A.voice('sigh'); A.puff(9, 0.8); A.arms('hug'); A.to.lift = -0.22; A.to.fat = 0.5; }],
-    [0.5, () => { A.puff(7, 0.6); A.to.roll = 0.16; }], [1.1, () => { A.puff(6, 0.5); A.to.roll = -0.14; A.to.fat = 0; }],
-    [1.9, () => { A.to.roll = 0; A.to.lift = 0; A.face('soft'); A.look(eyes); A.arms('drape'); A.arms('cross', [0, 7]); }],
-    [2.1, () => { A.script = null; A.greet(eyes); }],
+    [0.4, () => { A.puff(7, 0.6); A.to.roll = 0.16; }], [0.7, () => { A.puff(6, 0.5); A.to.roll = -0.14; A.to.fat = 0; }],
+    [0.95, () => { A.to.roll = 0; A.to.lift = 0; A.face('soft'); A.look(eyes); A.arms('drape'); A.arms('cross', [0, 7]); }],
+    [1.0, () => { A.script = null; A.greet(eyes); }],
   ]);
 }
 // both of them have had their chance
