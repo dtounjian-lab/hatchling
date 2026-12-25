@@ -55,6 +55,7 @@ export class Outing extends Chapter {
     this.tipT = 22;
     this.foodT = 0;
     T.beginOuting();
+    if (T.magic) T.magic.enter({ night: F.night, ms: F.at, day }); // [magic]
     this.ready = true;
     // [play] a game picked on the title screen: everything is dark already, so it is set out here and now
     const next = T.playNext; T.playNext = null;
@@ -86,6 +87,7 @@ export class Outing extends Chapter {
     }
     if (G.play && G.play.on) { if (this.tipT > 0) { this.tipT = 0; } G.play.update(dt); return; } // [play]
     T.updateOuting(dt);
+    if (T.magic) T.magic.update(dt); // [magic]
   }
 
   // (it cannot happen; if it ever does, she is simply at the surface again)
@@ -97,6 +99,7 @@ export class Outing extends Chapter {
   exit() {
     const G = this.game, P = G.player;
     if (G.play) { G.play.leaving = true; G.play.leave(true); G.play.leaving = false; } // [play]
+    if (G.today.magic) G.today.magic.leave(); // [magic]
     G.today.endOuting(); G.today.florida.leave();
     G.ui.compass(null); G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
     P.bounds = null; P.depthLimit = -1e9; P.entangled = null;
