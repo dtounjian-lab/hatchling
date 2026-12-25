@@ -352,3 +352,21 @@ export const COVE = {
     hint: 7, // every so many seconds it stirs up a little sand
   },
 };
+
+export const SLAB = {
+  // ---- the hatch
+  at: [-72, -205], yaw: 1.1, // the middle of it, and which way the way in looks
+  wide: 9, deep: 7, rim: 0.95, mesh: 1.02, // how big the frame is, how high it stands over the floor, how far apart the bars are
+  open: 0.42, squeeze: 0.95, // how far the lid goes up (radians), and how wide a gap must be to get through
+  stand: 0.95, handle: 3.6, // where the one who lifts it hangs beside the corner, and how near one must be to take hold
+  // ---- one turn
+  turns: 4, strength: 13, solo: [[8.5, 14], [7, 12.5], [5.5, 10.5], [3.5, 11]], // seconds it stays up: for two, and for the four things that hold it for one alone (somewhere between)
+  lift: 0.7, fall: 0.55, lower: 1.3, // seconds up, down when it is let go, and down gently when all is out
+  coins: 5, coin: 1, prize: 3, coinSize: 1.3, // heaps under it, what one is worth, and the good thing at the back
+  lens: [4.4, 4.6], // while somebody is under the bars the lens looks down through them: so far behind, so high over the floor
+  reach: 1.25, slow: 0.5, nimble: 2.1, // so near she takes it, how fast she is under the lid (1: as outside), and how tightly she turns there
+  // ---- when it has fallen
+  push: 6, stuck: 3.4, // presses of E to get out, or so many seconds
+  grab: 1.7, loose: 5.5, pause: 2.4, // how near she takes a coin that flew out, how long they lie there, and the shortest wait before the next turn
+  end: 170, far: 24, // the round is over after so long whatever happens, and how far out the water pushes back
+};

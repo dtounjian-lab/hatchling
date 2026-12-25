@@ -69,7 +69,7 @@ if (part !== 'solo') {
   await wait(2500); await shot(a, 'left-a');
   const fin = await phase(a, "end", 240000); await wait(4500); sa = await st(a); check('and finishes', fin && !!sa.card, sa.card);
   // she comes back in from the free sea with T
-  await b.p.keyboard.press('KeyT'); await wait(500); await shot(b, 'pick'); await b.p.evaluate((x) => document.querySelector(`.pp-t[data-id="${x}"] kbd`).textContent, id).then((n) => b.p.keyboard.press(`Digit${n}`));
+  await b.p.keyboard.press('KeyT'); await wait(500); await shot(b, 'pick'); await b.p.evaluate((x) => document.querySelector(`.pp-t[data-id="${x}"] kbd`).textContent, id).then((n) => b.p.keyboard.press(/\d/.test(n) ? `Digit${n}` : `Key${n}`));
   await Promise.all([phase(a, 'run', 30000), phase(b, 'run', 30000)]); sa = await st(a); sb = await st(b);
   check('T and a number: both are in a new round', sa.pair && sb.pair && sa.seed === sb.seed && sa.phase === 'run' && sb.phase === 'run', JSON.stringify([sa.phase, sb.phase, sa.pair, sb.pair]));
   check('no errors', !a.errs.length && !b.errs.length, [...a.errs, ...b.errs].join(' | ')); await A.close(); await B.close();
