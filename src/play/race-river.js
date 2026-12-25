@@ -1,6 +1,7 @@
 // What the river of the race looks like. The water itself cannot be drawn (it is water in water), so it is told by what
-// it carries: bright threads that run with it, most of them along its skin; small bubbles; two slim ribbons of light on
-// the banks, whose sparks run downstream; and the weed on the bed, lying over in the flow. The middle is left clear, so
+// it carries: bright threads that run with it, most of them along its skin, and thickest in the band where it is quickest;
+// small bubbles; two slim ribbons of light on the banks, whose sparks run downstream, with a low wall of light standing
+// on the outside of every bend, to be seen from far off; and the weed on the bed, lying over in the flow. The middle is left clear, so
 // the next bend is always to be seen. Everything moves in the vertex shaders: nothing here is touched by the processor
 // but a few numbers a frame.
 import * as THREE from 'three';
@@ -8,13 +9,13 @@ import { std } from '../core/shared.js';
 import { groundHeight } from '../world/terrain.js';
 import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
 
-// both streams as a picture the shaders read: for each place [x y z w], [tx ty tz h], [nx nz k -], the short one below the long
+// both streams as a picture the shaders read: for each place [x y z w], [tx ty tz h], [nx nz k q], the short one below the long
 export function streamTexture(river) {
   const A = river.main, B = river.cut, W = Math.max(A.N, B.N), d = new Float32Array(W * 6 * 4);
   [A, B].forEach((S, k) => {
     for (let i = 0; i < W; i++) {
       const j = Math.min(i, S.N - 1), put = (row, v) => d.set(v, ((k * 3 + row) * W + i) * 4);
-      put(0, [S.x[j], S.y[j], S.z[j], S.w[j]]); put(1, [S.tx[j], S.ty[j], S.tz[j], S.h[j]]); put(2, [S.nx[j], S.nz[j], S.k[j], 0]);
+      put(0, [S.x[j], S.y[j], S.z[j], S.w[j]]); put(1, [S.tx[j], S.ty[j], S.tz[j], S.h[j]]); put(2, [S.nx[j], S.nz[j], S.k[j], S.q ? S.q[j] : 0]);
     }
   });
   const t = new THREE.DataTexture(d, W, 6, THREE.RGBAFormat, THREE.FloatType);
@@ -42,7 +43,7 @@ export class RiverLook {
     this.river = river; this.scene = scene;
     this.time = { value: 0 };
     const tex = { value: streamTexture(river) };
-    this.u = { uStream: tex, uT: this.time, uS: { value: 0 }, uK: { value: 1 }, uMe: { value: new THREE.Vector4(0, 0, 0, 0) }, uCheer: { value: 0 }, uSpeed: { value: 0 } };
+    this.u = { uStream: tex, uT: this.time, uS: { value: 0 }, uK: { value: 1 }, uMe: { value: new THREE.Vector4(0, 0, 0, 0) }, uCheer: { value: 0 }, uQuick: { value: 0 } };
     this.group = new THREE.Group(); this.group.name = 'race'; this.group.visible = false;
     scene.add(this.group);
     this.threads(); this.banks(); this.bubbles(); this.weed(); this.arch();
@@ -51,7 +52,7 @@ export class RiverLook {
 
   // ---- threads of brighter water, running with it
   threads() {
-    const N = 860, CUT = 150, SEG = 7, R = mulberry32(41), g = new THREE.InstancedBufferGeometry(), pos = [], idx = [];
+    const N = 900, CUT = 150, QUICK = 170, SEG = 7, R = mulberry32(41), g = new THREE.InstancedBufferGeometry(), pos = [], idx = [];
     for (let i = 0; i <= SEG; i++) { pos.push(-1, i / SEG, 0, 1, i / SEG, 0); if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     const A = new Float32Array(N * 4), B = new Float32Array(N * 4);
@@ -62,6 +63,8 @@ export class RiverLook {
       if (v > 0.35 && R() < 0.55) v = -v;
       A.set([R(), u, v, R()], i * 4);
       B.set([lerp(4.5, 7.5, R()), lerp(2.2, skin ? 7 : 4, R() * R()), (skin ? 0.75 + 0.6 * R() : 0.45), i < CUT ? 1 : 0], i * 4);
+      // (the quick water: a loose road of them a little below her, so the lens looks down on it)
+      if (i >= CUT && i < CUT + QUICK) { const x = R() + R() - 1; A.set([R(), x, lerp(-0.75, -0.2, R()), R()], i * 4); B.set([lerp(9, 13, R()), lerp(3, 8, R()), lerp(1.1, 1.8, R()) * (1 - 0.35 * Math.abs(x)), 2], i * 4); }
     }
     g.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4));
     g.instanceCount = N;
@@ -69,23 +72,25 @@ export class RiverLook {
       uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         ${GLSL_STREAM(this.river)}
-        uniform float uT, uS, uSpeed; attribute vec4 aA, aB; varying vec2 vP; varying float vA, vW;
+        uniform float uT, uS, uQuick; attribute vec4 aA, aB; varying vec2 vP; varying float vA, vW;
+        const float F0 = ${this.river.forkS.toFixed(2)}, J0 = ${this.river.joinS.toFixed(2)};
         void main(){
-          float way = aB.w, len = aB.y, s0, s; vW = way;
+          float qk = step(1.5, aB.w), way = aB.w - 2.0 * qk, len = aB.y, s0, s; vW = way + 2.0 * qk;
           if (way > 0.5) s0 = mod(aA.x * LB + uT * aB.x, LB);
           else { float a = uS - ${BEHIND.toFixed(1)}; s0 = a + mod(aA.x * ${SPAN.toFixed(1)} + uT * aB.x - a, ${SPAN.toFixed(1)}); }
           s = s0 + (position.y - 0.5) * len;
           vec4 a, b, c; place(s, way, a, b, c);
           float wob = sin(s * 0.23 + aA.w * 40.0 + uT * 0.6) * 0.06;
-          vec3 p = a.xyz + vec3(c.x, 0.0, c.y) * a.w * (aA.y + wob) + vec3(0.0, b.w * (aA.z + wob), 0.0);
+          vec3 p = a.xyz + vec3(c.x, 0.0, c.y) * mix(a.w * (aA.y + wob), c.w + aA.y * 1.15, qk) + vec3(0.0, b.w * (aA.z + wob), 0.0);
           p.y = min(p.y, -0.35);
           vec3 toE = cameraPosition - p; float d = length(toE);
           vec3 side = normalize(cross(b.xyz, toE));
-          float w = 0.017 * aB.z * (1.0 + d * 0.045);
+          float w = 0.017 * aB.z * (1.0 + d * 0.045), m = mod(s0, LA);
           p += side * position.x * w;
           vP = vec2(position.x, position.y);
           float ends = way > 0.5 ? smoothstep(0.0, 6.0, s) * smoothstep(LB, LB - 6.0, s) : 1.0;
-          vA = aB.z * ends * smoothstep(1.4, 4.5, d) * (0.2 + 0.8 * exp(-d * 0.024)) * smoothstep(78.0, 46.0, d);
+          ends *= 1.0 + qk * ((1.0 + 0.5 * uQuick) * (1.0 - smoothstep(F0 - 16.0, F0 - 4.0, m) * (1.0 - smoothstep(J0, J0 + 12.0, m))) - 1.0);
+          vA = aB.z * ends * smoothstep(1.4, mix(4.5, 13.0, qk), d) * (0.2 + 0.8 * exp(-d * mix(0.024, 0.014, qk))) * smoothstep(90.0, 56.0, d);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -94,18 +99,21 @@ export class RiverLook {
           // (bright at its head, thinning out behind, so that even a still picture of it runs)
           float along = smoothstep(0.0, 0.75, vP.y) * smoothstep(1.0, 0.9, vP.y);
           float a = (1.0 - vP.x * vP.x) * along * vA * uK * 0.6;
-          gl_FragColor = vec4(mix(vec3(0.66, 0.96, 1.0), vec3(1.0, 0.88, 0.62), vW) * a, a);
+          vec3 c = vW > 1.5 ? vec3(1.0, 1.0, 0.94) : mix(vec3(0.66, 0.96, 1.0), vec3(1.0, 0.88, 0.62), vW);
+          gl_FragColor = vec4(c * a, a);
         }`,
     }), 4);
   }
 
   // ---- the banks: a slim ribbon on either side, open where the two streams run into each other
   banks() {
-    const R = this.river, pos = [], dir = [], inf = [], idx = [], o = {}, p = new THREE.Vector3();
+    const R = this.river, pos = [], dir = [], inf = [], out = [], idx = [], o = {}, p = new THREE.Vector3();
     [R.main, R.cut].forEach((S, k) => {
       const O = k ? R.main : R.cut, n = S.closed ? S.N : S.N - 1;
       for (const side of [-1, 1]) {
-        const base = pos.length / 3;
+        const base = pos.length / 3, W = 4;
+        // how much this bank is the outside of a bend, from a little before it to a little after
+        const bend = (i) => { let m = 0; for (let j = -9; j <= 6; j += 3) m += clamp((side * S.read(S.k, (i - j) * S.step) - 0.008) * 19, 0, 1) / 6; return k ? 0 : m; };
         for (let i = 0; i <= n; i++) {
           const j = S.closed ? i % S.N : i, h = -0.42;
           p.set(S.x[j] + S.nx[j] * S.w[j] * side, S.y[j] + S.h[j] * h, S.z[j] + S.nz[j] * S.w[j] * side);
@@ -113,39 +121,52 @@ export class RiverLook {
           const inside = Math.abs(o.across) / o.w, dy = Math.abs(p.y - (O.read(O.y, o.s) + O.read(O.h, o.s) * h));
           let open = o.end > 0.4 ? 1 : smoothstep(0.93, 1.06, inside);
           open = Math.max(open, smoothstep(2.2, 3.4, dy));
-          for (const e of [-1, 1]) { pos.push(p.x, p.y, p.z); dir.push(S.tx[j], S.ty[j], S.tz[j]); inf.push(i * S.step, e, side * (k ? 2 : 1), open); }
-          if (i < n) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+          // (-1 and 1: the two edges of the ribbon. 2 and 3: foot and head of the wall)
+          const b = bend(i); for (const e of [-1, 1, 2, 3]) { pos.push(p.x, p.y, p.z); dir.push(S.tx[j], S.ty[j], S.tz[j]); inf.push(i * S.step, e, side * (k ? 2 : 1), open); out.push(b); }
+          if (i < n) { const a = base + i * W; idx.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); if (!k && (b > 0.02 || bend(i + 1) > 0.02)) idx.push(a + 2, a + 3, a + W + 2, a + 3, a + W + 3, a + W + 2); }
         }
       }
     });
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3)); g.setAttribute('aI', new THREE.Float32BufferAttribute(inf, 4)); g.setIndex(idx);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3)); g.setAttribute('aI', new THREE.Float32BufferAttribute(inf, 4)); g.setAttribute('aO', new THREE.Float32BufferAttribute(out, 1)); g.setIndex(idx);
     this.add(g, new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      // (light laid over the water, not only added to it: far off the water is as bright as the ribbon, and nothing would show)
+      uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `
-        attribute vec3 aDir; attribute vec4 aI; varying vec4 vI; varying float vD, vW;
+        attribute vec3 aDir; attribute vec4 aI; attribute float aO; varying vec4 vI; varying float vD, vW, vO, vN; uniform float uS;
         void main(){
           vec3 toE = cameraPosition - position; float d = length(toE);
-          vW = 0.13 + d * 0.0075; // (never thinner than a line on the screen, however far)
-          vec3 p = position + normalize(cross(aDir, toE)) * aI.y * vW;
+          // only the stretch that comes next is lit, and what is just behind: the rest of the loop would lie across it
+          float ahead = mod(aI.x + (abs(aI.z) > 1.5 ? ${this.river.forkS.toFixed(2)} : 0.0) - uS + 60.0, ${this.river.len.toFixed(4)}) - 60.0;
+          vN = smoothstep(104.0, 74.0, ahead) * smoothstep(-46.0, -26.0, ahead);
+          vW = 0.13 + d * 0.0062; vO = aO; // (never thinner than a line on the screen, however far)
+          vec3 p = position;
+          if (aI.y > 1.5) p.y += (aI.y - 2.0) * (1.2 + 2.6 * aO); else p += normalize(cross(aDir, toE)) * aI.y * vW;
           p.y = min(p.y, -0.3);
           vI = aI; vD = d;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uT, uK; uniform vec4 uMe; varying vec4 vI; varying float vD, vW;
+        uniform float uT, uK; uniform vec4 uMe; varying vec4 vI; varying float vD, vW, vO, vN;
         void main(){
+          if (vN < 0.004) discard;
           float e = abs(vI.y), way = step(1.5, abs(vI.z)), sd = sign(vI.z);
           float core = smoothstep(0.34, 0.1, e), halo = pow(1.0 - e, 2.4) * 0.3;
           // sparks running downstream: sharp in front, long behind
           float f = fract((vI.x - uT * 11.0) / 7.0);
           float spark = pow(f, 3.0) * smoothstep(1.0, 0.95, f);
-          float far = (0.2 + 0.8 * exp(-vD * 0.022)) * smoothstep(96.0, 60.0, vD) * smoothstep(0.8, 3.5, vD);
+          float far = (0.34 + 0.66 * exp(-vD * 0.02) + 0.3 * vO) * vN * smoothstep(0.8, 3.5, vD), haze = smoothstep(12.0, 55.0, vD);
           // where she comes near a bank it lights up beside her, before she is through it
           float me = way == uMe.w ? smoothstep(9.0, 0.0, abs(vI.x - uMe.x)) * (sd < 0.0 ? uMe.y : uMe.z) : 0.0;
-          float a = (core * (0.3 + 0.75 * spark) + halo * (0.55 + 0.6 * spark)) * vI.w * far * uK * (1.0 + me * 1.3 + way * 0.5);
+          float a = (core * (0.3 + 0.75 * spark + 0.35 * haze) + halo * (0.55 + 0.6 * spark)) * vI.w * far * uK * (1.0 + me * 1.3 + way * 0.5);
+          if (vI.y > 1.5) {
+            // the wall: brightest at its foot, streaks running along it, thinner close by, where it would be in the way
+            float h = vI.y - 2.0, st = 0.5 + 0.5 * sin(vI.x * 0.9 - uT * 7.0 + h * 1.6 + 2.0 * sin(vI.x * 0.31 - uT * 1.7));
+            a = pow(1.0 - h, 1.7) * (0.3 + 0.7 * st) * vO * vI.w * far * uK * (0.16 + 0.42 * smoothstep(8.0, 34.0, vD));
+          }
           vec3 c = mix(mix(vec3(0.42, 0.95, 0.88), vec3(1.0, 0.86, 0.52), way), vec3(1.0, 0.72, 0.42), me * 0.8);
-          gl_FragColor = vec4(c * a * 0.8, a);
+          c = mix(c, mix(vec3(0.9, 1.0, 0.95), vec3(1.0, 0.92, 0.7), way), max(haze * 0.75, vO * 0.5) * (1.0 - me));
+          a = min(a * 0.8, 1.0); gl_FragColor = vec4(c * a, a * (0.12 + 0.5 * haze));
         }`,
     }), 5);
   }
@@ -270,10 +291,10 @@ export class RiverLook {
   }
 
   show(v) { this.group.visible = v; }
-  // t: seconds; s: how far round the lens is, never wrapped; me: { s, u, way, near } her own place, for the light on the banks
+  // t: seconds; s: how far round the lens is, never wrapped; me: { s, u, way, quick } her own place, for the light on the banks, and how far she is in the quick water
   update(dt, s, me, k = 1, cheer = 0) {
     this.time.value += dt;
-    this.u.uS.value = s; this.u.uK.value = k; this.u.uCheer.value = cheer;
+    this.u.uS.value = s; this.u.uK.value = k; this.u.uCheer.value = cheer; this.u.uQuick.value = me.quick || 0;
     const e = (x) => smoothstep(0.62, 0.98, x);
     this.u.uMe.value.set(me.s, e(-me.u), e(me.u), me.way);
   }
