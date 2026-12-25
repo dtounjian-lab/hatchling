@@ -85,6 +85,17 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 - *Riptide and currents* (`TUNE.rip`, `TUNE.current`): in the rip she is taken 0.7 sideways (was 6.8); a river of the reef takes 0.7 in 3 s from somebody crossing it or resting (was 6.5 and 9.4) and still 23 from somebody riding it. `weak.mjs drag`.
 - High after this and the first version of the schools: chapters 1, 2, 3, 8 at 60.0 fps, p99 16.8 ms, longest frame 17 ms.
 
+*Schools* (staging 8d9fec6e, finished in 46cc269b): real Florida fish that turn and flash together, part around her and close behind. `creatures/fish.js`, `tools/notes/sealife.md`.
+
+**Step 2, group 2, our own world** (designs: `docs/design/group2.md`; the contract grew: `meta.own`, `meta.place`, `static World`, `play.door`, `play.badge`, `framed()`, all at the top of `play/play.js`; `game.home` keeps things in the room, or here when alone):
+- *The old whale* (`play/games/whale.js`, `WHALE`; `tools/whale-test.mjs`): 60 rounds by robots 48.7 s on average, won 29 to 31.
+- *The big sweep* (`play/games/sweep.js`, `SWEEP`): 60 pieces a stage, 90 s; behind at half time still wins 24 percent. Four stages of the reef coming back, and they stay. Weak: tall plants can block the lens at stage 4, stage 2 is faint from 40 away.
+- *A bottle for you* (`play/games/bottle.js`, `play/bottle-*.js`, `BOTTLE`; `tools/bottle-test.mjs`): one hides it, the sea takes a picture, the other finds it whenever they come. A bet on how long it takes. Ten bottles from the sea, one a day, for whoever is alone.
+  A crude player finds 13 of 15 under a minute: if "under a minute" always wins, raise `BOTTLE.from`. A room shares one chest, so a gift leaves it and comes back to it.
+- *That is not a hat* (`play/games/octopus.js`, `OCTOPUS`; `tools/octopus-test.mjs`): his wish can be worked out in 2.3 tries by somebody who reads signs and skin, 6 by guessing. Robots: 31.5 s alone, 17 to 55 s with two, 5 to 5.
+- *Are we there?* (`play/games/crabs.js`, `CRABS`; same test): 40 to 45 s alone, about 2 falls, 100 of 101 home before the tea is cold. Between two robots 12 to 4 in the last 16 rounds and 3 to 5 before: too few to say. `CRABS.tea` near 60 would make the clock bite.
+- Found on the way: joining a chapter together pushed both turtles aside after a game had put them in their places, which gave one a head start in a first round (`Coop.onGoto`, fixed for every game).
+
 **Animals (2026-12-25, Devon: "more realistic, impressive animals, the ones we see most first"):**
 - Sharks rebuilt: a cut mouth with lips and real teeth, brows, gill flaps, a torn edge between back and belly, a tail that grows out of the spine (2,700 to 11,700 triangles; there are never more than a few).
 - Dolphin and manatee: the smile and the folds are in the shape now, not painted on it. Barracuda with needles in an underbite. Rounded wings on the rays, fins with forked rays on every fish.
@@ -385,6 +396,7 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- **The animals: deployed 2026-12-25 about 02:55, version `aaee8238`, bundle `index-B4M5Osrz.js`, commit 0edf3bc.** The old whale, the big sweep and the finished schools went out before that as version `46cc269b`. Both checked by `tools/ship.sh`.
 - **Christine's fixes, riptides, first schools: deployed 2026-12-25 about 02:10, version `8d9fec6e`, bundle `index-B3HlyGK9.js`, commit 8f0618d.** `/` and `/room/health` 200, private paths 404, live still `index-fZxJQt2t.js`.
 - **Fun job, group 1 (four games for two): deployed 2026-12-24 about 22:15, version `30134c5b`, bundle `index-CfxGeLSS.js`.** `/` and
   `/room/health` 200, eight private paths 404, page and bundle identical to the local build, live game still on `index-fZxJQt2t.js`.

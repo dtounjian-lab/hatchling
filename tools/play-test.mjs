@@ -30,7 +30,7 @@ if (part !== 'pair') {
   await robot(a);
   check('alone: go', await phase(a, 'run', 20000));
   for (let i = 1; i <= 3; i++) { await wait(6000); if ((await st(a)).phase === 'run') await shot(a, `solo-${i}`); }
-  const done = await phase(a, 'end', 240000); await wait(3000); await shot(a, 'solo-9-end');
+  const done = await phase(a, "end", 240000); await wait(4500); await shot(a, 'solo-9-end');
   let s = await st(a); check('alone: it ends, with a card', done && !!s.card, s.card);
   await a.p.keyboard.press('KeyR');
   check('alone: R plays again', await phase(a, 'run', 20000)); s = await st(a); check('alone: a new round', s.n === 2, s.n);
@@ -53,7 +53,7 @@ if (part !== 'solo') {
   const [ta, tb] = await Promise.all([a.p.evaluate(() => game.play.now() - game.play.t0 - game.play.t * 1000), b.p.evaluate(() => game.play.now() - game.play.t0 - game.play.t * 1000)]);
   check('both on the round\'s clock', Math.abs(ta) < 120 && Math.abs(tb) < 120, `${Math.round(ta)} ms, ${Math.round(tb)} ms`);
   for (let i = 1; i <= 4; i++) { await wait(6500); if ((await st(a)).phase === 'run') { await shot(a, `pair-${i}-a`); await shot(b, `pair-${i}-b`); } }
-  const e = await Promise.all([phase(a, 'end', 300000), phase(b, 'end', 300000)]); await wait(3200);
+  const e = await Promise.all([phase(a, 'end', 300000), phase(b, "end", 300000)]); await wait(4500);
   sa = await st(a); sb = await st(b); await shot(a, 'pair-9-a'); await shot(b, 'pair-9-b');
   check('it ends in both, the same way', e[0] && e[1] && JSON.stringify(sa.res) === JSON.stringify(sb.res) && !!sa.card && !!sb.card, `${sa.card} / ${sb.card}`);
   check('the tally is the room\'s', !!sa.tally && sa.tally.length === sb.tally.length, sa.tally);
@@ -67,7 +67,7 @@ if (part !== 'solo') {
   await wait(1500); await b.p.evaluate(() => game.play.quit()); await wait(900); sa = await st(a);
   check('one leaves, the other plays on alone', sa.phase === 'run' && !sa.pair && sa.lead, sa.phase);
   await wait(2500); await shot(a, 'left-a');
-  const fin = await phase(a, 'end', 240000); await wait(2600); sa = await st(a); check('and finishes', fin && !!sa.card, sa.card);
+  const fin = await phase(a, "end", 240000); await wait(4500); sa = await st(a); check('and finishes', fin && !!sa.card, sa.card);
   // she comes back in from the free sea with T
   await b.p.keyboard.press('KeyT'); await wait(500); await shot(b, 'pick'); await b.p.evaluate((x) => document.querySelector(`.pp-t[data-id="${x}"] kbd`).textContent, id).then((n) => b.p.keyboard.press(`Digit${n}`));
   await Promise.all([phase(a, 'run', 30000), phase(b, 'run', 30000)]); sa = await st(a); sb = await st(b);
