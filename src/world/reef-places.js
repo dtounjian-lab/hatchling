@@ -47,13 +47,13 @@ const LIVE = {
   coral_star: [[0.48, 0.24, 0.08], [0.24, 0.38, 0.14], [0.4, 0.3, 0.1]],
   coral_pencil: [[0.52, 0.44, 0.13], [0.36, 0.44, 0.2]],
   coral_fire: [[0.56, 0.36, 0.08]],
-  coral_elkhorn: [[0.58, 0.37, 0.13], [0.5, 0.33, 0.14]],
-  coral_staghorn: [[0.6, 0.44, 0.18], [0.5, 0.42, 0.24]],
+  coral_elkhorn: [[0.42, 0.24, 0.07], [0.36, 0.21, 0.08]],
+  coral_staghorn: [[0.52, 0.34, 0.11], [0.42, 0.34, 0.17]],
 };
 // what fluoresces in the hollow: greens, a red like embers, cyan and pink
 const FLUO = {
-  coral_brain: [[0.12, 0.52, 0.16], [0.08, 0.5, 0.36]], coral_brain_b: [[0.14, 0.55, 0.12]], coral_maze: [[0.62, 0.2, 0.08], [0.1, 0.5, 0.3]], coral_star: [[0.1, 0.55, 0.2], [0.66, 0.24, 0.06]],
-  coral_lettuce: [[0.6, 0.14, 0.12], [0.16, 0.55, 0.14]], coral_pencil: [[0.3, 0.55, 0.1]], coral_fire: [[0.62, 0.4, 0.06]], coral_staghorn: [[0.16, 0.5, 0.46], [0.36, 0.55, 0.16]],
+  coral_brain: [[0.14, 0.42, 0.14], [0.1, 0.4, 0.31]], coral_brain_b: [[0.16, 0.44, 0.1]], coral_maze: [[0.62, 0.2, 0.08], [0.12, 0.4, 0.26]], coral_star: [[0.12, 0.44, 0.17], [0.66, 0.24, 0.06]],
+  coral_lettuce: [[0.6, 0.14, 0.12], [0.18, 0.44, 0.12]], coral_pencil: [[0.32, 0.44, 0.09]], coral_fire: [[0.62, 0.4, 0.06]], coral_staghorn: [[0.18, 0.4, 0.4], [0.38, 0.44, 0.14]],
 };
 const SINK = { coral_brain: 0.3, coral_brain_b: 0.3, coral_maze: 0.2, coral_lettuce: 0.12, coral_star: 0.3, coral_pencil: 0.12, coral_fire: 0.1, coral_elkhorn: 0.08, coral_staghorn: 0.1 };
 const FADE = { sea_fan_purple: 74, sea_plume: 74, sea_whip_a: 62, sea_whip_b: 58, sponge_barrel: 88, sponge_tube_yellow: 62, sponge_vase_azure: 58, sponge_rope_red: 58, sponge_encrusting_orange: 50, anemone_giant: 24, worms_tree: 12, worms_duster: 14, tunicate_cluster: 13 };
@@ -151,7 +151,9 @@ export function placeRocks(K) {
     K.stream('pinnacle', g, kit.mat.rock, { range: 130 });
     put(S.pinnacle, P.x, 0, P.z, 0, 1, 1, 1, [1.45, 1.36 + 16, 1.28], 990);
     f.r = 14; f.seed = s7;
-    reef.places.wall = { x: P.x, y: -30, z: P.z, r: P.r, crown: WALL.y1 };
+    reef.places.wall = { x: P.x, y: -30, z: P.z, r: P.r, crown: WALL.y1,
+      // a point on its side, by direction and height, and the way out from there: [x, y, z, nx, nz]
+      face: (a, y) => { const R = wallR(a, (y - WALL.y0) / (WALL.y1 - WALL.y0), s7); return [P.x + Math.cos(a) * R, y, P.z + Math.sin(a) * R, Math.cos(a), Math.sin(a)]; } };
     // (one fat ball every few meters down to where nobody goes)
     for (let y = -26.5; y > -92; y -= 7) solid(P.x, y, P.z, lerp(12.4, 9.4, smoothstep(-60, -22, y)), 'wall');
     solid(P.x, WALL.y1 - 5.6, P.z, 7.2, 'wall');
@@ -242,10 +244,10 @@ export function placeLife(K, F) {
     f.rocks.forEach((q, i) => {
       const [x, z] = on(r, q);
       // every mound has its own king: a great head, a thicket of staghorn, a table of elkhorn
-      if (i % 3 === 0) patch(r, 'coral_staghorn', x, z, 6, 0.8, 1.45, 1.15, { lean: 0.2 });
-      else if (i % 3 === 1) patch(r, 'coral_elkhorn', x, z, 5, 0.9, 1.75, 1.6, { lean: 0.2 });
+      if (i % 3 === 0) patch(r, 'coral_staghorn', x, z, 5, 0.7, 1.3, 1.15, { lean: 0.2 });
+      else if (i % 3 === 1) patch(r, 'coral_elkhorn', x, z, 4, 0.6, 1.15, 1.5, { lean: 0.2 });
       else patch(r, heads[i % 4], x, z, 5, 0.5, 1.45, 1.35, { lean: 0.6 });
-      for (let k = 0; k < 4; k++) { const [a, b] = on(r, q); patch(r, pick(r, ['coral_lettuce', 'coral_pencil', 'coral_fire', 'coral_star', 'coral_brain', 'coral_maze']), a, b, 3, 0.35, 0.8, 0.8, { lean: 0.6 }); }
+      for (let k = 0; k < 3; k++) { const [a, b] = on(r, q); patch(r, pick(r, ['coral_lettuce', 'coral_pencil', 'coral_pencil', 'coral_star', 'coral_pencil', 'coral_maze']), a, b, 3, 0.35, 0.8, 0.8, { lean: 0.6 }); }
       for (let k = 0; k < 5; k++) { const [a, b] = on(r, q); onRock(r, pick(r, ['sponge_tube_yellow', 'sponge_vase_azure', 'sponge_rope_red', 'sponge_tube_yellow', 'sponge_encrusting_orange']), a, b, lerp(0.9, 1.9, r()), 0.4, { hero: k === 0 }); }
       for (let k = 0; k < 4; k++) { const [a, b] = on(r, q); onRock(r, pick(r, ['sea_fan_purple', 'sea_fan_purple', 'sea_plume', 'sea_whip_a']), a, b, lerp(1.1, 2.1, r()), 0.4, { yaw: faceWay(r), lean: 0.15 }); }
       if (i % 3 !== 1) { const [a, b] = on(r, q); onRock(r, 'sponge_barrel', a, b, lerp(0.7, 1.25, r()), 0.7, { hero: true }); }
@@ -253,13 +255,13 @@ export function placeLife(K, F) {
     small(r, f, 60);
   }
   if (F.glow) {
-    bright = 1.35;
+    bright = 1.12;
     const f = F.glow, r = mulberry32(seed * 29 + 43), kinds = Object.keys(FLUO);
     f.rocks.forEach((q) => {
-      for (let k = 0; k < 5; k++) { const [a, b] = on(r, q), kind = pick(r, kinds), big = kind === 'coral_staghorn' ? 1.1 : 1.0; patch(r, kind, a, b, 3, 0.35, big, 0.85, { pal: FLUO[kind], lean: 0.55 }); }
+      for (let k = 0; k < 4; k++) { const [a, b] = on(r, q), kind = pick(r, kinds), big = kind === 'coral_staghorn' ? 1.1 : 1.0; patch(r, kind, a, b, 3, 0.35, big, 0.85, { pal: FLUO[kind], lean: 0.55 }); }
       for (let k = 0; k < 4; k++) { const [a, b] = on(r, q); onRock(r, pick(r, ['sponge_vase_azure', 'sponge_tube_yellow', 'sponge_vase_azure', 'sea_whip_b']), a, b, lerp(1, 1.9, r()), 0.35, { hero: k === 0 }); }
       for (let k = 0; k < 2; k++) { const [a, b] = on(r, q); onRock(r, 'sea_fan_purple', a, b, lerp(1.2, 2, r()), 0.4, { yaw: faceWay(r), lean: 0.15 }); }
-      for (let k = 0; k < 3; k++) { const [a, b] = on(r, q); onRock(r, 'anemone_giant', a, b, lerp(1.2, 1.9, r()), 0.3, { lean: 0.7 }); }
+      for (let k = 0; k < 2; k++) { const [a, b] = on(r, q); onRock(r, 'anemone_giant', a, b, lerp(1.2, 1.9, r()), 0.3, { lean: 0.7 }); }
     });
     small(r, f, 60);
   }
@@ -287,7 +289,7 @@ export function placeLife(K, F) {
     f.rocks.forEach((s, i) => {
       if (!i) return;
       const [x, z] = on(r, s); patch(r, pick(r, ['coral_brain', 'coral_star', 'coral_maze']), x, z, 4, 0.4, 1.2, 1.1, { lean: 0.6 });
-      for (let k = 0; k < 9; k++) { const [a, b] = on(r, s); onRock(r, pick(r, ['sea_fan_purple', 'sea_plume', 'sea_whip_a', 'sponge_tube_yellow', 'sponge_vase_azure', 'sponge_rope_red', 'coral_lettuce', 'coral_fire']), a, b, lerp(0.7, 1.7, r()) * 1, 0.4, { yaw: faceWay(r) }); }
+      for (let k = 0; k < 9; k++) { const [a, b] = on(r, s); onRock(r, pick(r, ['sea_fan_purple', 'sea_plume', 'sea_whip_a', 'sponge_tube_yellow', 'sponge_vase_azure', 'sponge_rope_red', 'coral_lettuce', 'sponge_encrusting_orange']), a, b, lerp(0.7, 1.7, r()), 0.4, { yaw: faceWay(r) }); }
       if (i % 2) { const [a, b] = on(r, s); onRock(r, 'sponge_barrel', a, b, 1.1, 0.7, { hero: true }); }
     });
     small(r, f, 36);

@@ -24,7 +24,7 @@ for (const [name, ch, x, y, z, yaw, pitch, g] of S) {
   P.placeAt(at, yaw, 'swim'); G.rig.snap(P);
   for (let i = 0; i < 30; i++) { for (let k = 0; k < 100 && G.frozen; k++) await H.sleep(60); P.pos.copy(at); P.vel.set(0, 0, 0); P.breath = 1; P.aimPitch = P.pitch = pitch; P.aimYaw = P.yaw = yaw; if (G.chapter.revealing) { G.chapter.revealing = false; G.rig.override = null; } G.step(0.1); }
   R.info.autoReset = false; R.info.reset(); G.post.render(1 / 60); const c = R.info.render.calls, t = R.info.render.triangles; R.info.autoReset = true;
-  out[name] = `${c} draws ${(t / 1000).toFixed(0)}k tris, reef ${JSON.stringify(G.reef.stats())}, fish ${G.fish.stats.drawn}` + (q.has('by') ? ' ' + G.reef.streams.filter((s) => s.mesh && s.mesh.visible).map((s) => [s.name, s.drawn, Math.round(s.drawn * s.tris / 1000)]).sort((a, b) => b[2] - a[2]).slice(0, 14).map((l) => l.join(':')).join(' ') : '');
+  out[name] = `${c} draws ${(t / 1000).toFixed(0)}k tris, reef ${JSON.stringify(G.reef.stats())}, fish ${G.fish.stats.drawn}` + (q.has('by') ? ' ' + G.reef.streams.filter((s) => s.mesh && s.mesh.visible).map((s) => [s.name, s.drawn, Math.round(s.drawn * s.tris / 1000)]).sort((a, b) => b[2] - a[2]).slice(0, 14).map((l) => l.join(':')).join(' ') + ' | fish ' + [...G.fish.batches].flatMap(([k, b]) => [[k, b], [k + '~', b.far]]).filter(([, b]) => b && b.mesh.visible).map(([k, b]) => [k, b.n, Math.round(b.n * b.mesh.geometry.index.count / 3000)]).sort((a, b) => b[2] - a[2]).slice(0, 12).map((l) => l.join(':')).join(' ') : '');
   await H.shot(name, W);
 }
 return out;

@@ -342,7 +342,15 @@ export function createReef(scene) {
       else stream(name, geo, mat, { range: far });
     };
     // sat: how much pigment it keeps (see reefSat in reefkit.js)
+    // (and where anything tall grows, for fish that would rather feed beside a coral than inside it)
+    const grown = new Map();
+    reef.grownAt = (x, z, r) => {
+      for (let i = Math.floor(x / 3) - 1; i <= Math.floor(x / 3) + 1; i++) for (let j = Math.floor(z / 3) - 1; j <= Math.floor(z / 3) + 1; j++) { const c = grown.get(i * 4096 + j); if (c) for (let k = 0; k < c.length; k += 3) if ((c[k] - x) ** 2 + (c[k + 1] - z) ** 2 < (c[k + 2] + r) ** 2) return true; }
+      return false;
+    };
     const putTwin = (kind, x, y, z, yaw, sx, sy, sz, tint, fade, nrm, sat = 0, near = 0) => {
+      const bb = !ghost && !near && kit.geo[kind] && (kit.geo[kind].boundingBox || (kit.geo[kind].computeBoundingBox(), kit.geo[kind].boundingBox));
+      if (bb && bb.max.y * sy > 0.45) { const key = Math.floor(x / 3) * 4096 + Math.floor(z / 3), c = grown.get(key) || (grown.set(key, []), grown.get(key)); c.push(x, z, Math.max(bb.max.x * sx, bb.max.z * sz) * 0.75); }
       put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? LOD * (near ? 0.5 : 1) + 3 : fade, 0, 0, nrm);
       const c = kit.card[kind];
       if (c) put(S.card, x, y, z, yaw, c.box.w * sx, c.box.h * sy, c.box.d * sz, [tint[0] + 4 * (near + 2 * sat), tint[1] + 4 * c.sway, tint[2] + 4 * c.id], fade, 0, 0, nrm);

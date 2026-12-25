@@ -13,7 +13,8 @@ Check renders: `tools/blender/out/sealife/<group>_{side,below,weights}.png`.
 | file | contents | size | textures |
 | --- | --- | --- | --- |
 | `public/assets/models/fish_small.glb` | 11 reef and schooling fish, each with a cheap `_far` shape | 1.43 MB | one 2048 atlas (base, normal, ORM) |
-| `public/assets/models/fish_large.glb` | 5 large fish, moray, 3 rays | 1.34 MB | one 2048 atlas |
+| `public/assets/models/fish_large.glb` | 5 large fish, moray, 3 rays, each with a `_far` shape | 1.46 MB | one 2048 atlas |
+| `public/assets/models/fish_reef.glb` | 8 bright reef fish that are met close up, each with a `_far` shape | 1.24 MB | one 2048 atlas |
 | `public/assets/models/sharks.glb` | 6 sharks | 1.60 MB | one 2048 atlas |
 | `public/assets/models/mammals.glb` | dolphin, manatee, Rice's whale | 0.73 MB | one 2048 atlas |
 
@@ -21,7 +22,7 @@ Each animal is one mesh on its own node, node name = mesh name (table below), al
 transforms. One material per file (named like the file), `doubleSided: true`, opaque, base color + normal (OpenGL) +
 ORM (R = AO, G = roughness, B = metallic). Compression: meshopt + WebP, done by `sealife_lib/compress.cjs`.
 
-Verified: parsed all four with the project's own three.js `GLTFLoader` + `MeshoptDecoder` in Node, and read back with
+Verified: parsed them all with the project's own three.js `GLTFLoader` + `MeshoptDecoder` in Node, and read back with
 glTF-Transform.
 
 ## What a programmer needs to know
@@ -87,6 +88,19 @@ Danger is from the point of view of a sea turtle.
 | `ray_southern_stingray` | 1.2 m across, 2.34 m with tail | 3668 | ripples the disc edge front to back | 0 to 25 m | rests on sand (origin 0.05 m above it), alone or in pairs | harmless |
 | `ray_cownose` | 0.9 m across, 1.35 m with tail | 3812 | bird-like flapping | 0 to 20 m | migrates in great schools near the surface | harmless |
 | `ray_manta` | 4.0 m across, 3.9 m with tail | 4316 | slow deep wing beats | 0 to 40 m | rare lone visitor in open water | harmless |
+
+### fish_reef.glb (group E; one or two at a time, each group with a mind of its own: `src/creatures/reef-life.js`)
+
+| mesh | length | tris (far) | how to know it | behavior in the game |
+| --- | --- | --- | --- | --- |
+| `fish_hogfish` | 0.50 m | 1386 (388) | long snout, maroon cap, three long back spines, black spot | roots in the sand, comes along with a turtle |
+| `fish_blue_angelfish` | 0.40 m | 1128 (284) | pale rims on every scale, blue edged gill cover, yellow tail edge, no crown | pairs, pick at rock, curious |
+| `fish_rock_beauty` | 0.25 m | 1128 (284) | yellow in front, black behind, yellow tail, blue lips | alone, shy, keeps to its rock |
+| `fish_queen_triggerfish` | 0.45 m | 1466 (408) | two blue bands over the cheek, streamers on tail and back fin | alone, sculls with back and anal fin |
+| `fish_porkfish` | 0.28 m | 1080 (276) | two black bars, gold lines on silver blue | small groups at the arch and the garden, half size as cleaners |
+| `fish_spotfin_butterflyfish` | 0.18 m | 1116 (282) | white disc, yellow fins, black bar through the eye, black spot on the back fin | pairs |
+| `fish_scrawled_cowfish` | 0.40 m | 1808 (410) | a box with two horns, blue scrawl | alone, blows in the sand |
+| `ray_spotted_eagle` | 1.9 m across, 3.9 m with tail | 2616 (442) | white spots and rings on dark blue, duck bill, whip tail | three abreast, past her at eye height |
 
 ### sharks.glb
 

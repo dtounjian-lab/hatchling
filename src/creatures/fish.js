@@ -237,6 +237,11 @@ export class FishSchools {
     const g = r.surface(x, z), k = r.rockY(x, z);
     return k > g ? k : g;
   }
+  // the same for who swims through the arch and not over it: the sand under it
+  _under(x, z) {
+    const w = this.reef && this.reef.places && this.reef.places.window;
+    return w && Math.abs(x - w.x) < 4.9 && Math.abs(z - w.z) < 7 ? this.reef.surface(x, z) : this._top(x, z);
+  }
   // how far the rock stands above the sand here (0 on sand)
   _rock(x, z) {
     const r = this.reef;
@@ -464,7 +469,7 @@ export class FishSchools {
     s.gcx = a.x; s.gcz = a.z; s.gx0 = a.x - half; s.gz0 = a.z - half; s.gi = 1 / cell;
     let top = -1e9;
     for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-      const h = this._top(s.gx0 + i * cell, s.gz0 + j * cell);
+      const h = s.opts.under ? this._under(s.gx0 + i * cell, s.gz0 + j * cell) : this._top(s.gx0 + i * cell, s.gz0 + j * cell);
       g[j * GN + i] = h;
       if (h > top) top = h;
     }

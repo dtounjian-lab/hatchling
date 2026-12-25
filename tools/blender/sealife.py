@@ -2,14 +2,14 @@
 
 Run:  blender -b --python tools/blender/sealife.py            (everything: all groups, check renders, export)
       blender -b --python tools/blender/sealife.py -- [options]
-  --groups A,B,C,D     which groups to build (default all)
+  --groups A,B,C,D,E     which groups to build (default all)
   --render side,below,top,weights   check renders into tools/blender/out/sealife/
   --export             write public/assets/models/<group>.glb (meshopt + WebP, float positions, vertex colours kept)
   --render portrait --views quarter,front,low,side,whole,behind   close looks, one picture each
   --only name,name     only these species (check renders; do not combine with --export)
   --tex 1024           atlas size for quick look renders (shipping size is 2048)
   --res 1500x1000 --samples 40 --cols 4 --tag r1
-Groups: A fish_small, B fish_large, C sharks, D mammals. Species live in sealife_lib/species_*.py.
+Groups: A fish_small, B fish_large, C sharks, D mammals, E fish_reef. Species live in sealife_lib/species_*.py.
 Static meshes, no bones: the game bends them in the vertex shader using COLOR_0
 (R body wave, G fin flutter, B eye / photophore mask). See tools/notes/sealife.md.
 """
@@ -25,12 +25,13 @@ GROUPS = {
     'B': dict(file='fish_large', module='species_large', cols=3),
     'C': dict(file='sharks', module='species_sharks', cols=2),
     'D': dict(file='mammals', module='species_mammals', cols=1),
+    'E': dict(file='fish_reef', module='species_reef', cols=3),
 }
 
 
 def parse():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    o = dict(groups='A,B,C,D', render='', export=False, only='', tex=2048, res='1500x1000', samples=40, cols=0, tag='', views='quarter,front,low,whole')
+    o = dict(groups='A,B,C,D,E', render='', export=False, only='', tex=2048, res='1500x1000', samples=40, cols=0, tag='', views='quarter,front,low,whole')
     if not argv:                       # plain run rebuilds every deliverable
         o.update(render='side,below,weights', export=True)
     i = 0

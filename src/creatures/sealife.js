@@ -10,7 +10,7 @@ import { groundHeight } from '../world/terrain.js';
 
 export const M = 2.1; // world units per meter of animal
 
-const FILES = ['fish_small', 'fish_large', 'sharks', 'mammals'];
+const FILES = ['fish_small', 'fish_large', 'fish_reef', 'sharks', 'mammals'];
 
 // How each animal is built and how it moves.
 //   len: the length the shader bends over (m): nose to tail, or half the wingspan of a ray
@@ -18,11 +18,14 @@ const FILES = ['fish_small', 'fish_large', 'sharks', 'mammals'];
 //   head: how much of that swing the head makes, pw: how far back the swing is concentrated,
 //   fin, finHz: fin flutter; f0, f1: tail beats per second = f0 + f1 * speed in body lengths per second;
 //   cruise: body lengths per second; turn: how fast it can come about; bend: how far the spine curves into a turn;
+//   lod: how many of its lengths away the cheap shape takes over (big ones sooner: they are few, and seen from afar);
 //   bank: roll into a turn; flash: mirror flank; caus: sun ripples on its back (0 for the deep and the dark)
 const base = { mode: 0, k: 5.2, sweep: 0.08, head: 0.08, pw: 2, fin: 0.03, finHz: 3, tip: 0, f0: 1.2, f1: 1.5, fmax: 9, cruise: 1.6, turn: 3.2, bend: 0.1, bank: 0.06, flash: 0.3, caus: 0.9 };
 const small = (mesh, len, o) => ({ ...base, file: 'fish_small', mesh, len, bl: len, ...o });
-const large = (mesh, len, o) => ({ ...base, file: 'fish_large', mesh, len, bl: len, cast: true, turn: 1.6, bend: 0.16, bank: 0.1, f0: 0.5, f1: 1.4, ...o });
-const ray = (mesh, half, o) => ({ ...base, file: 'fish_large', mesh, len: half, bl: half * 2, mode: 2, cast: true, fin: 0.02, finHz: 1.5, flash: 0, turn: 1.2, bank: 0.35, ...o });
+const large = (mesh, len, o) => ({ ...base, file: 'fish_large', mesh, len, bl: len, cast: true, lod: 12, turn: 1.6, bend: 0.16, bank: 0.1, f0: 0.5, f1: 1.4, ...o });
+const ray = (mesh, half, o) => ({ ...base, file: 'fish_large', mesh, len: half, bl: half * 2, mode: 2, cast: true, lod: 15, fin: 0.02, finHz: 1.5, flash: 0, turn: 1.2, bank: 0.35, ...o });
+// the bright ones of the reef: stiff bodies, most of the work done by the fins
+const bright = (mesh, len, o) => ({ ...base, file: 'fish_reef', mesh, len, bl: len, sweep: 0.05, fin: 0.06, finHz: 2.6, cruise: 0.9, f0: 0.8, f1: 1.3, turn: 2.4, flash: 0.1, vivid: 0.45, ...o });
 const shark = (mesh, len, o) => ({ ...base, file: 'sharks', mesh, len, bl: len, cast: true, k: 4.4, head: 0.17, sweep: 0.11, fin: 0, f0: 0.3, f1: 0.62, fmax: 2.2, cruise: 0.4, turn: 0.9, bend: 0.3, bank: 0.3, flash: 0, ...o });
 const mammal = (mesh, len, o) => ({ ...base, file: 'mammals', mesh, len, bl: len, mode: 1, cast: true, k: 3.4, head: 0.05, pw: 2.4, fin: 0.012, finHz: 1.2, f0: 0.4, f1: 0.9, fmax: 3, cruise: 0.6, turn: 1.2, bend: 0.2, bank: 0.25, flash: 0, ...o });
 
@@ -38,6 +41,15 @@ export const SPECIES = {
   pinfish: small('fish_pinfish', 0.18, { sweep: 0.075, cruise: 1.8, f0: 1.6, flash: 0.4 }),
   sardine: small('fish_scaled_sardine', 0.12, { vivid: 0.7, sweep: 0.055, k: 6, cruise: 3.6, f0: 2.2, f1: 1.1, fmax: 8, turn: 5, flash: 1.0, bank: 0.1 }),
   lanternfish: small('fish_lanternfish', 0.08, { sweep: 0.07, cruise: 2.2, f0: 2, f1: 1.2, flash: 0, caus: 0, glow: [0.45, 1.6, 2.1] }),
+
+  hogfish: bright('fish_hogfish', 0.5, { sweep: 0.06, cruise: 0.8, vivid: 0.5 }),
+  blue_angelfish: bright('fish_blue_angelfish', 0.4, { finHz: 2.1, cruise: 0.8 }),
+  rock_beauty: bright('fish_rock_beauty', 0.25, { finHz: 2.8, cruise: 1.3 }),
+  queen_triggerfish: bright('fish_queen_triggerfish', 0.45, { sweep: 0.025, fin: 0.12, finHz: 1.6, cruise: 0.75, vivid: 0.35 }),
+  porkfish: bright('fish_porkfish', 0.28, { sweep: 0.07, fin: 0.05, cruise: 1.3, flash: 0.2 }),
+  spotfin_butterflyfish: bright('fish_spotfin_butterflyfish', 0.18, { finHz: 3.4, cruise: 1.6 }),
+  scrawled_cowfish: bright('fish_scrawled_cowfish', 0.4, { sweep: 0.03, head: 0, pw: 5, fin: 0.12, finHz: 3.6, cruise: 0.55, vivid: 0.35, turn: 3.4 }),
+  spotted_eagle_ray: ray('ray_spotted_eagle', 0.95, { file: 'fish_reef', sweep: 0.46, k: 0.6, tip: 1.25, cruise: 0.7, f0: 0.3, f1: 0.55, turn: 0.8 }),
 
   barracuda: large('fish_barracuda', 1.2, { sweep: 0.05, cruise: 0.5, flash: 0.6 }),
   tarpon: large('fish_tarpon', 1.8, { sweep: 0.11, k: 4.6, cruise: 0.55, f0: 0.45, turn: 1.0, flash: 1.0, bank: 0.12 }),
@@ -199,6 +211,8 @@ const FRAG_EMISSIVE = /* glsl */ `
     float sun = vLook.y;
     float depthS = max(0.0, -vWPos.y);
     vec3 downS = uSunColor * exp(-vec3(0.09, 0.035, 0.03) * depthS) * csT * sun;
+    // the water's light round the edges (a fin has two sides: seen from its back it is no edge)
+    totalEmissiveRadiance += uRimColor * pow(1.0 - abs(dot(nS, normalize(cameraPosition - vWPos))), 4.0) * 0.22;
     if (uShine.y > 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nS) * uShine.y * sun * csT;
     if (uShine.x > 0.0) {
       // a silver flank is a mirror: when the fish rolls, it throws the light from above at the eye
@@ -249,7 +263,7 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   const mist = instanced && sp.len < 3; // (a whale at the lens stays a whale)
   const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${sp.gape ? 'g' : ''}${kit.low ? 'l' : ''}`;
   patchMaterial(mat, {
-    key, caustics: 0, rim: 0.22, uniforms, defines,
+    key, caustics: 0, uniforms, defines,
     vertexHead: VERT_HEAD,
     vertexNormal: 'swimPose(position, objectNormal, swimOff); vMark = aData.b; vLook = aLook;',
     vertexTransform: 'transformed += swimOff;',
@@ -315,7 +329,7 @@ export class SwimBatch {
   }
   begin(eye = null) {
     this.n = 0; this.eye = eye;
-    if (this.far) { this.far.n = 0; this.near = this.sp.len * NEAR_LENGTHS * (this.kit.low ? 0.5 : 1); }
+    if (this.far) { this.far.n = 0; this.near = this.sp.len * (this.sp.lod || NEAR_LENGTHS) * (this.kit.low ? 0.5 : 1); }
   }
   // send what was written this frame
   end() {
