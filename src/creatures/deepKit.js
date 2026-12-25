@@ -69,12 +69,14 @@ export function deepMaterial(params, opts) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${GLSL_GLOW}${show ? '\nuniform float uShow; float gShow = 1.0;' : ''}`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>
+      #ifdef USE_FOG
       {
         float dD = length(vFogDir); vec3 dV = vFogDir / max(dD, 1e-4);
         ${show ? 'gl_FragColor.rgb = mix(waterFogColor(fogColor, dV), gl_FragColor.rgb, clamp(uShow * gShow, 0.0, 1.0));' : ''}
         ${opts.behind ? `gl_FragColor.rgb += deepGlow(dV, uTime) * smoothstep(${opts.behind[0].toFixed(1)}, ${opts.behind[1].toFixed(1)}, dD);` : ''}
         ${opts.after || ''}
-      }`);
+      }
+      #endif`);
   };
   m.userData.noShadow = true;
   return m;
