@@ -175,7 +175,33 @@ export const HIDE = {
 };
 
 // ---- group 2: our own world. Each builder fills in its own block
-export const SWEEP = {};
+export const SWEEP = {
+  // ---- the place: a sandy hollow in the middle of the outer reef, ledges on three sides of it
+  at: [35, -365], radius: 19.5, bed: -12.8, // bed: about how deep the sand lies
+  // boulders: kind, x and z from the middle, how big, how high, which way they lie. The first is the one in the middle
+  rocks: [['rock_c', -0.5, 0.5, 4.6, 4.6, 0.6], ['rock_a', -3.5, -11.5, 4.3, 3.6, 0.3], ['rock_c', 13, 1, 3.7, 3.8, 0.2], ['rock_a', -5, 12.5, 4.2, 3.4, 2.7],
+    ['rock_c', -17, -8.5, 4.3, 4.4, 2.4], ['rock_a', 15.5, -14, 4.6, 4, 0.9], ['rock_c', 16, 13, 4, 4, 0.9], ['rock_a', -17.5, 11, 4.4, 3.8, 1.9], ['rock_c', 3.5, 19.5, 3.6, 3.4, 1.5]],
+  // ---- the round
+  time: 90, roof: -4.4, // seconds; nobody swims higher than this (the skiff's business is up there)
+  nets: [[-11.5, 1.5], [7.5, -8.5], [5.5, 10]], stay: 30, move: 4.4, sign: 8, // where the hoop hangs (x, z), how long, seconds to haul it up, motor on and let it down, and how long before that the next place lights up
+  hoop: 2.5, netHigh: 4.2, reach: 2.7, zone: 10, // the hoop: how wide, how high over the sand, how near its middle counts as through. zone: nobody cuts within this of it
+  // ---- the rubbish
+  start: 22, every: 1.35, last: 80, // pieces lying about at the start, seconds from one new one to the next, and when the last one comes down
+  low: 1.3, high: 4.2, fall: 3.2, // how high over the sand they hang, and how long one takes to sink there
+  rare: [[17, 24], [43, 51], [66, 73]], // something silly comes down, once in each of these
+  touch: 1.9, pull: 3.2, // how near is a touch, and from how far a piece leans toward her
+  // ---- the tail
+  most: 10, first: 2.3, gap: 1.25, sag: 0.95, // the longest it gets, how far back the first piece hangs, how far apart they are, how low they hang
+  slower: 0.02, lens: 0.055, dashRest: 2.4, dashLoad: 0.07, // for each piece: how much slower she is, how far the lens draws back, how much longer until the next dash
+  // ---- the cut
+  safe: 2, reachCut: 1.15, reachKnot: 0.8, flat: 0.6, // pieces that cannot be cut off, how near a dash has to pass the line and the knot, and how much up and down counts
+  loose: 0.7, spill: [1.4, 3.6], tangle: 1.5, tangled: 0.28, // seconds nobody can touch what came loose, how far it tumbles, how long the one who hit the knot is wound up, and how fast she is then
+  // ---- alone: where they live (x, z), when each first comes, seconds between two tries, of warning, how fast, for how long they chase (each at the start and at the end)
+  trigger: { homes: [[-8, -13], [11.5, 4.5]], first: [9, 26], gap: [9, 4.5], warn: [1.25, 0.8], pace: [10, 13.5], tire: 3.2, carry: 6.2, boop: 2.1, sulk: 9, size: 1.25 },
+  // ---- what stays
+  per: 60, // pieces carried off for each of the three changes
+  meadow: 25, grass: 560, litter: 44, // how far the grass will reach, tufts of it (on High), and pieces of old litter that belong to the place itself
+};
 
 export const OCTOPUS = {};
 
