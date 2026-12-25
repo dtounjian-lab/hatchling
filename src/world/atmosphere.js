@@ -75,6 +75,7 @@ export class Atmosphere {
     this.sunset = false;
     this.sunW = 0;
     this.moonVis = 1;
+    this.late = { exp: 0.26, meter: 0.85, r: 0.8, g: 1, b: 1.16 };
     this.nightSea = false; // a swim by night in the day at sea (florida.js): eyes used to the dark, and starlight when there is no moon
     this.gloom = 0; // 0..1: how deep in the trench the camera is (the light there is nearly gone)
     // the water column behind everything: the same haze the fog fades things into, so nothing has a hard edge
@@ -234,6 +235,7 @@ export class Atmosphere {
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
+      if (this.nightSea) this.fillK *= 0.45; // (a lamp at the lens made lanterns of the fish that came near)
       this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
@@ -331,6 +333,8 @@ export class Atmosphere {
         const deep = this.night * smoothstep(-8, -14, el);
         this.grade.exp *= 1 + 0.35 * deep;
         // (out at sea there is no pale sand to see by: the water and the sky have to carry it)
+        // (and the last light after sunset, on open water: exposed for the sky and kept blue. The beach's exposure burned it out)
+        if (this.nightSea) { const Q = this.late, late = smoothstep(-3, -6.5, el) * (1 - smoothstep(-12, -16, el)); this.grade.exp *= lerp(1, Q.exp, late); this.grade.meter = lerp(this.grade.meter, Q.meter, late); this.grade.gain.x *= lerp(1, Q.r, late); this.grade.gain.y *= lerp(1, Q.g, late); this.grade.gain.z *= lerp(1, Q.b, late); }
         if (this.nightSea) { this.grade.exp *= 1 + 0.9 * deep; this.hemi.color.r += 0.1 * deep; this.hemi.color.g += 0.16 * deep; this.hemi.color.b += 0.3 * deep; }
       }
     }
