@@ -3,7 +3,7 @@
 // browser, and they are what the cove is decorated with.
 //
 //   T = game.treasures
-//   T.list                     every kind there is: { id, name, kind: shell|glass|tooth|ship|silly|sky, rare, given }
+//   T.list                     every kind there is: { id, name, kind: shell|glass|tooth|ship|silly|sky|deep, rare, given }
 //   T.def(id)                  one of them
 //   T.make(id)                 a THREE.Group about one unit across, standing on y = 0. Make what you need in your constructor
 //                              (or in setup, in the dark): shapes and materials are shared and built before play
@@ -20,6 +20,7 @@ import { toothGeometry, toothLook } from '../album/tooth.js';
 import './teeth-kinds.js'; // (three more sharks)
 import { relic } from '../today/relics.js';
 import { SHORE, shoreKit } from '../world/shells.js'; // [shells]
+import { DEEP_FINDS, findShape } from '../world/deepFind.js'; // [deep]
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'assets/find/';
 export const TREASURES = [
@@ -56,6 +57,8 @@ export const TREASURES = [
   { id: 'sailboat', name: 'Toy sailboat', kind: 'silly' },
   { id: 'gnome', name: 'Garden gnome', kind: 'silly', rare: true },
   { id: 'star', name: 'A fallen star', kind: 'sky', rare: true, given: true }, // (whoever was there first when it came down: src/today/magic-stars.js)
+  // (given: one of these lies at the bottom of the drop, another in each life: world/deepFind.js) [deep]
+  ...DEEP_FINDS.map((f) => ({ id: f.id, name: f.name, kind: 'deep', rare: true, given: true })),
 ];
 const BY = Object.fromEntries(TREASURES.map((t) => [t.id, t]));
 
@@ -173,7 +176,8 @@ export class Treasures {
   async load() {
     let k = 1;
     for (const t of TREASURES) {
-      if (t.kind === 'sky') this.shape[t.id] = [[star(), toyMaterial()]];
+      if (t.kind === 'deep') this.shape[t.id] = [findShape(t.id)]; // [deep]
+      else if (t.kind === 'sky') this.shape[t.id] = [[star(), toyMaterial()]];
       else if (t.kind === 'glass') this.shape[t.id] = [[pebble(t.color, k++ * 1.7), toyMaterial()]];
       else if (t.kind === 'silly') this.shape[t.id] = [[SILLY[t.id](), toyMaterial()]];
       else if (t.kind === 'tooth') {

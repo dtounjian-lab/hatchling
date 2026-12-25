@@ -16,14 +16,14 @@ import { GLOW, WATER, glowInDome, glowOver, surfaceLost, NOSKY, deepMaterial, sh
 export const MOOD = {
   near: 120, // nothing of all this is drawn from further away than this from the brink
   // the water: what one looks into upward, level and downward, at the brink and at the bottom
-  up: [[0.006, 0.043, 0.088], [0.0014, 0.0125, 0.03]],
-  mid: [[0.001, 0.0095, 0.022], [0.0004, 0.0036, 0.0095]],
-  down: [[0.0002, 0.0018, 0.005], [0.0001, 0.0008, 0.0024]],
+  up: [[0.0045, 0.036, 0.062], [0.001, 0.0102, 0.0195]],
+  mid: [[0.0009, 0.0092, 0.0165], [0.0003, 0.0033, 0.0066]],
+  down: [[0.0002, 0.0019, 0.0042], [0.0001, 0.0009, 0.002]],
   clear: [0.034, 0.0142, 0.0125], // how fast red, green and blue die per unit (lower: one sees further)
-  sky: [0.16, 0.46, 0.72], skyAt: [0.62, 0.3], // the faint light from above on rock and shell, its strength at the brink and at the bottom
+  sky: [0.16, 0.46, 0.72], skyAt: [0.48, 0.3], // the faint light from above on rock and shell, its strength at the brink and at the bottom
   under: [0.02, 0.07, 0.1], // and from below
-  lamp: 0.16, // what is left of the sea's own small light at the lens (it whitened the ooze)
-  glow: 1, heart: [0.008, 0.105, 0.112], edge: [0.003, 0.018, 0.052], glowOut: 118, glowDeep: -214, // the glow: how strong, its colors, how far in front of her it stays, how deep it hangs
+  lamp: 0.08, // what is left of the sea's own small light at the lens (it whitened the ooze)
+  glow: 0.62, heart: [0.008, 0.105, 0.112], edge: [0.003, 0.018, 0.052], glowOut: 118, glowDeep: -214, // the glow: how strong, its colors, how far in front of her it stays, how deep it hangs
   exp: 1.32, // the lens a little further open than the sea's own abyss: dark, but never blind
 };
 
@@ -36,7 +36,7 @@ const ROCK = /* glsl */ `
     vec3 c = mix(vec3(0.34, 0.35, 0.36), vec3(0.16, 0.17, 0.19), bed) * mix(1.0, 0.42, crust);
     // ooze has settled on whatever faces up, pale as ash
     float lie = smoothstep(0.42, 0.8, n.y + (vnoise(p.xz * 0.9) - 0.5) * 0.35);
-    c = mix(c, vec3(0.36, 0.37, 0.37), lie * 0.85);
+    c = mix(c, vec3(0.27, 0.28, 0.28), lie * 0.85);
     diffuseColor.rgb = c;
   }`;
 
@@ -94,7 +94,7 @@ function bonesGeometry(fine) {
     const z = 5.2 - i * 1.32, big = [0.62, 0.86, 1, 1, 0.97, 0.92, 0.85, 0.77, 0.68, 0.58, 0.46][i], cut = sd > 0 ? [1, 1, 0.62, 1, 1, 1, 1, 0.45, 1, 1, 1][i] : [1, 1, 1, 1, 1, 0.7, 1, 1, 1, 0.5, 1][i];
     const H = 6.4 * big, W = 3.5 * big, lean = -0.7 - 0.09 * i, splay = 0.25 * noise2(i * 3.1, sd * 5);
     // (the carcass sank belly up: the spine lies in the ooze and the ribs reach up like the frames of a boat)
-    tube((t) => { const v = t * cut, a = v * 2.5; return [sd * (0.45 + W * Math.sin(a) * (1 + splay * v)), spineY(z) - 0.6 + H * (1 - Math.cos(a)) * 0.56, z + lean * v * v]; }, (t) => lerp(0.2, 0.1, t) * (0.75 + 0.5 * Math.sin(Math.min(1, t * 1.25) * Math.PI)) * (0.7 + 0.5 * big) * (t > 0.97 ? 0.4 : 1), nr, ns, 1.7);
+    tube((t) => { const v = t * cut, a = v * 2.5; return [sd * (0.45 + W * Math.sin(a) * (1 + splay * v)), spineY(z) - 0.6 + H * (1 - Math.cos(a)) * 0.56, z + lean * v * v]; }, (t) => lerp(0.155, 0.07, t) * (0.75 + 0.5 * Math.sin(Math.min(1, t * 1.25) * Math.PI)) * (0.7 + 0.5 * big) * (t > 0.97 ? 0.4 : 1), nr, ns, 1.7);
   }
   // the spine: a string of blocks with their wings
   for (let i = 0; i < 24; i++) {
@@ -136,13 +136,14 @@ void main(){
   float br = 0.62 + 0.38 * sin(uTime * (0.35 + s * 0.8) + s * 60.0);
   if (kind > 0.5 && kind < 1.5) {
     // a pulse runs down the string, again and again: that way
-    float run = fract(aL.w * 3.0 - uTime * 0.16); br = 0.34 + 1.5 * pow(run, 9.0) + 0.16 * sin(uTime * 1.3 + s * 50.0);
+    float run = fract(aL.w * 3.0 - uTime * 0.16); br = 0.5 + 1.9 * pow(run, 9.0) + 0.16 * sin(uTime * 1.3 + s * 50.0);
     on *= smoothstep(uTrail.x, uTrail.x - 0.03, aL.w) * smoothstep(uTrail.y - 0.04, uTrail.y, aL.w) * uTrail.z;
   }
   if (kind > 1.5) on *= uTrail.w;
   // (whatever swims by wakes the ones beside it)
   br += 1.6 * smoothstep(5.0, 1.0, distance(p, uTouch.xyz)) * uTouch.w;
-  vC = aC * br * on * uAll * exp(-uFogExt.rgb * d * 0.55);
+  // (the string can be seen from further off than anything else: it is there to be followed)
+  bool str = kind > 0.5 && kind < 1.5; vC = aC * br * on * (str ? 1.0 : uAll) * exp(-uFogExt.rgb * d * (str ? 0.3 : 0.55));
   float px = aL.y * uPx / max(d, 0.5);
   vA = min(1.0, px * px / 2.6); // (smaller than a dot: dimmer, not smaller, or they would flicker)
   gl_PointSize = clamp(px, 1.6, 46.0) ; if (on < 0.003) gl_PointSize = 0.0;
@@ -208,9 +209,9 @@ export class DeepPlace {
     const bone = deepMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }, {
       key: 'deepbone', rim: 0.5, uniforms: { uWake: (this.wake = { value: 0 }) },
       fragHead: 'uniform float uWake;',
-      fragDiffuse: `{ float a = vnoise(vObj.xz * 1.7 + vObj.y) * 0.6 + vnoise(vObj.zy * 5.3) * 0.4; diffuseColor.rgb = mix(vec3(0.68, 0.66, 0.58), vec3(0.3, 0.31, 0.29), smoothstep(0.35, 0.75, a)) * mix(0.55, 1.0, smoothstep(0.2, 2.6, vObj.y)); }`,
+      fragDiffuse: `{ float a = vnoise(vObj.xz * 1.7 + vObj.y) * 0.6 + vnoise(vObj.zy * 5.3) * 0.4; diffuseColor.rgb = mix(vec3(0.4, 0.38, 0.32), vec3(0.13, 0.135, 0.125), smoothstep(0.3, 0.75, a)) * mix(0.55, 1.0, smoothstep(0.2, 2.6, vObj.y)); }`,
       // (mats of something that lives on bones, and shines)
-      fragEmissive: `{ float a = vnoise(vObj.zy * 2.1 + 3.0) * 0.55 + vnoise(vObj.xz * 6.1) * 0.45; float m = smoothstep(0.5, 0.78, a) * smoothstep(4.6, 0.6, vObj.y); totalEmissiveRadiance += vec3(0.02, 0.34, 0.36) * m * (0.22 + uWake) * (0.75 + 0.25 * sin(uTime * 0.7 + vObj.z)); }`,
+      fragEmissive: `{ float a = vnoise(vObj.zy * 2.1 + 3.0) * 0.55 + vnoise(vObj.xz * 6.1) * 0.45; float m = smoothstep(0.5, 0.78, a) * smoothstep(4.6, 0.6, vObj.y); totalEmissiveRadiance += vec3(0.012, 0.2, 0.2) * m * (0.2 + 0.7 * uWake) * (0.75 + 0.25 * sin(uTime * 0.7 + vObj.z)); }`,
     });
     this.bonesMesh = quiet(new THREE.Mesh(bonesGeometry(fine), bone)); this.bonesMesh.name = 'whale bones'; G.add(this.bonesMesh);
     // tubeworms where the seeps are
@@ -251,7 +252,7 @@ export class DeepPlace {
     }
     for (let i = this.nFix; i < N; i++) {
       const t = i < this.nFix + TRAIL, k = t ? (i - this.nFix) / (TRAIL - 1) : 0;
-      L.set([R(), t ? 0.5 + 0.35 * R() : 0.16 + R() * 0.2, t ? 1 : 2, k], i * 4);
+      L.set([R(), t ? 0.62 + 0.5 * R() : 0.16 + R() * 0.2, t ? 1 : 2, k], i * 4);
       _col.setRGB(...(t ? [0.2, 0.95, 1.0] : [0.12, 0.85, 0.85])).multiplyScalar(t ? 1.5 : 1.0); C.set([_col.r, _col.g, _col.b], i * 3);
     }
     const g = new THREE.BufferGeometry();
@@ -287,14 +288,14 @@ export class DeepPlace {
     this.lead(0);
   }
   // the string of light: from over the brink at x0 down the wall, along the terrace, down again and out to the bones
-  lead(x0) {
+  lead(x0, y0 = -62) {
     this.x0 = x0 = clamp(x0, -150, 150);
     const B = this.bones, bz = brinkZ(x0), tx = lerp(x0, B.x, 0.45), fx = lerp(x0, B.x, 0.72), f = (x, s, up) => { const z = brinkZ(x) - s; return new THREE.Vector3(x, groundHeight(x, z) + up, z); };
     const pts = [
-      new THREE.Vector3(x0, -62, bz + 34), new THREE.Vector3(x0 - 3, -82, bz + 14), new THREE.Vector3(x0, -100, bz - 9), f(lerp(x0, tx, 0.2), 15, 17), f(lerp(x0, tx, 0.6), 21, 6), f(tx, 23, 5),
+      new THREE.Vector3(x0, y0, bz + 44), new THREE.Vector3(x0 - 3, Math.min(-78, y0 - 20), bz + 16), new THREE.Vector3(x0, -100, bz - 9), f(lerp(x0, tx, 0.2), 15, 17), f(lerp(x0, tx, 0.6), 21, 6), f(tx, 23, 5),
       f(lerp(tx, fx, 0.4), 27, 9), f(lerp(tx, fx, 0.7), 39, 26), f(fx, 54, 12), new THREE.Vector3(lerp(fx, B.x, 0.55), 0, lerp(brinkZ(fx) - 64, B.z, 0.5)), new THREE.Vector3(B.x, 0, B.z),
     ];
-    for (const p of pts) p.y = Math.max(p.y, groundHeight(p.x, p.z) + 4);
+    for (const p of pts) p.y = p.y === 0 ? groundHeight(p.x, p.z) + 11 : Math.max(p.y, groundHeight(p.x, p.z) + 4);
     pts[pts.length - 1].copy(this.find || B).y += 2.2;
     const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), P = this.lights.geometry.attributes.position, R = mulberry32(91);
     this.path.length = 0;
@@ -308,7 +309,7 @@ export class DeepPlace {
   // ---------------------------------------------------------------- every frame, after the atmosphere has had its say
   update(dt, cam, time) {
     const c = cam.position, G = this.game, A = G.atmos;
-    const near = this.ready && c.z < DROP.z + MOOD.near && c.y < -12;
+    const near = this.ready && c.z < DROP.z + MOOD.near && c.y < -9;
     if (near !== this.group.visible) this.group.visible = near;
     const W = G.water.mesh, lost = near ? smoothstep(-92, -138, c.y) : 0;
     NOSKY.uDeepDark.value = lost; if (lost === 1 ? W.visible : this.noSky) { W.visible = lost < 1; this.noSky = lost === 1; }
@@ -329,7 +330,7 @@ export class DeepPlace {
       H.groundColor.r += (MOOD.under[0] - H.groundColor.r) * k; H.groundColor.g += (MOOD.under[1] - H.groundColor.g) * k; H.groundColor.b += (MOOD.under[2] - H.groundColor.b) * k;
       H.intensity += (s - H.intensity) * k;
       A.grade.exp = lerp(A.grade.exp, MOOD.exp, k);
-      A.fill.intensity *= lerp(1, MOOD.lamp, k);
+      A.fill.intensity *= lerp(1, MOOD.lamp, k) * (1 - 0.6 * (this.held || 0));
       U.uRimColor.value.lerp(_col.setRGB(0.05, 0.2, 0.34), k);
     }
     // the glow keeps its distance: always out there, however far she swims toward it
@@ -343,7 +344,7 @@ export class DeepPlace {
     this.out = this.outWant > this.out ? Math.min(this.outWant, this.out + dt * this.outRate) : Math.max(this.outWant, this.out - dt * this.outRate);
     L.uOut.value = this.out * 1.08 - 0.02;
     this.leg = damp(this.leg, this.legWant, 0.5, dt); this.trail = damp(this.trail, this.trailWant, 0.8, dt); this.lit = damp(this.lit, this.litWant, 0.7, dt);
-    L.uTrail.value.set(this.leg * 1.03, -1, this.trail, this.lit); this.wake.value = this.lit * 0.9;
+    L.uTrail.value.set(this.leg * 1.03, -1, this.trail, this.lit); this.wake.value = this.lit * 0.45;
     L.uAll.value = Math.max(k, g * 0.85); L.uPx.value = window.innerHeight / (2 * Math.tan((cam.fov * Math.PI) / 360)) * G.pixelRatio;
     L.uTouch.value.set(P.pos.x, P.pos.y, P.pos.z, Math.min(1, P.vel.length() / 4));
     // breath from the seeps
