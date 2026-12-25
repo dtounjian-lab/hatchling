@@ -15,6 +15,7 @@ import { CrabBody, CrabMind, STATES } from '../cove-crab.js';
 import { Tags } from '../../today/tags.js';
 import { dayRandom, dateLabel } from '../../today/day.js';
 import { resolve } from '../../world/colliders.js';
+import { groundHeight } from '../../world/terrain.js';
 import { clamp, damp, smoothstep, wrapAngle } from '../../core/util.js';
 
 const V = () => new THREE.Vector3();
@@ -53,12 +54,21 @@ class CoveWorld {
     document.addEventListener('mousemove', (e) => { if (this.hand) { this.mx += e.movementX || 0; this.my += e.movementY || 0; } });
     window.addEventListener('keydown', (e) => { if (this.hand && ['Escape', 'KeyR', 'KeyP', 'KeyG', 'KeyT', 'KeyV', 'KeyM', 'Tab', 'Enter', 'Backspace'].includes(e.code)) this.end(); });
     document.addEventListener('pointerlockchange', () => { if (this.hand && !document.pointerLockElement) this.end(); });
-    this.clear(); this.read();
+    this.clear(); this.larder(true); this.read();
   }
   // whatever lay here to be found before the stones came is moved out from under them
   clear() {
     const S = this.game.shells, p = this.place; if (!S || !S.items) return; const at = S.spark && S.spark.geometry.attributes.position;
     S.items.forEach((q, i) => { if (q.land || p.dist(q.pos) > C.ring + 11) return; _a.copy(q.pos); if (!resolve(_a, 0.7)) return; resolve(_a, 0.7); q.pos.set(_a.x, p.floorY(_a.x, _a.z) + 0.25, _a.z); if (at) { at.setXYZ(i, q.pos.x, q.pos.y + 0.25, q.pos.z); at.needsUpdate = true; } });
+  }
+  // and in a life nothing to eat may lie under the new sand or in a stone, with the compass pointing at it for ever
+  larder(all = false) {
+    const F = this.game.food, p = this.place; if (!F || !F.items || !(all || (F.visible && p.dist(this.game.player.pos) < 110))) return;
+    for (const it of F.items) {
+      const h = it.home, d = p.dist(h); if (d > C.ring + 12) continue; const bed = groundHeight(h.x, h.z), f = d < C.ring + 0.8 ? p.floorY(h.x, h.z) : bed;
+      if (it.onFloor && f - bed > it.size * 0.3) { const k = (C.ring + 11) / Math.max(d, 0.1); h.set(p.x + (h.x - p.x) * k, 0, p.z + (h.z - p.z) * k); h.y = groundHeight(h.x, h.z); it.pos.copy(h); } else if (h.y < f + it.size * 0.4 && !it.onFloor) { h.y = f + it.size * 0.6; it.pos.y = Math.max(it.pos.y, h.y); }
+      if (all) { for (let i = 0; i < 5 && resolve(h, it.size * 0.4); i++) if (it.onFloor) h.y = groundHeight(h.x, h.z); it.pos.copy(h); }
+    }
   }
   get home() { return this.game.home; }
   get T() { return this.game.treasures; }
@@ -267,7 +277,7 @@ class CoveWorld {
 
   // ---------------------------------------------------------------- every frame, wherever she is
   update(dt) {
-    const G = this.game, P = G.player, p = this.place, o = this.partner; this.tick -= dt; if (this.tick < 0) { this.tick = 1; this.tickDay(); this.shelf.length = 0; if (this.place.on) for (const [k, v] of this.items) if (k !== this.lent) this.shelf.push({ x: this.place.x + v.x, z: this.place.z + v.z }); // (what the crab likes to look at)
+    const G = this.game, P = G.player, p = this.place, o = this.partner; this.tick -= dt; if (this.tick < 0) { this.tick = 1; this.tickDay(); this.larder(); this.shelf.length = 0; if (this.place.on) for (const [k, v] of this.items) if (k !== this.lent) this.shelf.push({ x: this.place.x + v.x, z: this.place.z + v.z }); // (what the crab likes to look at)
       if (this.day !== this.was) { this.was = this.day; this.crabFrom(false); } }
     if (this.hand && !this.free) this.end();
     if (this.shot) this.develop(dt);
@@ -280,12 +290,12 @@ class CoveWorld {
     this.shown = true;
     // (the sand lies deeper here than the bed she swims over knows)
     if (d < C.ring && P.mode === 'swim') { const y = p.floorY(P.pos.x, P.pos.z) + 0.34 * P.size; if (P.pos.y < y) { P.pos.y = y; if (P.vel.y < 0) P.vel.y = 0; } }
-    if (this.hand) this.hold(dt);
+    const held = !!this.hand; if (held) this.hold(dt); // (the E that lets her swim on must not pick the next thing up in the same breath)
     const free = this.free && !this.shot, inside = d < C.floor + 1.4 && P.pos.y < p.y + 6.2 && P.pos.y < -0.9;
-    if (free && inside && !this.hand) {
+    if (free && inside && !held) {
       if (this.inT === undefined || this.outT > 45 || (this.lent && this.told !== this.lent)) this.welcome(); this.outT = 0; this.inT = 1;
       if (P.control && !this.play.near) { const n = this.chest().length; this.hint(n || this.items.size ? `<b>E</b> ${n ? 'put something down' : 'move things'}${GAP}<b>B</b> postcard` : '<b>B</b> postcard'); if (G.input.tap('KeyE') && (n || this.items.size)) this.begin(); else if (G.input.tap('KeyB')) this.postcard(); }
-    } else { this.outT = (this.outT ?? 99) + dt; if (this.say_ && !this.hand) { this.say_ = ''; if (!this.play.near && !this.play.on) this.play.keyHint(''); } }
+    } else { this.outT = (this.outT ?? 99) + dt; if (this.say_ && !this.hand && !held) { this.say_ = ''; if (!this.play.near && !this.play.on) this.play.keyHint(''); } }
     this.crab(dt); if (this.today.inOuting && !this.play.on) this.touch();
     this.draw(dt); this.words(d, free);
   }

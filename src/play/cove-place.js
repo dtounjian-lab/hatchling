@@ -155,7 +155,8 @@ export class CovePlace {
       const open = C.gapWide / C.ring; this.open = open; const at = this.gate(C.ring + 1.5); const y = this.surf(at.x, at.z) + C.lintel;
       _q.setFromEuler(_e.set(0.1, C.gap + 0.06, 0.07)); _m.compose(_p.set(at.x, y, at.z), _q, _s.set(5.6, 1.02, 1.9)); this.B[1].put(_m, [0.92, 0.89, 0.81]);
       this.lintel = { x: at.x, y, z: at.z }; this.stones.push({ m: _m.clone(), shape: 1, lintel: true, a: C.gap, d: C.ring + 1.5, w: 2, x: at.x, y, z: at.z, ry: 1.02 });
-      for (const s of [-1, 0, 1]) addCollider(at.x + this.out.z * s * 2.2, y - s * 0.12, at.z - this.out.x * s * 2.2, 1.85, 0.56);
+      // (its middle stands above the stone: whatever comes in under it is pressed down, never lifted over it. The lens was, up to the waves, in the very moment they first see the sand)
+      for (const s of [-2, -1, 0, 1, 2]) addCollider(at.x + this.out.z * s * 1.5, y + 1.0 + s * 0.1, at.z - this.out.x * s * 1.5, 1.85, 1.08);
     }
     for (const b of this.B) b.done(this.sphere);
     // broken pieces along the foot of it, inside and out
