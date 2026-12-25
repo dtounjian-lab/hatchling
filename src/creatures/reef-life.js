@@ -40,14 +40,12 @@ const LINES = {
   goliath_grouper: 'A goliath grouper, as big as a car. He only wants to look at you',
   spotted_eagle_ray: 'Spotted eagle rays, flying more than swimming',
 };
-const told = new Set(); let lastCh = -1;
 function tell(F, kind) {
   const G = F.game;
-  if (!G || !G.ui || G.state !== 'play') return;
-  if (G.chapterIndex < lastCh) told.clear(); // (a new life)
-  lastCh = G.chapterIndex;
-  if (told.has(kind)) return;
-  told.add(kind);
+  if (!G || !G.ui || !G.stats || G.state !== 'play') return;
+  const named = G.stats.named || (G.stats.named = {}); // (kept with the life, so a life picked up again does not repeat itself)
+  if (named[kind]) return;
+  named[kind] = 1;
   G.ui.toast(LINES[kind], 'good');
 }
 

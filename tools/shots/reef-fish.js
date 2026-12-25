@@ -15,11 +15,11 @@ for (const kind of KINDS) {
     const her = s.center.clone(); her.y = Math.min(-1, her.y + 4); her.z += 11; P.placeAt(her, Math.PI, 'swim'); await step(130, her);
     for (let i = 0; i < 400 && s.life && s.life.mode !== 'eat'; i++) await step(1, her);
   }
-  const L = s.sp.len * 2.1 * s.scale * (kind === 'spotted_eagle_ray' ? 2 : 1), her = P.pos.clone(), K = Math.max(3.1, L * 1.75), fov = Math.min(44, 2 * Math.atan(L * 0.72 / K) * 57.3), spin = { spotted_eagle_ray: 0.9 }[kind] ?? 0.5;
+  const L = s.sp.len * 2.1 * s.scale * (kind === 'spotted_eagle_ray' ? 2 : 1), her = P.pos.clone(), K = Math.max(3.1, L * (kind === 'spotted_eagle_ray' ? 1.15 : 1.75)), fov = Math.min(44, 2 * Math.atan(L * 0.72 / K) * 57.3), spin = { spotted_eagle_ray: 0.9 }[kind] ?? 0.5;
   for (let v = 0; v < 2; v++) {
     const f = s.f, c = new V(f[0], f[1], f[2]), h = new V(f[3], 0, f[5]).normalize(), side = new V(h.z, 0, -h.x), best = { d: -1 };
     // from the side with nothing in the way
-    for (const sg of [1, -1]) for (const a of [0.2, spin, -0.4, 0.9]) { const p = c.clone().addScaledVector(side, sg * K * Math.cos(a)).addScaledVector(h, K * Math.sin(a)); p.y = Math.max(c.y + L * (kind === 'spotted_eagle_ray' ? 0.55 : 0.16), F._top(p.x, p.z) + 0.25); const k = 5 - Math.max(0, p.y - c.y - L * 0.2) * 3 - (F._top((p.x + c.x) / 2, (p.z + c.z) / 2) > (p.y + c.y) / 2 - 0.1 ? 4 : 0) - Math.abs(a - spin) - (G.reef.grownAt(p.x * 0.6 + c.x * 0.4, p.z * 0.6 + c.z * 0.4, 0.3) ? 3 : 0) - (G.reef.grownAt(p.x, p.z, 0.4) ? 3 : 0); if (k > best.d) { best.d = k; best.p = p; } }
+    for (const sg of [1, -1]) for (const a of [0.2, spin, -0.4, 0.9]) { const p = c.clone().addScaledVector(side, sg * K * Math.cos(a)).addScaledVector(h, K * Math.sin(a)); p.y = Math.max(c.y + L * (kind === 'spotted_eagle_ray' ? 0.42 : 0.16), F._top(p.x, p.z) + 0.25); const k = 5 - Math.max(0, p.y - c.y - L * 0.2) * 3 - (F._top((p.x + c.x) / 2, (p.z + c.z) / 2) > (p.y + c.y) / 2 - 0.1 ? 4 : 0) - Math.abs(a - spin) - (G.reef.grownAt(p.x * 0.6 + c.x * 0.4, p.z * 0.6 + c.z * 0.4, 0.3) ? 3 : 0) - (G.reef.grownAt(p.x, p.z, 0.4) ? 3 : 0); if (k > best.d) { best.d = k; best.p = p; } }
     G.rig.override = { pos: best.p, look: c, fov, lambda: 80, follow: 80 }; await step(3, her);
     G.camera.position.copy(best.p); G.camera.lookAt(new V(f[0], f[1], f[2])); G.camera.fov = fov; G.camera.updateProjectionMatrix(); G.camera.updateMatrixWorld(); G.post.render(1 / 60);
     await H.shot(kind + v, 900); await step(24, her);

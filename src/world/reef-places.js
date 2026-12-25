@@ -244,15 +244,15 @@ export function placeLife(K, F) {
     f.rocks.forEach((q, i) => {
       const [x, z] = on(r, q);
       // every mound has its own king: a great head, a thicket of staghorn, a table of elkhorn
-      if (i % 3 === 0) patch(r, 'coral_staghorn', x, z, 5, 0.7, 1.3, 1.15, { lean: 0.2 });
+      if (i % 3 === 0) patch(r, 'coral_staghorn', x, z, 4, 0.7, 1.3, 1.15, { lean: 0.2 });
       else if (i % 3 === 1) patch(r, 'coral_elkhorn', x, z, 4, 0.6, 1.15, 1.5, { lean: 0.2 });
       else patch(r, heads[i % 4], x, z, 5, 0.5, 1.45, 1.35, { lean: 0.6 });
-      for (let k = 0; k < 3; k++) { const [a, b] = on(r, q); patch(r, pick(r, ['coral_lettuce', 'coral_pencil', 'coral_pencil', 'coral_star', 'coral_pencil', 'coral_maze']), a, b, 3, 0.35, 0.8, 0.8, { lean: 0.6 }); }
+      for (let k = 0; k < 2 + i % 2; k++) { const [a, b] = on(r, q); patch(r, pick(r, ['coral_lettuce', 'coral_pencil', 'coral_pencil', 'coral_star', 'coral_pencil', 'coral_maze']), a, b, 3, 0.35, 0.8, 0.8, { lean: 0.6 }); }
       for (let k = 0; k < 5; k++) { const [a, b] = on(r, q); onRock(r, pick(r, ['sponge_tube_yellow', 'sponge_vase_azure', 'sponge_rope_red', 'sponge_tube_yellow', 'sponge_encrusting_orange']), a, b, lerp(0.9, 1.9, r()), 0.4, { hero: k === 0 }); }
-      for (let k = 0; k < 4; k++) { const [a, b] = on(r, q); onRock(r, pick(r, ['sea_fan_purple', 'sea_fan_purple', 'sea_plume', 'sea_whip_a']), a, b, lerp(1.1, 2.1, r()), 0.4, { yaw: faceWay(r), lean: 0.15 }); }
+      for (let k = 0; k < 3; k++) { const [a, b] = on(r, q); onRock(r, pick(r, ['sea_fan_purple', 'sea_fan_purple', 'sea_plume', 'sea_whip_a']), a, b, lerp(1.1, 2.1, r()), 0.4, { yaw: faceWay(r), lean: 0.15 }); }
       if (i % 3 !== 1) { const [a, b] = on(r, q); onRock(r, 'sponge_barrel', a, b, lerp(0.7, 1.25, r()), 0.7, { hero: true }); }
     });
-    small(r, f, 60);
+    small(r, f, 44);
   }
   if (F.glow) {
     bright = 1.12;
