@@ -53,7 +53,7 @@ const CSS = `
 
 export class BigSweep {
   static World = SweepWorld;
-  static meta = { id: 'sweep', name: 'Big sweep', tab: 'Sweep', short: 'Rubbish on a string', soon: true,
+  static meta = { id: 'sweep', name: 'Big sweep', tab: 'Sweep', short: 'Rubbish on a string',
     line: 'Touch rubbish and it follows you. Through the net to bank it. Dash through a tail to cut it',
     solo: 'Touch rubbish and it follows you. Bring it through the net. Mind the triggerfish',
     keys: '<b>Shift</b> dash', hold: 2.35 }; // (hold: seconds from the end to the card. The whole of finale() has to fit in there: nobody who wants another go is kept waiting)
