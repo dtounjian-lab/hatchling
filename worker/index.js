@@ -141,7 +141,11 @@ export class Room extends DurableObject {
     } else if (slot < 0) {
       slot = [0, 1].find((i) => !live.has(i) && !room.slots[i]);
       if (slot === undefined) slot = [0, 1].find((i) => !live.has(i));
-      if (slot === undefined) return new Response('room full', { status: 409 });
+      if (slot === undefined) {
+        // (a page is never told why a socket was refused, only why one was closed: so it is taken, and hung up with a reason)
+        const no = new WebSocketPair(); no[1].accept(); no[1].close(4009, 'room full');
+        return new Response(null, { status: 101, webSocket: no[0] });
+      }
       room.slots[slot] = pid;
     }
     const pair = new WebSocketPair();

@@ -63,7 +63,7 @@ export class Net {
 
   open() {
     if (this.closed) return;
-    this.setStatus(this.retry ? 'reconnecting' : 'connecting');
+    if (this.status !== 'full') this.setStatus(this.retry ? 'reconnecting' : 'connecting');
     const q = new URLSearchParams(location.search).get('net');
     const base = q || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
     let ws;
@@ -76,15 +76,16 @@ export class Net {
       this.ws = null;
       for (const s of [...this.peers.keys()]) { this.peers.delete(s); this.emit('leave', s, true); }
       if (e.code === 4001) { this.closed = true; this.setStatus('off'); return; } // this seat was opened in another tab
+      if (e.code === 4009) { this.again('full'); return; } // two are in there already: look again now and then
       this.again();
     };
     ws.onerror = () => { /* onclose follows */ };
   }
 
-  again() {
+  again(why = 'reconnecting') {
     if (this.closed) return;
-    this.setStatus('reconnecting');
-    const wait = Math.min(8000, 500 * 2 ** this.retry++);
+    this.setStatus(why);
+    const wait = why === 'full' ? 6000 : Math.min(8000, 500 * 2 ** this.retry++);
     setTimeout(() => this.open(), wait);
   }
 
