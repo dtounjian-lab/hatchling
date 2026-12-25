@@ -602,7 +602,9 @@ class SkyCubeBaker {
     const fx = this.fx, R = fx.renderer, main = fx.clouds;
     const cam = this.cam.children[i];
     this.cam.position.copy(camPos);
-    if (camPos.y < 0.5) this.cam.position.y = 0.5; // (never from under the water: the sky came out white there, and whatever surfaced next shone with it)
+    // (always from a few meters up. Anywhere under about nine tenths of a meter, which is where a hatchling's lens lives, the face that looks
+    // straight down came out white hot, sixty times too bright: shells, houses and flippers glowed for as long as the lens stayed low)
+    this.cam.position.y = Math.max(camPos.y, 6);
     this.cam.updateMatrixWorld(true);
     const ac = R.autoClear, prev = R.getRenderTarget();
     R.autoClear = false;

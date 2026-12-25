@@ -1,6 +1,6 @@
 // One continuous seabed: moonlit beach -> surf -> reef -> kelp -> open ocean -> the deep.
 import * as THREE from 'three';
-import { std, GLSL_SWASH, GLSL_NOISE } from '../core/shared.js';
+import { U, std, GLSL_SWASH, GLSL_NOISE } from '../core/shared.js';
 import { SAND, GLSL_SAND, sandMeso } from './sand.js';
 import { fbm2, ridged2, smoothstep, clamp, lerp } from '../core/util.js';
 
@@ -203,7 +203,7 @@ const FRAG_HEAD = /* glsl */ `
   #define SAND_TEX(t, uvw, dx, dy) textureGrad(t, uvw, dx, dy)
   ${GLSL_SAND}
   ${GLSL_SWASH}
-  uniform sampler2D uGrain; uniform float uGrainS; uniform vec4 uHole; uniform float uDetail;
+  uniform sampler2D uGrain; uniform float uGrainS; uniform vec4 uHole; uniform float uDetail; uniform float uRain;
   vec3 gWet = vec3(0.0); vec2 gSandN = vec2(0.0); float gSandAO = 1.0; float gSandR = 0.9; float gGrain = 0.0; float gSpark = 0.0;
   // Sand the swash has run over: x = wetness (dries over ~15 s), y = the thin
   // mirror film right after the water leaves. Follows the same swash cycles as the water.
@@ -298,10 +298,15 @@ const FRAG_DIFFUSE = /* glsl */ `
   c *= mix(1.0, 0.86, smoothstep(-0.5, -3.0, wp.y));
   if (z > -3.0 && z < 12.0 && wp.y > -0.6) {
     gWet = swashWet(wp.xz, uTime);
+    gWet.x = max(gWet.x, uRain * 0.8);
     c = mix(c, c * vec3(0.6, 0.57, 0.52), gWet.x);
     // stranded foam: broken into bubbles by the grain of the sand
     float fl = gWet.z * smoothstep(0.35, 0.6, vnoise(sp * 9.0) * 0.6 + vnoise(sp * 31.0) * 0.5);
     c = mix(c, vec3(0.86, 0.87, 0.85), fl * 0.85);
+  } else if (uRain > 0.0 && wp.y > 0.0) {
+    // rained on: darker everywhere, and a sheen in the hollows between the hummocks
+    gWet = vec3(uRain * 0.8, uRain * 0.3 * smoothstep(0.52, 0.75, vnoise(sp * 0.55) * 0.7 + vnoise(sp * 2.1) * 0.3), 0.0);
+    c = mix(c, c * vec3(0.6, 0.57, 0.52), gWet.x);
   }
   diffuseColor.rgb = c;
 `;
@@ -385,7 +390,7 @@ function terrainMaterial(variant, uniforms) {
     {
       key: 'terrain' + (patch ? 'Patch' : ''),
       caustics: 0.95,
-      uniforms: { ...SAND, ...uniforms },
+      uniforms: { ...SAND, uRain: U.uRain, ...uniforms },
       defines: patch ? { SAND_PATCH: 1, SAND_HQ: 1 } : { SAND_HQ: 1 },
       vertexHead: patch ? PATCH_VERT_HEAD : '',
       vertexNormal: patch ? 'patchVertex(position, objectNormal);' : '',

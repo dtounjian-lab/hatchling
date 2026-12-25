@@ -84,7 +84,7 @@ try {
     const p = await open('/?mute&fresh'), t0 = Date.now();
     await p.waitForFunction(() => window.game && game.state === 'title' && !document.getElementById('loading').classList.contains('show'), { timeout: 400000 });
     say(`title after ${((Date.now() - t0) / 1000).toFixed(1)} s, ${await p.evaluate(() => `${game.tier.id} x${game.quality.scale}, tried ${JSON.stringify(game.tried || [])}, chip ${game.quality.gpu.ms && game.quality.gpu.ms.toFixed(2)} ms, ${window.__links || 0} shaders`)}`);
-    const t1 = Date.now(); await p.click('#beginBtn');
+    const t1 = Date.now(); await p.click('#beginBtn'); await p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); });
     await p.waitForFunction(() => game.chapterIndex === 0 && !game.frozen, { timeout: 600000 });
     say(`in the egg after ${((Date.now() - t1) / 1000).toFixed(1)} s more, ${await p.evaluate(() => `${game.tier.id} x${game.quality.scale}, tried ${JSON.stringify(game.tried || [])}, warm-up ${game.warmMs} ms, ${window.__links || 0} shaders`)}`);
     // a hand: tap, push, climb; crawl to the sea; swim out
@@ -220,7 +220,7 @@ try {
     const playing = (ch) => p.waitForFunction((c) => window.game && game.state === 'play' && game.chapterIndex === c && game.chapter && !game.frozen && game.travelTo === null && +getComputedStyle(document.getElementById('fade')).opacity < 0.3, { timeout: 200000 }, ch);
     const at = () => p.evaluate(() => ({ ch: game.chapterIndex, z: Math.round(game.player.pos.z), g: +game.player.growth.toFixed(2), sp: game.species.id, dark: +getComputedStyle(document.getElementById('fade')).opacity }));
     await p.waitForFunction(() => window.game && game.state === 'title' && !document.getElementById('loading').classList.contains('show'), { timeout: 200000 });
-    await p.click('#beginBtn'); await playing(0);
+    await p.click('#beginBtn'); await p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); }); await playing(0);
     for (const ch of [2, 3]) {
       await p.evaluate((c) => { game.unpause && game.unpause(); game.goto(c); }, ch); await playing(ch); await wait(2500);
       if (ch === 3) { await p.evaluate(() => { game.player.growth = 0.3; game.player.pos.set(20, -6, -180); game.remember(); }); await wait(500); }

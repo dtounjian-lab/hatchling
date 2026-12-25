@@ -19,6 +19,8 @@ await wait(1500); await p.screenshot({ path: `${out}/000-title.jpg`, type: 'jpeg
 const box = await (await p.$('#beginBtn')).boundingBox();
 let mx = box.x + box.width / 2, my = box.y + box.height / 2;
 await p.mouse.move(mx, my); await p.mouse.click(mx, my); say('clicked Begin');
+await wait(1300); await p.screenshot({ path: `${out}/001-begins.jpg`, type: 'jpeg', quality: 80 });
+const go2 = await (await p.$('#bgGo')).boundingBox(); if (go2) { mx = go2.x + go2.width / 2; my = go2.y + go2.height / 2; await p.mouse.move(mx, my); await p.mouse.click(mx, my); say('clicked Begin on the sky screen'); }
 await p.waitForFunction(() => game.chapter && !game.frozen, { timeout: 120000 }); say('first chapter; pointer locked: ' + await p.evaluate(() => game.input.locked));
 const down = new Set();
 const hold = async (k, on) => { if (on && !down.has(k)) { down.add(k); await p.keyboard.down(k); } else if (!on && down.has(k)) { down.delete(k); await p.keyboard.up(k); } };

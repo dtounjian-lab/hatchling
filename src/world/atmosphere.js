@@ -327,6 +327,10 @@ export class Atmosphere {
         // (the camera's meter follows the bright sky closely: land in front of a low sun falls toward silhouette)
         this.grade.meter = Math.max(lowSun * 0.6, twi * 0.4);
         this.grade.discs = Math.max(this.grade.gold, this.night, twi);
+        // (the graduated filter, see exposure.js: whole at daybreak, half of it in the evening)
+        const am = fx.info.sunAz === undefined ? fx.sunW.z > 0 : fx.info.sunAz < 180, edge = Math.max(lowSun, twi, smoothstep(-9, -5, el) * (1 - smoothstep(-2, 2, el)));
+        this.grade.soft = edge * (am ? 1 : 0.5); this.grade.dawn = am ? edge : 0;
+        this.grade.con *= 1 + 0.07 * this.grade.dawn; this.grade.exp *= 1 - 0.04 * this.grade.dawn;
         // moonlight: the eye sees little color in it, and the land goes nearly to grey-blue
         this.grade.sat *= 1 - 0.3 * this.night;
         this.grade.gain.x *= 1 - 0.08 * this.night; this.grade.gain.z *= 1 + 0.03 * this.night;
@@ -334,6 +338,8 @@ export class Atmosphere {
         // easy to make out (it was graded nearly black for a while, to look like low-light footage: nobody could play it)
         const deep = this.night * smoothstep(-8, -14, el);
         this.grade.exp *= 1 + 0.35 * deep;
+        // rain takes the color out of the day, and a little of the light
+        const wet = U.uRain.value; if (wet > 0) { this.grade.sat *= 1 - 0.36 * wet * (1 - 0.6 * lowSun) * (1 - this.night * 0.7); this.grade.exp *= 1 - 0.08 * wet; }
         // (out at sea there is no pale sand to see by: the water and the sky have to carry it)
         if (this.nightSea) { this.grade.exp *= 1 + 0.9 * deep; this.hemi.color.r += 0.1 * deep; this.hemi.color.g += 0.16 * deep; this.hemi.color.b += 0.3 * deep; }
         // (under stars alone the picture is lit as a film would light it: the water keeps a dark blue of its own, see water.js, and so does the air)

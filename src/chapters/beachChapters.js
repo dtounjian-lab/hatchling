@@ -24,9 +24,7 @@ export class Hatching extends Chapter {
 
   enter() {
     const G = this.game, P = G.player, N = G.nestInterior;
-    // first light on the 28th of August: the full moon is low over the Gulf
-    G.setLight('hatching');
-    G.setSky('dawn');
+    G.begins.sky('nest'); // (the hour and the weather that were chosen: beginning.js)
     P.growth = 0;
     P.mode = 'locked';
     P.visible = true;
@@ -288,8 +286,7 @@ export class Run extends Chapter {
 
   enter() {
     const G = this.game, P = G.player;
-    G.setLight('run');
-    G.setSky('dawn');
+    G.begins.sky('run');
     P.mode = 'land';
     P.visible = true;
     P.control = true;
@@ -312,13 +309,14 @@ export class Run extends Chapter {
     }
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
-    G.ui.setObjective('Reach the Gulf. Head for the moonlit surf');
+    G.ui.setObjective(G.begins.T.goal);
     G.ui.tips('<b>W A S D</b> or <b>arrows</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble');
     G.later(14, () => G.ui.tips(''));
-    for (const l of G.beach.lures) G.beach.setLure(l, true);
+    for (const l of G.beach.lures) G.beach.setLure(l, G.begins.lamps);
+    G.stats.lamps = G.begins.lamps;
     this.lureWarned = false;
     this.lightsOff = 0;
-    G.showCard(Run.meta);
+    G.showCard({ ...Run.meta, sub: G.begins.runLine() });
     this.caughtLock = false;
     this.ready = false;
     G.later(2.5, () => (this.ready = true));
@@ -332,7 +330,7 @@ export class Run extends Chapter {
     const T = [];
     for (const P of G.players) {
       const local = P === G.player;
-      T.push({ pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => this.ready && P.mode === 'land' && !(local && (this.caughtLock || this.grab)), invuln: () => P.invuln > 0 });
+      T.push({ pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => this.ready && !this.peace && P.mode === 'land' && !(local && (this.caughtLock || this.grab)), invuln: () => P.invuln > 0 });
     }
     for (const a of G.crowd.agents) {
       if (a.active && (a.state === 'run')) T.push({ pos: a.pos, vel: a.vel, agent: a, alive: () => a.active && a.state === 'run' });
@@ -344,6 +342,13 @@ export class Run extends Chapter {
     super.update(dt);
     const G = this.game, P = G.player;
     for (const a of G.crowd.agents) if (a.active) updateRunner(a, dt, G.time, G.obstacles);
+    // The last of the clutch is in the water: nothing hunts her any more, and the beach is hers for as long as she likes
+    if (!this.peace && this.t > 12 && !this.grab && !G.crowd.agents.some((a) => a.active && (a.state === 'run' || a.state === 'emerge'))) {
+      this.peace = true;
+      G.ui.setObjective('The beach is yours. Look for shells, or swim out when you are ready');
+      G.ui.tips('');
+    }
+    if (this.waitP && G.time - this.waitP > 2.5) { this.waitP = 0; G.ui.prompt(''); }
     const targets = this.buildTargets();
     if (this.gone) return;
     // the gulls wake while she is on her way
@@ -393,7 +398,7 @@ export class Run extends Chapter {
         if (P.pos.z > 14 && d < 70) {
           const k = (1 - d / 70) * 0.45;
           P.landDrift.x += (dx / d) * k; P.landDrift.z += (dz / d) * k;
-          if (!this.lureWarned && k > 0.25) { this.lureWarned = true; G.ui.toast('Porch lights pull you inland. Turn toward the moon', 'meh'); }
+          if (!this.lureWarned && k > 0.25) { this.lureWarned = true; G.ui.toast(`Porch lights pull you inland. ${G.begins.T.turn}`, 'meh'); }
         }
         for (const a of G.crowd.agents) {
           if (!a.active || a.state !== 'run' || a.pos.z < 16 || a.puppet) continue; // [world] (a follower is told who strays)
@@ -411,13 +416,16 @@ export class Run extends Chapter {
     if (wd > 0.02 && P.mode === 'land' && !this.grab) {
       const sw = swashFront(P.pos.x, G.time);
       const k = Math.min(1, wd / 0.1);
-      P.landDrift.z += (sw.up ? 1.4 : -2.4) * k;
+      // (looking for shells along the wash she is rocked, not carried off: the sea takes her when she heads for it)
+      const out = !this.peace || P.vel.z < -0.2;
+      P.landDrift.z += (sw.up ? 1.4 : out ? -2.4 : -1.1) * k;
       P.roll = Math.sin(G.time * 9) * 0.12 * k;
       if (Math.random() < dt * 8 * k) G.particles.splash.spawn(P.pos.x + rand(-0.2, 0.2), P.pos.y + 0.05, P.pos.z + rand(-0.2, 0.2), rand(-0.4, 0.4), rand(0.6, 1.2), rand(-0.4, 0.4), 0.5, rand(0.02, 0.05));
-      if (!this.wetToast) { this.wetToast = true; G.ui.toast('A wave washes over you. Let it carry you out!', 'good'); G.audio.splash(0.3); }
+      if (!this.wetToast && !this.peace) { this.wetToast = true; G.ui.toast('A wave washes over you. Let it carry you out!', 'good'); G.audio.splash(0.3); }
     }
     // the sea draws her in once the water is deep enough to swim
-    if (((wd > P.size * 0.3 && P.pos.z < 1.5) || P.pos.z < -3) && !this.caughtLock) {
+    if (((wd > P.size * 0.3 && P.pos.z < 1.5 && (!this.peace || P.vel.z < -0.12)) || P.pos.z < -3) && !this.caughtLock) {
+      if (this.waitFor()) return;
       G.splashAt(P.pos, 2);
       G.audio.splash(0.45);
       G.particles.bubbles.burst(P.pos, 14, 0.8, 1.2, 0.03);
@@ -425,6 +433,20 @@ export class Run extends Chapter {
       this.gone = true;
       G.goto(2);
     }
+  }
+
+  // Two of them: the first one at the water waits in the wash until the other one is down there too. After a while she may
+  // decide for both
+  waitFor() {
+    const G = this.game, P = G.player, O = G.coop.on ? G.coop.partner : null;
+    if (!O || O.mode !== 'land' || O.pos.z < 7 || this.goNow) return false;
+    P.landDrift.z += 2.6; if (P.pos.z < -2.4) P.pos.z = -2.4;
+    if (!this.waited) { this.waited = true; this.waitFrom = G.time; G.ui.toast(`${O.name} is still on the beach. The sea waits for you both`, 'good'); }
+    if (G.time - this.waitFrom > 12) {
+      G.ui.prompt('<b>E</b> Swim out together now'); this.waitP = G.time;
+      if (G.input.tap('KeyE')) { G.ui.prompt(''); this.goNow = true; }
+    }
+    return !this.goNow;
   }
 
   // a gull or crab has her: tap to wriggle free before she is carried off

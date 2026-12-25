@@ -185,7 +185,7 @@ const VERT = /* glsl */ `
 `;
 
 const FRAG = /* glsl */ `
-  uniform float uTime; uniform float uDay; uniform float uWarm;
+  uniform float uTime; uniform float uDay; uniform float uWarm; uniform float uRain;
   uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uUnderColor; uniform float uSunE;
   uniform sampler2D uHCoarse; uniform sampler2D uHFine;
   uniform sampler2D uOcean0; uniform sampler2D uOcean1; uniform sampler2D uOcean2;
@@ -313,6 +313,17 @@ const FRAG = /* glsl */ `
       vec2 bd = q - uBody.xy; float bl = length(bd), rr = uBody.z;
       float benv = uBody.w * smoothstep(rr * 6.5, rr * 1.1, bl) * smoothstep(rr * 0.25, rr * 0.8, bl);
       st += (bd / max(bl, 1e-3)) * cos(bl * (8.0 / rr) - uTime * 6.5) * 0.085 * benv;
+    }
+    // drops: two layers of small rings, near the lens only
+    if (uRain > 0.0) {
+      float rf = uRain * smoothstep(26.0, 6.0, distance(vW, cameraPosition));
+      if (rf > 0.0) for (int i = 0; i < 2; i++) {
+        vec2 rp = q * (i == 0 ? 2.3 : 3.7) + float(i) * 17.3, rc = floor(rp), rq = fract(rp) - 0.5;
+        float rh = hash12(rc + float(i) * 7.1), ph = uTime * (1.0 + 0.6 * rh) + rh * 31.0, rn = floor(ph), ru = ph - rn;
+        rq -= (vec2(hash12(rc + rn * 1.7), hash12(rc.yx + rn * 2.3)) - 0.5) * 0.5;
+        float rl = length(rq), rx = rl - ru * 0.34;
+        st += (rq / max(rl, 1e-3)) * sin(rx * 46.0) * exp(-rx * rx * 260.0) * (1.0 - ru) * smoothstep(0.42, 0.3, rl) * 0.55 * rf;
+      }
     }
     vr *= chop * chop;
     vec3 N = normalize(vec3(-st.x, 1.0, -st.y));
@@ -628,7 +639,7 @@ export function createWater(scene) {
     uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) },
   });
-  for (const k of ['uTime', 'uDay', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
+  for (const k of ['uTime', 'uDay', 'uRain', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);
 
   const mat = new THREE.ShaderMaterial({

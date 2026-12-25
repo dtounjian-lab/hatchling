@@ -27,7 +27,7 @@ report('to the title');
 await p.waitForFunction(() => game.seaLoaded, { timeout: 180000 });
 console.log(`the sea arrived after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 report('with the sea');
-await p.click('#beginBtn');
+await p.click('#beginBtn'); await p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); });
 await p.waitForFunction(() => game.state === 'play' && game.chapter, { timeout: 60000 });
 await new Promise((r) => setTimeout(r, 20000));
 report('after 20 s of play');

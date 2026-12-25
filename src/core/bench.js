@@ -203,7 +203,7 @@ const STAGES = [
     await until(1);
   },
   // II the run: crawl, then step into the surf
-  async (G, P, I, run, tap, until) => { await run(6); await until(2, () => { if (G.chapterIndex === 1) P.pos.set(0, 0.3, 0.4); }); },
+  async (G, P, I, run, tap, until) => { await run(6); await until(2, () => { if (G.chapterIndex === 1) { G.chapter.goNow = true; P.pos.set(0, 0.3, 0.4); } }); },
   // III the surf: out past the breakers to the reef
   async (G, P, I, run, tap, until) => { await run(2); await until(3, () => { if (G.chapterIndex === 2 && P.pos.z > -80) P.pos.set(0, -3, -86); }); },
   // IV growing up: eat through the zones

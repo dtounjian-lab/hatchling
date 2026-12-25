@@ -126,6 +126,9 @@ export function createPost(renderer, scene, camera, skyfx) {
       exposure.uniforms.uMinE.value += (0.55 - 0.25 * mt - exposure.uniforms.uMinE.value) * Math.min(1, dt * 2);
       const mg = exposure.uniforms.uMagenta; mg.value += ((wb ? 1 : 0) - mg.value) * Math.min(1, dt * 4);
       const gd = exposure.uniforms.uGold; gd.value += ((wb ? (g.gold ?? 0) : 0) - gd.value) * Math.min(1, dt * 3);
+      exposure.uniforms.uFlash.value = g.flash || 0; // (lightning: its own soft swell, see florida.js. Never eased, or nothing is left of it)
+      const sf = exposure.uniforms.uSoft; sf.value += ((wb ? (g.soft ?? 0) : 0) - sf.value) * Math.min(1, dt * 2);
+      const dw = exposure.uniforms.uDawn; dw.value += ((wb ? (g.dawn ?? 0) : 0) - dw.value) * Math.min(1, dt * 2);
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
       G.get('uSat').value += (g.sat - G.get('uSat').value) * Math.min(1, dt * 2);

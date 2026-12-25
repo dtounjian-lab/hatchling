@@ -17,9 +17,7 @@ export class Surf extends Chapter {
 
   enter() {
     const G = this.game, P = G.player;
-    // the sun has just come up behind the island
-    G.setLight('surf');
-    G.setSky('dawn');
+    G.begins.sky('surf'); // (on from the sky she left the beach by)
     P.mode = 'swim';
     P.control = true;
     P.visible = true;
@@ -35,7 +33,7 @@ export class Surf extends Chapter {
     G.hud({ meters: true, growth: false, diet: false });
     G.ui.setObjective('Swim out past the breaking waves');
     G.ui.tips('<b>Mouse</b> steer<br><b>W</b> or <b>↑</b> swim<br><b>C</b> dive under waves<br><b>Space</b> rise<br><b>Shift</b> dash');
-    G.showCard(Surf.meta);
+    G.showCard({ ...Surf.meta, sub: G.begins.swimLine() });
     this.lastPh = surfPhase(P.pos.x, P.pos.z, G.time);
     this.ripWarned = false;
     this.revealing = false;

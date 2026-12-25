@@ -45,13 +45,13 @@ const ADAPT = /* glsl */ `
 `;
 
 const APPLY = /* glsl */ `
-  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp; uniform vec3 uWB; uniform float uMagenta; uniform float uGold;
+  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp; uniform vec3 uWB; uniform float uMagenta; uniform float uGold; uniform float uSoft; uniform float uDawn; uniform float uFlash;
   in vec2 vUv;
   layout(location = 0) out vec4 o;
   void main(){
     float La = texture(tAdapted, vec2(0.5)).r;
     // partial adaptation: bright scenes still read brighter than dark ones
-    float e = clamp(pow(uKey / max(La, 1e-4), uStrength), uMinE, uMaxE) * uComp;
+    float e = clamp(pow(uKey / max(La, 1e-4), uStrength), uMinE, uMaxE) * uComp * (1.0 + uFlash);
     if (!(e > 0.0)) e = 1.0;
     vec4 c = texture(tInput, vUv);
     // every frame passes through here before the blurs (focus, bloom): keep it finite, so a
@@ -71,7 +71,9 @@ const APPLY = /* glsl */ `
       rgb.r -= d * 0.7 * (1.0 - warm);
       // with the sun low, what is warm goes to gold (the blue in it is the model's, not the evening's);
       // what is cool (the sky overhead, the shade) is left alone
-      rgb.b *= 1.0 - 0.34 * uGold * smoothstep(0.02, 0.3, rb);
+      // (at daybreak only close to the sun: overhead and over the Gulf the morning keeps its rose and its blue)
+      float near = mix(1.0, smoothstep(0.5, 2.2, dot(rgb, vec3(0.2126, 0.7152, 0.0722))), uDawn * 0.85);
+      rgb.b *= 1.0 - 0.34 * uGold * near * smoothstep(0.02, 0.3, rb);
       // (and the glare around a low sun, and its path on the water, is yellow-gold, never rose or blue-white)
       float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
       float hot = uGold * smoothstep(1.2, 5.0, lum);
@@ -80,6 +82,18 @@ const APPLY = /* glsl */ `
       float disc = uGold * smoothstep(3.0, 14.0, lum);
       rgb = mix(rgb, lum * vec3(1.22, 0.9, 0.46), disc * 0.75);
       rgb = max(rgb, 0.0);
+    }
+    // a graduated filter for a low sun: the land needs the lens wide open, and the sky behind the dunes is a hundred times brighter.
+    // What is brighter than the land is brought down by its own brightness, never by its color, so it glows and does not burn out.
+    // (the disc itself stays far above everything)
+    if (uSoft > 0.0) {
+      float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722)), x = l / 0.2;
+      if (x > 1.0) {
+        float k = mix(1.0, 0.92 * pow(x, -0.43) + 0.08 * smoothstep(3.0, 1.0, x) + smoothstep(60.0, 200.0, x) * 0.3, uSoft);
+        rgb *= k; rgb = max(mix(vec3(l * k), rgb, 1.0 + 0.3 * uSoft * smoothstep(1.0, 5.0, x) * smoothstep(90.0, 40.0, x)), 0.0);
+        // (at daybreak: rose and violet where the sky is dim, gold toward the sun)
+        rgb *= mix(vec3(1.0), mix(vec3(0.96, 0.93, 1.18), vec3(1.06, 1.0, 0.78), smoothstep(2.0, 11.0, x)), uDawn * smoothstep(1.0, 2.0, x));
+      }
     }
     o = vec4(rgb, 1.0);
   }
@@ -106,7 +120,7 @@ export class ExposurePass extends Pass {
     this.adaptMat = mk(ADAPT, { tLum: { value: this.lum.texture }, tPrev: { value: null }, uDt: { value: 0 }, uLod: { value: 6 }, uReset: { value: 1 } });
     this.applyMat = mk(APPLY, {
       tInput: { value: null }, tAdapted: { value: null },
-      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uMagenta: { value: 0 }, uGold: { value: 0 },
+      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uMagenta: { value: 0 }, uGold: { value: 0 }, uSoft: { value: 0 }, uDawn: { value: 0 }, uFlash: { value: 0 },
     });
     this.uniforms = this.applyMat.uniforms;
   }

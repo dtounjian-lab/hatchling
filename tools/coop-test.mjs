@@ -116,9 +116,9 @@ if (only === 'all' || only === 'play') {
   await b.p.waitForFunction(() => window.game && game.state === 'title', { timeout: 90000 });
   await inRoom(b); await wait(1500);
   check('the host sees her partner arrive on the title screen', /is here/.test(await a.p.evaluate(() => document.getElementById('coopStatus').textContent)));
-  await a.p.click('#beginBtn'); await playing(a); await wait(1200);
+  await a.p.click('#beginBtn'); await a.p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); }); await playing(a); await wait(1200);
   await b.p.evaluate(() => { game.cycleSpecies(1); });
-  await b.p.click('#beginBtn'); await playing(b); await wait(1500);
+  await b.p.click('#beginBtn'); await b.p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); }); await playing(b); await wait(1500);
   check('both begin in the egg', (await a.p.evaluate(() => game.chapterIndex)) === 0 && (await b.p.evaluate(() => game.chapterIndex)) === 0);
   // A plays her whole life; B is carried along chapter by chapter
   const trace = [];

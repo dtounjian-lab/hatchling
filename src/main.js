@@ -62,6 +62,7 @@ import { Player } from './player/player.js';
 import { TURTLE_WET, loadTurtle, loadTurtleSpecies } from './player/turtleModel.js';
 import { CameraRig } from './player/cameraRig.js';
 import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
+import { Beginning } from './chapters/beginning.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
 
 const CHAPTERS = [Hatching, Run, Surf, Growing, Gathering, Mate, Journey, Nesting];
@@ -262,6 +263,7 @@ class Game {
     this.ui.setLoading(1);
     window.addEventListener('resize', () => this.onResize());
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext(); });
+    this.begins = new Beginning(this); // how her life begins: the hour and the weather
     this.bindUI();
     requestAnimationFrame((t) => this.loop(t));
     await wait(200);
@@ -416,7 +418,7 @@ class Game {
     this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length);
     document.getElementById('spPrev').onclick = () => { this.audio.init(); this.cycleSpecies(-1); };
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
-    document.getElementById('beginBtn').onclick = () => this.startGame(0, 0);
+    document.getElementById('beginBtn').onclick = () => this.begins.ask();
     const on = document.getElementById('carryBtn'), at = (params.has('nolock') && !params.has('carry')) || params.has('room') ? null : Game.remembered();
     if (on && at) { on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: `${CHAPTERS[at.ch].meta.num} · ${CHAPTERS[at.ch].meta.title}` })); on.onclick = () => this.carryOn(at); }
     document.getElementById('stuckBtn').onclick = () => this.unstick();
@@ -431,7 +433,7 @@ class Game {
     if (this.today) this.today.bindUI(); // [today] the card on the title screen
     this.showLineage();
     document.getElementById('lineageNew').onclick = () => { clearLineage(); this.lineage = null; this.showLineage(); };
-    nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { nameEl.blur(); this.startGame(0, 0); } });
+    nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { nameEl.blur(); e.stopPropagation(); this.begins.ask(); } });
     document.getElementById('resumeBtn').onclick = () => this.resume();
     document.getElementById('capture').onclick = () => this.resume();
     // (a room's link keeps its room: playing again is playing together again)
@@ -448,11 +450,12 @@ class Game {
       if (this.album && this.album.key(e)) return;
       // [/album]
       if (this.state === 'title') {
+        if (this.begins.key(e)) return;
         // (one press, one species: held down, the key repeats itself thirty times a second, and she hopped and changed without end)
         if (e.repeat) return;
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') { this.audio.init(); this.cycleSpecies(-1); }
         if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.audio.init(); this.cycleSpecies(1); }
-        if (e.code === 'Enter') this.startGame(0, 0);
+        if (e.code === 'Enter') { e.preventDefault(); this.begins.ask(); }
       } else if (this.state === 'play' && e.code === 'KeyP' && !e.repeat) {
         // P is the camera: photo mode (Esc pauses)
         // (not in the middle of a game: the other one plays on, and the round takes its own picture)
@@ -501,6 +504,7 @@ class Game {
       try { lives = (parseInt(localStorage.getItem('hatchling.lives') || '0', 10) || 0) + 1; localStorage.setItem('hatchling.lives', String(lives)); } catch (e) { /* storage unavailable */ }
       this.skySeed = (this.worldSeed ^ Math.imul(lives, 2654435761)) >>> 0;
     }
+    this.begins.setOut();
     this.player.displayScale = 1;
     this.tracks.clear();
     this.player.setSpecies(this.species);
@@ -612,7 +616,8 @@ class Game {
     this.chapter = new C(this);
     const m = C.meta;
     this.ui.setChapter(`${m.num.replace('Chapter ', '')}  ·  ${m.title}`);
-    this.mood = m.mood;
+    if (i > 2) this.begins.leave();
+    this.mood = i <= 2 ? this.begins.mood : m.mood;
     this.ui.prompt('');
     this.ui.hold(null);
     go(() => this.chapter.enter());
@@ -954,8 +959,8 @@ class Game {
     }
     const total = s.siblingsTotal || 12;
     const saved = Math.min(total, s.siblingsSaved || 0);
-    let lineage = `${saved} of her ${total} siblings reached the sea with her. The rest were taken by gulls and ghost crabs, or lured inland by porch lights.`;
-    if (s.rescued) lineage += " On the way home she freed a young Kemp's Ridley from a ghost net.";
+    let lineage = `${saved} of her ${total} siblings reached the sea with her. The rest were taken by gulls and ghost crabs${this.stats.lamps === false ? '' : ', or lured inland by porch lights'}`;
+    if (s.rescued) lineage += ". On the way home she freed a young Kemp's Ridley from a ghost net";
     this.ui.lineage(lineage);
     this.ui.fade(0, 1200);
   }
@@ -1102,7 +1107,7 @@ class Game {
     }
     const [mdx, mdy] = this.input.consumeMouse();
     if (this.state === 'title' || this.state === 'loading') {
-      this.updateTitle(dt);
+      this.updateTitle(dt); this.begins.titleUpdate();
       P.syncModel(dt);
     } else if (this.state === 'play') {
       this.stats.playTime += dt;
@@ -1126,6 +1131,7 @@ class Game {
     // [album] the field guide looks around a few times a second, and draws its plates while it is open
     if (this.album) this.album.update(dt);
     // [/album]
+    this.begins.update(dt);
     if (this.today) this.today.update(dt); // [today] the garden is part of the reef, in an outing or in a life
   }
 

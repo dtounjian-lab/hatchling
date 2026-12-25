@@ -12,6 +12,7 @@ export const U = {
   uRimColor: { value: new THREE.Color(0.2, 0.3, 0.45) },
   uUnderColor: { value: new THREE.Color(0.05, 0.3, 0.35) },
   uCamUnder: { value: 0 },
+  uRain: { value: 0 }, // rain on the sand and rings on the water, 0..1
   uWarm: { value: 0 }, // sunrise / sunset glow, 0..1
   uSkySun: { value: new THREE.Vector3(0.25, 1.0, 0.55).normalize() },
   // multi-pass rendering: which side of the sea surface transparent overlays draw on
