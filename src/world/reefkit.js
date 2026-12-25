@@ -19,6 +19,8 @@ export const REEF_U = {
   uTurtle: { value: [new THREE.Vector4(0, 1e4, 0, 0), new THREE.Vector4(0, 1e4, 0, 0)] },
   // the surge: xy = its direction on the seabed (the current runs along the coast, x), z = period in seconds, w = strength
   uSurge: { value: new THREE.Vector4(0.97, 0.24, 7.0, 1.0) },
+  // the hollow that glows when the light goes: x, z, how wide, how strongly (0 by day)
+  uGlow: { value: new THREE.Vector4(0, 1e4, 15, 0) },
 };
 
 // ---------------------------------------------------------------- shader pieces
@@ -34,9 +36,9 @@ attribute float aTile;
 uniform vec2 uGrid;
 varying float vCls;
 #endif
-// how much of its pigment a thing keeps (0 the usual, 1 and 2 duller, 3 brighter): the reds and blues of the
+// how much of its pigment a thing keeps (0 the usual, 1 and 2 duller, 3 brighter, 4 all of it): the reds and blues of the
 // kit are the ones water takes first
-float reefSat(float code){ return code < 0.5 ? 1.0 : code < 1.5 ? 0.62 : code < 2.5 ? 0.36 : 1.35; }
+float reefSat(float code){ return code < 0.5 ? 1.0 : code < 1.5 ? 0.62 : code < 2.5 ? 0.36 : code < 3.5 ? 1.35 : 1.95; }
 #ifdef REEF_KIT
 attribute vec4 aW; attribute vec3 aRoot; attribute float aH;
 varying vec3 vKit;
@@ -58,7 +60,11 @@ const VERT_BODY = /* glsl */ `
     vLayer = step(1.5, aInst.r);
     vTint = vec3(aInst.r - 2.0 * vLayer, aInst.gb);
     #ifdef REEF_KIT
-    { float sc = floor(aInst.g / 4.0); vTint.g = aInst.g - 4.0 * sc; vSat = reefSat(sc); }
+    { float sc = floor(aInst.g / 4.0); vTint.rg = vec2(aInst.r, aInst.g - 4.0 * sc); vLayer = 0.0; vSat = reefSat(sc); }
+    #endif
+    #ifdef REEF_ROCK
+    // (rock: how much lives on it, 0 to 4 quarters)
+    { float pc = floor(aInst.g / 4.0); vTint.g = aInst.g - 4.0 * pc; vSat = pc * 0.25; }
     #endif
     #ifdef REEF_CARD
     // a far stand-in: r, g and b also carry where it takes over and how dull it is, how much it sways, which picture it shows
@@ -147,6 +153,15 @@ const VERT_NORMAL_FIX = /* glsl */ `
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vTint; varying float vLayer; varying float vCut; varying float vSat;
+uniform vec4 uGlow;
+// living color that gives back its own light: every colony breathes a little, each in its own time
+vec3 reefGlow(vec3 c, vec3 p){
+  if (uGlow.w < 0.003) return vec3(0.0);
+  float k = uGlow.w * (1.0 - smoothstep(uGlow.z * 0.75, uGlow.z * 1.2, distance(p.xz, uGlow.xy)));
+  float m = max(max(c.r, c.g), max(c.b, 0.02));
+  vec3 q = c / m;
+  return q * q * smoothstep(0.06, 0.95, m) * k * (0.72 + 0.28 * sin(uTime * 0.7 + 6.0 * vnoise(p.xz * 0.45)));
+}
 #ifdef REEF_KIT
 varying vec3 vKit;
 uniform float uTexSize; uniform float uMute;
@@ -215,7 +230,7 @@ export function softMaterial(src, tier) {
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, 0.07, vObj.y);
       }`,
     // the azure vase is the one thing down here that fluoresces, and only faintly
-    fragEmissive: 'totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay);',
+    fragEmissive: 'totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay) + reefGlow(diffuseColor.rgb, vWPos) * (0.35 + 0.65 * vKit.x);',
   });
 }
 
@@ -287,6 +302,7 @@ export function coralMaterial(src, tier) {
         diffuseColor.rgb = mix(live, vec3(0.36, 0.37, 0.31) * (0.5 + 0.8 * l), dead * 0.6);
       }`,
     fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.82);',
+    fragEmissive: 'totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.75;',
   });
 }
 
@@ -308,7 +324,7 @@ export function rockMaterial(pbr, tier, pave = false) {
       ${FRAG_HEAD}
       varying vec2 vRk;
       uniform mediump sampler2DArray uRockCH; uniform mediump sampler2DArray uRockNA; uniform vec2 uRockS; uniform vec3 uSandCol;
-      vec3 gRkN = vec3(0.0); float gRkR = 0.9; float gRkAO = 1.0; float gRkSand = 0.0;
+      vec3 gRkN = vec3(0.0); float gRkR = 0.9; float gRkAO = 1.0; float gRkSand = 0.0; float gRkLive = 0.0;
       void rockTri(vec3 p, vec3 n, float layer, float sc, out vec4 ch, out vec4 na, out vec3 bump){
         vec3 w = pow(abs(n), vec3(5.0)); w /= (w.x + w.y + w.z + 1e-4);
         vec2 ux = p.zy * sc, uy = p.xz * sc, uz = p.xy * sc;
@@ -348,7 +364,18 @@ export function rockMaterial(pbr, tier, pave = false) {
         c = mix(c, c * vec3(0.5, 0.54, 0.34), turf * 0.8);
         float crust = smoothstep(0.58, 0.76, vnoise(vWPos.xz * 1.7 + vWPos.y * 2.1 + 9.0)) * (1.0 - turf) * lit;
         c = mix(c, vec3(0.44, 0.35, 0.39) * (0.65 + 0.6 * ch.a), crust * 0.5);
-        float shade = smoothstep(0.15, -0.5, nW.y);
+        if (vSat > 0.01) {
+          // living rock: crusts of sponge and coralline algae in patches, each patch one color
+          vec2 q = vWPos.xz + vWPos.y * vec2(0.83, -0.61);
+          vec2 w = q * 0.85 + 1.5 * vec2(vnoise(q * 1.1 + 7.0), vnoise(q * 1.1 + 31.0)) + 0.35 * vnoise(q * 4.3), wc = floor(w), wf = abs(fract(w) - 0.5);
+          float hue = hash12(wc + 3.7), size = hash12(wc * 1.7 + 9.1), rag = vnoise(q * 3.1 + 3.0) * 0.55 + vnoise(q * 9.0) * 0.45;
+          vec3 live = hue < 0.27 ? vec3(0.66, 0.24, 0.05) : hue < 0.42 ? vec3(0.44, 0.05, 0.06) : hue < 0.68 ? vec3(0.5, 0.2, 0.4) : hue < 0.84 ? vec3(0.66, 0.46, 0.07) : vec3(0.2, 0.2, 0.46);
+          // (ragged blots that thin out toward the edge of their patch, never a map of stripes)
+          float cov = smoothstep(0.02, 0.2, 0.44 - max(wf.x, wf.y) + (rag - 0.5) * 0.5 - 0.2 * step(size, 0.4) - 0.14 * smoothstep(0.4, 0.95, nW.y));
+          c = mix(c, live * (0.55 + 0.75 * ch.a) * (0.8 + 0.4 * m1), cov * vSat * lit * 0.88);
+          gRkLive = cov * vSat;
+        }
+        float shade = smoothstep(0.15, -0.5, nW.y) * (1.0 - 0.7 * vSat);
         c = mix(c, c * vec3(0.5, 0.4, 0.38), shade * 0.65);
         // pits and solution holes stay dark
         c *= mix(0.5, 1.0, smoothstep(0.08, 0.5, ch.a));
@@ -362,6 +389,7 @@ export function rockMaterial(pbr, tier, pave = false) {
         diffuseColor.rgb = c * vRk.x;
       }`,
     fragRoughness: 'roughnessFactor = mix(0.82 + 0.18 * gRkR, 0.96, gRkSand);',
+    fragEmissive: 'totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.35 * gRkLive;',
     fragNormal: /* glsl */ `
       {
         vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -615,6 +643,8 @@ export class CellGrid {
     const i = Math.min(this.nx - 1, Math.max(0, Math.floor((x - this.x0) / this.cell))), j = Math.min(this.nz - 1, Math.max(0, Math.floor((z - this.z0) / this.cell)));
     return j * this.nx + i;
   }
+  // cells whose life does not lie on the seabed (a wall in open water): how high it hangs
+  lift(x0, z0, x1, z1, y) { for (let z = z0; z <= z1 + this.cell; z += this.cell) for (let x = x0; x <= x1 + this.cell; x += this.cell) this.cy[this.idOf(Math.min(x, x1), Math.min(z, z1))] = y; }
   // camera may be null (then only distance counts)
   update(camPos, camera, range) {
     const c = this.cell, pad = c * 0.71 + 9;
@@ -835,6 +865,7 @@ export function cardMaterial(atlas, tier) {
         else c = mix(vec3(l), c, 0.78) * vTint;
         diffuseColor = vec4(c, 1.0);
       }`,
+    fragEmissive: 'totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.6;',
     fragNormal: /* glsl */ `
       {
         vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
