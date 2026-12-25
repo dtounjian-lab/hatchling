@@ -26,7 +26,7 @@ const shot = (q, n) => q.p.screenshot({ path: `${out}/${n}.jpg`, type: 'jpeg', q
 const key = async (q, ...ks) => { for (const k of ks) { await q.p.keyboard.press(k); await wait(90); } };
 const robot = (q, skill) => ev(q, (s) => { if (s != null) window.__skill = s; if (window.__r) return; let was = performance.now(); window.__r = setInterval(() => { const now = performance.now(), L = game.play; if (L.cur && L.cur.robot && L.phase === 'run') L.cur.robot((now - was) / 1000); was = now; }, 33); }, skill);
 const noRobot = (q) => ev(q, () => { clearInterval(window.__r); window.__r = 0; if (game.play.cur && game.play.cur.robotKeys) game.play.cur.robotKeys(false); });
-const st = (q) => ev(q, () => { const L = game.play, c = L.cur; return { phase: L.phase, st: c && c.st, ph: c && c.ph, mode: c && c.mode, sec: c && c.sec, holes: c && c.holes, over: c && c.over, card: L.cardUp ? L.endCard.querySelector('.pe-text').innerText.replace(/\s*\n\s*/g, ' / ') : '', errs: window.__errs || [] }; });
+const st = (q) => ev(q, () => { const L = game.play, c = L.cur; return { phase: L.phase, st: c && c.st, ph: c && c.ph, mode: c && c.mode, sec: c && c.sec, holes: c && c.holes, over: c && c.passed, card: L.cardUp ? L.endCard.querySelector('.pe-text').innerText.replace(/\s*\n\s*/g, ' / ') : '', errs: window.__errs || [] }; });
 const titled = async (q, name) => { await until(q, () => window.game && game.state === 'title', 120000); await ev(q, (n) => { const e = document.getElementById('turtleName'); e.value = n; e.dispatchEvent(new Event('input')); game.coop.rename(); }, name); };
 // stand her beside the spot, as if she had swum there
 const beside = (q, d = 1.5) => ev(q, (d) => { const c = game.play.cur, P = game.player, s = c.spot; P.placeAt(P.pos.clone().set(s.x, s.y + 1.5, s.z - (P.size * 0.62 + 0.45) - d), 0, 'swim'); game.rig.snap(P); }, d);
@@ -203,7 +203,7 @@ if (part === 'soak') {
   // the sea's own, opened over and over, each time with something else in it: does the page ever stand still?
   const b = await player('Christine'), N = +process.argv[4] || 40; let t = Date.now();
   for (let i = 0; i < N; i++) {
-    await ev(b, (i) => game.play[i ? 'propose' : 'fromTitle']('bottle', { m: 'sea', i: i % 10 }), i); await phase(b, 'run', 150000); await beside(b, 0.3); await sim(b, 'false', 5); await key(b, 'KeyE'); const ok = await until(b, () => game.play.cur.st === 'open', 9000); await sim(b, "c.st === 'end'", 60); const s = await st(b);
+    await ev(b, (i) => game.play[i ? 'propose' : 'fromTitle']('bottle', { m: 'sea', i: i % 10 }), i); await phase(b, 'run', 150000); await beside(b, 0.3); await wait(400); await key(b, 'KeyE'); const ok = await until(b, () => game.play.cur.st === 'open', 9000); await sim(b, "c.st === 'end'", 60); const s = await st(b);
     if (!ok || s.st !== 'end') check(`round ${i}`, false, JSON.stringify(s)); await over(b); if (i % 10 === 9) { console.log(`${i + 1} opened, ${((Date.now() - t) / 10000).toFixed(1)} s each`); t = Date.now(); }
   }
   check('nothing stood still, no errors', !b.errs.length, b.errs.join(' | ')); process.exit(failed ? 1 : 0);

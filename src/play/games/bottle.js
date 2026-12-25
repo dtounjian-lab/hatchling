@@ -87,7 +87,7 @@ export class Bottle {
     const { play, game: G, post } = this, P = play.P, m = Bottle.meta; let x = play.x;
     this.clear(); this.ownKeys = true; this.r = play.random(3);
     if (!x) { const w = post.waiting(); x = w ? { m: 'find', k: w.k } : { m: 'sea' }; }
-    this.letter = null; this.res = null; this.pic = null; this.said = 0; this.holes = 0; this.over = 0; this.was = 0; this.close = false; this.t0 = 0; this.sec = 0; this.k = 0; this.lostT = 0; this.digT = 0; this.u = 0; this.st = '';
+    this.letter = null; this.res = null; this.pic = null; this.said = 0; this.holes = 0; this.passed = 0; this.was = 0; this.close = false; this.t0 = 0; this.sec = 0; this.k = 0; this.lostT = 0; this.digT = 0; this.u = 0; this.st = '';
     if (x.m === 'find') { const b = post.bottle(x.k); if (b) { this.letter = b; this.t0 = post.tried(b.id); } else x = { m: 'sea', gone: true }; }
     this.mode = x.m === 'hide' ? 'hide' : 'find'; this.fromSea = x.m === 'sea';
     if (this.mode === 'hide') {
@@ -287,7 +287,7 @@ export class Bottle {
       if (A.ready) (up ? [0, 4, 7, 12].slice(0, k + 1) : [5, 0]).forEach((s, i) => A.pluck(A.now + i * 0.08, 392 * 2 ** (s / 12), 0.2));
     } else if (t <= 0) this.k = k;
     this.lostT -= dt; if (d > T.lost && this.lostT <= 0 && t > 4) { this.lostT = 12; play.say('Colder and colder', 'bad', 1300); }
-    if (d < T.over[0]) this.close = true; else if (d > T.over[1] && this.close) { this.close = false; this.over++; }
+    if (d < T.over[0]) this.close = true; else if (d > T.over[1] && this.close) { this.close = false; this.passed++; }
   }
   wink(dt) {
     // light on the neck of the bottle: now and then, for those who come near
@@ -382,7 +382,7 @@ export class Bottle {
   settle() {
     const { post, play, game: G } = this, L = this.letter;
     this.found = true;
-    if (this.fromSea) { this.res = { theirs: post.other() ? post.seaTime(post.other()) : null }; post.seaFound(this.sec); this.best = play.record('bottle', Math.round(this.sec), true); } else this.res = post.found(L, { sec: this.sec, over: this.over, holes: this.holes });
+    if (this.fromSea) { this.res = { theirs: post.other() ? post.seaTime(post.other()) : null }; post.seaFound(this.sec); this.best = play.record('bottle', Math.round(this.sec), true); } else this.res = post.found(L, { sec: this.sec, over: this.passed, holes: this.holes });
     // (what the card will show as found is given here already: a window closed in the middle of the letter loses nothing)
     this.prize = L.put === 'gift' ? L.item : L.put === 'ducks' ? 'duck' : undefined;
     if (this.prize) G.treasures.give(this.prize, { once: `${play.seed}.${play.n}`, quiet: true });
@@ -453,7 +453,6 @@ export class Bottle {
   finale() { if (this.st === 'end') return; this.st = 'end'; this.hud.gotIt('', ''); this.play.finish({ win: null }); }
 
   // ---------------------------------------------------------------- the card, and what can be done from it
-  over_() { return this.over === 0 ? '0' : String(this.over); }
   card() {
     const { play, post, hud } = this, who = post.other(), print = play.endCard.querySelector('.pe-print'), keys = [];
     if (this.pic) { print.style.backgroundImage = `url("${this.pic}")`; print.classList.add('has'); }
@@ -462,7 +461,7 @@ export class Bottle {
       hud.endKeys('<span class="c"><kbd>C</kbd>copy a line to send them</span>');
       return { title: 'It is in the sand', sub: `Whenever ${who || 'the other one'} opens the game, it is waiting`, cells: [[SHORT[this.chosen ?? 1], 'minutes, you say']], again: false };
     }
-    const L = this.letter, cells = [[clock(this.sec), 'to find it'], [this.holes, this.holes === 1 ? 'hole dug' : 'holes dug'], [this.over_(), this.over === 1 ? 'time over it' : 'times over it']];
+    const L = this.letter, cells = [[clock(this.sec), 'to find it'], [this.holes, this.holes === 1 ? 'hole dug' : 'holes dug'], [String(this.passed), this.passed === 1 ? 'time over it' : 'times over it']];
     if (this.fromSea) {
       const B = this.best || {}, O = this.res && this.res.theirs;
       return { title: `Found in ${clock(this.sec)}`, sub: B.fresh ? (B.was != null ? 'Your quickest yet' : 'The first of many') : `Your quickest is ${clock(B.best)}`, cells, find: this.prize, again: false, foot: O != null ? `${who} took ${clock(O)} today` : who ? `${who} has not found today's yet` : 'Another one washes in tomorrow' };
