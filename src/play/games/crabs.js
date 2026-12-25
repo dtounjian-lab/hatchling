@@ -282,7 +282,7 @@ export class CrabRun {
       this.door.at.copy(this.spots[0]).add(this.spots[1]).multiplyScalar(0.5); this.door.at.y += 1;
     }
     update(dt) {
-      if (this.playing) return; const G = this.play.game, P = G.player, W = this.way, cam = G.camera.position; let far = 1e9; for (let i = 0; i < W.pts.length; i += 12) far = Math.min(far, W.pts[i].distanceTo(cam)); const on = far < 75; if (W.group.visible !== on) W.show(on); if (on) W.update(dt, G.time % 1e4, G.time);
+      if (this.playing) return; const G = this.play.game, P = G.player, W = this.way, cam = G.camera.position; let far = 1e9; for (let i = 0; i < W.pts.length; i += 12) far = Math.min(far, W.pts[i].distanceTo(cam)); const on = far < 75; if (W.group.visible !== on) W.show(on); if (on) { W.update(dt, G.time % 1e4, G.time); W.group.visible = W.inSight(G); } // (not drawn while it is behind her or to the side)
       const d = this.spots[0].distanceTo(P.pos), near = d < 60; for (const c of this.crabs) c.node.visible = near; if (!near) return;
       // they hear her come: eyes up, then flat on the sand, then one eye again
       this.look.copy(P.headPos || P.pos); const v = P.vel.length(), scare = d < 9 && v > 5 ? 1 : 0; this.scareT = scare ? 1.6 : this.scareT - dt;

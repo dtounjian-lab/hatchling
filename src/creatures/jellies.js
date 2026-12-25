@@ -620,8 +620,8 @@ export class Jellies {
     this.addSwarm({ kind: 'nettle', count: 3, center: [20, -300], radius: 70, depth: [-9, -4], scale: [0.9, 1.4], seed: seed + 6 });
     this.addSwarm({ kind: 'nettle', count: 3, center: [-70, -600], radius: 60, depth: [-14, -5], scale: [0.9, 1.5], seed: seed + 7 });
     this.addSwarm({ kind: 'nettle', count: 3, center: [30, -860], radius: 80, depth: [-40, -8], scale: [1.0, 1.6], seed: seed + 8 });
-    // comb jellies in the shallows
-    this.addSwarm({ kind: 'comb', count: N(34), center: [14, -58], radius: 22, depth: [-4, -0.8], scale: [1.0, 1.8], seed: seed + 9 });
+    // comb jellies in the shallows, on both sides of her first way out
+    this.addSwarm({ kind: 'comb', count: N(34), center: [3, -44], radius: 21, depth: [-4, -0.8], scale: [1.0, 1.8], seed: seed + 9 });
     this.addSwarm({ kind: 'comb', count: N(30), center: [-60, -120], radius: 26, depth: [-7, -1], scale: [1.0, 1.8], seed: seed + 10 });
     // salp chains out in the blue
     this.addSwarm({ kind: 'salp', count: N(16), center: [10, -790], radius: 30, depth: [-16, -3], scale: [0.9, 1.5], seed: seed + 12 });
@@ -632,6 +632,8 @@ export class Jellies {
     // and in the dark of the escarpment, comb jellies and moon jellies carrying their own light
     this.addSwarm({ kind: 'comb', count: N(40), center: [-20, -1190], radius: 60, depth: [-150, -90], scale: [2.5, 5], glow: 0.8, far: 80, seed: seed + 16 });
     this.addSwarm({ kind: 'moon', count: N(46), center: [30, -1230], radius: 90, depth: [-160, -80], scale: [1.2, 3.2], glow: 0.55, seed: seed + 17 });
+    // a handful of moon jellies where the grass begins, beside her way and not in it
+    this.addSwarm({ kind: 'moon', count: Math.max(4, N(7)), center: [-8.5, -43], radius: 7.5, depth: [-2.6, -0.9], scale: [0.5, 0.9], seed: seed + 18 });
     return this;
   }
 

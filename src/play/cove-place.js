@@ -6,6 +6,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { M } from '../world/reefkit.js';
 import { addCollider } from '../world/colliders.js';
+import { inSight } from '../world/sight.js';
 import { clamp, lerp, smoothstep, mulberry32, noise2, fbm2, TAU } from '../core/util.js';
 import { COVE as C } from './tune.js';
 
@@ -259,10 +260,12 @@ export class CovePlace {
   }
 
   // me, her: Vector3 or null. True while there is anything to see
-  update(cam, me, my, her, hers) {
+  update(cam, me, my, her, hers, game = null) {
     const d = Math.hypot(cam.x - this.x, cam.z - this.z), on = d < C.seen - 8 && cam.y < 1;
     if (on !== this.on) { this.on = on; this.group.visible = on; }
     if (!on) return false;
+    // (behind her or to the side it is still there, only not drawn: two dozen draws less on her way past)
+    this.group.visible = !game || inSight(game, this.sphere, 6, 17);
     if (me) this.who[0].set(me.x, me.y, me.z, my); else this.who[0].y = -999;
     if (her) this.who[1].set(her.x, her.y, her.z, hers); else this.who[1].y = -999;
     return true;

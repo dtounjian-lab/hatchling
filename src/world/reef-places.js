@@ -190,6 +190,15 @@ export function placeRocks(K) {
       }
     }
   }
+  // the first of it: small low rocks in the grass, further apart the nearer to the beach, so that the reef comes to her a little
+  // at a time on her first swim (quiet: the fish are not told, or they would all look for homes elsewhere)
+  {
+    const f = (F.first = newForm(0, -46, { name: 'first', live: true, dens: 0, quiet: true })), r = mulberry32(seed * 23 + 87);
+    for (const [x, z, L, H] of [[4.6, -36.5, 2.2, 0.26], [-4.4, -40, 2.7, 0.3], [10.5, -41.5, 3.0, 0.34], [5.0, -45, 3.2, 0.36], [-10.5, -46.5, 3.2, 0.36], [-4.9, -50.5, 3.6, 0.42], [14.5, -50, 3.6, 0.4], [2.6 + 1.6, -53.5, 2.8, 0.32]]) {
+      const yaw = r() * 3.1, hx = Math.cos(yaw), hz = Math.sin(yaw);
+      slabAt(f, 2, x, z, hx, hz, hz, -hx, L, L * (0.68 + 0.2 * r()), H, tint(r, 3), 'reef', 0);
+    }
+  }
   // the pinnacle
   {
     const f = form('wall', { zone: 'gulf' }), P = PLACES.wall, g = wallGeo(seed * 0.37 % 7), s7 = seed * 0.37 % 7;
@@ -352,6 +361,19 @@ export function placeLife(K, F) {
       if (i % 2) { const [a, b] = on(r, s); onRock(r, 'sponge_barrel', a, b, 1.1, 0.7, { hero: true }); }
     });
     small(r, f, 24);
+  }
+  if (F.first) {
+    bright = 1.35;
+    const r = mulberry32(seed * 29 + 41), t = (kind, n) => ({ tint: LIVE[kind][n % LIVE[kind].length] }), HEAD = ['coral_brain_b', 'coral_star'];
+    F.first.rocks.forEach((q, i) => {
+      const k = lerp(0.55, 1, i / 7), p = (kind, s0, s1, rad, o = {}) => { const [a, b] = on(r, q); return onRock(r, kind, a, b, lerp(s0, s1, r()) * k, rad, o); };
+      patch(r, HEAD[i % 2], q.x + (r() - 0.5) * q.ex * 0.6, q.z + (r() - 0.5) * q.ez * 0.6, 2, 0.45 * k, 1.05 * k, 0.8, { lean: 0.5, first: true });
+      p('sea_fan_purple', 1.5, 2.1, 0.35, { yaw: faceWay(r), lean: 0.15, first: true, tint: LIVE.sea_fan_purple[[4, 0, 1, 4, 5, 0, 1, 4][i]] });
+      if (i % 2) p('sea_plume', 1.1, 1.8, 0.3, { ...t('sea_plume', i >> 1), lean: 0.15 }); else p('sea_whip_a', 1.2, 1.8, 0.3, { ...t('sea_whip_a', i >> 1), lean: 0.15 });
+      p('sponge_tube_yellow', 1.1, 1.7, 0.3, t('sponge_tube_yellow', i % 2));
+      p('sponge_encrusting_orange', 1.0, 1.6, 0.35, { ...t('sponge_encrusting_orange', i), lean: 0.9 });
+      if (i > 1) fry(r, q, i + 1, 0.55 + 0.3 * k);
+    });
   }
   if (F.wall) {
     bright = 2.5;

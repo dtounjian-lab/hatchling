@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { swimSolo, M } from '../creatures/sealife.js';
 import { std } from '../core/shared.js';
 import { addCollider } from '../world/colliders.js';
+import { inSight } from '../world/sight.js';
 import { part, weld, lathe, toyMaterial } from './treasures.js';
 import { clamp, damp, lerp, mulberry32, smoothstep } from '../core/util.js';
 import { CRABS as K } from './tune.js';
@@ -142,6 +143,12 @@ export class CrabWay {
   wake() { if (this.woke >= 0) return false; this.woke = 0; return true; }
   reset() { this.woke = -1; this.ajar = this.open = 0; }
   // (the current runs only while they play: a stream that does not push would be a lie)
+  // (four balls along the way hold all of it)
+  inSight(game) {
+    if (!this.balls) { const n = this.pts.length, q = 4; this.balls = Array.from({ length: q }, (_, i) => { const b = new THREE.Box3().setFromPoints(this.pts.slice(Math.floor((i * n) / q), Math.floor(((i + 1) * n) / q) + 1)); return b.getBoundingSphere(new THREE.Sphere()); }); }
+    for (const b of this.balls) if (inSight(game, b, 14)) return true;
+    return false;
+  }
   show(on, play = false) { this.group.visible = on; this.streaks.visible = play; }
 
   update(dt, t, time) {

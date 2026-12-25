@@ -330,7 +330,8 @@ export class FishSchools {
 
     // --- the shallows: pinfish over the grass, clouds of glass minnows under the surface, snook nosing into the current
     for (let i = 0; i < 3; i++) onBottom('pinfish', cnt(26), 'flat', -76, -38, 4.2, [0.35, 1.5]);
-    for (let i = 0; i < 2; i++) atDepth('sardine', cnt(70), -76, -30, 3.0, [-2.4, -0.7], { behaviour: 'swarm', visit: i ? SHORE : null });
+    // (the second cloud is the ribbon that goes before her on her first way out: reef-life.js)
+    for (let i = 0; i < 2; i++) atDepth('sardine', cnt(70), -76, -30, 3.0, [-2.4, -0.7], i ? { behaviour: 'ribbon', scale: 1.25 } : { behaviour: 'swarm', visit: null });
     for (let i = 0; i < grp(2); i++) onBottom('snook', 3, 'flat', -72, -36, 2.6, [0.4, 1.3], { face: Math.PI * 0.5 + (rnd() - 0.5) * 0.4 });
     for (let i = 0; i < grp(2); i++) onBottom('southern_stingray', 1, 'flat', -76, -30, 1, [0, 0], {}, 14);
 

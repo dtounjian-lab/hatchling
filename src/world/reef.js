@@ -258,6 +258,10 @@ const CORAL = {
 };
 const CORAL_SETS = [['coral_brain', 'coral_star'], ['coral_maze', 'coral_lettuce'], ['coral_brain_b', 'coral_fire'], ['coral_star', 'coral_pencil'], ['coral_brain', 'coral_maze'], ['coral_lettuce', 'coral_brain_b']];
 
+// A winding channel of clear sand through the grass, from the bar to the first fans: the way a hatchling takes on her first
+// swim, open enough that she sees where it goes. 0 in the channel, 1 out in the bed.
+export const channelX = (z) => 0.4 + 1.5 * Math.sin((z + 37) * 0.15);
+const channelAt = (x, z) => smoothstep(1.0, 2.5 + 0.5 * Math.sin(x * 0.9 + z * 0.7), Math.abs(x - channelX(z) + 0.35 * Math.sin(z * 0.9)));
 // Where seagrass grows: big soft-edged beds between about 1.5 and 7 deep, cut by bare sand channels.
 export function meadowAt(x, z) {
   // (grass starts seaward of the bar: nothing roots where the surf turns the sand over)
@@ -267,7 +271,7 @@ export function meadowAt(x, z) {
   const channel = smoothstep(0.86, 0.74, ridged2(x * 0.016 + 9.0, z * 0.021 + 2.0, 2));
   // the bar where the swell breaks stays bare
   const bar = 1 - 0.85 * Math.exp(-Math.pow((z + 32 + 4 * Math.sin(x * 0.05)) / 4.5, 2));
-  return band * beds * channel * bar * (1 - fansAt(x, z));
+  return band * beds * channel * bar * (1 - fansAt(x, z)) * channelAt(x, z);
 }
 
 export function createReef(scene) {
@@ -1021,7 +1025,7 @@ export function createReef(scene) {
     }
 
     for (const s of streams) s.build(group, grid, near);
-    reef.forms = forms.filter((F) => !F.gone && F.zone !== 'gulf').map((F) => ({ x: F.x, z: F.z, r: F.r, name: F.name || null, zone: F.zone || 'reef', mix: F.mix }));
+    reef.forms = forms.filter((F) => !F.gone && !F.quiet && F.zone !== 'gulf').map((F) => ({ x: F.x, z: F.z, r: F.r, name: F.name || null, zone: F.zone || 'reef', mix: F.mix }));
     reef.surface = surf;
     reef.rockY = rockY;
   }

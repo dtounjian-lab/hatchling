@@ -293,7 +293,7 @@ class CoveWorld {
       if (this.day !== this.was) { this.was = this.day; this.crabFrom(false); } }
     if (this.hand && !this.free) this.end();
     if (this.shot) this.develop(dt);
-    const d = p.dist(P.pos), here = p.update(G.camera.position, G.state === 'play' ? P.pos : null, P.size, o ? o.pos : null, o ? o.size || 2 : 2);
+    const d = p.dist(P.pos), here = p.update(G.camera.position, G.state === 'play' ? P.pos : null, P.size, o ? o.pos : null, o ? o.size || 2 : 2, G);
     for (const [k, w] of this.wait) { w.t += dt; if ((w.at += dt) > 25) this.wait.delete(k); } // (no answer: it never left the chest)
     if (this.asked && (this.asked.t = (this.asked.t || 0) + dt) > 4) this.asked = null;
     if (this.clock !== null && this.lent) this.clock += dt;

@@ -342,7 +342,42 @@ function mill(F, s) {
   };
 }
 
-export const BRAINS = { browse, sentinel, clean, parade, lurkers, mill };
+// ---------------------------------------------------------------- the ribbon
+// Glass minnows, a loose ribbon of them, a few lengths ahead of a hatchling on her first way out. It winds across her way in a
+// long eight and moves on as she does; when she stops it comes back toward her and waits, still turning. Every time it
+// doubles back the flash runs through it from the first fish to the last. Whoever takes no notice of it loses nothing.
+// With two of them out it goes before the one who is further. With no hatchling about it mills over the fans, where it lives.
+const LEAD = { from: -13, to: -94, home: [1, -66], ahead: 8.6, wait: 5.4, wide: 3.5, deep: 2.0, turn: 0.72 };
+function ribbon(F, s) {
+  const r = s.rnd, f = s.f, bl = s.bl, C = { x: LEAD.home[0], y: -3, z: LEAD.home[1], vx: 0, vz: 0 }, S = { ph: r() * TAU, rest: 0, half: 0, spread: 1 };
+  // each one's place: how far behind the first, how far beside the middle line (thin at both ends)
+  const at = new Float32Array(s.n * 3);
+  for (let i = 0; i < s.n; i++) { const u = (i + 0.5) / s.n, w = Math.sin(Math.PI * Math.pow(u, 0.7)) * 0.42 + 0.06, a = r() * TAU, d = Math.sqrt(r()) * w; at[i * 3] = u * 2.5 + (r() - 0.5) * 0.08; at[i * 3 + 1] = Math.cos(a) * d; at[i * 3 + 2] = Math.sin(a) * d * 0.7; }
+  return (dt, time) => {
+    let T = null;
+    for (const o of seen) if (o.on && o.size < 0.7 && o.z < 3 && o.z > LEAD.to - 6 && (!T || o.z < T.z)) T = o;
+    S.rest += ((T && T.spd > 0.9 ? 0 : 1) - S.rest) * Math.min(1, dt * 0.55);
+    let x = LEAD.home[0], z = LEAD.home[1], y;
+    if (T) { const go = clamp((T.z - 6) / -78, 0, 1); x = T.x + (1 + 2.2 * Math.sin(T.z * 0.09) - T.x) * (0.25 + 0.5 * go); z = clamp(T.z - lerp(LEAD.ahead + Math.min(2.4, T.spd * 0.6), LEAD.wait, S.rest), LEAD.to, LEAD.from); }
+    const g = F._top(C.x, C.z), hi = -0.75, lo = g + 0.9; y = T ? T.y + 0.15 : g + 2.4; y = lo > hi ? (lo + hi) / 2 : clamp(y, lo, hi);
+    // (a new life, or a jump to another chapter: it is there already, out of sight in the haze)
+    if ((x - C.x) ** 2 + (z - C.z) ** 2 > 45 * 45) { const dx = x - C.x, dy = y - C.y, dz = z - C.z; for (let o = 0; o < f.length; o += STRIDE) { f[o] += dx; f[o + 1] += dy; f[o + 2] += dz; } C.x = x; C.y = y; C.z = z; }
+    const most = T ? Math.max(4.2, T.spd * 1.35) : 1.2, k = Math.min(1, dt * 1.8);
+    C.vx += (clamp((x - C.x) * 1.3, -most, most) - C.vx) * k; C.vz += (clamp((z - C.z) * 1.3, -most, most) - C.vz) * k;
+    C.x += C.vx * dt; C.z += C.vz * dt; C.y += clamp(y - C.y, -1, 1) * Math.min(1, dt * 1.5);
+    S.ph += dt * LEAD.turn * (T ? 1 : 0.6);
+    const half = Math.floor((S.ph - Math.PI / 2) / Math.PI); if (half !== S.half) { S.half = half; F._wave(s, half % 2 ? 1 : -1, 0); }
+    const v = 3.4 + Math.hypot(C.vx, C.vz) * 1.5;
+    for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {
+      const p = S.ph - at[i * 3], c = Math.cos(p), c2 = Math.cos(2 * p), l = Math.hypot(LEAD.wide * c, LEAD.deep * c2) || 1, sx = -LEAD.deep * c2 / l, sz = LEAD.wide * c / l, q = at[i * 3 + 1] * (1 + 0.25 * Math.sin(time * 0.9 + p * 2));
+      go(f, o, C.x + LEAD.wide * Math.sin(p) + sx * q, C.y + 0.3 * Math.sin(p * 1.5 + 0.6) + at[i * 3 + 2], C.z + LEAD.deep * 0.5 * Math.sin(2 * p) + sz * q, v, bl);
+      shoulder(F, s, o, i, false);
+    }
+    finish(s);
+  };
+}
+
+export const BRAINS = { browse, sentinel, clean, parade, lurkers, mill, ribbon };
 
 // ---------------------------------------------------------------- who lives at the five places
 export function populateReefLife(F) {
