@@ -484,6 +484,7 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 .play-esc { position: absolute; right: 30px; bottom: 26px; font-size: 12.5px; color: rgba(255,255,255,0.72); opacity: 0; text-shadow: 0 1px 8px rgba(0,0,0,0.7); }
 .playing .play-esc { opacity: 1; } .play-esc b { display: inline-block; padding: 0 7px; margin-right: 3px; border-radius: 5px; font-weight: 500; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); }
 .play-intro em { display: block; margin-top: 12px; font-style: normal; font-size: 15px; color: #8ff0dc; }
+.play-bar { transition: opacity 0.3s; } .play-bar.away { opacity: 0; }
 .pb-side { --c: #fff; display: flex; align-items: center; gap: 11px; width: 270px; }
 .pb-side.a { justify-content: flex-end; }
 .pb-side.off { display: none; }

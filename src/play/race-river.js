@@ -158,7 +158,7 @@ export class RiverLook {
           float far = (0.34 + 0.66 * exp(-vD * 0.02) + 0.3 * vO) * vN * smoothstep(0.8, 3.5, vD), haze = smoothstep(12.0, 55.0, vD);
           // where she comes near a bank it lights up beside her, before she is through it
           float me = way == uMe.w ? smoothstep(9.0, 0.0, abs(vI.x - uMe.x)) * (sd < 0.0 ? uMe.y : uMe.z) : 0.0;
-          float a = (core * (0.3 + 0.75 * spark + 0.35 * haze) + halo * (0.55 + 0.6 * spark)) * vI.w * far * uK * (1.0 + me * 1.3 + way * 0.5);
+          float a = (core * (0.16 + 0.95 * spark + 0.24 * haze) + halo * (0.55 + 0.6 * spark)) * vI.w * far * uK * (1.0 + me * 1.3 + way * 0.5);
           if (vI.y > 1.5) {
             // the wall: brightest at its foot, streaks running along it, thinner close by, where it would be in the way
             float h = vI.y - 2.0, st = 0.5 + 0.5 * sin(vI.x * 0.9 - uT * 7.0 + h * 1.6 + 2.0 * sin(vI.x * 0.31 - uT * 1.7));
@@ -166,7 +166,7 @@ export class RiverLook {
           }
           vec3 c = mix(mix(vec3(0.42, 0.95, 0.88), vec3(1.0, 0.86, 0.52), way), vec3(1.0, 0.72, 0.42), me * 0.8);
           c = mix(c, mix(vec3(0.9, 1.0, 0.95), vec3(1.0, 0.92, 0.7), way), max(haze * 0.75, vO * 0.5) * (1.0 - me));
-          a = min(a * 0.8, 1.0); gl_FragColor = vec4(c * a, a * (0.12 + 0.5 * haze));
+          a = min(a * 0.62, 1.0); gl_FragColor = vec4(c * a, a * (0.12 + 0.5 * haze)); // (light in running water, not paint on a road)
         }`,
     }), 5);
   }

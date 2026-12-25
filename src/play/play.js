@@ -334,7 +334,7 @@ export class Play {
 
   showCard() {
     const E = this.endCard, c = this.guard('card', this.res) || { title: 'Good game' }, m = this.cur.constructor.meta, q = (s) => E.querySelector(s);
-    this.cardUp = true;
+    this.cardUp = true; this.bar.classList.add('away'); // (the card has the numbers)
     q('.eyebrow').textContent = m.name;
     q('h2').textContent = c.title;
     q('.pe-sub').textContent = c.sub || '';
@@ -350,7 +350,7 @@ export class Play {
   }
   // the other one has swum on from the card
   tellGone() { if (this.cardUp && this.otherGone && this.pair) this.endCard.querySelector('.pe-tally').textContent = `${this.name(1 - this.me)} swam on. R asks for one more`; }
-  hideCard() { this.cardUp = false; this.endCard.classList.remove('show'); }
+  hideCard() { this.cardUp = false; this.endCard.classList.remove('show'); this.bar.classList.remove('away'); }
 
   // A print of what is on the screen now, for the card and the scrapbook (taken right after the frame is drawn)
   snap(caption) { this.want = caption; }
