@@ -80,13 +80,13 @@ export class Florida {
   // where the sky stands when she goes in: the real hour by day, the end of that afternoon once it is dark there
   day(ms = this.now()) { return skyAt(ms).sunEl >= DAY_FROM ? ms : this.sunset(ms) - BEFORE_SUNSET * MIN; }
   // a swim by night: now, if it is night there and the moon stands well; otherwise the hour of the coming (or this) night when it does.
-  // Without a moon it is the last blue light after sunset, with the stars coming out: later than that there is nothing to see at all
+  // Without a moon worth the name it is ten in the evening, under the stars
   dark(ms = this.now()) {
     // (best of all over the Gulf, not too high: that is where she looks, and it lays a path on the water)
     const good = (t) => { const S = skyAt(t); return S.sunEl < NIGHT && S.moonEl > 7 ? 55 - Math.abs(S.moonEl - 24) - 45 * S.moon.z : 0; };
     if (good(ms) > 50) return ms;
     let set = this.sunset(ms); if (ms < set - 11 * HOUR) set = this.sunset(ms - 12 * HOUR); // (after midnight it is still last night)
-    let best = set + 38 * MIN, g = 0;
+    let best = set + 2.2 * HOUR, g = 0;
     for (let t = set + 1 * HOUR; t < set + 12 * HOUR; t += 10 * MIN) { const k = good(t); if (k > g + 0.5) { g = k; best = t; } }
     return best;
   }
@@ -115,7 +115,7 @@ export class Florida {
   set(seed) {
     const G = this.game, ms = this.night ? this.dark() : this.day(), w = this.w;
     G.skySeed = seed; G.skyClock.hold = false;
-    G.setTime(ms); G.runTime(ms + 3 * HOUR, this.night && skyAt(ms).sunEl > -12 ? 0.15 : 1); // (the blue hour is kept)
+    G.setTime(ms); G.runTime(ms + 3 * HOUR, 1);
     // (by night heaped cloud reads as cotton wool: the high kinds only)
     if (w) { const k = skyFor(w); G.setSky(this.night ? (w.cloud >= 38 ? 'veil' : 'clear') : k); } else G.setSky(this.night ? 'veil' : 'day');
     this.at = ms; G.atmos.nightSea = this.night;
