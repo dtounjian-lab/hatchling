@@ -43,7 +43,7 @@ export class Whale {
   get long() { return (2 * Math.sqrt(FROM * FROM - NEAR * NEAR)) / PACE + 9; }
   over(T, R) { return R.r ? T > R.r / 1000 + this.long + 14 || (this.gone > 2.5 && this.far > 84) : T > 75; }
   start(R, T) {
-    this.said = CALLS.filter((c) => c < T - 0.5).length; this.gone = 0; this.push.set(0, 0, 0); this.pv.set(0, 0, 0); this.yaw = null; this.k = 0; this.ph = 0; this.roll = 0; this.pitch = 0; this.bend = 0; this.v = PACE; this.key = 0; this.near = 1e9; this.far = 0; this.seenT = 0;
+    this.said = CALLS.filter((c) => c < T - 0.5).length; this.gone = 0; this.push.set(0, 0, 0); this.pv.set(0, 0, 0); this.yaw = null; this.k = 0; this.ph = 0; this.roll = 0; this.pitch = 0; this.bend = 0; this.v = PACE; this.key = 0; this.near = 1e9; this.far = 0; this.seenT = 0; this.xWas = 0;
     const r = mulberry32(R.s); this.dir = r() < 0.5 ? 1 : -1; this.lift = r(); this.off = (r() - 0.5) * 0.3;
   }
   stop() { this.mesh.visible = false; }
@@ -79,7 +79,9 @@ export class Whale {
     const m = this.mesh; m.position.copy(_a); m.rotation.set(-this.pitch, this.yaw, this.roll); m.visible = _a.distanceToSquared(G.camera.position) < 105 * 105;
     // the best second: she looks, and is looked at
     this.near = Math.min(this.near, near); this.far = near; _b.copy(_a).project(G.camera); const inside = _b.z < 1 && Math.abs(_b.x) < 0.7 && Math.abs(_b.y) < 0.8 && near < 58; this.seenT += inside ? dt : 0;
-    if (!this.M.told && inside && (looks > 0.75 && this.seenT > 1.5 || (this.seenT > 5 && (this.gone > 1.2 || u * d > 12)))) this.M.met('whale');
+    // (or she was near and in plain sight, and is about to slide out of the picture: that was it, then)
+    const x = Math.abs(_b.x), last = near < 40 && this.seenT > 1.2 && x > 0.54 && x > this.xWas; this.xWas = x;
+    if (!this.M.told && inside && (last || looks > 0.75 && this.seenT > 1.5 || (this.seenT > 5 && (this.gone > 1.2 || u * d > 12)))) this.M.met('whale');
   }
   // from here on her way is fixed: it leads past where they are now
   setOut(T, R) {

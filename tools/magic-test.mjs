@@ -50,7 +50,7 @@ if (part === 'look') {
 }
 
 if (part === 'logic') {
-  const b = await launch(+arg('w', 640), +arg('h', 400)), ids = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4].split(',') : ['dice', 'glow', 'manta', 'hold', 'stars', 'whale'];
+  const b = await launch(+arg('w', 640), +arg('h', 400)), ids = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4].split(',') : ['dice', 'glow', 'manta', 'hold', 'stars', 'whale', 'seen'];
   if (ids.includes('dice')) {
     const q = await open(b, `ch=8&nolock&mute&q=low&today=2026-12-25&florida=${SKY.noon}`); await atSea(q); await q.p.evaluate(tools);
     const r = await q.p.evaluate(() => {
@@ -92,7 +92,27 @@ if (part === 'logic') {
     });
     check('hold: it takes her along from wherever she looked', r.slice(0, 5).every((x) => x[0] && x[1] === 1), JSON.stringify(r)); check('hold: she turns away and is free', r[5][1] === 1 && r[5][3] === 0); check('hold: no errors', !q.errs.length, q.errs.join(' | ')); await q.p.close();
   }
-  for (const id of ids.filter((x) => x !== 'dice' && x !== 'hold')) {
+  // the whale from either side, for one who swims in circles and for one who turns to look: whoever had her before her eyes has met her,
+  // and nobody else has
+  if (ids.includes('seen')) {
+    const q = await open(b, `ch=8&nolock&mute&q=low&today=2026-12-25&magic=whale&florida=${SKY.noon}`); await atSea(q); await q.p.evaluate(tools);
+    const r = await q.p.evaluate(async () => {
+      hold(); const M = game.today.magic, A = M.acts.whale, P = game.player, c = V3(0, 0, 0), out = [];
+      for (const [s, way] of [[483704831, 'circle'], [551201400, 'circle'], [551201400, 'circle back'], [483704831, 'look'], [551201400, 'look']]) {
+        if (M.on) M.stop(); M.rec = null; M.t = 0; M.told = false; put(8, -7, -300, Math.PI); if (!begin()) { out.push({ s, way, none: true }); continue; }
+        M.rec.s = s; A.start(M.rec, M.T); key('KeyW', true); let seen = 0, run = 0, most = 0, close = 1e9;
+        while (M.on && M.T < 100) {
+          drive(1 / 30, () => { if (way === 'look' && A.mesh.visible && A.pos.distanceTo(P.pos) < 60) { P.aimYaw += Math.atan2(Math.sin(Math.atan2(A.pos.x - P.pos.x, A.pos.z - P.pos.z) - P.aimYaw), Math.cos(Math.atan2(A.pos.x - P.pos.x, A.pos.z - P.pos.z) - P.aimYaw)) * 0.04; key('KeyW', false); } else if (way !== 'look') P.aimYaw += way === 'circle' ? 0.004 : -0.004; P.aimPitch = -0.02; }, 1 / 30);
+          c.copy(A.pos).project(game.camera); const d = A.pos.distanceTo(P.pos), on = A.mesh.visible && c.z < 1 && Math.abs(c.x) < 0.9 && Math.abs(c.y) < 0.9 && d < 50; seen += on ? 1 / 30 : 0; run = on ? run + 1 / 30 : 0; most = Math.max(most, run); if (on) close = Math.min(close, d);
+        }
+        key('KeyW', false); out.push({ dir: A.dir, way, told: M.told, seen: +seen.toFixed(1), most: +most.toFixed(1), close: +close.toFixed(1), near: +A.near.toFixed(1) }); await new Promise((r) => setTimeout(r, 0));
+      }
+      return out;
+    });
+    for (const x of r) console.log('seen', JSON.stringify(x));
+    check('seen: whoever turns to look has met her, from either side', r.filter((x) => x.way === 'look').every((x) => x.told)); check('seen: two seconds of her in plain sight are enough, and without any she has not', r.every((x) => (x.most > 2 && x.close < 40 ? x.told : x.seen > 0 || !x.told))); check('seen: never nearer than twenty five', r.every((x) => x.near > 25)); check('seen: no errors', !q.errs.length, q.errs.join(' | ')); await q.p.close();
+  }
+  for (const id of ids.filter((x) => x !== 'dice' && x !== 'hold' && x !== 'seen')) {
     const night = id === 'glow' || id === 'stars', q = await open(b, `ch=8&nolock&mute&q=low&today=2026-12-25&magic=${id}&florida=${SKY[night ? 'geminids' : 'noon']}`); await atSea(q); await q.p.evaluate(tools);
     const r = await q.p.evaluate(async (id) => {
       hold(); if (id !== 'stars') put(8, -7, -300, Math.PI); const M = game.today.magic, I = game.renderer.info, o = {}; I.autoReset = false; const cost = () => { I.reset(); game.post.render(1 / 60); return [I.render.calls, I.render.triangles, I.programs.length, I.memory.geometries, I.memory.textures]; };
