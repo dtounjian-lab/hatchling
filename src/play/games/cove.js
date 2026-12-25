@@ -31,6 +31,7 @@ const CSS = `
 .cove-watch.on { opacity: 1; } .cove-watch b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--moon); margin-left: 7px; }
 .cove-flash { position: fixed; inset: 0; z-index: 40; background: #fffdf4; opacity: 0; pointer-events: none; transition: opacity 0.5s; }
 body.cove-shot #hud, body.cove-shot .today-tag { opacity: 0 !important; transition: none !important; }
+body.in-cove #hudObjective, body.in-cove #hudCompass, body.in-cove #tips, body.in-cove .today-list, body.in-cove .today-tag:not(.cove-tag) { opacity: 0 !important; transition: opacity 0.3s; }
 .today-tag.cove-tag { font-family: var(--display); font-size: 17px; color: #fff8e6; }
 .play-key i.cove-gap { display: inline-block; width: 22px; }`;
 const GAP = '<i class="cove-gap"></i>';
@@ -286,6 +287,8 @@ class CoveWorld {
     if (this.asked && (this.asked.t = (this.asked.t || 0) + dt) > 4) this.asked = null;
     if (this.clock !== null && this.lent) this.clock += dt;
     this.away = d < C.ring ? 0 : this.away + dt;
+    // (in here nothing is to be done today: the day's list, its compass and the little ones' names wait outside)
+    const home = d < C.ring + 2 && this.today.inOuting && !this.play.on; if (home !== this.quietIn) { this.quietIn = home; document.body.classList.toggle('in-cove', home); }
     if (!here) { if (this.shown) { this.shown = false; this.body.hidden(); this.tags.hide(); this.watch.classList.remove('on'); if (this.say_) { this.say_ = ''; this.play.keyHint(''); } } if (this.her && (this.her.t = (this.her.t || 0) + dt) > 1.6) this.her = null; return; }
     this.shown = true;
     // (the sand lies deeper here than the bed she swims over knows)
@@ -349,7 +352,7 @@ class CoveWorld {
 }
 
 export class Cove {
-  static meta = { id: 'cove', name: 'The cove', tab: 'The cove', short: 'Your own place, and what you found', soon: true, place: true, line: 'Put it where you like it', solo: 'Put it where you like it', keys: '<b>E</b> set it down' };
+  static meta = { id: 'cove', name: 'The cove', tab: 'The cove', short: 'Your own place, and what you found', place: true, line: 'Put it where you like it', solo: 'Put it where you like it', keys: '<b>E</b> set it down' };
   static World = CoveWorld;
   constructor(play) { this.play = play; }
   setup() {

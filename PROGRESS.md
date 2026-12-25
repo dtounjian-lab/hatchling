@@ -94,6 +94,10 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
   A crude player finds 13 of 15 under a minute: if "under a minute" always wins, raise `BOTTLE.from`. A room shares one chest, so a gift leaves it and comes back to it.
 - *That is not a hat* (`play/games/octopus.js`, `OCTOPUS`; `tools/octopus-test.mjs`): his wish can be worked out in 2.3 tries by somebody who reads signs and skin, 6 by guessing. Robots: 31.5 s alone, 17 to 55 s with two, 5 to 5.
 - *Are we there?* (`play/games/crabs.js`, `CRABS`; same test): 40 to 45 s alone, about 2 falls, 100 of 101 home before the tea is cold. Between two robots 12 to 4 in the last 16 rounds and 3 to 5 before: too few to say. `CRABS.tea` near 60 would make the clock bite.
+- *The cove* (`play/games/cove.js`, `play/cove-*.js`, `COVE`; `tools/cove-test.mjs`): a ring of stones at (-62, -104). E puts down anything out of the chest, whose it was stands beside it, B makes a postcard. Once a day a hermit crab walks off wearing one of
+  the things and hides; it stands still while you look at it. Forty things of many kinds: 45 draws, 168 thousand triangles (over the budget of 120, still 60 fps here). In the cove the day's list and the little ones' names step aside (`body.in-cove`).
+  Weak: sea fans look stippled from far, one can slip out between some stones.
+- High on 2026-12-25 with all of group 2 in (M5 Max, 1728 x 1000): bottle, octopus, crab, chapter 3 and the free sea 60.0 fps each, p99 16.8 ms, longest 17 ms, none late.
 - Found on the way: joining a chapter together pushed both turtles aside after a game had put them in their places, which gave one a head start in a first round (`Coop.onGoto`, fixed for every game).
 
 **Animals (2026-12-25, Devon: "more realistic, impressive animals, the ones we see most first"):**
@@ -396,6 +400,7 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- **Group 2 complete with the cove: deployed 2026-12-25 about 04:05** (bottle, octopus and crab about 03:50 as version `cf08cf3a`). Checked by `tools/ship.sh`.
 - **The animals: deployed 2026-12-25 about 02:55, version `aaee8238`, bundle `index-B4M5Osrz.js`, commit 0edf3bc.** The old whale, the big sweep and the finished schools went out before that as version `46cc269b`. Both checked by `tools/ship.sh`.
 - **Christine's fixes, riptides, first schools: deployed 2026-12-25 about 02:10, version `8d9fec6e`, bundle `index-B3HlyGK9.js`, commit 8f0618d.** `/` and `/room/health` 200, private paths 404, live still `index-fZxJQt2t.js`.
 - **Fun job, group 1 (four games for two): deployed 2026-12-24 about 22:15, version `30134c5b`, bundle `index-CfxGeLSS.js`.** `/` and
