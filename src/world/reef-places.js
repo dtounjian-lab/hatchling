@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mulberry32, fbm2, noise2, smoothstep, lerp } from '../core/util.js';
 import { M } from './reefkit.js';
 import { FRY } from './reef-fry.js';
+import { HIDE } from '../play/tune.js'; // (only numbers: where a game needs clear sand)
 
 export const PLACES = {
   fans: { x: 1, z: -70, r: 19 },
@@ -28,7 +29,7 @@ export const fansAt = (x, z) => 1 - smoothstep(0.75, 1.1, Math.hypot((x - PLACES
 // Living colors: [red, green, blue, how much of the kit's own pigment stays (see reefSat)]. Where little stays the
 // tint makes the color: gold and wine-red fans, lavender rope sponge, pink vases.
 const LIVE = {
-  sea_fan_purple: [[1.0, 0.26, 0.44, 3], [1.15, 0.62, 0.1, 3], [0.8, 0.09, 0.13, 3], [0.95, 0.2, 0.62, 3], [0.8, 0.52, 1.0, 3], [1.15, 0.95, 0.6, 3]],
+  sea_fan_purple: [[1.0, 0.26, 0.44, 3], [1.15, 0.62, 0.1, 3], [0.8, 0.09, 0.13, 3], [1.25, 0.4, 0.14, 3], [0.8, 0.52, 1.0, 3], [1.15, 0.95, 0.6, 3]],
   sea_plume: [[1.6, 1.3, 0.8, 2], [1.5, 0.95, 0.3, 2], [1.5, 0.55, 0.72, 2], [1.15, 0.88, 1.35, 3]],
   sea_whip_a: [[1.6, 0.55, 0.48, 2], [1.5, 0.3, 0.24, 2], [1.5, 1.1, 0.25, 2], [1.55, 0.6, 0.18, 2]],
   sea_whip_b: [[1.35, 1.0, 1.45, 3], [1.5, 0.4, 0.82, 2], [1.45, 1.0, 0.35, 2]],
@@ -49,7 +50,7 @@ const LIVE = {
   coral_pencil: [[0.58, 0.46, 0.09], [0.4, 0.5, 0.14]],
   coral_fire: [[0.62, 0.38, 0.06]],
   coral_elkhorn: [[0.5, 0.27, 0.07], [0.44, 0.24, 0.08]],
-  coral_staghorn: [[0.6, 0.38, 0.1], [0.5, 0.38, 0.17]],
+  coral_staghorn: [[0.5, 0.39, 0.19], [0.44, 0.4, 0.22]],
 };
 // what fluoresces in the hollow: greens, a red like embers, cyan and pink
 const FLUO = {
@@ -60,9 +61,11 @@ const SINK = { coral_brain: 0.3, coral_brain_b: 0.3, coral_maze: 0.2, coral_lett
 const FADE = { sea_fan_purple: 74, sea_plume: 74, sea_whip_a: 62, sea_whip_b: 58, sponge_barrel: 88, sponge_tube_yellow: 62, sponge_vase_azure: 58, sponge_rope_red: 58, sponge_encrusting_orange: 50, anemone_giant: 24, worms_tree: 12, worms_duster: 14, tunicate_cluster: 13 };
 const UP = new THREE.Vector3(0, 1, 0);
 // her own line across the reef, out and home (tools/shots/way.js)
-const wayX = (z) => 3 + 2 * smoothstep(-205, -250, z) - 1.5 * smoothstep(-300, -400, z);
+const wayX = (z) => 3 + 2 * smoothstep(-205, -250, z) - 1.5 * smoothstep(-300, -400, z) - 14 * smoothstep(-446, -500, z);
+// the spots of the garden game that have to stay clear sand
+const spotAt = (x, z) => { let d = 1e9; for (const L of [HIDE.sites, HIDE.beside]) for (let i = 0; i < L.length; i += 2) d = Math.min(d, Math.hypot(L[i] - x, L[i + 1] - z)); return d; };
 // taken: the hollow and the arch, and the ground of the garden by the hour, the tune and the plume field
-const busy = (x, z) => Math.hypot(x - PLACES.glow.x, z - PLACES.glow.z) < 13.5 || (Math.abs(z - PLACES.window.z) < 12 && Math.abs(x - PLACES.window.x) < 14) || Math.hypot(x + 12, z + 200) < 15 || Math.hypot(x + 23, z + 282) < 29 || Math.hypot(x - 35, z + 365) < 24;
+const busy = (x, z) => Math.hypot(x - PLACES.glow.x, z - PLACES.glow.z) < 13.5 || (Math.abs(z - PLACES.window.z) < 12 && Math.abs(x - PLACES.window.x) < 14) || Math.hypot(x + 12, z + 200) < 15 || Math.hypot(x + 23, z + 282) < 26 || Math.hypot(x - 35, z + 365) < 24;
 
 // ---------------------------------------------------------------- the pinnacle
 // A tower of old reef standing up out of the deep. How far its side is from its middle, by height (0 at the foot,
@@ -117,12 +120,12 @@ export function placeRocks(K) {
   }
   // the coral garden: heads and mounds stepping up on both sides of the lane through the first ledge
   {
-    const f = form('garden'), r = mulberry32(seed * 23 + 29);
-    for (const [x, z, L, H] of [[-5.6, -97, 6.5, 1.0], [-6.2, -104.5, 7.5, 2.0], [-6.4, -112.5, 7.5, 1.6], [-13.5, -100, 8, 1.5], [-13, -109.5, 8, 2.2], [9.6, -96, 7, 1.0], [10.4, -103.5, 7.5, 2.1], [10.6, -112, 8, 1.7], [17.8, -99, 8, 1.6], [18, -108, 8, 2.3], [25, -103, 8, 1.4], [-22, -104, 8, 1.3]]) {
+    const f = form('garden'), r = mulberry32(seed * 23 + 29); // (its south end keeps off the spots of the garden game: see spotAt)
+    for (const [x, z, L, H] of [[-5.6, -97, 6.5, 1.0], [-6.2, -104.5, 7.5, 2.0], [-10, -113, 6.4, 1.6], [-13.5, -100, 8, 1.5], [-13, -109.5, 8, 2.2], [9.6, -96, 7, 1.0], [10.4, -103.5, 7.5, 2.1], [17, -91.5, 7.5, 1.4], [17.8, -99, 8, 1.6], [18, -108, 8, 2.3], [25, -103, 8, 1.4], [-22, -104, 8, 1.3]]) {
       const yaw = r() * 3.1, hx = Math.cos(yaw), hz = Math.sin(yaw);
       slabAt(f, 1, x, z, hx, hz, hz, -hx, L, L * (0.72 + 0.2 * r()), H, tint(r, 3), 'reef', 1.8);
     }
-    for (const [x, z, s, q] of [[-5.4, -101, 3.4, 1.0], [9.4, -100, 3.6, 1.1], [-9.5, -106, 4.4, 1.0], [14, -106, 4.6, 1.05], [-6, -109, 3.0, 0.9], [10.2, -108.6, 3.2, 0.9]]) boulder(f, r, x, z, s, tint(r, 3), 'reef', { any: true, squash: q, sink: 0.2 });
+    for (const [x, z, s, q] of [[-5.4, -101, 3.4, 1.0], [9.4, -100, 3.6, 1.1], [-9.5, -106, 4.4, 1.0], [14, -106, 4.6, 1.05], [-6, -109, 3.0, 0.9], [7.4, -104.8, 2.8, 0.9]]) boulder(f, r, x, z, s, tint(r, 3), 'reef', { any: true, squash: q, sink: 0.2 });
   }
   // the hollow that glows: a ring of low rock round a floor of sand, open toward the way she comes and goes
   {
@@ -150,16 +153,38 @@ export function placeRocks(K) {
     for (const [x, z, L, H] of [[-8.5, 8.5, 7, 1.2], [8.2, 8.5, 6.5, 1.0], [-6.6, -8, 6, 1.1], [7.4, -9, 7, 1.1]]) { const yaw = r() * 3.1, hx = Math.cos(yaw), hz = Math.sin(yaw); slabAt(f, 1, P.x + x, P.z + z, hx, hz, hz, -hx, L, L * 0.74, H, tint(r, 3), 'reef', 1.9); }
     for (const [x, z, s] of [[-8.6, 3.6, 2.8], [9.2, -4.6, 3.2]]) boulder(f, r, P.x + x, P.z + z, s, tint(r, 3), 'reef', { any: true, squash: 0.85, sink: 0.3 });
   }
-  // the way: low islands left and right of the line she swims, one after the other from the garden to the weed line, and
-  // every few a lower one that she passes right over. She is never more than a few lengths from something in bloom
+  // the way: low islands from the garden to the weed line, so that she is never more than a few lengths from something in bloom
   {
     const f = (F.way = newForm(3, -270, { name: 'way', live: true, dens: 0 })), r = mulberry32(seed * 23 + 71);
-    for (let z = -121, i = 0; z > -424; z -= 3.7, i++) {
-      const side = [-1, 1, 0, 1, -1][i % 5], off = side ? side * (5.2 + 3.4 * r()) : (r() - 0.5) * 3.4, x = wayX(z) + off, L = side ? 4.2 + 2.6 * r() : 3.6 + 1.6 * r(), H = side ? 0.5 + 0.55 * r() : 0.34 + 0.16 * r(), yaw = r() * 3.1, zz = z + (r() - 0.5) * 1.6;
-      if (busy(x, zz) || K.rockY(x, zz) > surf(x, zz) + 0.2) continue;
-      const hx = Math.cos(yaw), hz = Math.sin(yaw);
-      slabAt(f, 2, x, zz, hx, hz, hz, -hx, L, L * (0.66 + 0.22 * r()), H, tint(r, 3), 'reef', 1.7);
-      const q = f.rocks[f.rocks.length - 1]; q.look = i; q.low = !side;
+    const isle = (x, z, L, H, i, low, patch) => {
+      const yaw = r() * 3.1, hx = Math.cos(yaw), hz = Math.sin(yaw);
+      slabAt(f, 2, x, z, hx, hz, hz, -hx, L, L * (0.66 + 0.22 * r()), H, tint(r, 3), 'reef', 1.7);
+      const q = f.rocks[f.rocks.length - 1]; q.look = i; q.low = low; q.patch = patch;
+    };
+    const free = (x, z) => !busy(x, z) && K.rockY(x, z) < surf(x, z) + 0.2;
+    let i = 0;
+    // in the garden game's patch they are small and stand in the widest gaps between its spots
+    const gaps = [];
+    for (let x = -6; x <= 13; x += 0.5) for (let z = -151; z <= -111; z += 0.5) { const d = spotAt(x, z); if (d > 2.15 && free(x, z)) gaps.push([d, x, z]); }
+    gaps.sort((a, b) => b[0] - a[0] || a[2] - b[2] || a[1] - b[1]);
+    for (const [d, x, z] of gaps) {
+      if (f.rocks.some((q) => Math.hypot(q.x - x, q.z - z) < 4.3)) continue;
+      isle(x, z, Math.min(4.4, 2 * (d - 0.95)), 0.3 + 0.16 * r(), i++, Math.abs(x - wayX(z)) < 2.5, true);
+    }
+    // beyond it all over the water she crosses on the way out, where she goes after her food (x -6 to 30, as the way log has it),
+    // so close that the next one is never ten units off; along the way home a low one now and then that she passes right over.
+    // Under the weed line it is deep and wide: there they are bigger
+    for (let z = -152, row = 0; z > -530; z -= z > -424 ? 7.2 : 8.5, row++) {
+      const deep = z < -424, gap = deep ? 11 : 9.6;
+      for (let c = row % 2 ? -1.5 : -2; c <= 2.5; c++) {
+        const L = (3.8 + 3 * r()) * (deep ? 1.3 : 1);
+        for (let t = 0; t < 10; t++) {
+          const x = (deep ? wayX(z) + 6 : 6) + c * gap + (r() - 0.5) * 4.4, zz = z + (r() - 0.5) * 3.6, low = Math.abs(x - wayX(zz)) < 2.8;
+          if (!free(x, zz) || f.rocks.some((q) => Math.hypot(q.x - x, q.z - zz) < L * 0.5 + q.ex)) continue;
+          isle(x, zz, low ? Math.min(L, 4.6) : L, low ? 0.34 + 0.16 * r() : 0.5 + 0.55 * r(), i, low, false); break;
+        }
+        i++;
+      }
     }
   }
   // the pinnacle
@@ -217,7 +242,7 @@ export function placeLife(K, F) {
   const small = (r, f, cnt) => {
     for (let i = 0; i < cnt; i++) {
       const q = pick(r, f.rocks), a = r() * 6.283, d = Math.sqrt(r()) * 0.9, x = q.x + Math.cos(a) * d * q.ex, z = q.z + Math.sin(a) * d * q.ez, k = r();
-      onRock(r, k < 0.35 ? 'worms_tree' : k < 0.6 ? 'worms_duster' : k < 0.78 ? 'tunicate_cluster' : 'anemone_giant', x, z, 1 + r() * 0.8, 0.12, { lean: 0.8 });
+      onRock(r, k < 0.35 ? 'worms_tree' : k < 0.6 ? 'worms_duster' : k < 0.9 ? 'tunicate_cluster' : 'anemone_giant', x, z, 1 + r() * 0.8, 0.12, { lean: 0.8 });
     }
     for (let i = 0; i < cnt * 0.8; i++) {
       const q = pick(r, f.rocks), a = r() * 6.283, d = 0.9 + r() * 0.35, x = q.x + Math.cos(a) * d * q.ex, z = q.z + Math.sin(a) * d * q.ez;
@@ -253,12 +278,12 @@ export function placeLife(K, F) {
     F.way.rocks.forEach((q, j) => {
       const i = q.look, k = i % 6, spot = () => on(r, q), p = (kind, s0, s1, rad, o = {}) => { const [a, b] = spot(); return onRock(r, kind, a, b, lerp(s0, s1, r()), rad, o); }, t = (kind, n) => ({ tint: LIVE[kind][n % LIVE[kind].length] });
       const [hk, ht] = HEAD[k], low = q.low ? 0.72 : 1;
-      patch(r, hk, q.x + (r() - 0.5) * q.ex * 0.7, q.z + (r() - 0.5) * q.ez * 0.7, 3, 0.45 * low, (1.1 + 0.4 * r()) * low, 1.05, { ...t(hk, ht), lean: 0.5, first: true });
-      for (let n = 0; n < (q.low ? 1 : 3); n++) p('sea_fan_purple', 1.2, 2.5, 0.4, { tint: FAN[(i + n * (n > 1 ? 3 : 0)) % 6], yaw: faceWay(r), lean: 0.2 });
+      patch(r, hk, q.x + (r() - 0.5) * q.ex * 0.7, q.z + (r() - 0.5) * q.ez * 0.7, q.patch ? 2 : 3, 0.45 * low, (1.1 + 0.4 * r()) * low, 1.05, { ...t(hk, ht), lean: 0.5, first: true });
+      for (let n = 0; n < (q.low ? 1 : q.patch ? 2 : 3); n++) p('sea_fan_purple', 1.2, 2.5, 0.4, { tint: FAN[(i + n * (n > 1 ? 3 : 0)) % 6], yaw: faceWay(r), lean: 0.2 });
       p('sponge_tube_yellow', 1.0 * low, 1.9 * low, 0.35, t('sponge_tube_yellow', k === 4 ? 2 : i % 2));
       p('sponge_rope_red', 0.8 * low, 1.4 * low, 0.35, t('sponge_rope_red', i % 4));
       p('sponge_vase_azure', 1.1, 1.9, 0.3, t('sponge_vase_azure', i % 3));
-      for (let n = 0; n < 2; n++) p('sponge_encrusting_orange', 1.1, 1.8, 0.4, { ...t('sponge_encrusting_orange', i + n * 2), lean: 0.9 });
+      for (let n = 0; n < (q.patch ? 1 : 2); n++) p('sponge_encrusting_orange', 1.1, 1.8, 0.4, { ...t('sponge_encrusting_orange', i + n * 2), lean: 0.9 });
       if (k % 2) p('sea_plume', 1.0 * low, 1.8 * low, 0.35, { ...t('sea_plume', i >> 1), lean: 0.2 }); else p('sea_whip_b', 1.2 * low, 2 * low, 0.3, { ...t('sea_whip_b', i >> 1), lean: 0.2 });
       if (k === 2 && !q.low) p('sponge_barrel', 0.6, 0.85, 0.6, t('sponge_barrel', i % 2));
       if (k === 0) p('anemone_giant', 1.2, 1.8, 0.3, { lean: 0.7 });
@@ -291,7 +316,7 @@ export function placeLife(K, F) {
       for (let k = 0; k < 4; k++) { const [a, b] = on(r, q), kind = pick(r, kinds), big = kind === 'coral_staghorn' ? 1.1 : 1.0; patch(r, kind, a, b, 3, 0.35, big, 0.85, { pal: FLUO[kind], lean: 0.55 }); }
       for (let k = 0; k < 4; k++) { const [a, b] = on(r, q); onRock(r, pick(r, ['sponge_vase_azure', 'sponge_tube_yellow', 'sponge_vase_azure', 'sea_whip_b']), a, b, lerp(1, 1.9, r()), 0.35, { hero: k === 0 }); }
       for (let k = 0; k < 2; k++) { const [a, b] = on(r, q); onRock(r, 'sea_fan_purple', a, b, lerp(1.2, 2, r()), 0.4, { yaw: faceWay(r), lean: 0.15 }); }
-      for (let k = 0; k < 2; k++) { const [a, b] = on(r, q); onRock(r, 'anemone_giant', a, b, lerp(1.2, 1.9, r()), 0.3, { lean: 0.7 }); }
+      { const [a, b] = on(r, q); onRock(r, 'anemone_giant', a, b, lerp(1.2, 1.9, r()), 0.3, { lean: 0.7 }); }
     });
     small(r, f, 60);
   }
@@ -300,7 +325,7 @@ export function placeLife(K, F) {
     bright = 1.7;
     const f = F.window, r = mulberry32(seed * 29 + 59), A = f.arch, q = {};
     // under the crown and down the inside of the legs: rope sponges and whips hanging, crusts of every color, cups
-    for (let i = 0; i < 74; i++) {
+    for (let i = 0; i < 60; i++) {
       const phi = lerp(0.2, Math.PI - 0.2, r()), dz = (r() - 0.5) * 2 * 1.75 * A.sz * 0.8;
       A.point(phi, 0, q);
       const l = Math.hypot(q.dx, q.dy) || 1; n.set(-q.dx / l, -q.dy / l, 0);
@@ -313,17 +338,17 @@ export function placeLife(K, F) {
       const phi = lerp(0.08, Math.PI - 0.08, r()), w = 0.06 + 0.8 * r() * r(), side = r() < 0.5 ? 1 : -1;
       A.point(phi, w, q);
       up.set(0, 0.5, side).normalize();
-      grow(r, pick(r, ['sea_fan_purple', 'sea_plume', 'sponge_tube_yellow', 'sponge_encrusting_orange', 'sponge_encrusting_orange', 'sea_whip_a', 'coral_lettuce', 'sponge_rope_red']), A.x + q.x * A.sx, A.y + q.y * A.sy, A.z + side * A.sz * 1.75, up, lerp(0.7, 1.4, r()), {});
+      grow(r, pick(r, ['sea_fan_purple', 'sea_fan_purple', 'sea_fan_purple', 'sea_fan_purple', 'sponge_tube_yellow', 'sponge_encrusting_orange', 'sponge_encrusting_orange', 'sponge_vase_azure', 'coral_lettuce', 'sponge_rope_red']), A.x + q.x * A.sx, A.y + q.y * A.sy, A.z + side * A.sz * 1.75, up, lerp(0.7, 1.4, r()), {});
     }
     // its roof
-    for (let i = 0; i < 46; i++) { const x = A.x + (r() - 0.5) * 17, z = A.z + (r() - 0.5) * 5.4; onRock(r, pick(r, ['sea_fan_purple', 'sea_fan_purple', 'sea_plume', 'sea_whip_a', 'coral_brain', 'coral_star', 'sponge_tube_yellow', 'sponge_barrel']), x, z, lerp(0.8, 1.7, r()), 0.4, { yaw: faceWay(r), lean: 0.2 }); }
+    for (let i = 0; i < 46; i++) { const x = A.x + (r() - 0.5) * 17, z = A.z + (r() - 0.5) * 5.4; onRock(r, pick(r, ['sea_fan_purple', 'sea_fan_purple', 'sea_fan_purple', 'sea_fan_purple', 'coral_brain', 'coral_star', 'sponge_vase_azure', 'sponge_tube_yellow', 'sponge_barrel']), x, z, lerp(0.8, 1.7, r()), 0.4, { yaw: faceWay(r), lean: 0.2 }); }
     f.rocks.forEach((s, i) => {
       if (!i) return;
-      const [x, z] = on(r, s); patch(r, pick(r, ['coral_brain', 'coral_star', 'coral_maze']), x, z, 4, 0.4, 1.2, 1.1, { lean: 0.6 });
-      for (let k = 0; k < 9; k++) { const [a, b] = on(r, s); onRock(r, pick(r, ['sea_fan_purple', 'sea_plume', 'sea_whip_a', 'sponge_tube_yellow', 'sponge_vase_azure', 'sponge_rope_red', 'coral_lettuce', 'sponge_encrusting_orange']), a, b, lerp(0.7, 1.7, r()), 0.4, { yaw: faceWay(r) }); }
+      const [x, z] = on(r, s); patch(r, pick(r, ['coral_brain', 'coral_star', 'coral_maze']), x, z, 3, 0.4, 1.2, 1.1, { lean: 0.6 });
+      for (let k = 0; k < 9; k++) { const [a, b] = on(r, s); onRock(r, pick(r, ['sea_fan_purple', 'sea_fan_purple', 'sea_plume', 'sponge_tube_yellow', 'sponge_vase_azure', 'sponge_rope_red', 'coral_lettuce', 'sponge_encrusting_orange']), a, b, lerp(0.7, 1.7, r()), 0.4, { yaw: faceWay(r) }); }
       if (i % 2) { const [a, b] = on(r, s); onRock(r, 'sponge_barrel', a, b, 1.1, 0.7, { hero: true }); }
     });
-    small(r, f, 36);
+    small(r, f, 24);
   }
   if (F.wall) {
     bright = 2.5;

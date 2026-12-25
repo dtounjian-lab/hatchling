@@ -345,9 +345,9 @@ export class FishSchools {
     for (let i = 0; i < grp(5); i++) onBottom('queen_angelfish', 2, 'ledge', -410, -100, 3.0, [0.5, 2.0], { roam: 8 }, 14);
     // --- the great schools of the reef. Never two in one place, always one not far ahead of her. (scale: full grown ones, as long as
     // the species gets. From behind a turtle the everyday size is a handful of specks)
-    onBottom('blue_tang', cnt(330), 'any', -330, -115, 10.5, [1.4, 6.5], { behaviour: 'river', visit: REEF, scale: 1.45 }, 40);
+    onBottom('blue_tang', cnt(240), 'any', -330, -115, 10.5, [1.4, 6.5], { behaviour: 'river', visit: REEF, scale: 1.45 }, 40);
     onBottom('french_grunt', cnt(350), 'any', -300, -100, 10.0, [1.2, 6.0], { behaviour: 'river', visit: REEF, scale: 1.5 }, 40);
-    onBottom('yellowtail_snapper', cnt(190), 'any', -400, -150, 11.5, [2.5, 9.5], { behaviour: 'river', visit: REEF, scale: 1.2 }, 40);
+    onBottom('yellowtail_snapper', cnt(140), 'any', -400, -150, 11.5, [2.5, 9.5], { behaviour: 'river', visit: REEF, scale: 1.2 }, 40);
     onBottom('lookdown', cnt(300), 'flat', -400, -130, 10.5, [1.4, 7.0], { behaviour: 'river', visit: REEF, scale: 1.3 }, 40);
     atDepth('sardine', cnt(520), -380, -180, 7.6, [-9, -2.5], { visit: REEF, scale: 2.1 });
     for (let i = 0; i < grp(3); i++) onBottom('barracuda', 1, 'any', -415, -300, 1, [3, 6], {}, 30);

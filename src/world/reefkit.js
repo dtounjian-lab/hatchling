@@ -81,9 +81,9 @@ const VERT_BODY = /* glsl */ `
     // far things shrink into the rock before their cell stops being drawn, so nothing pops
     float keep = 1.0 - smoothstep(fd * 0.8, fd, dCam);
     vCut = -1.0;
-    // a pair of detail levels trade places through a dissolve three units deep
-    if (mode > 0.5 && mode < 1.5) { keep = step(dCam, fd); vCut = (dCam - (fd - 3.0)) / 3.0; }
-    else if (mode > 1.5) { keep *= step(lodD, dCam); vCut = 1.0 - (dCam - lodD) / 3.0; }
+    // a pair of detail levels trade places through a dissolve two units deep, at the end of the three they share
+    if (mode > 0.5 && mode < 1.5) { keep = step(dCam, fd); vCut = (dCam - (fd - 2.0)) / 2.0; }
+    else if (mode > 1.5) { keep *= step(lodD + 1.0, dCam); vCut = 1.0 - (dCam - lodD - 1.0) / 2.0; }
     #ifdef REEF_PAVE
       keep = 1.0; // (a skin on the seabed is one instance at the origin: it has no distance of its own)
     #endif

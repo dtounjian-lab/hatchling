@@ -367,7 +367,7 @@ export function createReef(scene) {
 
     // ------------------------------------------------------------ rock
     const SKIRT = [0.9, 1.5, 1.6];
-    const slabs = [slabGeo(seed + 11, { skirt: SKIRT[0] }), slabGeo(seed + 37, { round: true, b: 0.85, pw: 2.1, skirt: SKIRT[1] }),
+    const slabs = [slabGeo(seed + 11, { skirt: SKIRT[0], n: 36 }), slabGeo(seed + 37, { round: true, b: 0.85, pw: 2.1, skirt: SKIRT[1], n: 36 }),
       slabGeo(seed + 71, { round: true, b: 0.85, pw: 2.0, skirt: SKIRT[2], n: 22 })]; // (the last: the low islands along her way, many and small)
     const slabTop = slabs.map((g) => bakeTop(g, 44));
     const arch = archGeo(seed + 51), archTop = bakeTop(arch, 56);
