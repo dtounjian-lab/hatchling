@@ -184,7 +184,7 @@ export const SWEEP = {
   // ---- the round
   time: 90, roof: -4.4, // seconds; nobody swims higher than this (the skiff's business is up there)
   nets: [[-11.5, 1.5], [7.5, -8.5], [5.5, 10]], stay: 30, move: 4.4, sign: 8, // where the hoop hangs (x, z), how long, seconds to haul it up, motor on and let it down, and how long before that the next place lights up
-  hoop: 2.5, netHigh: 4.2, reach: 2.7, zone: 10, // the hoop: how wide, how high over the sand, how near its middle counts as through. zone: nobody cuts within this of it
+  hoop: 2.5, netHigh: 4.2, reach: 3.1, zone: 10, // the hoop: how wide, how high over the sand, how near its middle counts as through. zone: nobody cuts within this of it
   // ---- the rubbish
   start: 22, every: 1.35, last: 80, // pieces lying about at the start, seconds from one new one to the next, and when the last one comes down
   low: 1.3, high: 4.2, fall: 3.2, // how high over the sand they hang, and how long one takes to sink there
@@ -194,7 +194,7 @@ export const SWEEP = {
   most: 10, first: 2.3, gap: 1.25, sag: 0.95, // the longest it gets, how far back the first piece hangs, how far apart they are, how low they hang
   slower: 0.02, lens: 0.055, dashRest: 2.4, dashLoad: 0.07, // for each piece: how much slower she is, how far the lens draws back, how much longer until the next dash
   // ---- the cut
-  safe: 2, reachCut: 1.15, reachKnot: 0.8, flat: 0.6, // pieces that cannot be cut off, how near a dash has to pass the line and the knot, and how much up and down counts
+  safe: 2, reachCut: 1.6, reachKnot: 0.8, flat: 0.6, // pieces that cannot be cut off, how near a dash has to pass the line and the knot, and how much up and down counts
   loose: 0.7, spill: [1.4, 3.6], tangle: 1.5, tangled: 0.28, // seconds nobody can touch what came loose, how far it tumbles, how long the one who hit the knot is wound up, and how fast she is then
   // ---- alone: where they live (x, z), when each first comes, seconds between two tries, of warning, how fast, for how long they chase (each at the start and at the end)
   trigger: { homes: [[-8, -13], [11.5, 4.5]], first: [9, 26], gap: [9, 4.5], warn: [1.25, 0.8], pace: [10, 13.5], tire: 3.2, carry: 6.2, boop: 2.1, sulk: 9, size: 1.25 },

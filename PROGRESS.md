@@ -400,7 +400,11 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
-- **Shark teeth: deployed 2026-12-25 about 04:20** (built by the Fable helper; `src/album/tooth.js`, `tools/shots/teeth.js`). Five kinds lofted from cross sections, serrations in the mesh, one shader for enamel, bourlette, porous root, cracks and mineral
+- **What a fresh tester with two windows found in group 2, and what was done (deployed 2026-12-25 about 05:00).** Would play again: whale, octopus, crab, bottle yes; sweep and cove maybe. Fixed: the cove put them down before the gate and nothing said so (now inside
+  it, E says "pick up the ..." beside a thing, the postcard is held up as a print and the other one gets one too); in the sweep anything that gets to the hoop, its rim or the net counts (`inNet`), cuts reach further (`reachCut` 1.15 to 1.6) and a dash that did nothing
+  says why; the freighter's list no longer shows in a game; labels never lie on each other or on the key hints; the whale says what its points were for; whoever hid a bottle hears the burp and reads how the bet went; the card counts all games as well as this one; "opened the
+  menu" is said to the other; nobody is pulled out of a round she is finishing alone unless the other asks twice. Not judged by the tester: speed, difficulty, sound.
+- **Shark teeth: deployed 2026-12-25 about 04:10** (built by the Fable helper; `src/album/tooth.js`, `tools/shots/teeth.js`). Five kinds lofted from cross sections, serrations in the mesh, one shader for enamel, bourlette, porous root, cracks and mineral
   colors, no textures. On the beach, in the sea, in the field guide and in the small pictures. In the sea they rock with their face to her, clear of the sand, and are tinted against the blue of the water. High: chapters 1, 6 and 8 at 60.0 fps, p99 16.8 ms,
   longest 17 ms; chapter 1 on Low 60.0. Weak: megalodon serrations coarser than real ones; from hatchling height a tooth seen from behind is mostly root.
 - **Group 2 complete with the cove: deployed 2026-12-25 about 04:05** (bottle, octopus and crab about 03:50 as version `cf08cf3a`). Checked by `tools/ship.sh`.

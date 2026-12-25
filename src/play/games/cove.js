@@ -30,6 +30,8 @@ const CSS = `
 .cove-watch { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); padding: 5px 16px; border-radius: 18px; background: rgba(4,26,36,0.42); color: #fff; font-size: 15px; white-space: nowrap; opacity: 0; transition: opacity 0.3s; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
 .cove-watch.on { opacity: 1; } .cove-watch b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--moon); margin-left: 7px; }
 .cove-flash { position: fixed; inset: 0; z-index: 40; background: #fffdf4; opacity: 0; pointer-events: none; transition: opacity 0.5s; }
+.cove-print { position: fixed; left: 50%; top: 46%; z-index: 41; width: min(560px, 62vw); padding: 12px 12px 0; background: #fffdf6; color: #24333a; font-family: var(--display); font-size: 19px; line-height: 46px; text-align: center; box-shadow: 0 24px 60px rgba(0,20,30,0.5); opacity: 0; transform: translate(-50%, -40%) rotate(-7deg) scale(0.86); transition: opacity 0.35s, transform 0.5s cubic-bezier(0.2, 1.3, 0.4, 1); pointer-events: none; }
+.cove-print.on { opacity: 1; transform: translate(-50%, -50%) rotate(-2.5deg); } .cove-print img { display: block; width: 100%; }
 body.cove-shot #hud, body.cove-shot .today-tag { opacity: 0 !important; transition: none !important; }
 body.in-cove #hudObjective, body.in-cove #hudCompass, body.in-cove #tips, body.in-cove .today-list, body.in-cove .today-tag:not(.cove-tag) { opacity: 0 !important; transition: opacity 0.3s; }
 .today-tag.cove-tag { font-family: var(--display); font-size: 17px; color: #fff8e6; }
@@ -48,7 +50,7 @@ class CoveWorld {
     this.eyeMe = { pos: null, fwd: V() }; this.eyeHer = { pos: null, fwd: V() }; this.eyes = []; this.lens = { pos: V(), look: V(), fov: 56, follow: 7, lambda: 5 };
     if (!document.getElementById('cove-css')) { const s = document.createElement('style'); s.id = 'cove-css'; s.textContent = CSS; document.head.append(s); }
     const el = (c, box) => { const d = document.createElement('div'); d.className = c; box.append(d); return d; };
-    this.watch = el('cove-watch', document.getElementById('hud') || document.body); this.flash = el('cove-flash', document.body);
+    this.watch = el('cove-watch', document.getElementById('hud') || document.body); this.flash = el('cove-flash', document.body); this.print = el('cove-print', document.body); this.print.innerHTML = '<img alt=""><span></span>';
     G.home.on('cove.', (k, v, mine) => this.told_(k, v, mine)); G.home.on('find.', (k, v, mine) => this.short(k, v, mine));
     // (the wire between the two windows carries any word; this one is ours)
     const N = G.net, was = N.on.ev; N.on.ev = (kind, d, from) => { if (kind === 'cv') this.heard(d); else if (was) was(kind, d, from); };
@@ -254,6 +256,7 @@ class CoveWorld {
   // ---------------------------------------------------------------- the other window
   heard(d) {
     if (!d) return;
+    if (d.k === 'shot') { if (this.free && this.place.dist(this.game.player.pos) < C.ring + 2) { this.picture(); this.sound('shutter'); this.game.ui.toast(`${this.nameHer()} took a postcard. One for you too, G opens the scrapbook`, 'gold', true); } return; }
     if (d.k === 'h') { if (!d.i) this.her = null; else if (fin(d.x, d.z)) { const q = this.her || (this.her = { x: d.x, z: d.z, rise: 0 }); if (q.id !== d.i) { q.id = d.i; q.rise = 0; } q.tx = d.x; q.tz = d.z; q.t = 0; } } else if (d.k === 'c' && Array.isArray(d.d) && fin(...d.d)) {
       const [s, x, z, yaw, runs] = d.d, M = this.mind, w = this.word && Math.hypot(this.word.x - x, this.word.z - z) < 4 ? this.word : null, n = performance.now(); if (this.game.net.isHost || !STATES[s]) return;
       const el = w ? clamp((n - w.n) / 1000, 0.05, 0.5) : 1; this.word = { x, z, yaw, n, vx: w && el < 0.4 ? (x - w.x) / el : 0, vz: w && el < 0.4 ? (z - w.z) / el : 0 }; this.crabT = 0; M.runs = runs; if (M.st === 'gone' || Math.hypot(M.pos.x - x, M.pos.z - z) > 6) M.pos.set(x, this.place.floorY(x, z), z);
@@ -268,12 +271,17 @@ class CoveWorld {
     L.pos.set(g.x, p.y + 4.7, g.z); L.look.set(p.x - p.out.x * 1.6, p.y + 1.1, p.z - p.out.z * 1.6); L.fov = 60; G.player.control = false; this.auto = G.player.auto; G.player.auto = NONE;
     G.rig.override = L; G.rig.blend = 1; G.rig.pos.copy(L.pos); G.rig.look.copy(L.look); G.rig.fov = 60; document.body.classList.add('cove-shot'); this.play.keyHint('');
   }
+  // the print, held up for a moment. (The other one gets the same moment as she saw it: a postcard belongs to both)
+  picture() {
+    const o = this.partner, G = this.game, cap = `The cove, ${dateLabel(this.day_())}${o ? `. ${G.turtleName} and ${o.name}` : ''}`;
+    this.play.snap(cap, (url) => { const E = this.print; E.firstChild.src = url; E.lastChild.textContent = cap; setTimeout(() => E.classList.add('on'), 500); clearTimeout(this.printT); this.printT = setTimeout(() => E.classList.remove('on'), 3600); });
+  }
   develop(dt) {
     const S = this.shot, G = this.game, P = G.player; S.t += dt; G.rig.blend = 1;
-    if (!S.taken && S.t > 0.35) { S.taken = true; const o = this.partner; this.play.snap(`The cove, ${dateLabel(this.day_())}${o ? `. ${G.turtleName} and ${o.name}` : ''}`); }
+    if (!S.taken && S.t > 0.35) { S.taken = true; const o = this.partner; this.picture(); if (this.today.inRoom && o) G.net.event('cv', { k: 'shot' }); }
     if (S.t > 0.5 && !S.lit) { S.lit = true; this.flash.style.transition = 'none'; this.flash.style.opacity = 0.75; void this.flash.offsetWidth; this.flash.style.transition = 'opacity 0.6s'; this.flash.style.opacity = 0; this.sound('shutter'); }
     if (S.t < 1.15 && this.today.inOuting && !this.play.on) return;
-    this.shot = null; document.body.classList.remove('cove-shot'); if (G.rig.override === this.lens) G.rig.override = null; this.lens.fov = 56; P.auto = this.auto; if (this.today.inOuting) { P.control = true; G.rig.blend = 0; G.rig.snap(P); G.ui.toast('A postcard for the scrapbook', 'gold', true); }
+    this.shot = null; document.body.classList.remove('cove-shot'); if (G.rig.override === this.lens) G.rig.override = null; this.lens.fov = 56; P.auto = this.auto; if (this.today.inOuting) { P.control = true; G.rig.blend = 0; G.rig.snap(P); G.ui.toast('A postcard for the scrapbook. G opens it', 'gold', true); }
   }
 
   // ---------------------------------------------------------------- every frame, wherever she is
@@ -297,7 +305,7 @@ class CoveWorld {
     const free = this.free && !this.shot, inside = d < C.floor + 1.4 && P.pos.y < p.y + 6.2 && P.pos.y < -0.9;
     if (free && inside && !held) {
       if (this.inT === undefined || this.outT > 45 || (this.lent && this.told !== this.lent)) this.welcome(); this.outT = 0; this.inT = 1;
-      if (P.control && !this.play.near) { const n = this.chest().length; this.hint(n || this.items.size ? `<b>E</b> ${n ? 'put something down' : 'move things'}${GAP}<b>B</b> postcard` : '<b>B</b> postcard'); if (G.input.tap('KeyE') && (n || this.items.size)) this.begin(); else if (G.input.tap('KeyB')) this.postcard(); }
+      if (P.control && !this.play.near) { const n = this.chest().length; const on = this.closeTo ? low(this.T.def(this.closeTo.i).name) : ''; this.hint(n || this.items.size ? `<b>E</b> ${on ? `pick up the ${on}` : n ? 'put something down' : 'move things'}${GAP}<b>B</b> postcard` : '<b>B</b> postcard'); if (G.input.tap('KeyE') && (n || this.items.size)) { const c = this.closeTo; this.begin(); if (c && this.items.has(c.k)) { this.hand.x = c.x; this.hand.z = c.z; this.takeUp(c.k); } } else if (G.input.tap('KeyB')) this.postcard(); }
     } else { this.outT = (this.outT ?? 99) + dt; if (this.say_ && !this.hand && !held) { this.say_ = ''; if (!this.play.near && !this.play.on) this.play.keyHint(''); } }
     this.crab(dt); if (this.today.inOuting && !this.play.on) this.touch();
     this.draw(dt); this.words(d, free);
@@ -334,7 +342,7 @@ class CoveWorld {
     const T = this.tags, cam = this.game.camera, P = this.game.player, H = this.hand, p = this.place; T.begin();
     const over = (v, a = 1) => { const x = p.x + v.x, z = p.z + v.z; T.show(0, _a.set(x, p.floorY(x, z) + this.things.high(v.i) + 0.28, z), esc(this.owner(v)), cam, a); };
     if (H) { if (H.point && this.items.has(H.point)) over(this.items.get(H.point)); else if (H.id) { const x = p.x + H.x, z = p.z + H.z; T.show(1, _a.set(x, p.floorY(x, z) + C.hang + this.things.high(H.id) + 0.25, z), esc(this.T.def(H.id).name), cam, 0.92); } } else if (free && d < C.ring + 2) {
-      let b = null, bs = C.close; P.aimDir(_b); for (const [k, v] of this.items) { if (k === this.lent) continue; _a.set(p.x + v.x, p.y + 0.4, p.z + v.z).sub(P.mouth); const l = _a.length(), s = l * (1.7 - 0.7 * (_a.dot(_b) / Math.max(l, 0.1))); if (s < bs) { bs = s; b = v; } } if (b) over(b, smoothstep(C.close, C.close - 1.2, bs));
+      let b = null, bs = C.close, bk = null; P.aimDir(_b); for (const [k, v] of this.items) { if (k === this.lent) continue; _a.set(p.x + v.x, p.y + 0.4, p.z + v.z).sub(P.mouth); const l = _a.length(), s = l * (1.7 - 0.7 * (_a.dot(_b) / Math.max(l, 0.1))); if (s < bs) { bs = s; b = v; bk = k; } } this.closeTo = b ? { k: bk, i: b.i, x: b.x, z: b.z } : null; if (b) over(b, smoothstep(C.close, C.close - 1.2, bs));
     }
     if (this.her && this.partner) { const q = this.her, x = p.x + q.x, z = p.z + q.z; T.show(2, _a.set(x, p.floorY(x, z) + C.hang + 1.25, z), esc(this.nameHer()), cam, 0.8); }
     T.end();
@@ -357,7 +365,8 @@ export class Cove {
   constructor(play) { this.play = play; }
   setup() {
     const L = this.play, W = L.worlds.cove; this.done = false; if (!W) return;
-    L.P.placeAt(W.place.gate(C.from, L.pair ? (L.me ? 1.7 : -1.7) : 0, V()), C.gap + Math.PI, 'swim'); W.arrive();
+    // (inside, with the gate behind them: put down before it, two testers never knew it was the cove)
+    L.P.placeAt(W.place.gate(C.ring - 8, L.pair ? (L.me ? 1.7 : -1.7) : 0, V()), C.gap + Math.PI, 'swim'); W.arrive();
   }
   // nothing to count down to: back to the free sea in the first frame, only somewhere else
   update() {

@@ -572,7 +572,7 @@ class Game {
 
   pause() {
     if (this.state !== 'play') return;
-    this.paused = true;
+    this.paused = true; this.play && this.play.menu && this.play.menu(true);
     this.ui.pause(true);
     this.audio.ctx && this.audio.ctx.suspend();
   }
@@ -581,7 +581,7 @@ class Game {
     this.unpause();
   }
   unpause() {
-    this.paused = false;
+    this.paused = false; this.play && this.play.menu && this.play.menu(false);
     this.ui.pause(false);
     this.ui.capture(false);
     this.audio.resume();
