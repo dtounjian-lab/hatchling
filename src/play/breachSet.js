@@ -88,6 +88,12 @@ function pelicanGeo() {
     const ring = new THREE.SphereGeometry(0.0155, 10, 8); ring.scale(0.6, 1, 1); ring.translate(0.0525 * s, 0.026, 0.067); eyes.push(tint(ring, 0xe9dcae));
     const pupil = new THREE.SphereGeometry(0.0095, 8, 6); pupil.scale(0.6, 1, 1); pupil.translate(0.0585 * s, 0.026, 0.068); eyes.push(tint(pupil, 0x050505));
   }
+  // the lids, drawn down over the eyes when a bird sleeps or blinks: bare skin, and the dark line where they meet
+  const lids = [];
+  for (const s of [-1, 1]) {
+    const lid = new THREE.SphereGeometry(0.0215, 12, 9); lid.scale(0.72, 1, 1.12); lid.translate(0.0515 * s, 0.026, 0.067); lids.push(tint(lid, 0xd8c79c));
+    const seam = new THREE.TorusGeometry(0.0178, 0.0046, 6, 16, Math.PI); seam.rotateZ(Math.PI); seam.scale(1.1, 0.5, 1); seam.rotateY(Math.PI / 2 * s); seam.translate(0.0665 * s, 0.0265, 0.067); lids.push(tint(seam, 0x1a100c));
+  }
   // the lower bill and the bag of skin under it, one unit deep: scaled down flat when shut
   const jaw = loft([[-0.012, 0.04, 0.03, 0.02], [-0.03, 0.1, 0.034, 0.04], [-0.042, 0.2, 0.033, 0.052], [-0.034, 0.32, 0.026, 0.036], [-0.022, 0.45, 0.019, 0.016], [-0.016, 0.575, 0.011, 0.006]], 10, 3, (u, up, o) => mix(o, C.pouch, C.bill, smoothstep(0.2, 0.9, up) * 0.8 + smoothstep(0.8, 1, u) * 0.3));
   // a wing held open: the long hand with its separate quills, silver over the arm
@@ -105,8 +111,8 @@ function pelicanGeo() {
     }
     return geo(pos, col, idx);
   };
-  const head = flat([skull, bill, ...eyes]); head.scale(1.2, 1.2, 1.0); jaw.scale(1.25, 1.15, 1.0);
-  return { body: flat([body, neck, wing(1), wing(-1), ...legs]), head, jaw, openR: open(1), openL: open(-1) };
+  const head = flat([skull, bill, ...eyes]), lid = flat(lids); head.scale(1.2, 1.2, 1.0); lid.scale(1.2, 1.2, 1.0); jaw.scale(1.25, 1.15, 1.0);
+  return { body: flat([body, neck, wing(1), wing(-1), ...legs]), head, lid, jaw, openR: open(1), openL: open(-1) };
 }
 
 // Feathers: soft streaks along the bird, and never a shine but in the eye
@@ -202,7 +208,7 @@ export class BreachSet {
     this.marker.position.copy(this.mk);
     // ---- the birds
     const g = pelicanGeo(), fm = featherMat(), inst = (ge) => { const m = new THREE.InstancedMesh(ge, fm, 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return add(m); };
-    this.part = { body: inst(g.body), head: inst(g.head), jaw: inst(g.jaw), openL: inst(g.openL), openR: inst(g.openR) };
+    this.part = { body: inst(g.body), head: inst(g.head), lid: inst(g.lid), jaw: inst(g.jaw), openL: inst(g.openL), openR: inst(g.openR) };
     this.birds = this.tops.map((t, i) => ({ i, top: t, size: [2.0, 2.2, 1.95][i], yaw: 0, face: [0.32, 0.05, -0.3][i], hy: 0, hp: 0.5, jaw: 0, bag: 0, lean: 0, roll: 0, flap: 0, hop: 0, mood: 'watch', t: 0, ph: i * 2.1, gulp: 0 }));
     // ---- the boards
     const bg = new THREE.BoxGeometry(1.2, 1.2, 0.07), uv = bg.attributes.uv, nz = bg.attributes.normal, side = new Float32Array(uv.count);
@@ -301,10 +307,11 @@ export class BreachSet {
   }
 
   // ---------------------------------------------------------------- the mullet: from the sea, over the crossing point, to the watcher's head
-  // who: the turtle whose head it is meant for if it misses. cross: seconds from the jump to the crossing point
-  throwFish(x, z, who, T) {
+  // who: the turtle whose head it is meant for if it misses. y: how high it is as it crosses
+  throwFish(x, z, y, who, T) {
     const h = who.pos; _d.set(h.x - x, 0, h.z - z); const L = _d.length() || 1; _d.divideScalar(L);
-    this.fly = { t: 0, who, sx: x - _d.x * T.before, sz: z - _d.z * T.before, up: T.high, dur: T.cross * (T.before + L) / T.before, mode: 'go', y0: 0 };
+    const u = T.before / (T.before + L), up = Math.max(1, (y - lerp(-0.6, h.y + 0.6, u)) / (4 * u * (1 - u)));
+    this.fly = { t: 0, who, sx: x - _d.x * T.before, sz: z - _d.z * T.before, up, dur: T.cross * (T.before + L) / T.before, mode: 'go', y0: 0 };
     this.fish.mesh.visible = true; this.fishPos(0); this.splash(this.fly.sx, this.fly.sz, 0.35);
   }
   fishPos(dt) {
@@ -348,7 +355,7 @@ export class BreachSet {
       if (m === 'tip') { // (she empties her pouch over somebody)
         const k = smoothstep(0, 0.3, b.t) * smoothstep(1.7, 1.2, b.t); hp = lerp(hp, 1.0, k); jaw = k; bag = 0.3 + 2.4 * smoothstep(0.6, 0.1, b.t - 0.5) * k; lean = 0.34 * k; rate = 13;
       }
-      if (m === 'sleep') { hy = 2.5; hp = 0.9 + 0.03 * Math.sin(b.ph * 1.3); lean = -0.06; rate = 5; }
+      if (m === 'sleep') { const nod = smoothstep(0.55, 1, Math.sin(b.t * 2.1 - b.i * 1.7)); hy = [0.85, -0.8, -0.95][b.i]; hp = 0.72 + 0.22 * nod; lean = 0.05 + 0.05 * nod; bag = 0.2; rate = 6; } // (bill on the breast, nodding, one shut eye toward the lens)
       if (b.want) { jaw = 1; bag = 1.4; hp = -0.35; rate = 14; }
       if (b.gulp > 0) { b.gulp = Math.max(0, b.gulp - dt); const k = b.gulp / 1.3; bag = 0.4 + 2.2 * smoothstep(0, 0.6, k); hp = lerp(-1.0, 0.4, smoothstep(0.75, 1, k)); jaw = 0; rate = 12; }
       // a blink of life when nothing happens: a wing eased, a glance along the row
@@ -359,6 +366,9 @@ export class BreachSet {
       // the head stays with the neck: only what it turns by is its own
       const hm = (b.hm ||= new THREE.Matrix4());
       hm.compose(PIV, _q.setFromEuler(_e.set(b.hp, clamp(b.hy, -2.6, 2.6), 0, 'YXZ')), _s.set(1, 1, 1)).premultiply(_b); this.part.head.setMatrixAt(b.i, hm);
+      // (eyes shut in her sleep; otherwise a blink every few seconds)
+      if ((b.blink = (b.blink ?? 1 + b.i) - dt) < -0.13) b.blink = 1.6 + Math.random() * 4.5;
+      this.part.lid.setMatrixAt(b.i, m === 'sleep' ? b.t > 0.12 ? hm : ZERO : b.blink < 0 ? hm : ZERO);
       _m.compose(_p.set(0, 0, 0), _q.setFromEuler(_e.set(b.jaw * 0.5, 0, 0)), _s.set(1 + 0.25 * b.bag, 0.45 + b.bag, 1)).premultiply(hm); this.part.jaw.setMatrixAt(b.i, _m);
       if (b.flap > 0.03) {
         wings = true;

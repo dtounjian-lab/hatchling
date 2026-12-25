@@ -103,29 +103,34 @@ export const BREACH = {
   marker: [-2.6, -9.5], // the pelicans' piles (x, z)
   seat: [4.6, -7.6], slide: 3.6, slideSpeed: 5, // the front row (x, z), how far along it one may drift, how fast
   // ---- a turn
-  dive: 14, grace: 3, // seconds to be in the air, and how many more for somebody already through the ring
-  call: 4, // seconds to call the last leap before it is called for you
+  aim: -0.45, // how far down she looks to begin with (radians): the ring is in the picture
+  dive: 14, grace: 20, // seconds to be through the ring, and then to be in the air (only for somebody who has gone to make tea)
+  past: 1.2, top: 0.5, // missed: this far beyond the reach of the ring, or this many seconds at the surface without it. once a turn she is put back
+  call: 6, // seconds to call the last leap before it is called for you. (the leaper's clock waits for it)
   look: 1.05, // seconds the splash is looked at before any board turns
   vote: 3.6, // seconds after the splash to hold up a score
   show: 2.8, showLong: 3.9, // how long the boards stay up; longer when somebody has been caught
   // ---- in the air
   g: 9.4, // how fast she falls (the free sea has 15: here there is time to do something)
   hang: 0.62, // at the very top it pulls this much as hard: she hangs there a moment
-  from: [6.2, 14.6], up: [7.4, 14.2], // speed upward as she meets the surface, and what it is made into
+  from: [6.2, 14.6], up: [7.4, 14.6], // speed upward as she meets the surface, and what it is made into
   across: [1.6, 3.7], // least and most she travels sideways, units a second
+  dash: 4.6, low: 4.6, // how deep she is when the word to dash comes up, and a leap so low that she is told why
+  fresh: [0.08, 0.66], stale: 0.45, // seconds between her dash and the surface: all of it counts up to the first, and only this much from the second on
   tuck: 8.8, // turning, tucked (radians a second: a turn in 0.7 s)
   turn: 3.2, // turning, open, with W or S held
   level: 1.0, // turning, open, left alone: she noses round into her own fall
   // ---- the judges
   high: [2.8, 10], // a leap this high gets the first pelican's 1, this high her 10
-  turns: [2, 6, 9, 10], // the second pelican: none, one, two, three flips
+  turns: [2, 5, 7, 9, 10], four: 8, // the second pelican: none, one, two, three, four flips; and what four and a clean entry pay on top
   clean: 11, flat: 78, // the third: degrees between her body and her fall for a 10, and for a 1
   flop: [48, 132], // between these she is flat on the water
-  near: 3, // a score further than this from the pelicans' average is thrown out
+  near: 4, most: 10, // a score further than this from the pelicans' average is thrown out; the most a robbed leaper gets for it
   soakR: 6, soak: 3, // a flop this near somebody soaks them, and pays this
-  // ---- the heckle: which fish stands in for a mullet and how big, how far out it jumps, how high it goes, seconds till it
-  // crosses her way, how near is a hit, and how hard that spins her. (sent as she tops out, it meets her on the way down)
-  mullet: { kind: 'tarpon', scale: 0.62, before: 5.5, high: 5.1, cross: 0.72, hit: 1.6, kick: 7 },
+  // ---- the heckle: which fish stands in for a mullet and how big, how far out it jumps, seconds till it crosses her way, the
+  // lowest and highest it goes for, how near is a hit. it flies at the height she has when it is sent, so: just before the top.
+  // a hit throws her back the way she came (kick) and for a moment she can neither tuck nor steer (daze): about a flip, or a clean entry
+  mullet: { kind: 'tarpon', scale: 0.62, before: 5.5, cross: 0.72, from: 1.4, to: 9, hit: 1.25, kick: 7, daze: 0.75, see: 7 },
   solo: [12, 18, 24], // what the pelicans want to see, alone, out of 30
 };
 
