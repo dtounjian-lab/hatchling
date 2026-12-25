@@ -13,8 +13,8 @@ try {
   const pics = await p.evaluate((pat) => {
     const only = pat ? new RegExp(pat) : null, S = game.album.studio, r = {}, flat = { sand_dollar: 'flat', sea_star: 'flat', flipflop: 'three' };
     const copy = (g) => { const c = g.clone(); c.visible = true; c.traverse((o) => { if (o.isMesh) { const m = o.material.clone ? new o.material.constructor() : o.material; m.copy(o.material); m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'icon'; if (o.geometry.attributes.aLook) { const L = o.geometry.attributes.aLook; m.roughness = L.getX(0); m.metalness = Math.min(0.55, L.getY(0)); if (L.getZ(0) > 0.3) { m.transparent = false; m.emissive.setHex(0xffffff); m.emissiveIntensity = 0; m.roughness = 0.35; } } o.material = m; } }); return c; };
-    const own = (g) => { const c = g.clone(); c.visible = true; return c; }; // (a tooth keeps its own material: enamel and root are drawn in it)
-    for (const t of game.treasures.list) if (!only || only.test(t.id)) r[t.id] = S.shoot((t.kind === 'tooth' ? own : copy)(game.treasures.make(t.id)), { view: t.kind === 'tooth' ? 'flat' : t.shore ? 'shell' : flat[t.id] || 'three', w: 256, h: 256, yaw: t.kind === 'silly' || t.kind === 'ship' ? 0.3 : 0 });
+    const own = (g) => { const c = g.clone(); c.visible = true; return c; }; // (a tooth keeps its own material: enamel and root are drawn in it. So do the finds from the deep)
+    for (const t of game.treasures.list) if (!only || only.test(t.id)) r[t.id] = S.shoot((t.kind === 'tooth' || t.kind === 'deep' ? own : copy)(game.treasures.make(t.id)), { view: t.kind === 'tooth' ? 'flat' : t.shore ? 'shell' : flat[t.id] || 'three', w: 256, h: 256, yaw: t.kind === 'silly' || t.kind === 'ship' ? 0.3 : 0 });
     if (!only) for (const h of game.hats.list) r['hat_' + h.id] = S.shoot(copy(game.hats.make(h.id)), { view: 'low', w: 256, h: 256, yaw: 0.3 });
     return r;
   }, process.argv[3] || '');

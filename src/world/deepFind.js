@@ -8,7 +8,7 @@ import { deepMaterial, sheet, join, curve, quiet, GLSL_SOFT } from '../creatures
 export const DEEP_FINDS = [
   { id: 'deep_pearl', name: 'Glowing pearl', says: 'Warm, as if someone had just let go of it' },
   { id: 'deep_beak', name: "Giant squid's beak", says: 'The only hard thing about it' },
-  { id: 'deep_tooth', name: 'Tooth of a giant', says: 'As big as your head' },
+  { id: 'deep_tooth', name: 'Tooth of a giant', says: 'A sperm whale lost it here, hunting squid' },
   { id: 'deep_float', name: 'Glass float', says: 'It should not have sunk' },
   { id: 'deep_window', name: 'Window of a diving helmet', says: 'Someone looked out through it once' },
 ];
@@ -27,18 +27,23 @@ function shape(id) {
     // it lies in one half of the shell it grew in
     for (const [k, c, y] of [[1, [0.62, 0.7, 0.72, 0.06], 0], [1.03, [0.2, 0.2, 0.2, 0], -0.02]]) P.push(part(30, 10, (u, v) => { const a = -u * 6.2832, r = 0.56 * v * k * (1 + 0.05 * Math.cos(a * 11) * v * v), hinge = 1 - 0.18 * Math.pow(Math.max(0, -Math.cos(a)), 6) * v; return [Math.cos(a) * r * hinge, -0.38 + y + 0.3 * v * v * v, Math.sin(a) * r * 1.12]; }, c, k === 1 ? 0.2 : 0.9));
   } else if (id === 'deep_beak') {
-    // two halves of a parrot's beak, the upper inside the lower, dark as horn, clear toward the wings
-    for (const lo of [0, 1]) P.push(part(18, 16, (u, v) => {
-      const a = (u - 0.5) * 3.6, hook = Math.pow(1 - v, 1.4), w = (lo ? 0.3 : 0.25) * Math.pow(v, 0.62), l = 0.92 * v, y = (lo ? -1 : 1) * (0.5 * hook * hook - 0.08);
-      return [Math.sin(a) * w * 1.05, y * (lo ? 0.55 : 1) + (lo ? 1 : -1) * (Math.cos(a) * w * -1.05) * (lo ? 1 : 1) - (lo ? 0.1 : -0.04), 0.46 - l + 0.1 * Math.cos(a) * v];
-    }, (u, v) => { const k = smoothstep(0.35, 0.95, v); return [lerp(0.035, 0.42, k), lerp(0.02, 0.23, k), lerp(0.015, 0.1, k), 0.02]; }, 0.22, 0, false));
+    // a parrot's beak: the upper half hooked over the lower, black as horn at the tips, clear as amber toward the wings
+    for (const lo of [0, 1]) for (const inside of [0, 1]) P.push(part(20, 18, (u, v) => {
+      const q = (inside ? 0.5 - u : u - 0.5) * 2, k = inside ? 0.9 : 1, w = (lo ? 0.27 : 0.29) * Math.pow(v, 0.66) * k, wing = smoothstep(0.5, 1, v);
+      const edge = lo ? -0.1 + 0.02 * v + 0.2 * wing : -0.1 + 0.2 * Math.pow(v, 0.45) - 0.16 * wing, ridge = lo ? -0.12 - 0.4 * Math.pow(v, 0.72) + 0.1 * wing : -0.1 + 0.62 * Math.pow(Math.sin(Math.min(1, v * 1.25) * 1.5708), 0.62) - 0.16 * wing;
+      return [Math.sin(q * 1.45) * w, edge + (ridge - edge) * k * Math.pow(Math.max(0, Math.cos(q * 1.5708)), 0.75), (lo ? 0.38 : 0.52) - (lo ? 0.8 : 1.02) * v - 0.12 * v * (1 - q * q)];
+    }, (u, v) => { const t = smoothstep(0.3, 0.98, v); return [lerp(0.022, 0.34, t), lerp(0.014, 0.165, t), lerp(0.012, 0.055, t), inside ? 0.01 : 0.03]; }, inside ? 0.6 : 0.2, 0, false));
   } else if (id === 'deep_tooth') {
-    const W = curve([[0, 0.02], [0.15, 0.12], [0.5, 0.3], [0.78, 0.42], [0.86, 0.45], [1, 0.43]]);
-    P.push(part(30, 34, (u, v) => {
-      const a = u * 6.2832, c = Math.cos(a), s = Math.sin(a), saw = v < 0.8 ? 1 + 0.018 * Math.sin(v * 210) * Math.pow(Math.abs(c), 8) : 1, w = W(v) * saw, th = lerp(0.03, 0.14, smoothstep(0, 0.9, v)) * (v > 0.8 ? 1.25 : 1) * (v > 0.985 ? 0.3 : 1);
-      const notch = v > 0.8 ? 0.22 * smoothstep(0.8, 1, v) * Math.exp(-((c * w / 0.16) ** 2)) : 0;
-      return [Math.sign(c) * Math.pow(Math.abs(c), 0.85) * w, -0.55 + v * 1.08 - notch, s * th * (1 - 0.35 * Math.abs(c)) + 0.05 * (v - 0.5) ** 2];
-    }, (u, v) => { const k = smoothstep(0.76, 0.82, v), g = smoothstep(0.72, 0.75, v) * (1 - k); return [lerp(0.2, 0.33, k) * (1 - 0.6 * g), lerp(0.225, 0.26, k) * (1 - 0.6 * g), lerp(0.24, 0.17, k) * (1 - 0.6 * g), 0.03]; }, 0.24));
+    // a sperm whale's: a long bent cone of ivory, worn at the tip, furrowed and brown toward the root, hollow at its foot
+    const W = curve([[0, 0.015], [0.05, 0.065], [0.2, 0.125], [0.5, 0.19], [0.75, 0.215], [0.9, 0.2], [0.94, 0.17], [1, 0.07]]);
+    P.push(part(30, 44, (u, v) => {
+      const a = u * 6.2832, k = 1 - smoothstep(0.92, 0.94, v), fur = 1 - 0.05 * smoothstep(0.45, 0.8, v) * k * (0.5 + 0.5 * Math.sin(a * 9 + 2 * noise2(a, v * 3))) - 0.02 * noise2(Math.cos(a) * 3, v * 14), w = W(v) * fur;
+      const s = Math.min(v, 0.94) / 0.94, y = -0.58 + 1.12 * s - (v > 0.94 ? (v - 0.94) * 4 : 0), bend = 0.34 * (1 - s) ** 2 - 0.09;
+      return [bend + Math.cos(a) * w, y, Math.sin(a) * w * 0.84];
+    }, (u, v) => {
+      const a = u * 6.2832, n = 0.5 + 0.5 * noise2(Math.cos(a) * 2 + 5, v * 6), k = smoothstep(0.38, 0.86, v + 0.12 * n), line = smoothstep(0.62, 0.95, 0.5 + 0.5 * Math.sin(a * 9 + 2 * noise2(a, v * 3))) * smoothstep(0.35, 0.6, v) * 0.35, hollow = v > 0.945 ? 0.35 : 1;
+      return [lerp(0.8, 0.5, k) * (1 - line) * hollow, lerp(0.73, 0.36, k) * (1 - line) * hollow, lerp(0.58, 0.2, k) * (1 - line) * hollow, 0.03];
+    }, 0.3));
   } else if (id === 'deep_float') {
     P.push(part(30, 22, ball(30, 22, 0.43), (u, v) => [0.05, 0.3 + 0.08 * Math.sin(u * 20), 0.22, 0.12], 0.06), part(12, 8, (u, v) => { const [x, y, z] = ball(12, 8, 0.09)(u, v); return [x, y * 0.6 - 0.44, z]; }, [0.06, 0.34, 0.24, 0.1], 0.1));
     // the net it was tied in, or what is left of it
@@ -61,13 +66,13 @@ const SHADE = {
 // one of them as a thing to keep, standing on y = 0: for the chest and the cove (treasures.js)
 let chest = null; const made = new Map();
 export function findShape(id) {
-  chest ||= std({ color: 0xffffff, roughness: 0.4, metalness: 0, side: THREE.DoubleSide }, { key: 'deepchest', ...SHADE, fragEmissive: 'totalEmissiveRadiance += vC.rgb * vC.a * 0.5;' });
+  chest ||= std({ color: 0xffffff, roughness: 0.4, metalness: 0, side: THREE.DoubleSide }, { key: 'deepchest', ...SHADE, fragDiffuse: 'diffuseColor.rgb = vC.rgb * 0.82;', fragEmissive: 'totalEmissiveRadiance += vC.rgb * vC.a * 0.2;' });
   const g = shape(id); g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y, 0); g.computeBoundingSphere();
   return [g, chest];
 }
 
-const HOLD = [0.0, 0.3]; // where on the screen it is held up
-const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3();
+const HOLD = [0.0, 0.27]; // where on the screen it is held up
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3();
 export class DeepFind {
   constructor(game, place) {
     this.game = game; this.place = place; this.id = null; this.phase = 'none'; this.t = 0; this.from = new THREE.Vector3();
@@ -103,8 +108,8 @@ export class DeepFind {
     _v.set(HOLD[0] * tan * cam.aspect * D, (HOLD[1] - v * 1.6) * tan * D, -D).applyQuaternion(cam.quaternion).add(cam.position);
     m.position.lerpVectors(this.from, _v, u);
     const w = clamp(this.t / (up + stay), 0, 1), turn = (1 - Math.pow(1 - w, 1.7)) * Math.PI * 2;
-    _q.copy(cam.quaternion).multiply(new THREE.Quaternion().setFromEuler(_e.set(0.32, turn - 0.4, 0.06)));
-    m.quaternion.copy(this.rot).slerp(_q, u); m.scale.setScalar(lerp(this.len, big * 0.36, u) * (1 - 0.8 * v)); this.lit.value = 0.3; this.held.value = u;
+    _q.copy(cam.quaternion).multiply(_q2.setFromEuler(_e.set(0.32, turn - 0.4, 0.06)));
+    m.quaternion.copy(this.rot).slerp(_q, u); m.scale.setScalar(lerp(this.len, big * (this.id === 'deep_tooth' ? 0.24 : 0.29), u) * (1 - 0.8 * v)); this.lit.value = 0.3; this.held.value = u;
     if (v > 0) this.name.classList.remove('show');
     if (this.t > up + stay + off) { this.phase = 'none'; m.visible = false; this.place.held = 0; }
     return false;
