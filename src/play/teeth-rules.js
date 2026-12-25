@@ -27,7 +27,7 @@ export const digFor = (inch) => K.dig[0] + (K.dig[1] - K.dig[0]) * clamp((inch -
 // Every tooth of a round, in the order in which they come to light: the same list in both windows. No two of one length, so there is never a tie
 export function layOut(r, n = 64) {
   const out = [], used = new Set();
-  const size = (k, u) => { let v = Math.round((k.inch[0] + (k.inch[1] - k.inch[0]) * u) * 20), d = 0; while (used.has(v + d) && Math.abs(d) < 60) d = d > 0 ? -d : 1 - d; used.add(v + d); return Math.max(0.35, (v + d) / 20); };
+  const size = (k, u) => { let v = Math.round((k.inch[0] + (k.inch[1] - k.inch[0]) * u) * 100), d = 0; while (used.has(v + d) && Math.abs(d) < 60) d = d > 0 ? -d : 1 - d; used.add(v + d); return Math.max(0.35, (v + d) / 100); };
   for (let i = 0; i < n; i++) { let p = r() * sum, k = 0; while (k < KINDS.length - 1 && (p -= KINDS[k].w) > 0) k++; out.push({ k, inch: size(KINDS[k], r() ** (k > 4 ? 2.2 : 1.35)), tint: Math.floor(r() * 997), yaw: r() * 6.283, lean: 0.5 + r() * 0.5 }); }
   // (small ones are common and big ones rare, among the big kinds most of all: a round's best must not always be the same)
   // (and a round with nothing in it worth fighting for would be a dull one)
@@ -42,7 +42,7 @@ export class Beds {
   constructor(sites, r) { this.sites = sites; this.r = r; this.reset([], true); }
   reset(items, solo) {
     this.items = items; this.solo = solo; this.q = 0; this.log = []; this.carry = [-1, -1]; this.lock = 0; this.looked = [0, 0]; this.next = 0; this.stun = [0, 0]; this.up = 0;
-    this.slots = Array.from({ length: solo ? K.soloGlints : K.glints }, () => ({ site: -1, item: -1, dug: 0, by: -1, wait: 0, ray: 0, born: -9 }));
+    this.slots = Array.from({ length: solo ? K.soloGlints : K.glints }, () => ({ site: -1, item: -1, dug: 0, by: -1, wait: -99, born: -9 }));
     this.sting = -1; // (alone: the item with a ray lying on it)
     if (solo) { const g = items.findIndex((o, i) => i >= K.ray.first && o.inch >= 1.6); this.sting = g >= 0 && g < 16 ? g : K.ray.first; }
   }
@@ -73,7 +73,7 @@ export class Beds {
       for (const p of pos) if (p) { const d = Math.hypot(p.x - x, p.z - z); if (d < K.clear) sc -= 3 * (K.clear - d); }
       if (sc > bs) { bs = sc; best = i; }
     }
-    o.site = best; o.item = this.next++ % this.items.length; o.dug = 0; o.by = -1; o.born = t;
+    o.site = best; o.item = this.next++ % this.items.length; o.dug = 0; o.by = -1; o.born = t < 0 ? -9 : t;
   }
   found(o, t) {
     const s = o.by, i = o.item, was = this.carry[s], keep = was < 0 || this.items[i].inch > this.items[was].inch;
@@ -85,12 +85,13 @@ export class Beds {
   // ---------------------------------------------------------------- what somebody asks for. Each says whether it was done
   dig(s, i, t) { const o = this.slots[i]; if (!o || o.site < 0 || o.by >= 0 || this.quiet(t) || t < this.stun[s]) return false; this.stop(s); o.by = s; return true; }
   stop(s) { for (const o of this.slots) if (o.by === s) o.by = -1; }
+  // (whoever has nothing has nothing to swap: that one is only pushed off the hole. Otherwise a careless dash would give a good tooth away)
   bump(s, t) {
     if (this.solo || t < this.lock) return false;
-    const v = 1 - s, [a, b] = this.carry, dug = this.slots.some((o) => o.by === v);
-    if (a < 0 && b < 0 && !dug) return false;
-    this.stop(v); this.stop(s); this.stun[v] = t + K.knock; this.lock = t + (a < 0 && b < 0 ? 1.2 : K.peace);
-    if (a < 0 && b < 0) this.note('knock', s); else { this.carry = [b, a]; this.note('swap', s, b, a); }
+    const v = 1 - s, had = this.carry[v], mine = this.carry[s], dug = this.slots.some((o) => o.by === v);
+    if (had < 0 && !dug) return false;
+    this.stop(v); this.stop(s); this.stun[v] = t + K.knock; this.lock = t + (had < 0 ? 1.2 : K.peace);
+    if (had < 0) this.note('knock', s); else { this.carry[s] = had; this.carry[v] = mine; this.note('swap', s, had, mine); }
     return true;
   }
   look(s, t) { if (this.solo || this.looked[s] || this.carry[1 - s] < 0 || t < 0) return false; this.looked[s] = 1; this.note('look', s, this.carry[1 - s]); return true; }
@@ -100,7 +101,7 @@ export class Beds {
   // the other window: take it over, and hear what is new. fn(kind, ...what)
   take(d, fn) {
     if (d.q < this.q) return; // (an old one that came late)
-    const from = this.q; this.q = d.q; this.carry = d.c.slice(); this.lock = d.l / 100; this.looked = d.k.slice();
+    const from = this.q; this.q = d.q; this.carry = d.c.slice(); this.lock = d.l / 100; this.looked = d.k.slice(); this.log = d.g;
     this.slots.forEach((o, i) => { const [site, item, dug, by, born] = d.s.slice(i * 5, i * 5 + 5), same = o.item === item; o.site = site; o.item = item; o.by = by; o.born = born / 10; if (!same || Math.abs(o.dug - dug / 100) > 0.12 || by < 0) o.dug = dug / 100; });
     for (const [q, ...a] of d.g) if (q > from) fn(...a);
   }

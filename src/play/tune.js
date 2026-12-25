@@ -355,7 +355,7 @@ export const COVE = {
 
 export const TEETH = {
   // ---- the beds: ribs of pale sand with dark gravel in the troughs between them
-  at: [96, -178], r: 15, // where, and how far from the middle there is gravel
+  at: [98, -218], r: 15, // where, and how far from the middle there is gravel
   ring: 18, roof: 6.6, floor: 0.75, // the edge nobody swims past, and how high over the sand and how close to it (units)
   rib: 5.4, high: 0.42, // from one rib to the next, and how high they stand
   apart: 9, // how far from the middle each of the two begins
@@ -385,6 +385,6 @@ export const TEETH = {
   // ---- alone: the ray
   ray: { first: 2, stun: 1, lift: 1.1, after: 0.45 }, // it lies under one of the good ones, from the so many-th on. seconds she tumbles, how fast it goes, and how long after the digging began
   // ---- the end
-  show: [0.7, 1.9, 3.5], // seconds to the hand, to the first tooth, to the second
-  hold: 6.6, // seconds until the card
+  show: [0.7, 1.5, 2.9], // seconds to the hand, to the first tooth, to the second
+  hold: 7, // seconds until the card
 };

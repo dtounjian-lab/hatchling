@@ -174,6 +174,8 @@ const TOOTH_SEED = { sand_tiger: 0.153, lemon: 0.28, bull: 0.12, tiger: 0.42, me
 // (kept darker than the sand, or nobody would ever find them)
 const FAMILY = [0x1c1d20, 0x232a33, 0x39424e, 0x5a4733, 0x211d1b, 0x3a4654, 0x3d2c20, 0x1a1b1e, 0x3f454d, 0x66502c, 0x2a2d33, 0x33271f];
 const _c = new THREE.Color();
+// one more kind, from somebody who has its shape (src/play/teeth-kinds.js)
+export function addTooth(kind, shape, color, seed) { KIND[kind] = shape; TOOTH_COLOR[kind] = color; TOOTH_SEED[kind] = seed; }
 // the enamel color of the n-th tooth somebody lays out
 export function toothTint(n, out = _c) {
   return out.set(FAMILY[Math.abs(n) % FAMILY.length]).offsetHSL((((n * 37) % 7) - 3) * 0.004, 0, (((n * 53) % 5) - 2) * 0.01);
