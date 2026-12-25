@@ -363,6 +363,9 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- **Fun job, group 1 (four games for two): deployed 2026-12-24 about 22:15, version `30134c5b`, bundle `index-CfxGeLSS.js`.** `/` and
+  `/room/health` 200, eight private paths 404, page and bundle identical to the local build, live game still on `index-fZxJQt2t.js`.
+  A two-window race on the real staging server: all 11 checks passed (clocks 10 ms and 4 ms apart).
 - **Final deploy of this work order: 2026-12-24 about 06:40, commit 6c6b127, bundle `index-CrOvk_7V.js`.** Verified by
   curl: `/` and `/room/health` 200; `/wrangler.jsonc`, `/wrangler.next.jsonc`, `/PROGRESS.md`, `/.ref/1.webp`,
   `/.wrangler/cache/wrangler-account.json`, `/src/main.js`, `/worker/index.js`, `/tools/coop-test.mjs` 404. The live
