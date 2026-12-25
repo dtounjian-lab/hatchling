@@ -8,6 +8,7 @@ import { U } from '../core/shared.js';
 import { groundHeight, siteMask, WRECK_SITE } from '../world/terrain.js';
 import { resolve as resolveCollider } from '../world/colliders.js';
 import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
+import { BRAINS, watchTurtles, populateReefLife } from './reef-life.js';
 import { M, speciesOf, loadSeaKit, SwimBatch, writeSwimmer, seabedY } from './sealife.js';
 
 // One fish = one row of STRIDE floats.
@@ -45,6 +46,8 @@ const BEHAVE = {
   rest: { ...school, custom: 'rest', route: 'fixed' },
   den: { ...school, custom: 'den', route: 'fixed' },
 };
+// (fish that think for themselves, a few at a time: reef-life.js)
+for (const id of Object.keys(BRAINS)) BEHAVE[id] = { ...school, custom: id, route: 'fixed', maxPitch: 1.0 };
 const DEFAULT = {
   sergeant_major: 'hover', yellowtail_snapper: 'curious', french_grunt: 'ledge', blue_tang: 'band', stoplight_parrotfish: 'graze',
   queen_angelfish: 'graze', spadefish: 'circle', lookdown: 'school', pinfish: 'hover', sardine: 'ball', lanternfish: 'swarm',
@@ -187,7 +190,7 @@ export class FishSchools {
     s.wave = null; s.waveAt = -9;
     s.wait = 0; s.pause = 0; s.fear = 0; s.ext = s.radius; s.speed = 0;
     s.grid = null; s.clear = false; s.asleep = false; s.tick = 0;
-    s.code = B.custom === 'rest' ? 1 : B.custom === 'den' ? 2 : 0;
+    s.code = B.custom === 'rest' ? 1 : B.custom === 'den' ? 2 : BRAINS[B.custom] ? 3 : 0;
     s.flick = B.flick || FLICK[sp.id] || 0;
     const n = s.n, f = (s.f = new Float32Array(n * STRIDE));
     const Rh = s.radius * B.shape[0], Rv = s.radius * B.shape[1];
@@ -218,6 +221,7 @@ export class FishSchools {
     }
     if (s.code === 1) this._layDown(s);
     if (s.code === 2) this._digIn(s);
+    if (s.code === 3) s.brain = BRAINS[B.custom](this, s);
     let b = this.batches.get(s.kind);
     if (!b) { b = new SwimBatch(this.scene, this.kit, sp, n); b.total = 0; this.batches.set(s.kind, b); }
     b.total += n;
@@ -232,6 +236,11 @@ export class FishSchools {
     if (!r) return seabedY(x, z);
     const g = r.surface(x, z), k = r.rockY(x, z);
     return k > g ? k : g;
+  }
+  // the same for who swims through the arch and not over it: the sand under it
+  _under(x, z) {
+    const w = this.reef && this.reef.places && this.reef.places.window;
+    return w && Math.abs(x - w.x) < 4.9 && Math.abs(z - w.z) < 7 ? this.reef.surface(x, z) : this._top(x, z);
   }
   // how far the rock stands above the sand here (0 on sand)
   _rock(x, z) {
@@ -336,9 +345,9 @@ export class FishSchools {
     for (let i = 0; i < grp(5); i++) onBottom('queen_angelfish', 2, 'ledge', -410, -100, 3.0, [0.5, 2.0], { roam: 8 }, 14);
     // --- the great schools of the reef. Never two in one place, always one not far ahead of her. (scale: full grown ones, as long as
     // the species gets. From behind a turtle the everyday size is a handful of specks)
-    onBottom('blue_tang', cnt(330), 'any', -330, -115, 10.5, [1.4, 6.5], { behaviour: 'river', visit: REEF, scale: 1.45 }, 40);
+    onBottom('blue_tang', cnt(240), 'any', -330, -115, 10.5, [1.4, 6.5], { behaviour: 'river', visit: REEF, scale: 1.45 }, 40);
     onBottom('french_grunt', cnt(350), 'any', -300, -100, 10.0, [1.2, 6.0], { behaviour: 'river', visit: REEF, scale: 1.5 }, 40);
-    onBottom('yellowtail_snapper', cnt(190), 'any', -400, -150, 11.5, [2.5, 9.5], { behaviour: 'river', visit: REEF, scale: 1.2 }, 40);
+    onBottom('yellowtail_snapper', cnt(140), 'any', -400, -150, 11.5, [2.5, 9.5], { behaviour: 'river', visit: REEF, scale: 1.2 }, 40);
     onBottom('lookdown', cnt(300), 'flat', -400, -130, 10.5, [1.4, 7.0], { behaviour: 'river', visit: REEF, scale: 1.3 }, 40);
     atDepth('sardine', cnt(520), -380, -180, 7.6, [-9, -2.5], { visit: REEF, scale: 2.1 });
     for (let i = 0; i < grp(3); i++) onBottom('barracuda', 1, 'any', -415, -300, 1, [3, 6], {}, 30);
@@ -367,6 +376,9 @@ export class FishSchools {
 
     // --- the escarpment: lanternfish, each with its row of lights
     for (let i = 0; i < 4; i++) atDepth('lanternfish', cnt(60), -1330, -1090, 4.5, [-150, -112], { scale: 1.5, visit: i < 2 ? DEEP : null }, 110);
+
+    // --- the fish that live at the five places, and the big ones on her way (reef-life.js)
+    populateReefLife(this);
 
     // until the wreck's rooms are handed over (populateWreck), only the company a wreck keeps on the outside
     this._wreckOutside(V(WRECK_SITE.x, WRECK_SITE.floor + 19, WRECK_SITE.z), V(Math.sin(WRECK_SITE.yaw), 0, Math.cos(WRECK_SITE.yaw)), 65, null);
@@ -457,7 +469,7 @@ export class FishSchools {
     s.gcx = a.x; s.gcz = a.z; s.gx0 = a.x - half; s.gz0 = a.z - half; s.gi = 1 / cell;
     let top = -1e9;
     for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-      const h = this._top(s.gx0 + i * cell, s.gz0 + j * cell);
+      const h = s.opts.under ? this._under(s.gx0 + i * cell, s.gz0 + j * cell) : this._top(s.gx0 + i * cell, s.gz0 + j * cell);
       g[j * GN + i] = h;
       if (h > top) top = h;
     }
@@ -960,11 +972,11 @@ export class FishSchools {
   }
 
   _write(s) {
-    const f = s.f, n = s.n, b = s.batch, sc0 = M * s.scale, shade = s.shade, glow = s.sp.glow ? 1 : 0;
+    const f = s.f, n = s.n, b = s.batch, sc0 = M * s.scale, shade = s.shade, glow = s.sp.glow ? 1 : 0, gape = s.gape || 0;
     const lying = s.code === 1;
     for (let i = 0, o = 0; i < n; i++, o += STRIDE) {
       writeSwimmer(b, f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + ROLL], sc0 * f[o + SIZE],
-        f[o + PH], f[o + AMP], f[o + BEND], f[o + ARCH], f[o + SEED], shade, glow * (0.5 + f[o + SEED]),
+        f[o + PH], f[o + AMP], f[o + BEND], f[o + ARCH], f[o + SEED], shade, gape || glow * (0.5 + f[o + SEED]),
         lying ? f[o + SO] : 0, lying ? f[o + SO + 1] : 1, lying ? f[o + SO + 2] : 0, f[o + FLASH]);
     }
   }
@@ -1133,6 +1145,7 @@ export class FishSchools {
     }
     dt = Math.min(dt, 0.05);
     if (dt <= 0) return;
+    watchTurtles(this.game, dt);
     this.frame++;
     const frame = this.frame;
     // --- who is dangerous, where it is going and how fast
@@ -1181,6 +1194,7 @@ export class FishSchools {
       const A = s.anchor;
       const dist = Math.max(0, Math.sqrt((A.x - camPos.x) ** 2 + (A.y - camPos.y) ** 2 + (A.z - camPos.z) ** 2) - s.ext);
       s.camDist = dist;
+      if (s.brain && s.brain.always) s.brain(dt, time);
       if (dist > drawR + 18) {
         // out of sight: only its middle keeps wandering; the fish catch up when it comes back into range
         if (!s.asleep) { s.asleep = true; s.last.copy(A); s.visitT = 4 + s.rnd() * 7; }
@@ -1194,8 +1208,9 @@ export class FishSchools {
         if (s.code === 0) for (let o = 0; o < f.length; o += STRIDE) { f[o] += dx; f[o + 1] += dy; f[o + 2] += dz; }
       }
       awake++;
-      this._moveAnchor(s, dt, time, turtle);
-      if (s.code === 1) this._rest(s, dt, time, turtle);
+      if (s.code !== 3) this._moveAnchor(s, dt, time, turtle);
+      if (s.code === 3) { if (!s.brain.always) s.brain(dt, time); this._integrate(s, dt, time); }
+      else if (s.code === 1) this._rest(s, dt, time, turtle);
       else if (s.code === 2) this._den(s, dt, time, turtle);
       else {
         if (!s.box) this._ground(s);

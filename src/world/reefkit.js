@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
+import { FANS, makeFans } from './reef-fans.js';
 
 export const M = 2.1; // world units per real meter for sea life (the adult turtle is about 2 units long)
 
@@ -19,6 +20,10 @@ export const REEF_U = {
   uTurtle: { value: [new THREE.Vector4(0, 1e4, 0, 0), new THREE.Vector4(0, 1e4, 0, 0)] },
   // the surge: xy = its direction on the seabed (the current runs along the coast, x), z = period in seconds, w = strength
   uSurge: { value: new THREE.Vector4(0.97, 0.24, 7.0, 1.0) },
+  // the hollow that glows when the light goes: x, z, how wide, how strongly (0 by day)
+  uGlow: { value: new THREE.Vector4(0, 1e4, 15, 0) },
+  // how much of the color that the water swallowed is given back to what is near her (see REEF_TRUE)
+  uTrue: { value: 1 },
 };
 
 // ---------------------------------------------------------------- shader pieces
@@ -34,9 +39,9 @@ attribute float aTile;
 uniform vec2 uGrid;
 varying float vCls;
 #endif
-// how much of its pigment a thing keeps (0 the usual, 1 and 2 duller, 3 brighter): the reds and blues of the
+// how much of its pigment a thing keeps (0 the usual, 1 and 2 duller, 3 brighter, 4 all of it): the reds and blues of the
 // kit are the ones water takes first
-float reefSat(float code){ return code < 0.5 ? 1.0 : code < 1.5 ? 0.62 : code < 2.5 ? 0.36 : 1.35; }
+float reefSat(float code){ return code < 0.5 ? 1.0 : code < 1.5 ? 0.62 : code < 2.5 ? 0.36 : code < 3.5 ? 1.35 : 1.95; }
 #ifdef REEF_KIT
 attribute vec4 aW; attribute vec3 aRoot; attribute float aH;
 varying vec3 vKit;
@@ -58,7 +63,11 @@ const VERT_BODY = /* glsl */ `
     vLayer = step(1.5, aInst.r);
     vTint = vec3(aInst.r - 2.0 * vLayer, aInst.gb);
     #ifdef REEF_KIT
-    { float sc = floor(aInst.g / 4.0); vTint.g = aInst.g - 4.0 * sc; vSat = reefSat(sc); }
+    { float sc = floor(aInst.g / 4.0); vTint.rg = vec2(aInst.r, aInst.g - 4.0 * sc); vLayer = 0.0; vSat = reefSat(sc); }
+    #endif
+    #ifdef REEF_ROCK
+    // (rock: how much lives on it, 0 to 4 quarters)
+    { float pc = floor(aInst.g / 4.0); vTint.g = aInst.g - 4.0 * pc; vSat = pc * 0.25; }
     #endif
     #ifdef REEF_CARD
     // a far stand-in: r, g and b also carry where it takes over and how dull it is, how much it sways, which picture it shows
@@ -67,14 +76,15 @@ const VERT_BODY = /* glsl */ `
     vLayer = 0.0;
     vSat = reefSat(floor(rc / 2.0));
     if (mod(rc, 2.0) > 0.5) lodD *= 0.5;
-    vCls = step(8.5, sid) + step(17.5, sid);
+    vCls = step(10.5, sid) + step(19.5, sid);
     #endif
     // far things shrink into the rock before their cell stops being drawn, so nothing pops
     float keep = 1.0 - smoothstep(fd * 0.8, fd, dCam);
     vCut = -1.0;
-    // a pair of detail levels trade places through a dissolve three units deep
-    if (mode > 0.5 && mode < 1.5) { keep = step(dCam, fd); vCut = (dCam - (fd - 3.0)) / 3.0; }
-    else if (mode > 1.5) { keep *= step(lodD, dCam); vCut = 1.0 - (dCam - lodD) / 3.0; }
+    // a pair of detail levels trade places through a dissolve two units deep, at the end of the three they share.
+    // (the far one says so by a 4 on top: it has to take exactly the pixels that the near one leaves, or both have the same holes)
+    if (mode > 0.5 && mode < 1.5) { keep = step(dCam, fd); vCut = (dCam - (fd - 2.0)) / 2.0; }
+    else if (mode > 1.5) { keep *= step(lodD + 1.0, dCam); vCut = 4.0 + max(-1.0, 1.0 - (dCam - lodD - 1.0) / 2.0); }
     #ifdef REEF_PAVE
       keep = 1.0; // (a skin on the seabed is one instance at the origin: it has no distance of its own)
     #endif
@@ -147,6 +157,15 @@ const VERT_NORMAL_FIX = /* glsl */ `
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vTint; varying float vLayer; varying float vCut; varying float vSat;
+uniform vec4 uGlow; uniform float uTrue;
+// living color that gives back its own light: every colony breathes a little, each in its own time
+vec3 reefGlow(vec3 c, vec3 p){
+  if (uGlow.w < 0.003) return vec3(0.0);
+  float k = uGlow.w * (1.0 - smoothstep(uGlow.z * 0.75, uGlow.z * 1.2, distance(p.xz, uGlow.xy)));
+  float m = max(max(c.r, c.g), max(c.b, 0.02));
+  vec3 q = c / m;
+  return q * q * smoothstep(0.06, 0.95, m) * k * (0.72 + 0.28 * sin(uTime * 0.7 + 6.0 * vnoise(p.xz * 0.45)));
+}
 #ifdef REEF_KIT
 varying vec3 vKit;
 uniform float uTexSize; uniform float uMute;
@@ -157,9 +176,20 @@ float reefIGN(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0
 // (and one detail level dissolves into the next)
 void reefLens(float reach){
   float cdn = length(cameraPosition - vWPos), ign = reefIGN(gl_FragCoord.xy);
-  if (vCut > ign || (cdn < reach && ign > (cdn - 0.25 * reach) / (0.75 * reach))) discard;
+  bool far = vCut > 2.0;
+  if ((far ? vCut - 4.0 > 1.0 - ign : vCut > ign) || (cdn < reach && ign > (cdn - 0.25 * reach) / (0.75 * reach))) discard;
 }
 `;
+
+// Water takes red first: at eight meters rose is violet and orange is mud, and a reef painted in seven colors comes out in
+// two. A diver sees them again in the beam of a lamp, and the eye that has been down a while makes up the rest. So what
+// is near her gets its reds back, less and less with distance, and the haze keeps what is far.
+const REEF_TRUE = /* glsl */ `
+  {
+    float tD = distance(cameraPosition, vWPos), pale = max(diffuseColor.r, diffuseColor.g);
+    // (a cream one is bright enough by itself: it burned out close up)
+    totalEmissiveRadiance += diffuseColor.rgb * (1.0 - 0.7 * smoothstep(0.55, 1.2, min(pale, diffuseColor.g + 0.35))) * vec3(0.52, 0.18, 0.15) * exp(min(tD, 16.0) * uFogExt.rgb * 0.75) * uTrue * (1.0 - smoothstep(9.0, 34.0, tD)) * (0.62 + 0.38 * normalize(vWNrm).y);
+  }`;
 
 // Cutouts (sea fan lattice, plume feathers, blades) thin out and sparkle under a plain alpha test once
 // their holes shrink below a pixel. Near, the test is the usual one; far, the averaged alpha becomes
@@ -196,12 +226,12 @@ const defs = (tier, extra) => Object.assign(tier.id === 'low' ? {} : { REEF_RETR
 export const lodOf = (tier) => (tier.id === 'high' ? 13 : tier.id === 'medium' ? 11 : 9);
 
 // Sponges, whips, fans, plumes, worms, anemones and sea squirts: one material for the whole soft atlas.
-export function softMaterial(src, tier) {
+export function softMaterial(src, tier, size = 2048) {
   const low = tier.id === 'low';
   return std({ ...kitMaps(src, tier), side: THREE.DoubleSide }, {
     key: 'reef_soft', caustics: 0.75, rim: 0.0, translucency: low ? 0 : 0.28,
     defines: defs(tier, { REEF_KIT: 1 }),
-    uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uTexSize: { value: 2048 }, uMute: { value: 0.46 } },
+    uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uTexSize: { value: size }, uMute: { value: 0.46 } },
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
     fragDiffuse: /* glsl */ `
@@ -215,7 +245,8 @@ export function softMaterial(src, tier) {
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, 0.07, vObj.y);
       }`,
     // the azure vase is the one thing down here that fluoresces, and only faintly
-    fragEmissive: 'totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay);',
+    // (only where its own blue was left to it: a rose or an orange vase glowed blue as well)
+    fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay) * smoothstep(1.4, 1.9, vSat) + reefGlow(diffuseColor.rgb, vWPos) * (0.35 + 0.65 * vKit.x);`,
   });
 }
 
@@ -287,18 +318,21 @@ export function coralMaterial(src, tier) {
         diffuseColor.rgb = mix(live, vec3(0.36, 0.37, 0.31) * (0.5 + 0.8 * l), dead * 0.6);
       }`,
     fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.82);',
+    fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.75;`,
   });
 }
 
 // Limestone: the rock_reef and rock_coast scans projected from three sides, so a boulder scaled to a ledge
 // keeps true-size pits, with what grows on hard bottom painted over it and sand banked against its foot.
 // pave: the same rock as a skin on the seabed (hard bottom flush with the sand), breaking up into sand at its edge.
+// how near a low rock is drawn in full (see slabFar in reef.js)
+export const rockLod = (tier) => (tier.id === 'high' ? 20 : tier.id === 'medium' ? 14 : 10);
 export function rockMaterial(pbr, tier, pave = false) {
   return std({ color: 0xffffff, roughness: 0.95, metalness: 0, ...(pave ? { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3 } : {}) }, {
     key: pave ? 'reef_pave' : 'reef_rock', caustics: 1.0,
     defines: pave ? { REEF_ROCK: 1, REEF_PAVE: 1 } : { REEF_ROCK: 1 },
     uniforms: {
-      ...REEF_U, uLodD: { value: tier.id === 'high' ? 30 : tier.id === 'medium' ? 22 : 14 },
+      ...REEF_U, uLodD: { value: rockLod(tier) },
       uRockCH: { value: pbr.colH }, uRockNA: { value: pbr.norAR },
       uRockS: { value: new THREE.Vector2(1 / (1.5 * M), 1 / (2.0 * M)) }, // one tile covers 1.5 m (reef) and 2 m (coast)
       uSandCol: { value: new THREE.Color(0.47, 0.43, 0.32) },
@@ -308,7 +342,7 @@ export function rockMaterial(pbr, tier, pave = false) {
       ${FRAG_HEAD}
       varying vec2 vRk;
       uniform mediump sampler2DArray uRockCH; uniform mediump sampler2DArray uRockNA; uniform vec2 uRockS; uniform vec3 uSandCol;
-      vec3 gRkN = vec3(0.0); float gRkR = 0.9; float gRkAO = 1.0; float gRkSand = 0.0;
+      vec3 gRkN = vec3(0.0); float gRkR = 0.9; float gRkAO = 1.0; float gRkSand = 0.0; float gRkLive = 0.0;
       void rockTri(vec3 p, vec3 n, float layer, float sc, out vec4 ch, out vec4 na, out vec3 bump){
         vec3 w = pow(abs(n), vec3(5.0)); w /= (w.x + w.y + w.z + 1e-4);
         vec2 ux = p.zy * sc, uy = p.xz * sc, uz = p.xy * sc;
@@ -348,7 +382,19 @@ export function rockMaterial(pbr, tier, pave = false) {
         c = mix(c, c * vec3(0.5, 0.54, 0.34), turf * 0.8);
         float crust = smoothstep(0.58, 0.76, vnoise(vWPos.xz * 1.7 + vWPos.y * 2.1 + 9.0)) * (1.0 - turf) * lit;
         c = mix(c, vec3(0.44, 0.35, 0.39) * (0.65 + 0.6 * ch.a), crust * 0.5);
-        float shade = smoothstep(0.15, -0.5, nW.y);
+        if (vSat > 0.01) {
+          // living rock: crusts of sponge and coralline algae in patches, each patch one color
+          // (seen square on from the side that a face looks to: on the arch they were drawn out into stripes)
+          vec3 an = abs(normalize(vWNrm)); vec2 q = an.y > 0.62 ? vWPos.xz : an.x > an.z ? vWPos.zy + 40.0 : vWPos.xy + 80.0;
+          vec2 w = q * 0.85 + 1.5 * vec2(vnoise(q * 1.1 + 7.0), vnoise(q * 1.1 + 31.0)) + 0.35 * vnoise(q * 4.3), wc = floor(w), wf = abs(fract(w) - 0.5);
+          float hue = hash12(wc + 3.7), size = hash12(wc * 1.7 + 9.1), rag = vnoise(q * 3.1 + 3.0) * 0.55 + vnoise(q * 9.0) * 0.45;
+          vec3 live = hue < 0.27 ? vec3(0.66, 0.24, 0.05) : hue < 0.42 ? vec3(0.44, 0.05, 0.06) : hue < 0.66 ? vec3(0.6, 0.19, 0.27) : hue < 0.84 ? vec3(0.68, 0.47, 0.06) : vec3(0.36, 0.44, 0.07);
+          // (ragged blots that thin out toward the edge of their patch, never a map of stripes)
+          float cov = smoothstep(0.02, 0.2, 0.44 - max(wf.x, wf.y) + (rag - 0.5) * 0.5 - 0.2 * step(size, 0.4) - 0.14 * smoothstep(0.4, 0.95, nW.y));
+          c = mix(c, live * (0.55 + 0.75 * ch.a) * (0.8 + 0.4 * m1), cov * vSat * lit * 0.88);
+          gRkLive = cov * vSat;
+        }
+        float shade = smoothstep(0.15, -0.5, nW.y) * (1.0 - 0.7 * vSat);
         c = mix(c, c * vec3(0.5, 0.4, 0.38), shade * 0.65);
         // pits and solution holes stay dark
         c *= mix(0.5, 1.0, smoothstep(0.08, 0.5, ch.a));
@@ -362,6 +408,7 @@ export function rockMaterial(pbr, tier, pave = false) {
         diffuseColor.rgb = c * vRk.x;
       }`,
     fragRoughness: 'roughnessFactor = mix(0.82 + 0.18 * gRkR, 0.96, gRkSand);',
+    fragEmissive: `{ vec3 e0 = totalEmissiveRadiance; ${REEF_TRUE} totalEmissiveRadiance = mix(e0, totalEmissiveRadiance, 0.12 + 0.88 * gRkLive); } totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.35 * gRkLive;`,
     fragNormal: /* glsl */ `
       {
         vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -610,11 +657,14 @@ export class CellGrid {
     this.pm = new THREE.Matrix4();
     this.sphere = new THREE.Sphere();
     this.stamp = 0;
+    this.eye = null;
   }
   idOf(x, z) {
     const i = Math.min(this.nx - 1, Math.max(0, Math.floor((x - this.x0) / this.cell))), j = Math.min(this.nz - 1, Math.max(0, Math.floor((z - this.z0) / this.cell)));
     return j * this.nx + i;
   }
+  // cells whose life does not lie on the seabed (a wall in open water): how high it hangs
+  lift(x0, z0, x1, z1, y) { for (let z = z0; z <= z1 + this.cell; z += this.cell) for (let x = x0; x <= x1 + this.cell; x += this.cell) this.cy[this.idOf(Math.min(x, x1), Math.min(z, z1))] = y; }
   // camera may be null (then only distance counts)
   update(camPos, camera, range) {
     const c = this.cell, pad = c * 0.71 + 9;
@@ -622,6 +672,7 @@ export class CellGrid {
     const i0 = Math.max(0, Math.floor((camPos.x - range - this.x0) / c)), i1 = Math.min(this.nx - 1, Math.floor((camPos.x + range - this.x0) / c));
     const j0 = Math.max(0, Math.floor((camPos.z - range - this.z0) / c)), j1 = Math.min(this.nz - 1, Math.floor((camPos.z + range - this.z0) / c));
     let n = 0;
+    this.eye = camPos;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const id = j * this.nx + i;
       const xa = this.x0 + i * c, za = this.z0 + j * c;
@@ -643,7 +694,7 @@ export class CellGrid {
 
 const MODE = { fade: 0, hi: 1000, lo: 2000 };
 export class Stream {
-  // opts: range (never drawn beyond), cast (0 never, 1 always, 2 High only), mode ('fade' | 'hi' | 'lo')
+  // opts: range (never drawn beyond), pick (cull one by one), from (and never nearer than this), cast (0 never, 1 always, 2 High only), mode ('fade' | 'hi' | 'lo')
   constructor(name, geo, mat, opts = {}) {
     this.name = name;
     this.src = geo; this.mat = mat;
@@ -652,7 +703,7 @@ export class Stream {
     this.mode = MODE[opts.mode || 'fade'];
     this.m = []; this.t = []; this.cx = [];
     this.count = 0;
-    this.sig = -1; this.drawn = 0;
+    this.sig = -1; this.drawn = 0; this.asked = 0; this.fine = false; this.pick = !!opts.pick; this.from = opts.from || 0;
   }
   // m: Matrix4, tint: [r, g, b] linear, fade: world distance at which it is gone
   add(m, r, g, b, fade) {
@@ -666,7 +717,7 @@ export class Stream {
   build(group, grid, near) {
     const n = this.count;
     if (!n) return null;
-    if (near && this.range <= 34) grid = near;
+    if (near && this.range <= 34) { grid = near; this.fine = true; }
     this.grid = grid;
     // order by cell, then by how far each is drawn (farthest first), so a cell's nearest-needed are a prefix
     const cell = new Int32Array(n), order = new Uint32Array(n);
@@ -717,9 +768,14 @@ export class Stream {
     while (lo < hi) { const mid = (lo + hi) >> 1; if (f[s + mid] > d) lo = mid + 1; else hi = mid; }
     return lo;
   }
-  update(range) {
+  // clear: how far the water lets anything be seen
+  update(range, clear = 1e9) {
     if (!this.mesh) return;
     const G = this.grid, R = Math.min(range, this.range);
+    // Near things are the dear ones, and by whole cells half of them would be sent only for the shader to throw away:
+    // these are picked one by one, again each time the lens has moved a unit. So are the big stones, whose cells
+    // reach twice as far as anyone sees under water.
+    const e = this.fine || this.pick ? G.eye : null, st = e ? 1 : 3, most = this.pick ? clear : 1e9, from = Math.max(0, this.from - 1) ** 2;
     let nv = 0, total = 0, sig = 7;
     for (let k = 0; k < G.nVis; k++) {
       const id = G.vis[k], rec = this.cellRec[id];
@@ -727,23 +783,36 @@ export class Stream {
       const d = G.dist[id];
       if (d > R) continue;
       // (a step of three units is fine: the shader has already shrunk whatever the step lets linger)
-      const cnt = this.countAt(rec, Math.floor(d / 3) * 3);
+      const cnt = this.countAt(rec, Math.floor(d / st) * st);
       if (!cnt) continue;
       if (nv >= this.selC.length) { const a = new Int32Array(nv * 2), b = new Int32Array(nv * 2); a.set(this.selC); b.set(this.selN); this.selC = a; this.selN = b; }
       this.selC[nv] = rec; this.selN[nv++] = cnt;
       total += cnt;
       sig = (Math.imul(sig, 31) + rec * 131 + cnt) | 0;
     }
-    if (sig === this.sig && total === this.drawn) return;
-    this.sig = sig; this.drawn = total;
+    if (e) sig = Math.imul(sig, 31) + Math.floor(e.x) * 73 + Math.floor(e.y) * 1009 + Math.floor(e.z) * 9176 + (this.pick ? Math.round(clear) * 77 : 0) | 0;
+    if (sig === this.sig && total === this.asked) return;
+    this.sig = sig; this.asked = total;
     const im = this.mesh.instanceMatrix, ai = this.aInst;
     let o = 0;
     for (let k = 0; k < nv; k++) {
       const s = this.cStart[this.selC[k]], c = this.selN[k];
+      if (e) {
+        for (let i = s; i < s + c; i++) {
+          const a = i * 16, x = this.mats[a + 12] - e.x, y = this.mats[a + 13] - e.y, z = this.mats[a + 14] - e.z, f = Math.min(this.fades[i], most) + 2;
+          const dd = x * x + y * y + z * z;
+          if (dd > f * f || dd < from) continue;
+          for (let q = 0; q < 16; q++) im.array[o * 16 + q] = this.mats[a + q];
+          for (let q = 0; q < 4; q++) ai.array[o * 4 + q] = this.inst[i * 4 + q];
+          o++;
+        }
+        continue;
+      }
       im.array.set(this.mats.subarray(s * 16, (s + c) * 16), o * 16);
       ai.array.set(this.inst.subarray(s * 4, (s + c) * 4), o * 4);
       o += c;
     }
+    this.drawn = total = o;
     this.mesh.count = total;
     this.mesh.visible = total > 0;
     if (total) {
@@ -831,10 +900,11 @@ export function cardMaterial(atlas, tier) {
         float l = dot(c, vec3(0.3, 0.55, 0.15));
         // the same treatment the modeled thing gets: soft life, stony coral, greens
         if (vCls < 0.5) c = mix(vec3(l), c, 0.46 * vSat) * vTint;
-        else if (vCls < 1.5) c = vTint * (0.35 + 0.95 * smoothstep(0.08, 0.75, l));
+        else if (vCls < 1.5) c = vTint * (0.35 + 0.95 * smoothstep(0.08, 0.75, l)) * (0.42 + 0.72 * smoothstep(0.0, 0.8, vObj.y)) * (1.0 - 1.1 * vObj.x * vObj.x - 1.1 * vObj.z * vObj.z); // (a head is round: dark at its foot and at its sides)
         else c = mix(vec3(l), c, 0.78) * vTint;
         diffuseColor = vec4(c, 1.0);
       }`,
+    fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.6;`,
     fragNormal: /* glsl */ `
       {
         vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -869,8 +939,8 @@ const ANIMALS = {
 };
 const ROCKS = ['rock_a', 'rock_c']; // (rock_b is a pebble at true size: the rubble is made here instead)
 export const CORALS = ['coral_brain', 'coral_brain_b', 'coral_maze', 'coral_lettuce', 'coral_star', 'coral_pencil', 'coral_fire', 'coral_elkhorn', 'coral_staghorn'];
-// the order of the far pictures: nine soft things, nine corals, three grasses (the card shader tells them apart by this)
-export const CARD_ORDER = [...Object.keys(SOFT).filter((k) => SOFT[k].card !== undefined), ...CORALS, ...Object.keys(GREENS).filter((k) => GREENS[k].card !== undefined)];
+// the order of the far pictures: nine soft things and the two sea fans, nine corals, three grasses (the card shader tells them apart by this)
+export const CARD_ORDER = [...Object.keys(SOFT).filter((k) => SOFT[k].card !== undefined), ...FANS, ...CORALS, ...Object.keys(GREENS).filter((k) => GREENS[k].card !== undefined)];
 
 // Several prepared kit meshes as one, each moved to its own spot ([x, z, yaw, scale]), so a clump costs one draw.
 function clump(parts) {
@@ -918,7 +988,10 @@ export async function loadReefKit(tier, renderer) {
   kit.mat.rock = rockMaterial(pbr, tier);
   kit.mat.pave = rockMaterial(pbr, tier, true);
   for (const [name, spec] of Object.entries(SOFT)) if (plants[name]) kit.geo[name] = prepKit(plants[name], spec);
-  if (kit.geo.sea_fan_purple) trimFan(kit.geo.sea_fan_purple);
+  if (kit.geo.sea_fan_purple) trimFan(kit.geo.sea_fan_purple); // (the reef itself grows its own: reef-fans.js)
+  const fans = makeFans();
+  fans.map.anisotropy = tier.aniso ?? 8;
+  for (const k of FANS) { kit.geo[k] = fans.geo[k]; kit.mat[k] = kit.mat[FANS[0]] || softMaterial({ map: fans.map, roughness: 0.78 }, tier, fans.size); }
   for (const [name, spec] of Object.entries(GREENS)) if (plants[name]) kit.geo[name] = prepKit(plants[name], spec);
   for (const [name, spec] of Object.entries(ANIMALS)) if (animals[name]) kit.geo[name] = prepKit(animals[name], spec);
   // algae grow mixed: two clumps instead of four separate plants
@@ -943,12 +1016,12 @@ export async function loadReefKit(tier, renderer) {
   kit.geo.rubble = rockAttr(pebbleGeometry(7), 0.25);
   for (const k in kit.geo) { if (!kit.geo[k].boundingBox) kit.geo[k].computeBoundingBox(); kit.size[k] = kit.geo[k].boundingBox.getSize(new THREE.Vector3()); }
   if (renderer) {
-    const items = CARD_ORDER.map((name) => (SOFT[name] ? { geo: kit.geo[name], map: softSrc.map, cut: true, double: true } : GREENS[name] ? { geo: kit.geo[name], map: greenSrc.map, cut: true, double: true } : { geo: kit.geo[name], map: coralMap[name] }));
+    const items = CARD_ORDER.map((name) => (FANS.includes(name) ? { geo: kit.geo[name], map: fans.map, cut: true, double: true } : SOFT[name] ? { geo: kit.geo[name], map: softSrc.map, cut: true, double: true } : GREENS[name] ? { geo: kit.geo[name], map: greenSrc.map, cut: true, double: true } : { geo: kit.geo[name], map: coralMap[name] }));
     const atlas = bakeCards(renderer, items, low ? 96 : 160);
     kit.atlas = atlas;
     kit.mat.card = cardMaterial(atlas, tier);
     kit.geo.card = cardGeometry();
-    CARD_ORDER.forEach((name, i) => { kit.card[name] = { id: i, box: atlas.boxes[i], sway: (SOFT[name] || GREENS[name] || {}).card || 0 }; });
+    CARD_ORDER.forEach((name, i) => { kit.card[name] = { id: i, box: atlas.boxes[i], sway: FANS.includes(name) ? 2 : (SOFT[name] || GREENS[name] || {}).card || 0 }; });
   }
   return kit;
 }

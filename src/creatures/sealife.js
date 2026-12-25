@@ -10,7 +10,7 @@ import { groundHeight } from '../world/terrain.js';
 
 export const M = 2.1; // world units per meter of animal
 
-const FILES = ['fish_small', 'fish_large', 'sharks', 'mammals'];
+const FILES = ['fish_small', 'fish_large', 'fish_reef', 'sharks', 'mammals'];
 
 // How each animal is built and how it moves.
 //   len: the length the shader bends over (m): nose to tail, or half the wingspan of a ray
@@ -18,18 +18,22 @@ const FILES = ['fish_small', 'fish_large', 'sharks', 'mammals'];
 //   head: how much of that swing the head makes, pw: how far back the swing is concentrated,
 //   fin, finHz: fin flutter; f0, f1: tail beats per second = f0 + f1 * speed in body lengths per second;
 //   cruise: body lengths per second; turn: how fast it can come about; bend: how far the spine curves into a turn;
+//   few: only two or three in sight at a time: on a small machine they all change shape together, one draw for the kind;
+//   lod: how many of its lengths away the cheap shape takes over (big ones sooner: they are few, and seen from afar);
 //   bank: roll into a turn; flash: mirror flank; caus: sun ripples on its back (0 for the deep and the dark)
 const base = { mode: 0, k: 5.2, sweep: 0.08, head: 0.08, pw: 2, fin: 0.03, finHz: 3, tip: 0, f0: 1.2, f1: 1.5, fmax: 9, cruise: 1.6, turn: 3.2, bend: 0.1, bank: 0.06, flash: 0.3, caus: 0.9 };
 const small = (mesh, len, o) => ({ ...base, file: 'fish_small', mesh, len, bl: len, ...o });
-const large = (mesh, len, o) => ({ ...base, file: 'fish_large', mesh, len, bl: len, cast: true, turn: 1.6, bend: 0.16, bank: 0.1, f0: 0.5, f1: 1.4, ...o });
-const ray = (mesh, half, o) => ({ ...base, file: 'fish_large', mesh, len: half, bl: half * 2, mode: 2, cast: true, fin: 0.02, finHz: 1.5, flash: 0, turn: 1.2, bank: 0.35, ...o });
+const large = (mesh, len, o) => ({ ...base, file: 'fish_large', mesh, len, bl: len, cast: true, lod: 12, turn: 1.6, bend: 0.16, bank: 0.1, f0: 0.5, f1: 1.4, ...o });
+const ray = (mesh, half, o) => ({ ...base, file: 'fish_large', mesh, len: half, bl: half * 2, mode: 2, cast: true, lod: 15, fin: 0.02, finHz: 1.5, flash: 0, turn: 1.2, bank: 0.35, ...o });
+// the bright ones of the reef: stiff bodies, most of the work done by the fins
+const bright = (mesh, len, o) => ({ ...base, file: 'fish_reef', mesh, len, bl: len, sweep: 0.05, fin: 0.06, finHz: 2.6, cruise: 0.9, f0: 0.8, f1: 1.3, turn: 2.4, flash: 0.1, vivid: 0.45, few: true, ...o });
 const shark = (mesh, len, o) => ({ ...base, file: 'sharks', mesh, len, bl: len, cast: true, k: 4.4, head: 0.17, sweep: 0.11, fin: 0, f0: 0.3, f1: 0.62, fmax: 2.2, cruise: 0.4, turn: 0.9, bend: 0.3, bank: 0.3, flash: 0, ...o });
 const mammal = (mesh, len, o) => ({ ...base, file: 'mammals', mesh, len, bl: len, mode: 1, cast: true, k: 3.4, head: 0.05, pw: 2.4, fin: 0.012, finHz: 1.2, f0: 0.4, f1: 0.9, fmax: 3, cruise: 0.6, turn: 1.2, bend: 0.2, bank: 0.25, flash: 0, ...o });
 
 export const SPECIES = {
   sergeant_major: small('fish_sergeant_major', 0.15, { vivid: 0.5, sweep: 0.06, fin: 0.07, finHz: 4.5, cruise: 2.0 }),
   yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { vivid: 0.7, sweep: 0.085, cruise: 1.5, f0: 1.0, flash: 0.35 }),
-  french_grunt: small('fish_french_grunt', 0.2, { vivid: 0.75, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
+  french_grunt: small('fish_french_grunt', 0.2, { lod: 14, vivid: 0.75, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
   blue_tang: small('fish_blue_tang', 0.25, { vivid: 0.7, sweep: 0.05, fin: 0.09, finHz: 3.5, cruise: 2.0, flash: 0.12 }),
   stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { vivid: 0.35, sweep: 0.04, fin: 0.11, finHz: 2.6, cruise: 1.1, turn: 2.2, flash: 0.1 }),
   queen_angelfish: small('fish_queen_angelfish', 0.35, { vivid: 0.4, sweep: 0.055, fin: 0.05, finHz: 2.2, cruise: 0.9, f0: 0.8, turn: 2.2, flash: 0.1 }),
@@ -39,10 +43,19 @@ export const SPECIES = {
   sardine: small('fish_scaled_sardine', 0.12, { vivid: 0.7, sweep: 0.055, k: 6, cruise: 3.6, f0: 2.2, f1: 1.1, fmax: 8, turn: 5, flash: 1.0, bank: 0.1 }),
   lanternfish: small('fish_lanternfish', 0.08, { sweep: 0.07, cruise: 2.2, f0: 2, f1: 1.2, flash: 0, caus: 0, glow: [0.45, 1.6, 2.1] }),
 
+  hogfish: bright('fish_hogfish', 0.5, { sweep: 0.06, cruise: 0.8, vivid: 0.5 }),
+  blue_angelfish: bright('fish_blue_angelfish', 0.4, { finHz: 2.1, cruise: 0.8 }),
+  rock_beauty: bright('fish_rock_beauty', 0.25, { finHz: 2.8, cruise: 1.3 }),
+  queen_triggerfish: bright('fish_queen_triggerfish', 0.45, { sweep: 0.025, fin: 0.12, finHz: 1.6, cruise: 0.75, vivid: 0.35 }),
+  porkfish: bright('fish_porkfish', 0.28, { few: false, sweep: 0.07, fin: 0.05, cruise: 1.3, flash: 0.2 }),
+  spotfin_butterflyfish: bright('fish_spotfin_butterflyfish', 0.18, { finHz: 3.4, cruise: 1.6 }),
+  scrawled_cowfish: bright('fish_scrawled_cowfish', 0.4, { sweep: 0.03, head: 0, pw: 5, fin: 0.12, finHz: 3.6, cruise: 0.55, vivid: 0.35, turn: 3.4 }),
+  spotted_eagle_ray: ray('ray_spotted_eagle', 0.95, { file: 'fish_reef', sweep: 0.46, k: 0.6, tip: 1.25, cruise: 0.7, f0: 0.3, f1: 0.55, turn: 0.8 }),
+
   barracuda: large('fish_barracuda', 1.2, { sweep: 0.05, cruise: 0.5, flash: 0.6 }),
-  tarpon: large('fish_tarpon', 1.8, { sweep: 0.11, k: 4.6, cruise: 0.55, f0: 0.45, turn: 1.0, flash: 1.0, bank: 0.12 }),
+  tarpon: large('fish_tarpon', 1.8, { lod: 5, sweep: 0.11, k: 4.6, cruise: 0.55, f0: 0.45, turn: 1.0, flash: 1.0, bank: 0.12 }),
   snook: large('fish_snook', 0.9, { sweep: 0.09, cruise: 0.6, f0: 0.6, flash: 0.5 }),
-  goliath_grouper: large('fish_goliath_grouper', 2.0, { sweep: 0.06, k: 4, fin: 0.035, finHz: 1.1, cruise: 0.12, f0: 0.25, turn: 0.5, flash: 0 }),
+  goliath_grouper: large('fish_goliath_grouper', 2.0, { sweep: 0.06, k: 4, fin: 0.035, finHz: 1.1, cruise: 0.12, f0: 0.25, turn: 0.5, flash: 0, gape: 0.075 }),
   mahi: large('fish_mahi', 1.2, { sweep: 0.065, k: 4.2, head: 0.04, cruise: 1.7, f0: 1.0, f1: 1.2, turn: 2.2, flash: 0.5 }),
   green_moray: large('eel_green_moray', 1.6, { sweep: 0.05, k: 9.5, head: 0.3, pw: 1, cruise: 0.3, f0: 0.35, flash: 0, jaw: 0.02, cast: false }),
   southern_stingray: ray('ray_southern_stingray', 0.6, { sweep: 0.075, k: 7.0, cruise: 1.2, f0: 0.9, f1: 0.8 }),
@@ -79,7 +92,7 @@ let kitP = null;
 export function loadSeaKit(tier) {
   if (!kitP) {
     kitP = (async () => {
-      const kit = { geo: {}, mat: {}, low: !!tier && tier.id === 'low' };
+      const kit = { geo: {}, mat: {}, low: !!tier && tier.id === 'low', plain: !!tier && tier.id !== 'high' };
       await Promise.all(FILES.map(async (f) => {
         const ms = await Assets.meshes(f);
         for (const [name, m] of Object.entries(ms)) {
@@ -161,6 +174,11 @@ void swimPose(vec3 p, inout vec3 n, out vec3 off) {
       off.y = (wave + arch) * L; off.x = (turn + flut) * L;
       n = normalize(vec3(n.x, n.y, n.z - (dwave + darch) * n.y - dturn * n.x));
     #endif
+    #ifdef SWIM_GAPE
+      // a mouth that opens as wide as it is told (the light organ's channel, which such a fish has no use for)
+      float gp = smoothstep(0.115, 0.02, r) * smoothstep(0.012, -0.03, p.y / L + 0.012);
+      off.y -= gp * uBody2.w * L * aLook.z; off.z -= gp * uBody2.w * L * aLook.z * 0.3;
+    #endif
     #ifdef SWIM_JAW
       // the lower jaw works slowly, the way a moray pumps water over its gills
       float jaw = smoothstep(0.1, 0.0, r) * smoothstep(0.004, -0.02, p.y);
@@ -194,6 +212,8 @@ const FRAG_EMISSIVE = /* glsl */ `
     float sun = vLook.y;
     float depthS = max(0.0, -vWPos.y);
     vec3 downS = uSunColor * exp(-vec3(0.09, 0.035, 0.03) * depthS) * csT * sun;
+    // the water's light round the edges (a fin has two sides: seen from its back it is no edge)
+    totalEmissiveRadiance += uRimColor * pow(1.0 - abs(dot(nS, normalize(cameraPosition - vWPos))), 4.0) * 0.22;
     if (uShine.y > 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nS) * uShine.y * sun * csT;
     if (uShine.x > 0.0) {
       // a silver flank is a mirror: when the fish rolls, it throws the light from above at the eye
@@ -215,7 +235,7 @@ const FRAG_EMISSIVE = /* glsl */ `
 function bodyUniforms(sp) {
   return {
     uBody: { value: new THREE.Vector4(sp.len, sp.k, sp.sweep, sp.fin) },
-    uBody2: { value: new THREE.Vector4(sp.finHz * 6.2832, sp.head, sp.pw, sp.mode === 2 ? sp.tip : sp.jaw || 0) },
+    uBody2: { value: new THREE.Vector4(sp.finHz * 6.2832, sp.head, sp.pw, sp.mode === 2 ? sp.tip : sp.jaw || sp.gape || 0) },
   };
 }
 
@@ -239,11 +259,12 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   const defines = { SWIM_MODE: sp.mode };
   if (instanced) defines.SWIM_INST = '';
   if (sp.jaw) defines.SWIM_JAW = '';
+  if (sp.gape) defines.SWIM_GAPE = '';
   // (keys that start with "fish" stay out of the sun shadow map: see sunshadow.js)
   const mist = instanced && sp.len < 3; // (a whale at the lens stays a whale)
-  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${kit.low ? 'l' : ''}`;
+  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${sp.gape ? 'g' : ''}${kit.low ? 'l' : ''}`;
   patchMaterial(mat, {
-    key, caustics: 0, rim: 0.22, uniforms, defines,
+    key, caustics: 0, uniforms, defines,
     vertexHead: VERT_HEAD,
     vertexNormal: 'swimPose(position, objectNormal, swimOff); vMark = aData.b; vLook = aLook;',
     vertexTransform: 'transformed += swimOff;',
@@ -286,7 +307,7 @@ export class SwimBatch {
   constructor(scene, kit, sp, cap = 32, far = null) {
     this.scene = scene; this.kit = kit; this.sp = sp; this.isFar = !!far;
     this.mat = far || swimMaterial(kit, sp, { instanced: true });
-    this.n = 0; this.cap = 0; this.mesh = null; this.far = null; this.eye = null; this.near = 0;
+    this.n = 0; this.cap = 0; this.mesh = null; this.far = null; this.eye = null; this.near = 0; this.whole = false; this.allFar = false; this.closest = 0;
     if (!far && kit.geo[sp.mesh + '_far']) this.far = new SwimBatch(scene, kit, sp, cap, this.mat);
     this.grow(cap);
   }
@@ -309,7 +330,7 @@ export class SwimBatch {
   }
   begin(eye = null) {
     this.n = 0; this.eye = eye;
-    if (this.far) { this.far.n = 0; this.near = this.sp.len * NEAR_LENGTHS * (this.kit.low ? 0.5 : 1); }
+    if (this.far) { this.far.n = 0; this.near = this.sp.len * (this.sp.lod || NEAR_LENGTHS) * (this.kit.low ? 0.5 : 1); this.whole = this.kit.plain && !!this.sp.few; this.allFar = this.closest > 1; this.closest = 1e9; }
   }
   // send what was written this frame
   end() {
@@ -329,7 +350,7 @@ export class SwimBatch {
 // Write one animal into a batch: position, heading (unit vector), roll about the heading, scale in world units.
 // up (optional) lays it on a slope instead of keeping its back to the sky.
 export function writeSwimmer(b, px, py, pz, fx, fy, fz, roll, sc, phase, amp, bend, arch, seed, sun, glow, ux = 0, uy = 1, uz = 0, flash = 0) {
-  if (b.far && b.eye) { const r = b.near * sc, ex = px - b.eye.x, ey = py - b.eye.y, ez = pz - b.eye.z; if (ex * ex + ey * ey + ez * ez > r * r) b = b.far; }
+  if (b.far && b.eye) { const r = b.near * sc, ex = px - b.eye.x, ey = py - b.eye.y, ez = pz - b.eye.z; const q = (ex * ex + ey * ey + ez * ez) / (r * r); if (b.whole) { if (q < b.closest) b.closest = q; if (b.allFar) b = b.far; } else if (q > 1) b = b.far; }
   if (b.n >= b.cap) return;
   // left = up x forward, back = forward x left
   let lx = uy * fz - uz * fy, ly = uz * fx - ux * fz, lz = ux * fy - uy * fx;

@@ -1,6 +1,7 @@
 """Group B: larger fish, rays and the green moray (1.2k to 3k triangles each). One shared 2048 atlas."""
 import math
 import numpy as np
+from . import core
 from .core import Animal, Body, pchip
 from .paint import hexc, sstep, mix, ramp, fbm, cells, seg_dist, path_dist, fin_paint, eye_paint, PI
 from .parts import dfin, afin, cfin, fan, pec, skin, bars, sharkfin, on_back, ray_thick, cleft, side_teeth
@@ -259,7 +260,7 @@ def _ray(name, width, cell, S, spec, top, bot, tail, eye, ns, nc, zc, extras=Non
     an.wave = lambda x: 0.0            # only the wings carry body-wave weight (set per vertex in the wing builder)
     an.ycenter, an.zcenter = 0.0, zc
     an.fine = 3
-    an.wing('wing', spec, top, bot, ns=ns + 10, nc=nc + 8)
+    an.wing('wing', spec, top, bot, **(dict(ns=8, nc=5) if core.FAR else dict(ns=ns + 10, nc=nc + 8)))
     z0, z1, r0, tcol = tail
     tb = Body(top=[(z0, r0 * 0.8), (z0 + 0.06, r0), (z0 + 0.3 * (z1 - z0), r0 * 0.55), (z1, 0.0012)],
               bot=[(z0, -r0 * 0.8), (z0 + 0.06, -r0), (z0 + 0.3 * (z1 - z0), -r0 * 0.55), (z1, -0.0012)],
@@ -396,5 +397,6 @@ def manta(S, cell):
 SPECIES = [barracuda, tarpon, snook, goliath_grouper, mahi, green_moray, southern_stingray, cownose_ray, manta]
 CELLS = [(0, 0, 1366, 300), (0, 530, 1024, 500), (1024, 530, 1024, 440), (0, 1030, 1024, 560), (1024, 970, 1024, 460),
          (0, 300, 1366, 230), (1366, 0, 682, 530), (0, 1590, 1024, 458), (1024, 1430, 1024, 618)]
+HAS_FAR = True      # (a squadron of rays is nearly always far off)
 BUDGET = {'default': (2500, 7000)}
 TOP_VIEW = ('ray_southern_stingray', 'ray_cownose', 'ray_manta')

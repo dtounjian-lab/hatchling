@@ -6,8 +6,12 @@
 // see the same reef, and drawn as instances that stream in around the camera (reefkit.js).
 import * as THREE from 'three';
 import { groundHeight, siteMask, TRENCH, WRECK_SITE } from './terrain.js';
+import { U } from '../core/shared.js';
 import { mulberry32, fbm2, noise2, ridged2, smoothstep, clamp, lerp } from '../core/util.js';
-import { M, REEF_U, loadReefKit, lodOf, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
+import { FANS } from './reef-fans.js';
+import { FRY, fryGeometry, fryMaterial } from './reef-fry.js';
+import { placeRocks, placeLife, REPLACED, LANE, fansAt } from './reef-places.js';
+import { M, REEF_U, loadReefKit, lodOf, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _e = new THREE.Euler(), _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -91,6 +95,18 @@ function slabGeo(seed, o = {}) {
   return faceOut(g);
 }
 
+// The same slab from farther off: one in three of its corners and half its rings, each where it was, so nothing moves
+// when the two trade places.
+function slabFar(g) {
+  const RINGS = 8, keep = [2, 3, 5, 7], P = g.attributes.position.array, K = g.attributes.aRk.array, N = (P.length / 3 - 1) / RINGS, n = Math.round(N / 3), pos = [P[0], P[1], P[2]], rk = [K[0], K[1]], idx = [];
+  for (let i = 0; i < n; i++) for (const k of keep) { const v = 1 + Math.floor((i * N) / n) * RINGS + k; pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); rk.push(K[v * 2], K[v * 2 + 1]); }
+  const v = (i, k) => 1 + (i % n) * keep.length + k;
+  for (let i = 0; i < n; i++) { idx.push(0, v(i + 1, 0), v(i, 0)); for (let k = 0; k < keep.length - 1; k++) idx.push(v(i, k), v(i + 1, k), v(i, k + 1), v(i + 1, k), v(i + 1, k + 1), v(i, k + 1)); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('aRk', new THREE.Float32BufferAttribute(rk, 2)); out.setIndex(idx);
+  return faceOut(out);
+}
+
 // A swim-through, in real units: a block of ledge with a hole through it, 7 across and 4 high inside,
 // its legs sunk in the sand. The hole runs along z.
 const ARCH = { a: 3.6, h: 4.1, A: 7.6, H: 5.7 };
@@ -170,18 +186,19 @@ function makeSurface(terrain) {
 }
 
 // ---------------------------------------------------------------- what lives where
-// Colors are instance tints over the kit's own (muted) pigments: tan, olive, rust and purple-grey, as they
-// look through ten meters of green water. Nothing saturated.
+// Colors are instance tints over the kit's own pigments, clear but not loud, as they look through ten meters
+// of green water. The places
+// (reef-places.js) carry the strong colors.
 const PAL = {
-  fan: ['#a89cac', '#9a909c', '#b0a288', '#a09688'].map(lin),
+  fan: ['#e0707e', '#e8b04a', '#b83a48', '#b494d0', '#d86aa0', '#ecd8a8'].map(lin),
   whipA: ['#e0c49a', '#c9a27a', '#d6b070', '#b8a0aa', '#dccb9c'].map(lin),
-  whipB: ['#d6c8e4', '#bcb0c4', '#e1caae', '#c7b8a8'].map(lin),
+  whipB: ['#dcc8e4', '#e08ab0', '#ecc890', '#d8a878'].map(lin),
   plume: ['#f0e0e8', '#fae6c2', '#e0d6d8', '#e6e2c8'].map(lin),
-  barrel: ['#b59a84', '#9c8674', '#a9907a', '#8d7b70'].map(lin),
-  tube: ['#c7b278', '#b09a6a', '#a99c82', '#bfa064'].map(lin),
-  vase: ['#d2c0a8', '#c8b8b0', '#c4bca4', '#ccbcb4'].map(lin),
-  rope: ['#c4a08c', '#b08a7c', '#b8957e', '#a48a84'].map(lin),
-  encr: ['#c08f5a', '#a8784e', '#b0885e', '#96705e'].map(lin),
+  barrel: ['#d0a48c', '#b89078', '#c49a86', '#a8887e'].map(lin),
+  tube: ['#e6cc70', '#d0b45c', '#e0c884', '#d8a850'].map(lin),
+  vase: ['#e8809c', '#f0a060', '#a8cce0', '#ccdc80'].map(lin),
+  rope: ['#e88060', '#dc5a50', '#e8984c', '#d07aa4'].map(lin),
+  encr: ['#e09850', '#cc7c48', '#d4a050', '#b8606a'].map(lin),
   anem: ['#d6c2b0', '#c9b0a6', '#bfb49a'].map(lin),
   worm: ['#e0c9a0', '#d0a890', '#c2b6c8', '#d8d0b0'].map(lin),
   pale: ['#d9d6cc', '#c8cbd0', '#d0c8b8'].map(lin),
@@ -192,25 +209,25 @@ const PAL = {
   animal: ['#d8d0c4', '#c8c0b4', '#e0d6c8'].map(lin),
   urchin: ['#8a8a92', '#7c7c88'].map(lin),
   // living tissue over the scanned coral skeletons
-  brain: ['#8a7d4a', '#7c7a4e', '#96824f', '#857650'].map(lin),
-  maze: ['#a08a5c', '#948560', '#a8915a'].map(lin),
-  lettuce: ['#7a6f4e', '#6f7350', '#84764e'].map(lin),
-  star: ['#8d8450', '#7f8656', '#96885a'].map(lin),
-  pencil: ['#a3945a', '#9a8c60'].map(lin),
-  fire: ['#a08a4e', '#b09858', '#94824e'].map(lin),
-  horn: ['#a88c5a', '#9c8458', '#b09460'].map(lin),
+  brain: ['#8a9a48', '#7c8c44', '#a88a48', '#8f9650'].map(lin),
+  maze: ['#b88a68', '#a89058', '#a87884'].map(lin),
+  lettuce: ['#94984a', '#a07468', '#a88c50'].map(lin),
+  star: ['#b0783e', '#86985a', '#a88c50'].map(lin),
+  pencil: ['#bca654', '#a4a45c'].map(lin),
+  fire: ['#c09c48', '#c8a050', '#b08c44'].map(lin),
+  horn: ['#c49c58', '#b89458', '#c8a05c'].map(lin),
 };
 // kit mesh: scale min and max (times true size), footprint radius in meters, how far it is drawn, lean with the rock, palette
 const SOFT = {
-  sea_fan_purple: { s: [0.8, 1.6], rad: 0.3, fade: 66, lean: 0.2, pal: PAL.fan, sat: 2 },
-  sea_whip_a: { s: [0.9, 1.9], rad: 0.2, fade: 60, lean: 0.35, pal: PAL.whipA, sat: 1 },
-  sea_whip_b: { s: [0.9, 1.6], rad: 0.14, fade: 56, lean: 0.35, pal: PAL.whipB, sat: 1 },
-  sea_plume: { s: [1.0, 2.3], rad: 0.24, fade: 66, lean: 0.3, pal: PAL.plume, sat: 2 },
+  sea_fan_purple: { s: [0.8, 1.6], rad: 0.3, fade: 66, lean: 0.2, pal: PAL.fan, sat: 3 },
+  sea_whip_a: { s: [0.9, 1.9], rad: 0.2, fade: 60, lean: 0.35, pal: PAL.whipA, sat: 3 },
+  sea_whip_b: { s: [0.9, 1.6], rad: 0.14, fade: 56, lean: 0.35, pal: PAL.whipB, sat: 3 },
+  sea_plume: { s: [1.0, 2.3], rad: 0.24, fade: 66, lean: 0.3, pal: PAL.plume, sat: 0 },
   sponge_barrel: { s: [0.5, 1.25], rad: 0.42, fade: 88, lean: 0.5, pal: PAL.barrel },
-  sponge_tube_yellow: { s: [0.8, 1.7], rad: 0.2, fade: 60, lean: 0.6, pal: PAL.tube, sat: 1 },
-  sponge_vase_azure: { s: [0.8, 1.6], rad: 0.16, fade: 54, lean: 0.6, pal: PAL.vase, sat: 2 },
-  sponge_rope_red: { s: [0.8, 1.7], rad: 0.22, fade: 56, lean: 0.4, pal: PAL.rope, sat: 2 },
-  sponge_encrusting_orange: { s: [0.7, 1.6], rad: 0.2, fade: 46, lean: 1, pal: PAL.encr, minUp: 0.8, sat: 2 },
+  sponge_tube_yellow: { s: [0.8, 1.7], rad: 0.2, fade: 60, lean: 0.6, pal: PAL.tube, sat: 3 },
+  sponge_vase_azure: { s: [0.8, 1.6], rad: 0.16, fade: 54, lean: 0.6, pal: PAL.vase, sat: 3 },
+  sponge_rope_red: { s: [0.8, 1.7], rad: 0.22, fade: 56, lean: 0.4, pal: PAL.rope, sat: 3 },
+  sponge_encrusting_orange: { s: [0.7, 1.6], rad: 0.2, fade: 46, lean: 1, pal: PAL.encr, minUp: 0.8, sat: 3 },
   anemone_giant: { s: [0.8, 1.3], rad: 0.17, fade: 24, lean: 0.8, pal: PAL.anem },
   worms_tree: { s: [1.0, 1.6], rad: 0.07, fade: 12, lean: 1, pal: PAL.worm },
   worms_duster: { s: [0.9, 1.4], rad: 0.1, fade: 14, lean: 0.7, pal: PAL.worm },
@@ -250,7 +267,7 @@ export function meadowAt(x, z) {
   const channel = smoothstep(0.86, 0.74, ridged2(x * 0.016 + 9.0, z * 0.021 + 2.0, 2));
   // the bar where the swell breaks stays bare
   const bar = 1 - 0.85 * Math.exp(-Math.pow((z + 32 + 4 * Math.sin(x * 0.05)) / 4.5, 2));
-  return band * beds * channel * bar;
+  return band * beds * channel * bar * (1 - fansAt(x, z));
 }
 
 export function createReef(scene) {
@@ -265,7 +282,7 @@ export function createReef(scene) {
     solids: [], // { x, y, z, r, tag }: the big rock as spheres, for whoever keeps the turtle out of it
     places: {}, // named spots: { x, y, z }
     ready: false,
-    camera: null, turtles: null,
+    camera: null, turtles: null, dim: 0,
     // what the reef is drawing right now (shadow passes not counted)
     stats() {
       let calls = 0, tris = 0, inst = 0;
@@ -278,7 +295,8 @@ export function createReef(scene) {
       if (!reef.ready) return;
       grid.update(camPos, reef.camera, Math.min(range, 130));
       near.update(camPos, reef.camera, Math.min(range, 36));
-      for (const s of streams) s.update(range);
+      const fog = group.parent && group.parent.fog, clear = fog && fog.density ? Math.max(50, 1.75 / fog.density) : 1e9;
+      for (const s of streams) s.update(range, clear);
       const T = REEF_U.uTurtle.value, ps = reef.turtles;
       for (let i = 0; i < 2; i++) {
         const p = ps && ps[i];
@@ -286,7 +304,18 @@ export function createReef(scene) {
       }
       const far = Math.min(range, 100);
       for (const k of skins) k.mesh.visible = Math.hypot(Math.max(0, k.x0 - camPos.x, camPos.x - k.x1), Math.max(0, k.z0 - camPos.z, camPos.z - k.z1)) < far;
+      REEF_U.uTrue.value = (0.06 + 0.94 * U.uDay.value) * (1 - 0.8 * reef.dim) * (1 - 0.75 * smoothstep(-26, -60, camPos.y));
       if (carpet) carpet.visible = camPos.z > -210 && camPos.z < 140;
+    },
+    // The hollow on the way home: the last light goes there as she comes near, and what lives in it begins to glow.
+    // Returns how dark it is round the lens (see gloom in atmosphere.js). Elsewhere it glows by itself after dark
+    dusk(camPos, evening) {
+      const P = reef.places.glow, G = REEF_U.uGlow.value;
+      if (!P) return 0;
+      const near = evening ? 1 - smoothstep(15, 50, Math.hypot(camPos.x - P.x, camPos.z - P.z)) : 0;
+      G.set(P.x, P.z, P.r, Math.max(near, 1 - smoothstep(0.1, 0.55, U.uDay.value)));
+      reef.dim = near;
+      return near * 0.62;
     },
     // tier: a quality tier (see quality.js); seed: the world seed; ctx: { terrain, camera, players, renderer }
     async load(tier, seed = 1, ctx = {}) {
@@ -313,7 +342,10 @@ export function createReef(scene) {
 
     const S = {};
     const stream = (name, geo, mat, opts) => { const s = new Stream(name, geo, mat, opts); S[name] = s; streams.push(s); return s; };
+    // ghost: rock that is counted (so everything laid out after it stays where it was) but not there
+    let ghost = false;
     const put = (st, x, y, z, yaw, sx, sy, sz, tint, fade, tx = 0, tz = 0, nrm = null) => {
+      if (ghost) return;
       _q.setFromEuler(_e.set(tx, yaw, tz, 'YXZ'));
       if (nrm) _q.premultiply(_q2.setFromUnitVectors(UP, nrm));
       _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
@@ -327,21 +359,36 @@ export function createReef(scene) {
       else stream(name, geo, mat, { range: far });
     };
     // sat: how much pigment it keeps (see reefSat in reefkit.js)
+    // (and where anything tall grows, for fish that would rather feed beside a coral than inside it)
+    const grown = new Map();
+    reef.grownAt = (x, z, r) => {
+      for (let i = Math.floor(x / 3) - 1; i <= Math.floor(x / 3) + 1; i++) for (let j = Math.floor(z / 3) - 1; j <= Math.floor(z / 3) + 1; j++) { const c = grown.get(i * 4096 + j); if (c) for (let k = 0; k < c.length; k += 3) if ((c[k] - x) ** 2 + (c[k + 1] - z) ** 2 < (c[k + 2] + r) ** 2) return true; }
+      return false;
+    };
+    // (thin, plain things that stand about in crowds: a picture does for them from a few lengths on)
+    const THIN = new Set(['sea_whip_a', 'sea_whip_b', 'algae_sand']);
     const putTwin = (kind, x, y, z, yaw, sx, sy, sz, tint, fade, nrm, sat = 0, near = 0) => {
+      // (the kit's fan is only its name here: two kinds grow, told apart by where they stand, and at a hundred triangles they stay models)
+      if (kind === 'sea_fan_purple') { kind = FANS[Math.abs(Math.floor(x * 7.3) + Math.floor(z * 5.1)) % 2]; near = 0; }
+      const bb = !ghost && (!near || THIN.has(kind)) && kit.geo[kind] && (kit.geo[kind].boundingBox || (kit.geo[kind].computeBoundingBox(), kit.geo[kind].boundingBox));
+      if (bb && bb.max.y * sy > 0.45) { const key = Math.floor(x / 3) * 4096 + Math.floor(z / 3), c = grown.get(key) || (grown.set(key, []), grown.get(key)); c.push(x, z, Math.max(bb.max.x * sx, bb.max.z * sz) * 0.75); }
       put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? LOD * (near ? 0.5 : 1) + 3 : fade, 0, 0, nrm);
       const c = kit.card[kind];
       if (c) put(S.card, x, y, z, yaw, c.box.w * sx, c.box.h * sy, c.box.d * sz, [tint[0] + 4 * (near + 2 * sat), tint[1] + 4 * c.sway, tint[2] + 4 * c.id], fade, 0, 0, nrm);
     };
 
     // ------------------------------------------------------------ rock
-    const SKIRT = [0.9, 1.5];
-    const slabs = [slabGeo(seed + 11, { skirt: SKIRT[0] }), slabGeo(seed + 37, { round: true, b: 0.85, pw: 2.1, skirt: SKIRT[1] })];
+    const SKIRT = [0.9, 1.5, 1.6];
+    const slabs = [slabGeo(seed + 11, { skirt: SKIRT[0], n: 36 }), slabGeo(seed + 37, { round: true, b: 0.85, pw: 2.1, skirt: SKIRT[1], n: 36 }),
+      slabGeo(seed + 71, { round: true, b: 0.85, pw: 2.0, skirt: SKIRT[2], n: 22 })]; // (the last: the low islands along her way, many and small)
     const slabTop = slabs.map((g) => bakeTop(g, 44));
     const arch = archGeo(seed + 51), archTop = bakeTop(arch, 56);
-    slabs.forEach((g, i) => stream('slab' + i, g, kit.mat.rock, { range: 130 }));
+    // (the flat ones of the ledges stay as they are: few, and each kind more is a draw)
+    const RL = rockLod(tier);
+    slabs.forEach((g, i) => { stream('slab' + i, g, kit.mat.rock, i ? { range: RL + 3, mode: 'hi', pick: true } : { range: 130, pick: true }); if (i) stream('slabFar' + i, slabFar(g), kit.mat.rock, { range: 130, mode: 'lo', pick: true, from: RL }); });
     stream('arch', arch, kit.mat.rock, { range: 130 });
     const ROCKS = ['rock_a', 'rock_c'];
-    for (const n of ROCKS) stream(n, kit.geo[n], kit.mat.rock, { range: 120 });
+    for (const n of ROCKS) stream(n, kit.geo[n], kit.mat.rock, { range: 120, pick: true });
     stream('rubble', kit.geo.rubble, kit.mat.rock, { range: 48 });
 
     // every rock that life may stand on, findable by place
@@ -349,6 +396,7 @@ export function createReef(scene) {
     const rockRec = (top, x, y, z, yaw, sx, sy, sz) => {
       const ex = Math.max(Math.abs(top.x0), Math.abs(top.x0 + top.dx * (top.N - 1))), ez = Math.max(Math.abs(top.z0), Math.abs(top.z0 + top.dz * (top.N - 1)));
       const rec = { top, x, y, z, c: Math.cos(yaw), s: Math.sin(yaw), sx, sy, sz, ex: ex * sx, ez: ez * sz, r: Math.hypot(ex * sx, ez * sz), area: ex * sx * ez * sz * 3.2 };
+      if (ghost) { rec.ghost = true; return rec; }
       for (let i = Math.floor((x - rec.r) / RC); i <= Math.floor((x + rec.r) / RC); i++) for (let j = Math.floor((z - rec.r) / RC); j <= Math.floor((z + rec.r) / RC); j++) {
         const k = i * 4096 + j;
         if (!rHash.has(k)) rHash.set(k, []);
@@ -378,13 +426,14 @@ export function createReef(scene) {
 
     const TINT = {
       reef: (r) => shade([1.0, 0.96, 0.87], 0.84 + 0.24 * r()),
+      way: (r) => { const q = shade([1.02, 0.96, 0.86], 0.9 + 0.24 * r()); q[1] += 8; return q; }, // (+ 4 a quarter: crusted over)
       kelp: (r) => shade([0.8, 0.82, 0.74], 0.85 + 0.25 * r()),
       kelpDark: (r) => { const k = 0.85 + 0.25 * r(); return [2 + 2.6 * k, 2.6 * k, 2.4 * k]; }, // r + 2: the dark offshore stone
       trench: (r) => shade([0.7, 0.7, 0.64], 0.85 + 0.25 * r()),
       slope: () => [3.6, 1.65, 1.75],
       deep: () => [3.0, 1.05, 1.2],
     };
-    const solid = (x, y, z, r, tag) => { if (r >= 1.5) reef.solids.push({ x, y, z, r, tag }); };
+    const solid = (x, y, z, r, tag) => { if (r >= 1.5 && !ghost) reef.solids.push({ x, y, z, r, tag }); };
 
     // One slab: centered at (cx, cz), running along the unit direction (hx, hz), its scarp facing (px, pz).
     const slabAt = (F, variant, cx, cz, hx, hz, px, pz, L, D, H, tint, tag, spread = 1.9) => {
@@ -399,10 +448,11 @@ export function createReef(scene) {
       for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283, ox = Math.cos(a) * sx, oz = Math.sin(a) * D * 0.5, g = surf(cx + hx * ox - px * oz, cz + hz * ox - pz * oz); lowest = Math.min(lowest, g); mean += g / 10; }
       // (a round outcrop has no scarp side: it rides on the average ground around it)
       const y = Math.min(variant === 0 ? foot : mean, lowest + (SKIRT[variant] - 0.15) * H) - 0.04;
-      put(S['slab' + variant], cx, y, cz, yaw, sx, H, sz, tint, 990);
+      put(S['slab' + variant], cx, y, cz, yaw, sx, H, sz, tint, variant ? RL + 3 : 990);
+      if (variant) put(S['slabFar' + variant], cx, y, cz, yaw, sx, H, sz, tint, 990);
       const rec = rockRec(slabTop[variant], cx, y, cz, yaw, sx, H, sz);
       rec.H = H; rec.hx = hx; rec.hz = hz; rec.px = px; rec.pz = pz; rec.L = L; rec.D = D; rec.spread = spread;
-      F.rocks.push(rec); slabRecs.push(rec);
+      F.rocks.push(rec); if (!ghost) slabRecs.push(rec);
       F.area += rec.area;
       F.r = Math.max(F.r, Math.hypot(cx - F.x, cz - F.z) + rec.r);
       if (H >= 1.3) {
@@ -425,7 +475,7 @@ export function createReef(scene) {
       put(S[name], x, y, z, yaw, s, s * sq, s, tint, o.fade ?? Math.min(118, 40 + size * 26));
       const rec = rockRec(kit.top[name], x, y, z, yaw, s, s * sq, s);
       // (a block of any size shows a little of the hard bottom it lies on)
-      if (!o.any && size > 1.8) { rec.spread = 1.7; slabRecs.push(rec); }
+      if (!o.any && size > 1.8) { rec.spread = 1.7; if (!ghost) slabRecs.push(rec); }
       if (F) { F.rocks.push(rec); F.area += rec.area * 0.6; F.r = Math.max(F.r, Math.hypot(x - F.x, z - F.z) + rec.r); }
       solid(x, y + h * 0.55, z, size * 0.36, tag);
       return rec;
@@ -477,6 +527,7 @@ export function createReef(scene) {
         const cx = px + hx * L * 0.5 + fx * side, cz = pz + hz * L * 0.5 + fz * side;
         px += hx * L * (0.72 + 0.2 * r()); pz += hz * L * (0.72 + 0.2 * r());
         if (o.skip && o.skip(cx, cz)) continue;
+        ghost = !!(o.lane && o.lane(cx, cz));
         if (!clearOfSite(cx, cz, 0.05) || Math.abs(cx) > 205) continue;
         if (!gap) {
           slabAt(F, 0, cx, cz, hx, hz, fx, fz, L, D, H, tint(r), o.tag || 'reef', o.spread);
@@ -491,6 +542,7 @@ export function createReef(scene) {
         }
         const nr = 3 + Math.floor(r() * 6);
         for (let k = 0; k < nr; k++) { const u = (r() - 0.5) * L * 1.2, d = D * 0.5 + r() * r() * 5; rubble(r, cx + hx * u + fx * d, cz + hz * u + fz * d, 0.3 + r() * 0.7, tint(r)); }
+        ghost = false;
       }
       recenter(F);
       return F;
@@ -515,7 +567,7 @@ export function createReef(scene) {
 
     // ---- the reef zone: landmarks first (fixed places a player learns), then the mosaic around them
     const rL = mulberry32(seed * 3 + 101);
-    const first = ledge(rL, { x: 4, z: -113, head: 0.06, n: 8, L: [6.5, 10], D: [5.5, 8], H: [1.9, 2.8], follow: 0, face: -1, wander: 0.35, gap: 0.1, mix: 'mixed', dens: 1.4, corals: ['coral_brain', 'coral_star'], horn: 'coral_staghorn', name: 'firstLedge' });
+    const first = ledge(rL, { x: 4, z: -113, head: 0.06, n: 8, L: [6.5, 10], D: [5.5, 8], H: [1.9, 2.8], follow: 0, face: -1, wander: 0.35, gap: 0.1, mix: 'mixed', dens: 1.4, corals: ['coral_brain', 'coral_star'], horn: 'coral_staghorn', name: 'firstLedge', lane: (x) => Math.abs(x - LANE.x) < LANE.half + 1.4 });
     // the arch: a tall ledge with a gap in it, bridged
     const AX = -46, AZ = -238;
     const archWall = ledge(rL, { x: AX, z: AZ, head: 0, n: 8, L: [7.5, 10], D: [7, 9.5], H: [3.6, 4.6], follow: 0, face: -1, wander: 0.1, gap: 0, mix: 'fans', dens: 1.6, corals: ['coral_maze', 'coral_brain'], name: 'arch', skip: (x) => Math.abs(x - AX) < ARCH.A + 2.6 });
@@ -548,9 +600,13 @@ export function createReef(scene) {
       const rW = mulberry32(seed * 13 + 77);
       const WAY = [[-13, -98], [21, -104], [-22, -126], [17, -140], [-9, -158], [27, -168], [-41, -170], [25, -200], [-47, -208], [31, -232] /* (clear of the garden at -12, -200) */, [4, -238], [-14, -262], [20, -272], [-30, -296], [3, -306], [-9, -338], [24, -342], [6, -372], [34, -388], [-6, -400]];
       WAY.forEach(([x, z], i) => {
-        const o = { x, z, mix: ['mixed', 'fans', 'sponges', 'plumes', 'whips'][i % 5], corals: CORAL_SETS[i % CORAL_SETS.length].slice(), horn: i % 2 ? 'coral_elkhorn' : 'coral_staghorn' };
+        const o = { x, z, mix: ['mixed', 'fans', 'sponges', 'plumes', 'whips'][i % 5], corals: CORAL_SETS[i % CORAL_SETS.length].slice(), horn: i % 2 ? 'coral_elkhorn' : 'coral_staghorn', tint: 'way' };
+        ghost = REPLACED.some(([a, b]) => a === x && b === z);
+        const at0 = forms.length;
         if (i % 4 === 3) ledge(rW, { ...o, head: rW() * 3.1, n: 3, L: [4.5, 7], D: [4, 6], H: [1.1, 1.9], gap: 0.3, dens: 1.5 });
         else plateau(rW, { ...o, n: 4 + Math.floor(rW() * 3), R: 7 + rW() * 3, L: [5, 8], H: [0.5, 0.95], edge: 0.25, dens: 1.6 });
+        if (ghost) forms[at0].gone = true;
+        ghost = false;
       });
     }
     for (let i = 0, tries = 0; i < 31 && tries < 900; tries++) {
@@ -627,6 +683,10 @@ export function createReef(scene) {
       const x = lerp(-190, 190, rD()), z = lerp(-1060, -1365, rD()), size = 3 + rD() * 7;
       boulder(null, rD, x, z, size, TINT.deep(), 'deep', { sink: 0.4, squash: 0.8 });
     }
+
+    // ---- the five places that make you stop (reef-places.js)
+    const K = { seed, surf, S, stream, put, putTwin, slabAt, boulder, newForm, rockRec, rockY, topH, topN, th, solid, kit, reef, grid, frac, rangeK, cards, LOD, PAL, arch: { point: archPoint, top: archTop, a: ARCH.a, H: ARCH.H } };
+    const placeForms = placeRocks(K);
 
     // ---- hard bottom as a skin on the seabed: the rock a ledge belongs to, showing through the sand around it,
     // so no slab sits on the sand like something dropped there. Built in blocks that are skipped when out of view.
@@ -725,6 +785,8 @@ export function createReef(scene) {
       if (kit.card[name]) twin(name, kit.geo[name], kit.mat.soft, sp.fade * rangeK);
       else stream(name, kit.geo[name], kit.mat.soft, { range: sp.fade * rangeK });
     }
+    for (const name of FANS) twin(name, kit.geo[name], kit.mat[name], 80 * rangeK);
+    stream('fry', fryGeometry(seed), fryMaterial(), { range: 44 * rangeK });
     for (const name of Object.keys(CORAL)) twin(name, kit.geo[name], kit.mat[name], 76 * rangeK);
     for (const name of ['seagrass_turtle_a', 'seagrass_turtle_b', 'seagrass_manatee']) twin(name, kit.geo[name], kit.mat.greens, 54 * rangeK, 1);
     for (const name of ['algae_rock', 'algae_sand']) stream(name, kit.geo[name], kit.mat.greens, { range: 22 * rangeK });
@@ -768,7 +830,7 @@ export function createReef(scene) {
       if (kit.card[kind]) {
         // with no far pictures, only one in three is drawn to the full distance: a far reef keeps its look for a third of the cost
         const fade = sp.fade * rangeK * jit * (cards || cls < 0.34 ? 1 : cls < 0.68 ? 0.62 : 0.38);
-        putTwin(kind, x, y - 0.025 * sc, z, fyaw, sc, sc * tall, sc, tint, fade, lean, sp.sat || 0);
+        putTwin(kind, x, y - 0.025 * sc, z, fyaw, sc, sc * tall, sc, tint, fade, lean, sp.sat || 0, THIN.has(kind) ? 1 : 0);
       } else put(S[kind], x, y - 0.02 * sc, z, fyaw, sc, sc * tall, sc, [tint[0], tint[1] + 4 * (sp.sat || 0), tint[2]], sp.fade * rangeK * jit, 0, 0, lean);
       return true;
     };
@@ -810,7 +872,8 @@ export function createReef(scene) {
 
     const rS = mulberry32(seed * 13 + 503);
     for (const F of forms) {
-      if (!F.rocks.length) continue;
+      if (!F.rocks.length || F.gone || F.live) continue;
+      F.rocks = F.rocks.filter((q) => !q.ghost);
       const mix = MIX[F.mix || 'mixed'], dens = F.dens ?? 1;
       // stony corals first, in a patch or two on the reef only
       if (F.corals && !F.zone) {
@@ -849,7 +912,7 @@ export function createReef(scene) {
         const y = topH(pt.x, pt.z), on = th.rock, sc = lerp(0.9, 1.8, rS()) * M;
         if (!okSite(F, pt.x, pt.z) || (!on && F.zone === 'trench')) continue;
         if (on) { topN(pt.x, pt.z, nrm); if (nrm.y < 0.55) continue; }
-        green(rS, on ? 'algae_rock' : 'algae_sand', pt.x, y, pt.z, sc, on ? PAL.algaRed : PAL.alga, 18 + 4 * rS(), on ? lean.copy(UP).lerp(nrm, 0.8).normalize() : null, on ? 2 : 0);
+        green(rS, on ? 'algae_rock' : 'algae_sand', pt.x, y, pt.z, sc, on ? PAL.algaRed : PAL.alga, 15 + 3 * rS(), on ? lean.copy(UP).lerp(nrm, 0.8).normalize() : null, on ? 2 : 0);
       }
       // and around the foot, caulerpa runners and halimeda on the sand
       const foot = Math.round(F.rocks.length * 2.4 * dens * (F.zone ? 0.3 : 1));
@@ -857,15 +920,17 @@ export function createReef(scene) {
         const rec = pick(rS, F.rocks), a = rS() * 6.283, d = 1.02 + rS() * 0.3, x = rec.x + Math.cos(a) * rec.ex * d * rec.c + Math.sin(a) * rec.ez * d * rec.s, z = rec.z - Math.cos(a) * rec.ex * d * rec.s + Math.sin(a) * rec.ez * d * rec.c;
         const y = topH(x, z), sc = lerp(1, 1.9, rS()) * M;
         if (th.rock || !clearOfSite(x, z)) continue;
-        green(rS, 'algae_sand', x, y, z, sc, PAL.alga, 18 + 4 * rS());
+        green(rS, 'algae_sand', x, y, z, sc, PAL.alga, 15 + 3 * rS());
       }
     }
+
+    placeLife({ ...K, animal, green }, placeForms);
 
     // ------------------------------------------------------------ animals, few and tucked away
     const rA = mulberry32(seed * 17 + 601);
     let dens8 = 0;
     for (const F of forms) {
-      if (F.zone === 'trench') continue;
+      if (F.zone === 'trench' || F.gone || F.zone === 'gulf') continue;
       const deep = !!F.zone;
       // long-spined urchins in a row under the lip
       if (F.feet.length && rA() < (deep ? 0.25 : 0.5)) {
@@ -956,7 +1021,7 @@ export function createReef(scene) {
     }
 
     for (const s of streams) s.build(group, grid, near);
-    reef.forms = forms.map((F) => ({ x: F.x, z: F.z, r: F.r, name: F.name || null, zone: F.zone || 'reef', mix: F.mix }));
+    reef.forms = forms.filter((F) => !F.gone && F.zone !== 'gulf').map((F) => ({ x: F.x, z: F.z, r: F.r, name: F.name || null, zone: F.zone || 'reef', mix: F.mix }));
     reef.surface = surf;
     reef.rockY = rockY;
   }

@@ -1205,6 +1205,7 @@ class Game {
       }
     }
     this.atmos.gloomTarget = camPos.y < -18 ? gloomAt(camPos.x, camPos.y, camPos.z) : 0;
+    this.atmos.gloomTarget = Math.max(this.atmos.gloomTarget, this.reef.dusk(camPos, this.chapterIndex === 6)); // [reef] the hollow that glows on the way home
     if (this.jellyLamps) {
       const gl = this.atmos.gloom || 0, L = gl > 0.05 && this.jellies && this.jellies.lights ? this.jellies.lights(camPos, 2) : null;
       this.jellyLamps.forEach((lamp, i) => {

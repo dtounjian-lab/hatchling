@@ -684,7 +684,7 @@ export class Mate extends Chapter {
 
 // ============================================================== VII The Journey Home
 export const LANES = [{ z: -600, count: 2 }, { z: -470, count: 2 }, { z: -340, count: 2 }, { z: -210, count: 2 }];
-export const NETS = [{ x: 0, z: -535, w: 110, h: 13 }, { x: 40, z: -405, w: 90, h: 15 }, { x: -30, z: -275, w: 100, h: 12 }];
+export const NETS = [{ x: 0, z: -535, w: 110, h: 13 }, { x: 40, z: -405, w: 90, h: 15 }, { x: -30, z: -310, w: 100, h: 12 }] /* [reef] (the last was at -275 and hung like a curtain before the arch) */;
 
 export class Journey extends Chapter {
   static meta = { num: 'Chapter VII', title: 'The Journey Home', sub: 'The earth itself remembers the way back to Casey Key', mood: 'journey' };

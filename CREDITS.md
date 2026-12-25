@@ -64,3 +64,5 @@ Smithsonian items were checked one by one against the Smithsonian Open Access AP
 ## Our own
 
 The ten whole seashells of the tide line (`shore_shells.glb` and their pictures in `public/assets/find/`) are grown and painted by our own scripts, `tools/blender/shorekit.py`: no scan, photograph or model of anybody else's is in them.
+
+The fish and rays (`fish_reef.glb`, `fish_large.glb` and the others) are modeled and painted by our own scripts, `tools/blender/sealife.py`. Photographs on Wikimedia Commons were looked at to get shapes and colors right; none of them is in the game. The deep sea animals and the finds down there are made by the game's own code (`src/creatures/deep*.js`, `src/world/deepFind.js`).

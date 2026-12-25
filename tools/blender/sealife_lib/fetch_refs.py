@@ -38,6 +38,14 @@ SPECIES = {
     'dolphin_bottlenose': 'Tursiops truncatus',
     'manatee': 'Trichechus manatus',
     'whale_rices': "Balaenoptera edeni Bryde's whale",
+    'fish_hogfish': 'Lachnolaimus maximus',
+    'fish_blue_angelfish': 'Holacanthus bermudensis',
+    'fish_rock_beauty': 'Holacanthus tricolor',
+    'fish_queen_triggerfish': 'Balistes vetula',
+    'fish_porkfish': 'Anisotremus virginicus',
+    'fish_spotfin_butterflyfish': 'Chaetodon ocellatus',
+    'fish_scrawled_cowfish': 'Acanthostracion quadricornis',
+    'ray_spotted_eagle': 'Aetobatus narinari',
 }
 
 
