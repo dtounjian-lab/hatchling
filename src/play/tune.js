@@ -320,4 +320,35 @@ export const BOTTLE = {
   ink: 5.5, // seconds of ink on the lens
 };
 
-export const COVE = {};
+export const COVE = {
+  // ---- the place
+  at: [-62, -104], gap: 1.7, // its middle, and which way the way in looks (0: the shore, 1.57: toward the middle of the reef, where they come from)
+  seed: 7, ring: 11.4, stones: 10, // where the foot of the ring stands, and how many stones are in it (and two at the way in)
+  high: 8.2, low: 4.6, top: -1.5, // the tallest and the lowest of them above the sand, and how near the surface any may come
+  solid: 0.96, foot: 0.42, // how much of a stone's width is solid, and: this much of a stone's upper half is hidden in the sand again below it (more: they widen before they meet the sand)
+  gapWide: 2.9, lintel: 5.75, // half the width of the way in, and how high the stone across it lies
+  lift: 0.1, fill: 1, cast: 0, // the pale sand lies this much above the old and fills its hollows this far, and whether the stones throw a shadow (0 no, 2 on High only)
+  seen: 104, // nothing of it is drawn from farther than about this
+  pebbles: 11, glow: 1, // small glass that was always there, and how strongly glass colours the sand
+  from: 24, // T brings her this far from the middle, outside, looking at the weed
+  // ---- putting things down
+  most: 40, floor: 8.7, // so many things, and so far from the middle they may lie
+  mouse: 0.011, keys: 5.2, // units of sand for each step of the mouse, and a second with the arrows
+  letGo: 0.35, edgeFor: 0.6, idle: 22, // seconds W is held until she swims on (with a mouse), the same at the far edge (without), and of doing nothing
+  aside: 1.35, over: 0.62, hang: 0.95, fall: 0.42, // how far the next one steps aside, how near a thing counts as pointed at, how high the held one hangs, seconds to the sand
+  back: 5.0, up: 5.2, turn: 0.9, // the lens behind and above it (high enough to look over her own shell at it), and how readily it comes round toward the stones
+  hover: 2.55, high0: 1.0, // she hangs so far behind it, and so far above the sand
+  close: 4.4, // from so near she is told whose a thing is
+  // ---- the crab
+  crab: {
+    size: 1.05, wear: 0.8, // how big it is, and how much smaller a find looks on its back
+    leave: 46, from: 17, to: 36, // it only goes when nobody is this near, and hides between so far and so far from the middle
+    see: 30, cone: 0.8, // it notices being looked at from here, within this much of the middle of the view (0.8: about 37 degrees)
+    wait: 0.9, tip: 1.05, // seconds unwatched until it dares, and how fast it tiptoes
+    duck: 7.5, shy: 3, near: 8, // it goes in at this distance, at home at that one, and here it knows
+    startle: 0.25, run: 11, tired: 2.8, wind: 7, runFor: 2.6, lost: 10, roam: 40, // the start, how fast it runs fresh and spent, seconds of breath, when it dares to stop, and how far out it goes
+    jink: 3.2, jinks: 3, // nearly touched it doubles back, so many times
+    catch: 1.6, upFor: 1.5, bare: 6.4, bareFor: 3.4, // touching distance, hands in the air, and the way home without a stitch
+    hint: 7, // every so many seconds it stirs up a little sand
+  },
+};
