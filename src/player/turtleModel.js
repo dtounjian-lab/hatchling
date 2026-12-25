@@ -5,6 +5,7 @@ import { std, phys } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { speciesColors } from '../species.js';
 import { lerp, smoothstep, TAU } from '../core/util.js';
+import { NATURAL, artTexture, noArt, paints, code } from '../paint/shellArt.js';
 
 // ---------------------------------------------------------------- assets
 // Parts sculpted and baked in Blender (tools/blender/turtle_parts.py): each sits in the unit
@@ -173,19 +174,20 @@ const SHELL_DIFFUSE = /* glsl */ `
     // leatherback hatchlings: pale stripes along the seven ridges
     // (on the hatchling they are thin white lines, as if drawn with chalk)
     if (leather) col = mix(col, vColB, mix(mk.a * 0.25, smoothstep(0.5, 0.95, mk.a) * 0.8, young));
+    /*PAINT*/
     // years at sea: the color is uneven from scute to scute, a film of algae settles toward the seams
     // and the rear, and a few barnacles take hold (none of it on a hatchling)
     {
       float mature = 1.0 - young;
       float an = sdn(vObj.xz * 2.3 + 4.0), an2 = sdn(vObj.xz * 8.0 + vObj.y * 5.0 + 9.0);
-      col *= mix(1.0, 0.7 + 0.52 * an, mature * 0.85);
+      col *= mix(1.0, 0.7 + 0.52 * an, mature * 0.85 * (1.0 - 0.7 * gPaint));
       // (algae grows in patches where the shell is least scoured, not along the seams: that would outline every scute)
       float algae = smoothstep(0.5, 0.78, an2 * 0.55 + an * 0.3 + 0.05) * (leather ? 0.25 : 1.0);
-      col = mix(col, vec3(0.17, 0.2, 0.11), mature * algae * 0.45);
+      col = mix(col, vec3(0.17, 0.2, 0.11), mature * algae * 0.45 * (1.0 - 0.8 * gPaint));
       // (an old shell does not shine evenly: scuffed here, filmed with algae there)
-      gRough = mature * (algae * 0.3 + (0.5 - an) * 0.3);
+      gRough = mature * (algae * 0.3 + (0.5 - an) * 0.3) * (1.0 - gPaint) + gRough0;
       float barn = smoothstep(0.8, 0.86, sdn(vObj.xz * 15.0 + 11.0)) * smoothstep(0.5, 0.72, sdn(vObj.xz * 1.6 + 2.0));
-      col = mix(col, vec3(0.6, 0.58, 0.52), barn * mature * 0.75 * (leather ? 0.0 : 1.0));
+      col = mix(col, vec3(0.6, 0.58, 0.52), barn * mature * 0.75 * (leather ? 0.0 : 1.0) * (1.0 - 0.75 * gPaint));
     }
     // underneath: the marginals keep the tone of the back at their edge and pale toward the bridge and the
     // plastron (a hard pale line under the rim reads as a seam in the model)
@@ -252,13 +254,51 @@ const skinDiffuse = (kind, part) => /* glsl */ `
   }
 `;
 
+// Her own design (src/paint/shellArt.js), laid over the horn: seen from straight above, x to her side, z toward her head.
+// The grooves stay grooves and every scute keeps its shade, so it reads as paint on a shell and not as a sticker.
+// uPaint: x how much of it, y pearl, z glow, w gold in the seams
+const SHELL_PAINT = /* glsl */ `
+    if (uPaint.x + uPaint.y + uPaint.z + uPaint.w > 0.001) {
+      vec3 art = texture2D(uArt, vec2(vObj.x, -vObj.z) * 0.47 + 0.5).rgb;
+      vec3 wash = mix(uPaintA, uPaintD, smoothstep(0.25, 1.1, ring + (art.b - 0.5) * 0.9));
+      vec3 ac = mix(mix(wash, uPaintB, art.r), uPaintC, art.g);
+      ac *= (0.7 + 0.6 * art.b) * mix(0.84, 1.14, mk.g);
+      ac *= 1.0 - 0.62 * core - 0.12 * skirt;
+      // (under water the lens is open wide for the dim sea: paint as light as on land would burn out there)
+      ac *= mix(0.5, 1.0, smoothstep(-0.4, 0.1, vWPos.y));
+      // (in a game for two the band of her player color keeps a strip of plain dark horn beside it, whatever she wears)
+      float top = 1.0 - smoothstep(1.02, 1.34, ring), clear = 1.0 - uMark.a * smoothstep(0.74, 0.86, ring);
+      gPaint = uPaint.x * top * clear;
+      col = mix(col, ac, gPaint * 0.97);
+      col *= 1.0 - 0.55 * uMark.a * uPaint.x * (1.0 - clear) * top;
+      vec3 Vp = normalize(cameraPosition - vWPos); float turn = 1.0 - max(dot(normalize(vWNrm), Vp), 0.0);
+      if (uPaint.y > 0.0) {
+        // mother of pearl: thin layers, so the color hangs on the angle it is seen from
+        vec3 irid = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + turn * 1.3 + sdn(vObj.xz * 1.7) * 0.8 + art.b * 0.12));
+        irid = mix(vec3(dot(irid, vec3(0.33))), irid, 0.8);
+        float lm = dot(col, vec3(0.3, 0.59, 0.11));
+        gShine = irid * top * clear * uPaint.y;
+        col = mix(col, irid * (0.05 + 1.1 * lm) + col * 0.4, 0.4 * uPaint.y * top * clear * (1.0 - 0.7 * core));
+        gRough0 = -0.34 * uPaint.y * top;
+      }
+      if (uPaint.w > 0.0) {
+        // (gold leaf in the cracks: the old way of mending a thing so that it is worth more)
+        float leaf = smoothstep(0.3, 0.62, mk.r + (sdn(vObj.xz * 26.0) - 0.5) * 0.3) * top * clear * uPaint.w;
+        vec3 gold = vec3(1.0, 0.62, 0.2) * (0.62 + 0.7 * pow(turn, 1.5) + 0.35 * sdn(vObj.xz * 40.0));
+        col = mix(col, gold, leaf); gGold = leaf; gRough0 = mix(gRough0, -0.42, leaf);
+      }
+      if (uPaint.z > 0.0) gGlow = (uPaint.x > 0.5 ? mix(ac * (0.25 + 0.75 * max(art.r, art.g)), ac, 0.25) : vec3(0.16, 0.6, 0.5) * (0.15 + 0.85 * skirt)) * top * clear * uPaint.z;
+    }
+`;
+
 function shellMaterial(id, instanced, wet) {
   const part = shellPart(id), tx = slot(part);
   const u = instanced
-    ? { uMsk: tx.mskU, uGlow: { value: 0 }, uMark: { value: new THREE.Vector4() }, uWet: wet }
+    ? { uMsk: tx.mskU, uGlow: { value: 0 }, uMark: { value: new THREE.Vector4(0, 0, 0, 0) }, uWet: wet }
     : {
       uMsk: tx.mskU, uColA: { value: new THREE.Color() }, uColB: { value: new THREE.Color() }, uColC: { value: new THREE.Color() },
-      uPat: { value: new THREE.Vector2() }, uGlow: { value: 0 }, uMark: { value: new THREE.Vector4() }, uWet: wet,
+      uPat: { value: new THREE.Vector2() }, uGlow: { value: 0 }, uMark: { value: new THREE.Vector4(0, 0, 0, 0) }, uWet: wet,
+      uArt: { value: noArt() }, uPaint: { value: new THREE.Vector4(0, 0, 0, 0) }, uPaintA: { value: new THREE.Color() }, uPaintB: { value: new THREE.Color() }, uPaintC: { value: new THREE.Color() }, uPaintD: { value: new THREE.Color() },
     };
   const vHead = instanced
     ? 'attribute vec3 aColA; attribute vec3 aColB; attribute vec3 aColC; attribute vec2 aPat;'
@@ -267,7 +307,7 @@ function shellMaterial(id, instanced, wet) {
     ? 'vColA = aColA; vColB = aColB; vColC = aColC; vPat = aPat;'
     : 'vColA = uColA; vColB = uColB; vColC = uColC; vPat = uPat;';
   // keratin scutes: matte and dusty when dry, glossy under a film of seawater
-  return tx.mats[tx.mats.push(phys(
+  const m = phys(
     { roughness: 0.7, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.32, normalMap: tx.nor, normalScale: NSCALE(), specularIntensity: 0.45 },
     {
       key: 'shell2' + (instanced ? 'I' : 'S'),
@@ -299,13 +339,13 @@ function shellMaterial(id, instanced, wet) {
           float kdet = dot(ksx, kr1);
           normal = normalize(abs(kdet) * normal - sign(kdet) * (khx * kr1 + khy * kr2));
         }`,
-      fragHead: 'uniform sampler2D uMsk; uniform float uGlow; uniform vec4 uMark; uniform float uWet; float gMark = 0.0; varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; varying float vKnob; float gTurtleAO = 1.0; float gSandy = 0.0; float gSeam = 0.0; float gRough = 0.0;' + GLSL_SANDY,
+      fragHead: `uniform sampler2D uMsk; uniform float uGlow; uniform vec4 uMark; uniform float uWet; float gMark = 0.0; float gPaint = 0.0; float gRough0 = 0.0; float gGold = 0.0; vec3 gGlow = vec3(0.0); vec3 gShine = vec3(0.0); ${instanced ? '' : 'uniform sampler2D uArt; uniform vec4 uPaint; uniform vec3 uPaintA; uniform vec3 uPaintB; uniform vec3 uPaintC; uniform vec3 uPaintD;'} varying vec2 vTUv; varying vec2 vTUv1; varying vec3 vColA; varying vec3 vColB; varying vec3 vColC; varying vec2 vPat; varying float vKnob; float gTurtleAO = 1.0; float gSandy = 0.0; float gSeam = 0.0; float gRough = 0.0;` + GLSL_SANDY,
       // (wet, the film of water gives the sheen: the scute itself stays fairly rough, or every groove draws a bright line)
       // (dry horn is not chalk: new scutes have a waxy sheen, old ones a dull one, and that soft light off the
       // sky is what gives her back its form before sunrise. The grooves and the sand stay matte)
       // (under water there is no film of water to shine: only in air does a wet shell gleam)
       fragRoughness: 'roughnessFactor = mix(mix(0.7, 0.82, smoothstep(0.08, 0.55, vPat.y)), mix(0.5, 0.64, smoothstep(0.08, 0.55, vPat.y)), uWet * smoothstep(-0.3, 0.0, vWPos.y)) + gSeam * 0.15 + gRough; roughnessFactor = mix(clamp(roughnessFactor, 0.3, 1.0), 1.0, gSandy);',
-      fragDiffuse: SHELL_DIFFUSE,
+      fragDiffuse: SHELL_DIFFUSE.replace('/*PAINT*/', instanced ? '' : SHELL_PAINT),
       // (the baked occlusion shades the sky's light, not all of it away; dry, sandy or under water she reflects less)
       fragAO: /* glsl */ `
         reflectedLight.indirectDiffuse *= mix(1.0, gTurtleAO, 0.6); reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO;
@@ -319,9 +359,20 @@ function shellMaterial(id, instanced, wet) {
         // (the warmth of the eggs she carries: a hint under the shell, scaled to the light she is in)
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * uGlow * (0.05 + 0.9 * smoothstep(0.0, -0.3, vObj.y)) * (0.75 + 0.25 * sin(uTime * 1.6)) * (0.1 + 0.9 * uDay);
         totalEmissiveRadiance += uMark.rgb * gMark * 0.16 * (0.15 + 0.85 * uDay);
+        ${instanced ? '' : `
+        // (all three finishes are scaled to the light she is in: bright paint at noon, an ember at night)
+        totalEmissiveRadiance += gGlow * (0.4 + 0.08 * sin(uTime * 1.1 + vObj.z * 2.0)) * (0.1 + 0.42 * uDay);
+        totalEmissiveRadiance += uRimColor * (gShine * 0.09 + vec3(1.0, 0.66, 0.26) * gGold * 0.22) * smoothstep(-0.4, 0.7, normalize(vWNrm).y);`}
       `,
     }
-  )) - 1];
+  );
+  if (!instanced) {
+    // (pink and violet paint is meant: the picture's correction of rosy skies would turn it orange. A low alpha says so, see exposure.js)
+    const patch = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { patch(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - 0.78 * max(gPaint, dot(gShine, vec3(0.33))) * (1.0 - gSandy);'); };
+  }
+  tx.mats.push(m);
+  return m;
 }
 
 // kind: 0 head, 1 flipper, 2 body and tail
@@ -604,6 +655,19 @@ export class TurtleModel {
     this.rfL.position.set(-r.rf.p[0], r.rf.p[1], r.rf.p[2]);
     this.rfR.scale.set(r.rf.s, r.rf.s * r.rf.thick, r.rf.s); this.rfL.scale.copy(this.rfR.scale);
     this.tail.position.fromArray(r.tail.p); this.tail.scale.fromArray(r.tail.s);
+  }
+
+  // her own design ({ p, a, b, f }, see src/paint/shellArt.js). Only numbers and one picture change: no shader is built
+  setDesign(d) {
+    d = d || NATURAL;
+    if (this.design && code(this.design) === code(d)) return;
+    this.design = { ...d };
+    const on = d.p !== 'natural', c = paints(d), art = on ? artTexture(d.p) : noArt();
+    for (const id in this.mats.shells) {
+      const u = this.mats.shells[id].userData.uniforms;
+      u.uArt.value = art; u.uPaint.value.set(on ? 1 : 0, d.f === 'pearl' ? 1 : 0, d.f === 'glow' ? 1 : 0, d.f === 'gold' ? 1 : 0);
+      u.uPaintA.value.copy(c.A); u.uPaintB.value.copy(c.B); u.uPaintC.value.copy(c.C); u.uPaintD.value.copy(c.D);
+    }
   }
 
   setGlow(v) { for (const id in this.mats.shells) this.mats.shells[id].userData.uniforms.uGlow.value = v; }

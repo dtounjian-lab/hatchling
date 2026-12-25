@@ -60,6 +60,7 @@
       <!-- [album] what rides on her: one hitchhiker at a time, earned by filling the field guide -->
       <div class="sp-hitch"><span class="label">Hitchhiker</span><div class="sp-hitch-pick"><button id="hitchPrev" aria-label="Previous hitchhiker">&#8249;</button><span class="sp-hitch-name"><span id="hitchName">None</span><small id="hitchNote"></small></span><button id="hitchNext" aria-label="Next hitchhiker">&#8250;</button></div></div>
       <!-- [/album] -->
+      <div class="sp-hitch"><span class="label">Her shell</span><button class="sp-shell" id="shellBtn" aria-label="Design her shell"><canvas id="shellMini" width="64" height="64"></canvas><span id="shellName">Natural</span><i>&#8250;</i></button></div>
       <div class="lineage hidden" id="lineageLine"><span id="lineageText"></span><button id="lineageNew" title="Forget this family and start again">New line</button></div>
       <button class="carry hidden" id="carryBtn"></button>
       <button class="begin" id="beginBtn">Begin her life</button>
@@ -84,6 +85,19 @@
       <div class="bg-row bg-times"></div>
       <div class="bg-row bg-weathers"></div>
       <div class="bg-foot"><button class="begin" id="bgGo">Begin</button></div>
+    </div>
+  </div>
+
+  <!-- her shell, her way: pattern, two colors, a finish (src/ui/shelldesign.js) -->
+  <div id="shellshop" class="overlay" aria-hidden="true" role="dialog" aria-label="Her shell, her way">
+    <div class="ss-stage"><div class="ss-age"><button class="ss-chip" data-g="0">Hatchling</button><button class="ss-chip" data-g="1">Grown</button></div><p>Drag to turn her</p></div>
+    <div class="ss-box glass">
+      <h2>Her shell, her way</h2><p class="ss-line"></p>
+      <div class="ss-patterns"></div>
+      <span class="label">Main color</span><div class="ss-colors" data-k="a"></div>
+      <span class="label">Second color</span><div class="ss-colors" data-k="b"></div>
+      <span class="label">Finish</span><div class="ss-finishes"></div>
+      <div class="ss-foot"><button class="together" id="ssSurprise">Surprise me</button><button class="begin" id="ssDone">Done</button></div>
     </div>
   </div>
 

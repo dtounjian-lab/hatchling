@@ -32,6 +32,8 @@ import { TODAY } from './today/day.js';
 import { addCollider } from './world/colliders.js';
 import { WreckHunt } from './chapters/wreckHunt.js';
 import { TUNE } from './tuning.js';
+import { ShellDesigner } from './ui/shelldesign.js';
+import { inherit, saveDesign, code as shellCode } from './paint/shellArt.js';
 import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, SITES, SIRES } from './lineage.js';
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight } from './world/water.js';
@@ -266,6 +268,7 @@ class Game {
     this.ui.setLoading(1);
     window.addEventListener('resize', () => this.onResize());
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext(); });
+    this.shellshop = new ShellDesigner(this); // her shell: pattern, colors, finish
     this.begins = new Beginning(this); // how her life begins: the hour and the weather
     this.bindUI();
     requestAnimationFrame((t) => this.loop(t));
@@ -393,7 +396,7 @@ class Game {
     this.titleT += dt;
     this.hop = Math.max(0, this.hop - dt * 2.5);
     this.look = Math.max(0, (this.look || 0) - dt * 0.6);
-    P.yaw += dt * 0.45;
+    if (!(this.shellshop && this.shellshop.open)) P.yaw += dt * 0.45; // (while her shell is painted, the hand on the screen turns her)
     P.aimYaw = P.yaw + Math.sin(this.titleT * 5.5) * 1.2 * this.look;
     P.aimPitch = 0.15 + Math.sin(this.titleT * 0.7) * 0.1 + this.look * 0.3;
     P.stroke += dt * (0.35 + this.hop * 3);
@@ -453,7 +456,7 @@ class Game {
       if (this.album && this.album.key(e)) return;
       // [/album]
       if (this.state === 'title') {
-        if (this.begins.key(e)) return;
+        if (this.shellshop.key(e) || this.begins.key(e)) return;
         // (one press, one species: held down, the key repeats itself thirty times a second, and she hopped and changed without end)
         if (e.repeat) return;
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') { this.audio.init(); this.cycleSpecies(-1); }
@@ -576,7 +579,7 @@ class Game {
     if (!el) return;
     const mine = l && l.species === this.species.id;
     el.classList.toggle('hidden', !l);
-    document.getElementById('lineageText').textContent = mine ? describe(l) : l ? `${SPECIES.find((x) => x.id === l.species)?.name || 'Another'} line of ${l.mother} · choosing this species starts a new line` : '';
+    document.getElementById('lineageText').textContent = mine ? describe(l, this.shellshop && l.shell === shellCode(this.shellshop.design)) : l ? `${SPECIES.find((x) => x.id === l.species)?.name || 'Another'} line of ${l.mother} · choosing this species starts a new line` : '';
   }
 
   pause() {
@@ -955,10 +958,13 @@ class Game {
     if (s.nested) {
       const siteId = s.site || 'dunes', sib = clutchOf(siteId, s.plastic);
       const next = { gen: this.heritage ? this.heritage.gen + 1 : 1, mother: name, species: this.species.id, sire: s.sire || 'swift', site: siteId, plastic: s.plastic || 0, siblings: sib, eggs: s.eggs || 108 };
+      // (her daughter's shell: part of hers. It is what the title screen shows next, and can be changed there)
+      const heir = inherit(this.shellshop.design); if (heir.note) { next.shell = shellCode(heir.d); next.shellNote = heir.note; saveDesign(heir.d); }
       saveLineage(next);
       const why = [];
       why.push(siteId === 'beach' ? 'She nested on the open beach: a short dash for her hatchlings, though the spring tide took part of the clutch' : 'She nested by the dunes: every egg stayed dry, and her hatchlings have a long crawl ahead');
       why.push(next.sire === 'strong' ? 'Their father was the big old male: they will be hard to hold' : 'Their father was the swift young male: they will be quick');
+      if (heir.note) why.push(`One daughter wears ${heir.note}`);
       // (the sum has to come out: how many would have come up together, how many the plastic cost, how many are left)
       const lost = plasticCost(next.plastic), all = clutchOf(siteId, 0);
       this.ui.legacy(`${why.join('. ')}. ${lost ? `Of ${next.eggs} eggs, ${all} would have hatched in the first wave. The plastic she swallowed cost ${all - sib} of them: ${sib} set out together` : `Of ${next.eggs} eggs, ${sib} hatch in the first wave and set out together`}`, `Begin her daughter's life`);
@@ -1114,7 +1120,7 @@ class Game {
     }
     const [mdx, mdy] = this.input.consumeMouse();
     if (this.state === 'title' || this.state === 'loading') {
-      this.updateTitle(dt); this.begins.titleUpdate();
+      this.updateTitle(dt); this.shellshop && this.shellshop.update(dt); this.begins.titleUpdate();
       P.syncModel(dt);
     } else if (this.state === 'play') {
       this.stats.playTime += dt;
@@ -1128,7 +1134,7 @@ class Game {
       this.coop.update(dt);
       if (this.hunt) this.hunt.update(dt);
     }
-    if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? 2.5 : 0;
+    if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? (this.shellshop ? this.shellshop.lamp : 2.5) : 0;
     this.updateWorld(dt);
     this.rig.update(dt, P, this.time);
     if (this.play) this.play.late(); // [play]

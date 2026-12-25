@@ -25,8 +25,9 @@ export function clutchOf(site, plastic) {
 }
 export const plasticCost = (n) => Math.min(10, 2 * Math.max(0, (n || 0) - 2));
 
-export function describe(l) {
+// (dressed: she still wears what she was born with)
+export function describe(l, dressed) {
   if (!l) return '';
   const sire = SIRES[l.sire] ? `${SIRES[l.sire].label} like her father` : '';
-  return [`Daughter of ${l.mother}`, `generation ${l.gen + 1}`, `a nest ${SITES[l.site].label}`, sire].filter(Boolean).join(' · ');
+  return [`Daughter of ${l.mother}`, `generation ${l.gen + 1}`, `a nest ${SITES[l.site].label}`, sire, dressed && l.shellNote].filter(Boolean).join(' · ');
 }

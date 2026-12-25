@@ -133,7 +133,7 @@ export class HideSeek {
     P.placeAt(_a.set(x, this.plant.y(x, z) + (hide ? 2.2 : 1.7), z), a, 'swim');
     P.vel.set(0, 0, 0); P.control = true; P.visible = true;
     const o = play.other;
-    this.D[0].setSpecies(hide || !o ? P.species : o.species);
+    this.D[0].setSpecies(hide || !o ? P.species : o.species); if (this.D[0].under) this.D[0].under.setDesign((hide || !o ? P : o).model.design);
     this.blind.setSpecies(P.species);
     this.anchor = { x, z, t: 0 }; this.near = false; this.bankT = -99; this.sendT = 0; this.view = 0; this.dizzy = 0; this.heartT = 0; this.gave = 0; this.crampSaid = false; this.said = -1; this.attK = 0; this.snapT = 0;
     this.hideFor = H.hide; this.restT = 0; this.peeks = 0; this.dare = null; this.dareT = H.dare.first; this.crampAt = -99;

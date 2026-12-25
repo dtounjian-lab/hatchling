@@ -19,6 +19,7 @@ import { Home } from './home.js';
 import { groundHeight, WORLD as LAND } from '../world/terrain.js';
 import { TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
+import { code, decode, prepareArt, NATURAL } from '../paint/shellArt.js';
 import { TODAY } from '../today/day.js';
 
 const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
@@ -66,7 +67,7 @@ export class Coop {
         if (G.album) { try { G.album.merge(data); } catch (e) { /* a note that does not fit is left out */ } }
       } else if (kind === 'wear') {
         // what rides on her partner's shell
-        this.partnerWear = (data && typeof data.id === 'string' && data.id) || null;
+        this.partnerWear = (data && typeof data.id === 'string' && data.id) || null; this.partnerShell = data ? decode(data.shell) : null;
         this.dressPartner();
       } else if (kind === 'done') {
         // her life is told: the two of them see the ending together
@@ -316,6 +317,7 @@ export class Coop {
     const p = this.partner;
     if (!p || !p.model || !p.model.setAccessory) return;
     const id = this.partnerWear || null;
+    const d = this.partnerShell; if (d && code(p.model.design || NATURAL) !== code(d)) prepareArt(d.p).then(() => { if (this.partner === p && this.partnerShell === d) p.model.setDesign(d); });
     if ((p.model.accessoryId || null) !== id) { try { p.model.setAccessory(id); } catch (e) { /* a rider this build does not know */ } }
   }
 
@@ -326,8 +328,8 @@ export class Coop {
     this.albumT = (this.albumT ?? 1.5) - dt;
     if (this.albumT > 0) return;
     this.albumT = 4;
-    const wear = A.currentAccessory() || null;
-    if (wear !== this.wearSaid) { this.wearSaid = wear; N.event('wear', { id: wear }); }
+    const wear = A.currentAccessory() || null, shell = G.shellshop ? code(G.shellshop.design) : '';
+    if (wear + shell !== this.wearSaid) { this.wearSaid = wear + shell; N.event('wear', { id: wear, shell }); }
     let st = null;
     try { st = A.exportState(); } catch (e) { return; }
     const size = st ? Object.keys(st.c || {}).length * 1e6 + Object.keys(st.s || {}).length * 1e3 + Object.keys(st.t || {}).length + Object.values(st.t || {}).reduce((a, r) => a + ((r && r.n) || 0), 0) * 1e-3 : 0;
