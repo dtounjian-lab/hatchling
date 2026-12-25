@@ -181,7 +181,47 @@ export const OCTOPUS = {};
 
 export const CRABS = {};
 
-export const WHALE = {};
+export const WHALE = {
+  size: 3.6, // units to one of his meters: 43 from nose to flukes. (the whale of the open Gulf is 25)
+  // ---- the itches. he swims along the top of the drop-off, the slope to his right and the open Gulf to his left
+  at: [-46, -18.5, -742], head: 1.5, sway: 0.26, cruise: 2.1, // where he is at "go", which way he heads (radians, 1.57 is north), how far he wanders off it, how fast he swims
+  beside: 1.75, // how far from his side the two of them wait (in his meters)
+  pad: 0.85, lensPad: 0.9, // how near his skin a turtle's middle may come, and the lens
+  first: 1.0, spots: [-1.9, -0.9, 0.2, 1.2, 2.3, 3.4, 4.2], apart: 10, // where along him it can itch (his meters, nose 6, tail -6), and how far the next one is from the last at the least (units)
+  asks: [[1], [1, -1], []], // before he is satisfied he sends you on, this often: 1 a little to the left, -1 the other left
+  over: 0.95, along: 1.25, slideFor: 0.5, // the itch sits this far round from the top of his back (radians), slides this far along him as well (meters), in so many seconds
+  sore: 1.9, reach: 2.7, // how big the glow is, and how near a turtle's middle has to come (units)
+  slow: 3, fast: 14.5, // speed at the touch: at the first it is a polite hum, at the second pure bliss
+  small: [1, 3], big: [7, 10], // what a touch pays: this, and this much more at full speed. small: he sends you on. big: that was the spot
+  quick: 10, // alone: this many more for an instant answer, one less with every second
+  bend: 5, see: 17, // a dash at the itch bends toward it this briskly, from this far off
+  again: 0.35, pause: 2.1, // seconds until the itch can be hit where it slid to, and until the next one begins
+  tire: 14, // nobody has found it in this many seconds: he gives up on that one
+  toss: 7, // how hard his shudder throws off whoever hit the spot
+  thump: 5.5, wrong: 8, // running into him this hard anywhere else gets "The other left", but not again for so many seconds
+  stones: 130, crust: 2.6, // small things on the slope that hop when he groans, and how thickly the barnacles sit on him
+  // ---- the thanks
+  bliss: 1.5, hold: 2.7, // seconds of groaning after the last one, and then on his blowhole, coming up
+  holeZ: 3.4, holdY: -5.4, // where along him the blowhole is, and how deep he lies when he stops
+  // ---- the blow. x north, z toward the island. (the lens looks east from first to last: that is where the picture is)
+  blow: [34, -236], ring: [34, -198], ringR: 4.6, wreath: 26, // where he lies then, where the ring of weed floats and how wide it is
+  high: 36, climb: 1.35, rush: 2.6, still: 0.75, // how high (from here the sea reaches the horizon, any higher and it does not), seconds going up, how violently it begins, seconds hanging there
+  spread: 2.3, // how far to each side of the middle they hang
+  last: 0.15, // whoever is behind after the itches hangs there this much longer (seconds): the last one down sees where the other is, and may land on top
+  off: [8, 11], // hands off the keys, she comes down this far from the middle of the ring, each to a side of their own
+  g: 8.4, term: 21, gTuck: 14, termTuck: 27, gDrop: 13, termDrop: 26, gWide: 6.4, termWide: 11.5, // how fast she falls and the most it gets to: open, tucked, nose down, and spread flat
+  side: 9.5, ahead: 6.5, brake: 7, grip: 2.7, // steering in the air: sideways, on, back (units a second), and how soon it answers
+  tuck: 8.6, level: 2.6, // spinning, tucked (radians a second), and how fast she noses round into her fall when left alone
+  flop: [50, 130], // degrees between her body and her fall between which she comes down flat
+  // ---- the landing
+  bull: 0.9, middle: 60, edge: 26, miss: 18, fade: 1.3, least: 5, // the very middle pays 60, the edge of the ring 26, just outside it 18 and then less with every unit
+  flip: 3, flips: 4, belly: 3, // a whole turn pays this, up to so many. flat on the belly: this and nothing else
+  topR: 2.0, // this near the other one, who is down already: on top, and it counts double
+  paddle: 4.6, // how fast the one who is down first can get out of the way
+  settle: 1.5, late: 9, // seconds after the last splash until it is over, and how long anybody can be up there
+  // ---- the sea outside the game
+  near: 34, hum: 55, days: 0.62, // he hums to whoever passes this close, then not for so many seconds. how many days out of all he is about
+};
 
 export const BOTTLE = {};
 
