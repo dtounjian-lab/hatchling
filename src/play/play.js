@@ -19,15 +19,39 @@
 //   alone()             (optional) her partner left: carry on as the solo game from where it stands
 //   card(res)           what the end card says: { title, sub, cells: [[value, label], ...], award: [slot0, slot1] }
 //   stop()              put everything away (hidden, not disposed: the next round is a second away)
+//
+// More a game may have or use
+//   meta.tab            its name in one short word, for the title screen
+//   meta.own            for one alone, also in a room: the partner swims on and is not brought along
+//   meta.place          not a game but a place or a thing of their own (the bottle, the cove): it stands in its own row
+//   meta.soon           still being built: shown nowhere, but ?play=<id> goes there (and ?soon shows it)
+//   static World        a class made once when the sea is loaded, constructor(play), update(dt): what is always there, in the free
+//                       sea and in a life (a stretch of reef they cleaned, an octopus in a jar). play.worlds[id] is it
+//   play.door({ id, at, r, text, x, when })   E beside this spot in the free sea starts it. at: a Vector3 it may move, x: comes back as play.x
+//   play.propose(id, x) and play.x            a round with something to say about it (small plain JSON)
+//   play.badge(id, text)                      a small gold word on its button on the title screen ('' for none)
+//   card() may also say: find (what the sea gives them, a treasure's id; left out: anything; null: nothing) and again: false (no R)
 import * as THREE from 'three';
 import { RiverRace } from './games/race.js';
 import { KeepAway } from './games/keepaway.js';
 import { BreachContest } from './games/breach.js';
 import { HideSeek } from './games/hide.js';
+import { BigSweep } from './games/sweep.js';
+import { OctopusHat } from './games/octopus.js';
+import { CrabRun } from './games/crabs.js';
+import { OldWhale } from './games/whale.js';
+import { Bottle } from './games/bottle.js';
+import { Cove } from './games/cove.js';
 import { mulberry32 } from '../core/util.js';
 import { LensSplat, tickKit } from './kit.js';
 
-export const GAMES = [RiverRace, KeepAway, BreachContest, HideSeek];
+const params = new URLSearchParams(location.search);
+const ALL = [RiverRace, KeepAway, BreachContest, HideSeek, BigSweep, OctopusHat, CrabRun, OldWhale, Bottle, Cove];
+const shown = ALL.filter((g) => !g.meta.soon || params.has('soon'));
+export const GAMES = shown.filter((g) => !g.meta.place), PLACES = shown.filter((g) => g.meta.place);
+const PICK = [...GAMES, ...PLACES]; // as the keys 1 to 9 and 0 pick them
+// rows of a menu, as even as they come: 7 is 4 and 3, never 6 and 1
+const lines = (list, most) => { const k = Math.max(1, Math.ceil(list.length / most)), out = []; let i = 0; for (let r = 0; r < k; r++) { const n = Math.ceil((list.length - i) / (k - r)); out.push(list.slice(i, i + n)); i += n; } return out; };
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 const ICONS = {
   race: svg('<path d="M3 23c5 0 5-5 10-5s5 5 10 5 4-3 6-3"/><path d="M3 28c5 0 5-4 10-4s5 4 10 4 4-3 6-3" opacity=".55"/><path d="M12 13V4l9 3-9 3"/>'),
@@ -35,8 +59,16 @@ const ICONS = {
   breach: svg('<path d="M3 26c4 0 4-2.500 8-2.500s5 2.500 9 2.500 5-2.500 9-2.500"/><path d="M8 19C8 9 14 5 20 7"/><path d="M16.500 4l4 3-3 4"/><path d="M24 12l1 2.200 2.400.3-1.700 1.600.4 2.400-2.100-1.200-2.100 1.200.4-2.400-1.700-1.600 2.400-.3z"/>'),
   hide: svg('<path d="M5 25c-1-9 4-15 11-15s12 6 11 15z"/><path d="M10 25c0-4 3-4 3-7s-3-3-3-5M16 25c0-5 3-4 3-8s-2-4-2-6M23 25c0-3-1-4 0-7" opacity=".6"/><path d="M13 21v.1M19 21v.1" stroke-width="2.600"/>'),
 };
-for (const g of GAMES) g.meta.icon = ICONS[g.meta.id] || '';
-const KEY = 'hatchling.play', params = new URLSearchParams(location.search);
+Object.assign(ICONS, {
+  sweep: svg('<path d="M8 4c5 4 11 4 16 0"/><path d="M8 4c0 9 3 17 8 22 5-5 8-13 8-22"/><path d="M11 6c1 8 3 14 5 20M21 6c-1 8-3 14-5 20M9 11c4 3 10 3 14 0M11 17c3 2 7 2 10 0" opacity=".55"/>'),
+  octopus: svg('<path d="M9 15c-1-7 3-11 7-11s8 4 7 11"/><path d="M9 15c0 5-5 4-5 9M12 17c0 5-3 5-3 10M16 17v10M20 17c0 5 3 5 3 10M23 15c0 5 5 4 5 9"/><path d="M13.500 12v.1M18.500 12v.1" stroke-width="2.600"/>'),
+  crabs: svg('<path d="M8 19c0-4 4-6 8-6s8 2 8 6-4 6-8 6-8-2-8-6z"/><path d="M9 15C5 14 4 10 6 6c1 2 3 3 4 2M23 15c4-1 5-5 3-9-1 2-3 3-4 2"/><path d="M8 21l-4 2M9 24l-3 3M24 21l4 2M23 24l3 3" opacity=".6"/><path d="M13.500 12V9M18.500 12V9"/>'),
+  whale: svg('<path d="M3 19c3-6 9-8 15-7 5 1 7 4 8 8-6 5-17 6-23-1z"/><path d="M26 20c1-2 2-3 4-3"/><path d="M14 9c0-3-2-4-4-4M14 9c0-3 2-4 4-4" opacity=".7"/><path d="M9 18v.1" stroke-width="2.600"/>'),
+  bottle: svg('<path d="M13 4h6M14 4v6c0 2-4 3-4 7v9c0 1.500 1 2 2 2h8c1 0 2-.5 2-2v-9c0-4-4-5-4-7V4"/><path d="M13 18h6v6h-6z" opacity=".7"/>'),
+  cove: svg('<path d="M4 26c1-9 3-14 7-16 2 3 2 6 2 8M28 26c-1-9-3-14-7-16-2 3-2 6-2 8"/><path d="M4 26h24"/><path d="M13 26c0-3 1.500-5 3-5s3 2 3 5M16 21v5" opacity=".7"/>'),
+});
+for (const g of ALL) g.meta.icon = ICONS[g.meta.id] || '';
+const KEY = 'hatchling.play';
 export const TINT = ['#ffd98a', '#8ff0dc']; // the two of them, by seat: the same in both windows
 const RATE = 1 / 15, GRACE = 7, WAIT = 14;
 const _v = new THREE.Vector3();
@@ -55,6 +87,7 @@ export class Play {
     this.best = load();
     this.ready = [false, false];
     this.pins = [];
+    this.x = null; this.worlds = {}; this.doors = []; this.near = null;
     this.build();
     this.lens = new LensSplat(); // play.lens.throw('ink' | 'water', seconds)
   }
@@ -82,8 +115,11 @@ export class Play {
     this.pinBox = el('play-pins');
     this.esc = el('play-esc', '<b>Esc</b> leave');
     hud.append(this.bar, this.pinBox, this.call, this.count, this.key, this.intro, this.esc);
-    this.endCard = el('play-end', '<div class="pe-print"></div><div class="pe-text"><div class="eyebrow"></div><h2></h2><p class="pe-sub"></p><div class="pe-cells"></div><p class="pe-tally"></p><div class="pe-keys"><span><kbd>R</kbd> again</span><span><kbd>T</kbd> another game</span><span><kbd>Enter</kbd> swim on</span></div></div>');
-    this.pick = el('play-pick', `<div class="pp-box glass"><div class="eyebrow">Play</div><div class="pp-row">${GAMES.map((g, i) => `<div class="pp-t" data-i="${i}"><kbd>${i + 1}</kbd><i>${g.meta.icon || ''}</i><b>${g.meta.name}</b><span>${g.meta.short}</span></div>`).join('')}</div><div class="pp-foot"></div></div>`);
+    this.endCard = el('play-end', '<div class="pe-print"></div><div class="pe-text"><div class="eyebrow"></div><h2></h2><p class="pe-sub"></p><div class="pe-cells"></div><div class="pe-find"></div><p class="pe-tally"></p><div class="pe-keys"><span><kbd>R</kbd> again</span><span><kbd>T</kbd> another game</span><span><kbd>Enter</kbd> swim on</span></div></div>');
+    const tile = (g) => { const i = PICK.indexOf(g); return `<div class="pp-t" data-i="${i}" data-id="${g.meta.id}"><kbd>${(i + 1) % 10}</kbd><i>${g.meta.icon}</i><b>${g.meta.name}</b><span>${g.meta.short}</span></div>`; };
+    const row = (L, c = '') => `<div class="pp-row ${c}">${L.map(tile).join('')}</div>`;
+    this.pick = el('play-pick', `<div class="pp-box glass"><div class="eyebrow">Play</div>${lines(GAMES, 4).map((L) => row(L)).join('')}${PLACES.length ? row(PLACES, 'own') : ''}<div class="pp-foot"></div></div>`);
+    this.pick.classList.toggle('many', PICK.length > 4);
     document.body.append(this.endCard, this.pick);
     for (const d of this.pick.querySelectorAll('.pp-t')) d.onclick = () => this.choose(+d.dataset.i);
     // the way out of a game, on the pause panel
@@ -95,37 +131,61 @@ export class Play {
   }
   // on the title screen, under Today's card
   titleRow() {
-    const row = el('play-title', `<div class="today-head"><span class="eyebrow">Play</span><span class="pt-note">Alone, or the two of you</span></div><div class="pt-row">${GAMES.map((g, i) => `<button data-i="${i}" title="${esc(g.meta.short)}"><i>${g.meta.icon || ''}</i><span>${g.meta.name}</span></button>`).join('')}</div>`);
-    for (const b of row.querySelectorAll('button')) b.onclick = () => { b.blur(); this.fromTitle(GAMES[+b.dataset.i].meta.id); };
+    const b = (g) => `<button data-id="${g.meta.id}" title="${esc(g.meta.short)}"><i>${g.meta.icon}</i><span>${GAMES.length > 4 ? g.meta.tab || g.meta.name : g.meta.name}</span></button>`;
+    const row = el('play-title', `<div class="today-head"><span class="eyebrow">Play</span><span class="pt-note">Alone, or the two of you</span></div>${lines(GAMES, 4).map((L) => `<div class="pt-row">${L.map(b).join('')}</div>`).join('')}`);
+    row.classList.toggle('many', GAMES.length > 4);
+    for (const q of row.querySelectorAll('button')) q.onclick = () => { q.blur(); this.fromTitle(q.dataset.id); };
     return row;
   }
-  fromTitle(id) { const T = this.game.today; T.playNext = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0 }; T.start(); }
+  // what is theirs and not a game: beside the field guide, in one row of equal buttons
+  placeRow() {
+    const guide = document.getElementById('guideBtn');
+    if (!PLACES.length || !guide) return;
+    const row = el('sea-row'); guide.replaceWith(row); row.append(guide);
+    for (const g of PLACES) {
+      const b = el('guide-btn', `<i class="sr-i">${g.meta.icon}</i><span><b>${g.meta.tab || g.meta.name}</b><i></i></span>`, 'button');
+      b.dataset.id = g.meta.id; b.title = g.meta.short; b.onclick = () => { b.blur(); this.fromTitle(g.meta.id); }; row.append(b);
+    }
+  }
+  badge(id, text = '') { for (const q of document.querySelectorAll(`.sea-row [data-id="${id}"], .play-title [data-id="${id}"], .pp-t[data-id="${id}"]`)) { q.dataset.badge = text; q.classList.toggle('badged', !!text); } }
+  fromTitle(id, x = null) {
+    const T = this.game.today, C = ALL.find((g) => g.meta.id === id);
+    // (a game may ask something first, on the title screen: a bottle wants its letter written)
+    if (x === null && C && C.asks && C.asks(this, (y) => this.fromTitle(id, y))) return;
+    T.playNext = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0, x, own: !!(C && C.meta.own) }; T.start();
+  }
 
   onKey(e) {
     const G = this.game, T = G.today;
     if (e.target && e.target.tagName === 'INPUT') return;
     if (G.state !== 'play' || !T || !T.inOuting || (G.photo && G.photo.on) || (G.album && G.album.isOpen) || T.endOpen || e.repeat) return;
     if (this.picking) {
-      const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-      if (i >= 0 && GAMES[i]) this.choose(i);
+      const i = /^Digit\d$/.test(e.code) ? (+e.code[5] + 9) % 10 : -1;
+      if (PICK[i]) this.choose(i);
       else if (['KeyT', 'Enter', 'Backspace'].includes(e.code)) this.showPick(false);
       return;
     }
     if (G.paused) return;
     if (e.code === 'KeyT' && (this.phase === 'off' || this.phase === 'end')) { this.showPick(true); return; }
+    if (e.code === 'KeyE' && this.phase === 'off' && this.near && !this.busy) { const d = this.near; this.propose(d.id, d.x ?? null); return; }
     if (this.phase === 'end' && this.cardUp) {
-      if (e.code === 'KeyR') this.propose(this.cur.constructor.meta.id);
+      if (e.code === 'KeyR') { if (this.again_ !== false) this.propose(this.cur.constructor.meta.id, this.x); }
       else if (e.code === 'Enter') this.leave(true);
     }
   }
   showPick(v) {
     this.picking = v;
-    this.pick.classList.toggle('show', v);
+    this.pick.classList.toggle('show', v); document.body.classList.toggle('picking', v);
     if (this.cardUp) this.endCard.classList.toggle('show', !v);
     const o = this.game.coop.partner;
-    if (v) { this.pick.querySelector('.pp-foot').textContent = this.game.today.pair && o ? `${o.name} comes too  ·  T to close` : 'T to close'; this.game.audio.chirp(); }
+    if (v) { this.doorHint(null); this.pick.querySelector('.pp-foot').textContent = this.game.today.pair && o ? `${o.name} comes too  ·  T to close` : 'T to close'; this.game.audio.chirp(); }
   }
-  choose(i) { this.showPick(false); this.propose(GAMES[i].meta.id); }
+  choose(i) {
+    const C = PICK[i], id = C.meta.id;
+    this.showPick(false);
+    if (C.asks && C.asks(this, (y) => this.propose(id, y))) return;
+    this.propose(id);
+  }
 
   // the score line. a, b: { v: words, k: 0..1 bar or null } for seat 0 and seat 1 (b: null alone)
   score(a, b, mid = '') {
@@ -189,12 +249,13 @@ export class Play {
   }
 
   // ---------------------------------------------------------------- starting a round
-  get(id) { const C = GAMES.find((g) => g.meta.id === id); if (!C) return null; return this.made[id] || (this.made[id] = new C(this)); }
+  get(id) { const C = ALL.find((g) => g.meta.id === id); if (!C) return null; return this.made[id] || (this.made[id] = new C(this)); }
   // she picked a game (or "again"): both windows go
-  propose(id) {
-    const R = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0, by: this.game.turtleName };
+  propose(id, x = null) {
+    const C = ALL.find((g) => g.meta.id === id), R = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0, by: this.game.turtleName, x };
     if (this.going && this.going.id === id) return;
-    if (this.game.today.pair) this.game.net.event('pl', { k: 'go', ...R });
+    if (this.on && C.meta.own && this.pair) { this.game.net.event('pl', { k: 'bye', n: this.n, mid: this.phase !== 'end' }); }
+    if (this.game.today.pair && !C.meta.own) this.game.net.event('pl', { k: 'go', ...R });
     this.go(R);
   }
   async go(R) {
@@ -214,8 +275,9 @@ export class Play {
   prepare(R) {
     const G = this.game, P = G.player, first = !this.on;
     if (this.cur) this.putAway();
-    const o = G.coop.partner;
-    this.pair = !!(G.today.inRoom && o && (G.today.partnerIn || R.wait));
+    const o = G.coop.partner, own = (ALL.find((g) => g.meta.id === R.id) || ALL[0]).meta.own;
+    this.doorHint(null); this.x = R.x ?? null; this.again_ = true;
+    this.pair = !!(!own && G.today.inRoom && o && (G.today.partnerIn || R.wait));
     this.foe = o ? o.name : ''; this.goneT = 0;
     this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false; this.otherGone = false;
     if (this.readyFor !== `${R.n}|${R.seed}`) { this.ready = [false, false]; this.readyFor = `${R.n}|${R.seed}`; }
@@ -300,6 +362,21 @@ export class Play {
     // (not while the next round is on its way: the old card came back up during the fade and stayed over the new one)
     if (this.phase === 'end' && !this.cardUp && !this.going && (this.endT += dt) > (this.cur.constructor.meta.hold ?? 1.8)) this.showCard();
   }
+  // ---- what is always there, and the spots in the free sea where something can be started
+  buildWorlds() {
+    for (const C of ALL) if (C.World && (!C.meta.soon || params.has('soon') || params.get('play') === C.meta.id)) { try { this.worlds[C.meta.id] = new C.World(this); } catch (e) { console.warn(`play: the world of ${C.meta.id}`, e); } }
+  }
+  door(o) { this.doors.push(o); return o; }
+  doorHint(d) { if (d === this.near) return; this.near = d; if (!this.on) this.keyHint(d ? `<b>E</b> ${d.text}` : ''); }
+  always(dt) {
+    for (const id in this.worlds) { const w = this.worlds[id]; if (w && w.update) { try { w.update(dt); } catch (e) { console.error(`play: the world of ${id}`, e); this.worlds[id] = null; } } }
+    const G = this.game, T = G.today, P = G.player;
+    let best = null, bd = 1e9;
+    if (!this.on && T.inOuting && !G.paused && !this.picking && !T.endOpen && P.mode === 'swim' && !(G.photo && G.photo.on) && !(G.album && G.album.isOpen)) {
+      for (const d of this.doors) { const q = d.at.distanceTo(P.pos); if (q < d.r && q < bd && (!d.when || d.when())) { bd = q; best = d; } }
+    }
+    this.doorHint(best);
+  }
   // after the lens has moved
   late() { if (this.on) this.drawPins(); }
   // (a stumble in a game must not take the day at sea with it)
@@ -342,6 +419,11 @@ export class Play {
     const T = this.pair && (this.game.net.shared.pt || {})[m.id], names = [this.name(0), this.name(1)];
     const key = (i) => (names[0] === names[1] ? `${names[i]} ${i + 1}` : names[i]);
     q('.pe-tally').textContent = T ? `Between you two: ${names[0]} ${T[key(0)] || 0}  ·  ${names[1]} ${T[key(1)] || 0}` : c.foot || '';
+    // what the sea gives them for it, the same in both windows and counted once
+    const F = this.game.treasures, find = c.find !== undefined ? c.find : F.roll(this.random(77)()), box = q('.pe-find');
+    box.classList.toggle('has', !!find);
+    if (find) { F.give(find, { once: `${this.seed}.${this.n}`, quiet: true }); box.innerHTML = `<img src="${F.icon(find)}" alt=""><span>${F.def(find).rare ? 'A rare find' : 'Found on the way'}<b>${esc(F.def(find).name)}</b></span>`; }
+    this.again_ = c.again; q('.pe-keys span').style.display = c.again === false ? 'none' : '';
     E.classList.toggle('won', !!this.pair && this.res.win === this.me);
     this.tellGone();
     E.classList.add('show');
@@ -411,7 +493,8 @@ export class Play {
       // (both pressed at once: the lower seat's pick stands)
       if (mine && mine.n === m.n && from > G.net.slot) return;
       if (!mine && m.n <= this.n && this.on && this.phase !== 'end') return;
-      this.go({ id: m.id, n: m.n, seed: m.seed, by: this.on && !this.otherGone ? '' : m.by }); // (by: she was swimming about, so she is told who calls)
+      if (this.on && this.cur && this.cur.constructor.meta.own && this.phase !== 'end') { G.ui.toast(`${m.by || 'Your partner'} is calling you to a game. Finish this first, then T`, 'good'); return; }
+      this.go({ id: m.id, n: m.n, seed: m.seed, x: m.x ?? null, by: this.on && !this.otherGone ? '' : m.by }); // (by: she was swimming about, so she is told who calls)
       return;
     }
     if (m.k === 'rdy') {

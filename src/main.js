@@ -489,6 +489,8 @@ class Game {
       ['food', () => this.food.loadKit()], // [drift]
       // (every species: her school is made of all five, and a map that arrives mid-chapter is a freeze)
       ['turtles', () => Promise.all(SPECIES.map((sp) => loadTurtleSpecies(sp)))],
+      ['finds', () => this.treasures && this.treasures.load()], // [play]
+      ['worlds', () => this.play && this.play.buildWorlds()], // [play] what the games leave in the sea for good
     ];
     for (const [name, fn] of steps) {
       try { await fn(); } catch (e) { console.warn(`the sea: ${name} did not load`, e); }

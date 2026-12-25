@@ -108,7 +108,7 @@ const el = (cls, html = '', tag = 'div') => { const d = document.createElement(t
 
 export class BreachContest {
   static meta = {
-    id: 'breach', name: 'Breach contest', short: 'Leap, flip, and be judged',
+    id: 'breach', name: 'Breach contest', tab: 'Breach', short: 'Leap, flip, and be judged',
     line: 'Dive through the ring, burst out and flip. The other one scores you',
     solo: 'Dive through the ring, burst out and flip. Three pelicans score you',
     keys: '<b>Shift</b> Dash <b>Space</b> Tuck and spin <b>W</b><b>S</b> Forward or back',

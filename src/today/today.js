@@ -22,6 +22,8 @@ import { makeMission } from './missions.js';
 import { Garden } from './garden.js';
 import { Followers } from './followers.js';
 import { Play } from '../play/play.js';
+import { Treasures } from '../play/treasures.js';
+import { Hats } from '../play/hats.js';
 
 const KEY = 'hatchling.today';
 const HINT_AFTER = 90; // seconds without progress before a gentle hint
@@ -51,6 +53,7 @@ export class Today {
     this.garden = game.garden = new Garden(game, this);
     this.followers = game.followers = new Followers(game, this);
     this.playNext = params.get('play') ? { id: params.get('play'), n: 1, seed: 7 } : null; // [play] (a test may go straight to a game)
+    this.finds = new Treasures(game); this.hats = new Hats(game); // [play] (game.treasures, game.hats)
     this.play = new Play(game);
     this.garden.onChange = () => { this.refreshCard(); this.refreshList(); };
     this.missions = [];
@@ -123,7 +126,7 @@ export class Today {
       <button class="today-go">Swim today's sea</button>
       <div class="today-foot"></div>`));
     const left = document.querySelector('.title-left');
-    if (left) { left.appendChild(card); left.appendChild(this.play.titleRow()); }
+    if (left) { left.appendChild(card); left.appendChild(this.play.titleRow()); this.play.placeRow(); }
     this.cardDate = card.querySelector('.today-date'); this.cardRow = card.querySelector('.today-row');
     this.goBtn = card.querySelector('.today-go'); this.cardFoot = card.querySelector('.today-foot');
     // the checklist on the HUD (it comes and goes with the HUD)
@@ -224,7 +227,7 @@ export class Today {
     const day = validDay(d) ? d : this.partnerIn && validDay(this.partnerDay) ? this.partnerDay : this.day;
     // [play] (a game picked on the card goes with them)
     if (fromNet && g) this.playNext = g;
-    if (!fromNet && N.active) N.event('td', { k: 'go', d: day, g: this.playNext });
+    if (!fromNet && N.active && !(this.playNext && this.playNext.own)) N.event('td', { k: 'go', d: day, g: this.playNext });
     // the sea may still be arriving behind the title: the button says so, and she goes the moment it is in
     if (!G.seaLoaded && G.seaReady) {
       this.waiting = day; this.cardKey = '';
@@ -574,6 +577,7 @@ export class Today {
   update(dt) {
     const G = this.game;
     try { this.garden.update(dt); } catch (e) { if (!this.gardenBroke) { this.gardenBroke = true; console.warn('the reef garden stumbled', e); } }
+    this.finds.update(dt); this.hats.update(dt); this.play.always(dt); // [play]
     this.tickT = (this.tickT || 0) - dt;
     if (this.tickT <= 0) {
       this.tickT = 1;

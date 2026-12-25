@@ -44,3 +44,19 @@ What it should be
 
 When done: commit in your worktree on its branch (only your files; message in plain words, ending with the line `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`), and report in under 350 words: the branch name and commit, what is in, what you changed from the design and why,
 test results as they were, balance numbers, hooks you want from the director, what is a guess, what looks weakest. No em dashes.
+
+# Group 2: what is new for you
+Your design is in docs/design/group2.md (after the critic: * marks what it changed). A stub of your game is in `src/play/games/<id>.js`, registered in play.js already and marked `soon: true`: it shows nowhere, but `/?ch=8&play=<id>&nolock&mute&q=medium`
+goes there, and `&soon` shows it on the title and in the T menu. Leave `soon: true` in: the director takes it out. Your numbers go in your block of tune.js. New files of your own under `src/play/` with your game's name in it are fine.
+Read the new part of the comment at the top of play.js (`static World`, `play.door`, `play.x`, `meta.own`, `static asks`, `play.badge`, `card().find`, `card().again`).
+- **What stays for good** goes into `game.home` (src/net/home.js, read its top comment): in the room for two, in the browser for one, the same calls. Records are small. Wait for `home.ready` before drawing from it, and follow
+  changes with `home.on('yourid.', fn)`: they may come from the other window, or all at once (`k === '*'`) when a room opens or closes. Names of your records begin with your id and a point.
+- **Finds**: `game.treasures` (src/play/treasures.js): 24 things with models (`make(id)`), pictures (`icon(id)`), a chest (`have`, `count`, `give`, `spend`), `roll(random, { kind, rare })`. Every round's card gives one by itself.
+- **Hats**: `game.hats` (src/play/hats.js): ten, `make(id)`, `wear(slot, id, why)` puts one on somebody's head until tomorrow in both windows, `on(slot)`. They really are drawn on the turtle's head, so use them.
+- **Your World** (`static World` class): made once, after the sea's models are loaded and before anything is played, so it may use them; hidden or far away it must cost nothing (switch groups off by distance), no lights, no allocation per
+  frame. It runs in a life too: nothing of yours may get in the way there. `play.door(...)` puts an E beside a spot in the free sea.
+- Models there are: `Assets.model('fish_large')` and so on (public/assets/models; see src/creatures/ for how fish, mammals and crabs are loaded, drawn and animated; `src/creatures/crabs.js`, `src/creatures/whale.js`, `src/creatures/fish.js`).
+  Reuse them. Anything new is made in code, and must look like the animal it is, not like a toy: study a real one, shape it from smooth lathed or bent geometry, give it the game's own `std()` material with a pattern in the shader. Look at it close up.
+- Tests: `node tools/play-test.mjs http://localhost:<port> <id> solo|pair|all`. Add your own test in `tools/<id>-test.mjs` for what is special to you (what is kept, both windows seeing the same, somebody leaving in the middle).
+- Two graphics tests never run at once: always `node /Users/devontounjian/Sites/turtle_game/tools/turn.mjs [--max min] node ...`. While you wait for your turn, read or write code.
+- The words: they are the joke as often as the picture is. Short, dry, kind. Never explain a joke. Nothing longer than twelve words at a time while somebody is swimming.
