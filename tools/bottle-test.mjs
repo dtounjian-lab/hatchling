@@ -60,7 +60,7 @@ const player = async (name, q = Q, extra = '') => { const b = await launch(W, H)
 const put = { gift: 0, ink: 1, hat: 2, ducks: 3, burp: 4, nest: 5 };
 // written on the keyboard alone, from the title screen or from the sea
 const write = async (q, line, what, how = 'title') => {
-  if (how === 'title') await q.p.click('.sea-row [data-id="bottle"]'); else { await key(q, 'KeyT'); await wait(400); const n = await ev(q, () => document.querySelector('.pp-t[data-id="bottle"] kbd').textContent); await key(q, `Digit${n}`); }
+  if (how === 'title') await q.p.click('.sea-row [data-id="bottle"]'); else { await key(q, 'KeyT'); await wait(400); const n = await ev(q, () => document.querySelector('.pp-t[data-id="bottle"] kbd').textContent); await key(q, /\d/.test(n) ? `Digit${n}` : `Key${n}`); }
   await wait(400); const at = await ev(q, () => game.bottlePanel.list.findIndex((c) => c.id === 'write')); if (at < 0) return false;
   for (let i = 0; i < at; i++) await key(q, 'ArrowRight'); await key(q, 'Enter'); await wait(200); await q.p.keyboard.type(line, { delay: 4 }); await key(q, 'Enter');
   for (let i = 0; i < put[what]; i++) await key(q, 'ArrowRight'); await wait(200); return true;
@@ -157,7 +157,7 @@ if (part === 'all' || part === 'pair') {
   check('the gift left the chest', r.b.item === 'junonia' && r.chest === chest - 1, `${chest} to ${r.chest}`);
   await key(a, 'KeyC'); await wait(400); r = await ev(a, () => game.bottlePost.lastCopy || ''); check('a line to send, with the link', /Something is waiting/.test(r) && r.includes(room), r.replace('\n', ' '));
   await over(a); check('nothing of it is left behind (hiding)', await clean(a));
-  await key(a, 'KeyT'); await wait(300); const n = await ev(a, () => document.querySelector('.pp-t[data-id="bottle"] kbd').textContent); await key(a, `Digit${n}`); await wait(400); P = await panel(a);
+  await key(a, 'KeyT'); await wait(300); const n = await ev(a, () => document.querySelector('.pp-t[data-id="bottle"] kbd').textContent); await key(a, /\d/.test(n) ? `Digit${n}` : `Key${n}`); await wait(400); P = await panel(a);
   check('from the sea too: her own is never offered to her, and there is no second one', P && P.ids.join() === 'mine,sea', P && P.ids.join()); await key(a, 'Escape'); await a.br.close();
 
   // hours later. The one who hid it is gone
