@@ -18,6 +18,7 @@
 //   on(k, data)         (optional) what the other window sent with play.send(k, data)
 //   alone()             (optional) her partner left: carry on as the solo game from where it stands
 //   card(res)           what the end card says: { title, sub, cells: [[value, label], ...], award: [slot0, slot1] }
+//   framed()            (optional) right after a frame was drawn: the only moment the canvas can be read
 //   stop()              put everything away (hidden, not disposed: the next round is a second away)
 //
 // More a game may have or use
@@ -380,7 +381,7 @@ export class Play {
   // after the lens has moved
   late() { if (this.on) this.drawPins(); }
   // (a stumble in a game must not take the day at sea with it)
-  guard(fn, ...a) { try { if (this.cur && this.cur[fn]) return this.cur[fn](...a); } catch (e) { if (this.broke !== this.n) { this.broke = this.n; console.error(`play: ${fn}`, e); } } return undefined; }
+  guard(fn, ...a) { try { if (this.cur && typeof this.cur[fn] === 'function') return this.cur[fn](...a); } catch (e) { if (this.broke !== this.n) { this.broke = this.n; console.error(`play: ${fn}`, e); } } return undefined; }
   tick(c) { const A = this.game.audio; if (!A.ready) return; const t = A.now; if (c > 0) A.pluck(t, 523.25, 0.3); else [523.25, 783.99, 1046.5].forEach((f, i) => A.pluck(t + i * 0.05, f, 0.26)); }
 
   // ---------------------------------------------------------------- the end of a round
@@ -437,6 +438,7 @@ export class Play {
   // A print of what is on the screen now, for the card and the scrapbook (taken right after the frame is drawn)
   snap(caption) { this.want = caption; }
   afterFrame() {
+    if (this.cur && this.cur.framed) this.cur.framed(); // (the canvas can only be read right after a frame is drawn)
     if (!this.want) return;
     const cap = this.want, G = this.game, box = this.endCard.querySelector('.pe-print');
     this.want = null;

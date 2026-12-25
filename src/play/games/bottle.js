@@ -32,8 +32,6 @@ class BottleWorld {
     this.strip.onclick = () => { this.strip.blur(); const w = this.post.waiting(), n = this.post.news(); if (w) { if (n) this.post.heard(n); play.fromTitle('bottle', { m: 'find', k: w.k }); } else play.fromTitle('bottle'); };
     const name = document.getElementById('turtleName'); if (name) name.addEventListener('input', () => { this.dirty = true; });
     G.home.on('bottle.', () => { this.dirty = true; });
-    // The canvas can only be read right after a frame is drawn. (A game's own afterFrame would do; there is none yet)
-    const after = play.afterFrame; play.afterFrame = function (...a) { after.apply(play, a); if (play.cur instanceof Bottle) play.cur.framed(); };
   }
   refresh() {
     const { post, play, game: G } = this, w = post.waiting(), n = post.news(), S = this.strip;
@@ -59,7 +57,7 @@ class BottleWorld {
 export class Bottle {
   static World = BottleWorld;
   static meta = {
-    id: 'bottle', name: 'A bottle', tab: 'Bottle', short: 'Hide a line and a gift in the sea', soon: true, own: true, place: true,
+    id: 'bottle', name: 'A bottle', tab: 'Bottle', short: 'Hide a line and a gift in the sea', own: true, place: true,
     line: '',
     solo: 'Hide it well, or find the one that is waiting',
     keys: '<b>E</b> tuck it into the sand',
