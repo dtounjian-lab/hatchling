@@ -67,7 +67,11 @@ export class Glow {
           float w = mix(a2.x, b2.x, position.x) * (0.55 + 1.05 * (1.0 - exp(-age * 0.3)));
           // (from the air a line is seen twice: once by way of the water, broken up by the ripples, and once as the soft light that
           // comes up through it, which no ripple can break: wider the deeper it is, and dimmer)
-          float up = step(0.5, uWaterSide), deep = max(-at.y, 0.0); vUp = up * exp(-deep * 0.42); w = mix(w, w * 1.15 + 0.05 + deep * 0.07, up); at.y *= 1.0 - 0.25 * up;
+          float up = step(0.5, uWaterSide), deep = max(-at.y, 0.0); vUp = up * exp(-deep * 0.42);
+          // (so wide a band folds over itself where a line turns short: it goes out there, and softly at both its ends)
+          vec3 c0 = position.x < 0.5 ? a.xyz - p.xyz : b.xyz - a.xyz, c1 = position.x < 0.5 ? b.xyz - a.xyz : q.xyz - b.xyz;
+          vUp *= smoothstep(0.55, 0.97, dot(c0, c1) / max(length(c0) * length(c1), 1e-5));
+          w = mix(w, w * 1.15 + 0.05 + deep * 0.07, up); at.y *= 1.0 - 0.25 * up;
           // (far off it is never thinner than a pixel or so, and dimmer for it)
           float px = w / (dist * uPx), wide = max(px, 1.6); vPx = px;
           at += side * position.y * (w * wide / px);
@@ -87,7 +91,7 @@ export class Glow {
           if (uWaterSide > 0.5) {
             float q = 1.0 - u * u, m = (0.35 + 0.9 * vnoise(vec2(s * 1.1, u * vL.z * 1.1 + seed + age * 0.4))) * (0.45 + 1.1 * vnoise(vec2(s, u * vL.z) * 4.6 + vec2(-age * 0.6, seed)));
             float v = vS.y * exp(-age * 0.07) * (1.0 - smoothstep(${(STAY * 0.62).toFixed(1)}, ${(STAY - 0.8).toFixed(1)}, age)) * (1.0 + 1.2 * exp(-age * 2.0));
-            gl_FragColor = vec4(mix(vec3(0.0, 0.11, 0.42), vec3(0.02, 0.58, 0.95), clamp(q * m, 0.0, 1.0)) * (0.55 + 1.5 * vnoise(vec2(s, u * vL.z) * 13.0 + seed) * vnoise(vec2(s, u * vL.z) * 5.0 - age * 0.3)) * exp(-u * u * 2.6) * q * m * v * vUp * 0.10 * uTint, 1.0); return;
+            gl_FragColor = vec4(mix(vec3(0.0, 0.11, 0.42), vec3(0.02, 0.58, 0.95), clamp(q * m, 0.0, 1.0)) * (0.55 + 1.5 * vnoise(vec2(s, u * vL.z) * 13.0 + seed) * vnoise(vec2(s, u * vL.z) * 5.0 - age * 0.3)) * exp(-u * u * 2.6) * q * m * v * vUp * 0.065 * uTint, 1.0); return;
           }
           // two threads that wind about one another, the way the water behind a wing does, and a haze of light between them
           float fray = 0.08 + 0.36 * old, tw = s * 0.8 + seed;
@@ -95,13 +99,13 @@ export class Glow {
           float thin = mix(46.0, 15.0, old), edge = 1.0 - u * u; edge *= edge;
           float line = (exp(-(u - a) * (u - a) * thin) + 0.5 * exp(-(u - b) * (u - b) * thin)) * edge, haze = exp(-u * u * 3.2) * edge;
           // it is made of single lives: grains that shimmer, thinning out with age (seen from far off they run together)
-          vec2 w = vec2(s, u * vL.z); float close = smoothstep(5.0, 15.0, vPx), t = age * 0.7;
-          float grain = pow(vnoise(w * 17.0 + vec2(t, seed)) * vnoise(w * 7.0 - vec2(seed, t * 0.6)), 1.5) * 5.2;
+          vec2 w = vec2(s, u * vL.z); float close = smoothstep(8.0, 24.0, vPx), t = age * 0.7;
+          float grain = pow(vnoise(w * 37.0 + vec2(t, seed)) * vnoise(w * 15.0 - vec2(seed, t * 0.6)), 1.5) * 5.2;
           grain = mix(0.8, grain, close * (0.55 + 0.4 * old));
           float cl = 0.35 + 1.3 * vnoise(vec2(s * 2.1, u * 1.3 + seed)) * (0.5 + vnoise(vec2(s * 0.45, seed + 9.0)));
           float L = (line * 0.52 + haze * 0.24 * vT) * grain * mix(1.0, cl, 0.4 + 0.5 * old);
           // and the ones that flash, once or twice, and are dark again
-          vec2 q = w / 0.075, id = floor(q), f = fract(q) - 0.5; float r = hash12(id + seed * 7.3), r2 = hash12(id + 31.7 + seed);
+          vec2 q = w / 0.05, id = floor(q), f = fract(q) - 0.5; float r = hash12(id + seed * 7.3), r2 = hash12(id + 31.7 + seed);
           f -= (vec2(r2, fract(r * 57.0)) - 0.5) * 0.55;
           float when = fract(r * 13.7 + age * (0.14 + 0.2 * r2)), flash = exp(-when * 8.0) * smoothstep(0.0, 0.03, when);
           float D = clamp(line + haze * 0.45, 0.0, 1.0), sparks = mix(0.0, smoothstep(0.36, 0.0, length(f)) * step(1.0 - 0.6 * D, r) * flash * 2.6, close);
@@ -252,8 +256,8 @@ export class Glow {
     const D = G.dolphins;
     for (let i = 0; i < 3; i++) {
       const d = D && D.active && D.list[i], l = 6 + i;
-      if (!d || d.pos.distanceToSquared(cam) > 90 * 90 || d.pos.y > -0.4) { this.draw(l, _a, 0, 0); continue; }
-      this.pace = d.speed; _a.copy(d.pos).addScaledVector(d.fwd, -2.2 * d.size); this.draw(l, _a, 0.42 * d.size, 0.9 * smoothstep(2, 6, d.speed));
+      if (!d || d.pos.distanceToSquared(cam) > 90 * 90 || d.pos.y > -0.4) { this.draw(l, _a, 0, 0); this.lanes[l].b = 0; continue; }
+      this.pace = d.speed; _a.copy(d.pos).addScaledVector(d.fwd, -2.2 * d.size); const L = this.lanes[l]; L.b += (0.8 * smoothstep(2, 6, d.speed) - L.b) * Math.min(1, dt * 1.6); this.draw(l, _a, 0.42 * d.size, L.b);
       if (R() < dt * 26) { _b.copy(d.pos).addScaledVector(d.fwd, (R() - 0.5) * 4); _b.x += (R() - 0.5) * 0.9; _b.y += (R() - 0.5) * 0.9; _b.z += (R() - 0.5) * 0.9; if (_b.y < 0) this.spark(_b, 0, 0, 0, 0.5 + 1.2 * R(), 0.05, 0.5 * R() + 0.3); }
     }
     // the hatchlings who tag along
