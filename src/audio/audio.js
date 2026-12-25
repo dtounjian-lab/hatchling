@@ -137,7 +137,7 @@ export class AudioEngine {
     return b;
   }
 
-  rain(k) { if (k !== this.rainK) { this.rainK = k; this.rainGain.gain.setTargetAtTime(k * 0.05, this.ctx.currentTime, 0.25); } }
+  rain(k) { if (this.rainGain && k !== this.rainK) { this.rainK = k; this.rainGain.gain.setTargetAtTime(k * 0.05, this.ctx.currentTime, 0.25); } }
   loop(buffer, ftype, freq, gain, dest, q = 0.7) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
