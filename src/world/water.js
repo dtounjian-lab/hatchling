@@ -476,7 +476,10 @@ const FRAG = /* glsl */ `
       // instead. At a low angle that straight line runs far longer through the water than the bent one, and
       // the extra haze drew a pale ghost of the thing just beyond it: keep the length the bent ray had)
       if (leak) {
-        path = min(path, along0); down = min(down, max(depthHere, 0.0));
+        // (not where the sky itself stands behind a wave: an orange evening sky seen through a hand of "water" came out as a flat
+        // slab of bright green along the horizon. No bed there: it is the sea's own color, like the wave beside it)
+        if (rd < 0.99999) path = min(path, along0);
+        down = min(down, max(depthHere, 0.0));
         // (and what the straight view finds there is the bed far beyond, sunlit, where the bent ray would have
         // found the bed just below, in the shade of whatever stands in the water: take most of that light away,
         // or the patch reads as a pale ghost of the thing's outline)
@@ -503,7 +506,11 @@ const FRAG = /* glsl */ `
       float back = pow(max(dot(hv, hl), 0.0), 3.0) * (1.0 - L.y * 0.55) * step(0.0, L.y);
       // (only the thin water of a crest lets the low sun through: the flat sea between them does not glow)
       float lift = clamp(vCrest * 4.0 + max(vSurf - 0.14, 0.0) * 0.9 + 0.02, 0.0, 1.6);
-      under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.075 * keyLit;
+      // (the red light of a low sun has lost what makes a wave glow green: the crest burns amber then, and softly. Multiplied as
+      // they are, a green sea and an orange sun gave a flat band of lime along the horizon at sunset)
+      float lowSun = smoothstep(0.34, 0.08, L.y);
+      vec3 through = mix(uSssCol, vec3(0.42, 0.36, 0.3), lowSun * 0.85) * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.075 * keyLit;
+      under += through / (1.0 + lowSun * 1.6 * dot(through, vec3(0.3, 0.6, 0.1)) / max(dot(refl, vec3(0.3, 0.6, 0.1)), 1e-4));
       // thin water at the shore reflects less of the sky
       float thin = smoothstep(0.0, 0.08, path);
       col = mix(under, refl, F * mix(0.45, 1.0, thin) * (1.0 - 0.7 * herN));

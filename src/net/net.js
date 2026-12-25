@@ -145,7 +145,7 @@ export class Net {
     const P = player, r = (v) => Math.round(v * 1000) / 1000;
     // (the last two say whether a hunter in the other window may take her: she just escaped, or she is not in her own hands)
     const flags = (P.visible ? 1 : 0) | (P.alive ? 2 : 0) | (P.entangled ? 4 : 0) | (P.grabbed ? 8 : 0) | (P.digging ? 16 : 0) | (P.eggs ? 32 : 0) | (P.atSurface ? 64 : 0) | (P.reach ? 128 : 0)
-      | (P.invuln > 0 ? 256 : 0) | (P.control && P.alive ? 512 : 0);
+      | (P.invuln > 0 ? 256 : 0) | (P.control && P.alive ? 512 : 0) | (P.game.state === 'play' && P.game.chapterIndex < 8 ? 1024 : 0); // (1024: out in a life, not on her title screen)
     const modes = { land: 0, swim: 1, air: 2, locked: 3 };
     const s = JSON.stringify([
       this.seq++, Math.round(performance.now()), r(P.pos.x), r(P.pos.y), r(P.pos.z), r(P.yaw), r(P.pitch), r(P.roll),

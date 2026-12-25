@@ -75,7 +75,10 @@ export class Coop {
         if (G.state === 'play' && !this.world.inFinale) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
       }
     };
-    N.on.shared = (patch) => { if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); if (G.today) G.today.onShared(patch); if (G.play) G.play.onShared(patch); };
+    N.on.shared = (patch) => {
+      // (both pressed Begin in the same moment and both drew a life: the host's counts)
+      if (patch.ss !== undefined && G.state === 'play' && !(G.chapterIndex >= 2) && G.stats.playTime < 20) { if (N.isHost) N.setShared({ ss: this.ss }); else G.skySeed = (N.seed ^ patch.ss) >>> 0; }
+      if (patch.ch !== undefined) this.follow(patch.ch); if (G.hunt) G.hunt.onShared(patch); if (G.today) G.today.onShared(patch); if (G.play) G.play.onShared(patch); };
     // the reef garden the room keeps: as it stands on joining, and after every change
     N.on.home = (m) => this.home.onMessage(m);
     N.on.garden = (g, ev) => { if (G.garden) G.garden.onRoom(g, ev); };

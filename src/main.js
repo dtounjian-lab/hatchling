@@ -499,8 +499,10 @@ class Game {
     if (this.net.active && this.net.seed !== null) {
       // (the first of them to set out draws the sky and the teeth on the sand; whoever comes after finds the same)
       const N = this.net, o = this.coop.partner;
-      if (!(o && o.visible) || N.shared.ss === undefined) N.setShared({ ss: (Math.random() * 0x7fffffff) | 0 });
-      this.skySeed = (N.seed ^ N.shared.ss) >>> 0;
+      // (asked by whether she is out in a life already. It used to go by whether she could be seen, which from the title screen she never could:
+      // each of them drew her own, and the shells and the teeth lay in different places for the two of them)
+      if (!(o && o.out) || N.shared.ss === undefined) N.setShared({ ss: (Math.random() * 0x7fffffff) | 0 });
+      this.coop.ss = N.shared.ss; this.skySeed = (N.seed ^ N.shared.ss) >>> 0;
     }
     else if (!params.has('nolock') && ch !== TODAY) { // [today] (an outing is not a life: it is not counted as one)
       let lives = 0;

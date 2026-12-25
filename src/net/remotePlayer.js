@@ -31,7 +31,7 @@ export class RemotePlayer extends Player {
     const last = this.buf[this.buf.length - 1];
     if (last && s[0] <= last[0] && s[0] > last[0] - 1000) return; // old or duplicate (a big backward jump is a reload)
     if (last && s[0] < last[0]) this.buf.length = 0;
-    this.buf.push(s);
+    this.buf.push(s); this.out = !!(s[16] & 1024);
     if (this.buf.length > 30) this.buf.shift();
     this.stale = 0;
   }
