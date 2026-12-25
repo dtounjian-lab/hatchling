@@ -71,6 +71,20 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
   machine's cache (`--cold`, chapters 2, 4, 5) the same. The whole life by `tools/human.mjs`: 8.7 minutes, longest frame 33 ms (six frames over 25 ms in 29 thousand), no errors.
 - Found on the way: "Swim apart" left without hanging up, so the partner went on reading that she was there and the room looked full to a new tab (`Coop.apart`, `Net` on `pagehide`).
 
+**Overnight order of 2026-12-25** (Christine's bugs, riptides, group 2 with the cove, schools, animals, teeth, group 3; keep the Mac cool, at most two helpers):
+
+*Christine's laptop* (Lenovo, Chrome, alone; staging version 8d9fec6e). Never seen her machine: all of this is measured on a pretended one (`tools/weak.mjs`, 4x slower processor, slow shaders, fake Intel name, extra work for the graphics chip).
+- Likely cause of slow and of the black screen: a small chip whose name was taken for a middling one, so at the change to chapter 3 the tier dropped and every shader was built again in plain black. Other ways to get there: Chrome without
+  graphics acceleration, or the driver giving up.
+- Now: the chip is timed at the title (`probe()` in `core/quality.js`, `PROBE_MED`, `PROBE_LOW`: worked out, never measured on a small chip), the picture is drawn smaller in steps (`SCALES`) at the title and again unseen before the first swim, and never
+  changes in play. `ui.dark()` puts words on any dark longer than 1.3 s. A lost driver starts again where she was, lighter. The title says so when Chrome draws without a graphics chip.
+- Measured on the pretended one at 1366 x 768: title after 18 s, then chapters 1 to 4 at 60 fps (p99 17 ms) on Low at 0.65; dark 0.6 s into chapter 3. The first change (egg to beach) is dark for 7 s there, with words: the slowest thing left.
+- Arrow keys: turning stops with the key, a held key does nothing twice on the title, all keys drop when the window loses the keyboard. `weak.mjs keys`.
+- Stuck: `freeUp()` in `player.js` lets a wedged turtle work herself loose; "Stuck? Start this part again" in the pause menu; "Carry on with" on the title. A robot swam 4 x 60 minutes with random keys and was never held longer than 3 s, so where she got
+  stuck was not found.
+- *Riptide and currents* (`TUNE.rip`, `TUNE.current`): in the rip she is taken 0.7 sideways (was 6.8); a river of the reef takes 0.7 in 3 s from somebody crossing it or resting (was 6.5 and 9.4) and still 23 from somebody riding it. `weak.mjs drag`.
+- High after this and the first version of the schools: chapters 1, 2, 3, 8 at 60.0 fps, p99 16.8 ms, longest frame 17 ms.
+
 ## How to run and capture
 
 - Dev server: Browser pane `preview_start {name: "hatchling"}` (port 5173), or `npx vite --port 5173`.
@@ -363,6 +377,7 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- **Christine's fixes, riptides, first schools: deployed 2026-12-25 about 02:10, version `8d9fec6e`, bundle `index-B3HlyGK9.js`, commit 8f0618d.** `/` and `/room/health` 200, private paths 404, live still `index-fZxJQt2t.js`.
 - **Fun job, group 1 (four games for two): deployed 2026-12-24 about 22:15, version `30134c5b`, bundle `index-CfxGeLSS.js`.** `/` and
   `/room/health` 200, eight private paths 404, page and bundle identical to the local build, live game still on `index-fZxJQt2t.js`.
   A two-window race on the real staging server: all 11 checks passed (clocks 10 ms and 4 ms apart).
