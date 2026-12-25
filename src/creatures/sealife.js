@@ -27,16 +27,16 @@ const shark = (mesh, len, o) => ({ ...base, file: 'sharks', mesh, len, bl: len, 
 const mammal = (mesh, len, o) => ({ ...base, file: 'mammals', mesh, len, bl: len, mode: 1, cast: true, k: 3.4, head: 0.05, pw: 2.4, fin: 0.012, finHz: 1.2, f0: 0.4, f1: 0.9, fmax: 3, cruise: 0.6, turn: 1.2, bend: 0.2, bank: 0.25, flash: 0, ...o });
 
 export const SPECIES = {
-  sergeant_major: small('fish_sergeant_major', 0.15, { vivid: 0.25, sweep: 0.06, fin: 0.07, finHz: 4.5, cruise: 2.0 }),
-  yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { vivid: 0.3, sweep: 0.085, cruise: 1.5, f0: 1.0, flash: 0.35 }),
-  french_grunt: small('fish_french_grunt', 0.2, { vivid: 0.35, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
-  blue_tang: small('fish_blue_tang', 0.25, { vivid: 0.35, sweep: 0.05, fin: 0.09, finHz: 3.5, cruise: 2.0, flash: 0.12 }),
-  stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { vivid: 0.2, sweep: 0.04, fin: 0.11, finHz: 2.6, cruise: 1.1, turn: 2.2, flash: 0.1 }),
-  queen_angelfish: small('fish_queen_angelfish', 0.35, { vivid: 0.25, sweep: 0.055, fin: 0.05, finHz: 2.2, cruise: 0.9, f0: 0.8, turn: 2.2, flash: 0.1 }),
+  sergeant_major: small('fish_sergeant_major', 0.15, { vivid: 0.5, sweep: 0.06, fin: 0.07, finHz: 4.5, cruise: 2.0 }),
+  yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { vivid: 0.7, sweep: 0.085, cruise: 1.5, f0: 1.0, flash: 0.35 }),
+  french_grunt: small('fish_french_grunt', 0.2, { vivid: 0.75, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
+  blue_tang: small('fish_blue_tang', 0.25, { vivid: 0.7, sweep: 0.05, fin: 0.09, finHz: 3.5, cruise: 2.0, flash: 0.12 }),
+  stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { vivid: 0.35, sweep: 0.04, fin: 0.11, finHz: 2.6, cruise: 1.1, turn: 2.2, flash: 0.1 }),
+  queen_angelfish: small('fish_queen_angelfish', 0.35, { vivid: 0.4, sweep: 0.055, fin: 0.05, finHz: 2.2, cruise: 0.9, f0: 0.8, turn: 2.2, flash: 0.1 }),
   spadefish: small('fish_spadefish', 0.4, { sweep: 0.07, cruise: 0.9, f0: 0.8, f1: 1.3, turn: 2.0, flash: 0.45 }),
-  lookdown: small('fish_lookdown', 0.3, { sweep: 0.06, cruise: 1.5, f0: 1.4, flash: 1.0, bank: 0.1 }),
+  lookdown: small('fish_lookdown', 0.3, { vivid: 0.3, sweep: 0.06, cruise: 1.5, f0: 1.4, flash: 1.0, bank: 0.1 }),
   pinfish: small('fish_pinfish', 0.18, { sweep: 0.075, cruise: 1.8, f0: 1.6, flash: 0.4 }),
-  sardine: small('fish_scaled_sardine', 0.12, { sweep: 0.055, k: 6, cruise: 3.6, f0: 2.2, f1: 1.1, fmax: 8, turn: 5, flash: 1.0, bank: 0.1 }),
+  sardine: small('fish_scaled_sardine', 0.12, { vivid: 0.7, sweep: 0.055, k: 6, cruise: 3.6, f0: 2.2, f1: 1.1, fmax: 8, turn: 5, flash: 1.0, bank: 0.1 }),
   lanternfish: small('fish_lanternfish', 0.08, { sweep: 0.07, cruise: 2.2, f0: 2, f1: 1.2, flash: 0, caus: 0, glow: [0.45, 1.6, 2.1] }),
 
   barracuda: large('fish_barracuda', 1.2, { sweep: 0.05, cruise: 0.5, flash: 0.6 }),
@@ -202,8 +202,10 @@ const FRAG_EMISSIVE = /* glsl */ `
       float fl = pow(max(dot(nS, normalize(Vs + Ls)), 0.0), uShine.z);
       totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y);
     }
+    // (a reef fish carries its color through the haze: a little of the light it stands in comes back out of it)
+    if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition));
     // the school turns, and for a moment every flank the turn passes stands square to the sun: silver goes white, color goes bright
-    if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * downS * vLook.w * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
+    if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * mix(0.16, 1.0, smoothstep(3.0, 22.0, distance(vWPos, cameraPosition))) * downS * vLook.w * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
     // light organs along the belly, and the eye shine of a deep-water shark
     if (vMark > 0.25 && vMark < 0.75) totalEmissiveRadiance += uGlow * vLook.z;
     if (vMark > 0.75) totalEmissiveRadiance += uEye;
@@ -247,8 +249,9 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
     fragHead: FRAG_HEAD,
     // (each animal a shade of its own; and inside a wreck, as dark as the room it is in)
     // (vivid: the water takes the red and the yellow out of everything, and a reef fish seen through ten meters of it should still sing)
-    fragDiffuse: `diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w), 0.0);
-      diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y);`,
+    fragDiffuse: `diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w * (0.35 + 0.65 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)))), 0.0);
+      // (a pale fish right at the lens, with no water in between, would burn out)
+      diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y) * mix(0.5, 1.0, smoothstep(1.5, 12.0, distance(vWPos, cameraPosition)));`,
     fragNormal: FRAG_NORMAL,
     fragEmissive: FRAG_EMISSIVE,
   });

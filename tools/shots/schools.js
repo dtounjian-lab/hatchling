@@ -12,10 +12,16 @@ for (const [name, kind, d] of [['tang', 'blue_tang', 7], ['grunt', 'french_grunt
   const at = (dist, up = 0.5) => { const c = s.centroid, a = Math.atan2(4 - c.x, 30); P.placeAt(new V(c.x + Math.sin(a) * dist, Math.max(-0.8 - 40, Math.min(-1.2, c.y + up)), c.z + Math.cos(a) * dist), Math.atan2(-Math.sin(a), -Math.cos(a)), 'swim'); P.aimPitch = P.pitch = Math.atan2(-up, dist); G.rig.snap(P); };
   at(26); settle(20); at(d + (s.ext || 4) * 0.8); settle(4);
   await H.shot(name, 1280);
-  // swim through it
-  P.control = true; P.auto = { forward: true }; const t = [];
-  for (let i = 0; i < 26; i++) { const c = s.centroid; P.aimYaw = Math.atan2(c.x - P.pos.x, c.z - P.pos.z); G.step(1 / 15); if (i === 14 || i === 20) await H.shot(name + '-in' + (i === 14 ? 1 : 2), 1280); }
-  P.auto = { forward: false }; P.control = false;
+  // swim into it, with the key a player would hold; one picture from the edge, one among them, one as the flash runs out from her
+  P.control = true; const t = [];
+  for (let i = 0, k = 0; i < 90 && k < 3; i++) {
+    const c = s.centroid, dc = P.pos.distanceTo(c); P.aimYaw = Math.atan2(c.x - P.pos.x, c.z - P.pos.z); P.aimPitch = Math.atan2(c.y - P.pos.y, Math.hypot(c.x - P.pos.x, c.z - P.pos.z)); P.breath = 1;
+    if (dc > 3) G.input.keys.add('KeyW'); else G.input.keys.delete('KeyW');
+    G.step(1 / 15);
+    if (k === 0 && dc < 8) { k = 1; await H.shot(name + '-in1', 1280); }
+    else if (k === 1 && (dc < 3.2 || i > 70)) { k = 2; await H.shot(name + '-in2', 1280); F._alarm(s, P.pos.x, P.pos.y, P.pos.z, 1); G.step(1 / 30); for (let q = 0; q < 5; q++) G.step(1 / 15); await H.shot(name + '-flash', 1280); k = 3; }
+  }
+  G.input.keys.delete('KeyW'); P.control = false;
   out[name] = { n: s.n, ext: +s.ext.toFixed(1), drawn: F.stats.drawn };
 }
 return out;
