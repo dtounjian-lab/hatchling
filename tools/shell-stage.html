@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>shell stage</title><style>body{margin:0;background:#888}canvas{display:block}</style>
+<!-- The ten shells of shorekit.py on their own, for looking at while they are made: tools/shell-sheet.mjs takes the pictures -->
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.95;
+document.body.append(R.domElement);
+const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(18, 1, 0.1, 50); S.background = new THREE.Color(0xb9ab93);
+S.environment = new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(), 0.03).texture; S.environmentIntensity = 0.55;
+const sun = new THREE.DirectionalLight(0xfff1dc, 3.2); S.add(sun, sun.target);
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const g = await loader.loadAsync('/assets/models/shore_shells.glb?' + Math.random()); const M = {}; g.scene.traverse((o) => { if (o.isMesh) { o.material.side = THREE.FrontSide; M[o.name] = o; } });
+window.names = Object.keys(M).filter((n) => !n.endsWith('_far'));
+// one row per view: [yaw, height of the lens, roll of the shell]
+window.sheet = (names, views, w = 380, h = 300, o = {}) => {
+  const c = document.createElement('canvas'); c.width = w * (o.byView ? views.length : names.length); c.height = h * (o.byView ? names.length : views.length); const x = c.getContext('2d'); R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
+  names.forEach((n, i) => views.forEach(([yaw, el, roll = 0, far = 0], j) => {
+    const src = M[n + (far ? '_far' : '')]; if (!src) return; const m = new THREE.Mesh(src.geometry, src.material), G = new THREE.Group(); G.add(m); m.geometry.computeBoundingBox(); m.position.copy(m.geometry.boundingBox.getCenter(new THREE.Vector3())).negate();
+    G.rotation.set(roll, 0, 0); S.add(G); const d = (o.d || 3.6); cam.position.set(Math.sin(yaw) * Math.cos(el) * d, Math.sin(el) * d, Math.cos(yaw) * Math.cos(el) * d); cam.lookAt(0, 0, 0);
+    if (o.wire) { m.material = new THREE.MeshNormalMaterial({ wireframe: true }); }
+    sun.position.copy(cam.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.9).add(new THREE.Vector3(0, 2.6, 0)); R.render(S, cam); const ox = (o.byView ? j : i) * w, oy = (o.byView ? i : j) * h; x.drawImage(R.domElement, ox, oy, w, h); S.remove(G);
+    if (j === 0) { x.fillStyle = '#222'; x.font = '15px sans-serif'; x.fillText(n, ox + 8, oy + 20); }
+  }));
+  return c.toDataURL('image/jpeg', 0.92);
+};
+window.ready = true;
+</script>
