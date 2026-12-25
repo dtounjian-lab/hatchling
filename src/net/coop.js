@@ -61,6 +61,8 @@ export class Coop {
         if (G.today) G.today.onEvent(data, from);
       } else if (kind === 'pl') {
         if (G.play) G.play.onEvent(data, from); // [play] the games for two
+      } else if (kind === 'deep') {
+        if (G.deep) G.deep.onEvent(data); // [deep] what comes next down there, and when
       } else if (kind === 'guide') {
         // one field guide for the two of them: what she has met is added to this book too
         if (G.album) { try { G.album.merge(data); } catch (e) { /* a note that does not fit is left out */ } }

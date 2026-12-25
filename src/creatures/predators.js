@@ -4,28 +4,18 @@
 // Two players share the sharks: one window decides what each does (`lead`), the other swims it the same way
 // and takes every change of mind from the first (pack, apply; net/world.js picks the prey and carries the words).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { std } from '../core/shared.js';
 import { groundHeight } from '../world/terrain.js';
-import { rand, clamp, wrapAngle, damp, dampAngle } from '../core/util.js';
+import { rand, clamp, lerp, smoothstep, mulberry32, wrapAngle, damp, dampAngle } from '../core/util.js';
+import { brinkZ } from '../world/deepGround.js';
+import { deepMaterial, sheet, join, quiet, GLSL_SOFT } from './deepKit.js';
 import { M, loadSeaKit, swimSolo, beatHz } from './sealife.js';
 
 const _cv = new THREE.Vector3();
-const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
-
-function finGeo(pts) {
-  const g = new THREE.BufferGeometry();
-  const [a, b, c] = pts;
-  const pos = [...a, ...b, ...c, ...a, ...c, ...b];
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
 
 const SHARK_TYPES = {
   reef: { len: 5.5, speed: 5, detect: 20, threshold: 0.38, dmg: 28 },
   tiger: { len: 10, speed: 7.5, detect: 30, threshold: 0.78, dmg: 34 },
-  sixgill: { len: 12, speed: 6.5, detect: 26, threshold: 0.93, dmg: 34 },
+  sixgill: { len: 12, speed: 6.5, detect: 26, threshold: 0, dmg: 0 }, // [deep] (it only swims by: down there nothing bites)
 };
 // Which animal plays each type, and how big (a share of the kit's size: a large adult of each).
 // The reef sharks are blacktips, except the one whose beat is the wreck site: a bull shark,
@@ -234,76 +224,66 @@ Shark.all = [];
 
 
 // --------------------------------------------------------------- anglerfish
+// A black ball of a fish that is mostly mouth, with a lamp on a rod. It snaps at whatever comes near its light, and
+// lets go again: a click of teeth, a flash, no harm done.
 function anglerGeo() {
-  const body = new THREE.SphereGeometry(1, 20, 14);
-  const p = body.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (y < 0 && z > 0) { y *= 1.25; z *= 1.1; }
-    if (z < 0) { x *= 1 + z * 0.35; y *= 1 + z * 0.3; }
-    p.setXYZ(i, x * 0.85, y * 0.75, z);
+  const gape = (u) => { const a = u * 6.2832; return [Math.cos(a) * 0.62, 0.02 + Math.sin(a) * (Math.sin(a) > 0 ? 0.4 : 0.62), 0.74 - Math.sin(a) * 0.3 - 0.12 * Math.cos(a) ** 2]; }; // (the lips: a wide ring that looks up and forward)
+  const body = sheet(26, 26, (u0, v) => {
+    const u = 1 - u0, a = u * 6.2832, c = Math.cos(a), s = Math.sin(a), [lx, ly, lz] = gape(u);
+    if (v > 0.72) { const k = (v - 0.72) / 0.28, q = 1 - 0.8 * k; return [lx * q * (1 - 0.1 * k), ly * q - 0.05 * k, lz - 0.1 * Math.sin(k * 1.57) - 0.85 * k]; } // (and down the throat)
+    const t = v / 0.72, z = lerp(-1.25, 0.35, t), r = t < 0.12 ? 0.16 : 0.16 + 0.72 * Math.sin(Math.min(1, (t - 0.12) / 0.78) * 1.5708) ** 0.75, k = smoothstep(0.66, 1, t), lump = 1 + 0.05 * Math.sin(c * 7 + t * 9) * Math.sin(s * 6 + t * 5);
+    return [lerp(c * r * 0.86 * lump, lx, k), lerp(s * r * (s < 0 ? 1.08 : 0.94) * lump, ly, k), lerp(z, lz, k)];
+  }, {}, true);
+  const parts = [body];
+  for (const up of [0, 1]) for (let i = 0; i < 13; i++) {
+    const u = (up ? 0.04 : 0.54) + (i / 12) * 0.42, [x, y, z] = gape(u), h = (0.2 + 0.2 * Math.abs(Math.sin(i * 2.7 + up))) * (up ? 0.75 : 1), d = up ? -1 : 1;
+    parts.push(sheet(4, 2, (p, q) => { const a = p * 6.2832 * -d, r = 0.021 * (1 - q * 0.97); return [x * (1 - 0.12 * q * q) + Math.cos(a) * r, y + d * q * h, z + Math.sin(a) * r - 0.1 * q * q]; }, {}, true));
   }
-  const parts = [NI(body)];
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 11) * Math.PI - Math.PI / 2;
-    const tooth = new THREE.ConeGeometry(0.035, 0.22, 4);
-    tooth.rotateX(Math.PI);
-    tooth.translate(Math.sin(a) * 0.62, 0.08, 0.72 + Math.cos(a) * 0.2);
-    parts.push(NI(tooth));
-    const t2 = new THREE.ConeGeometry(0.035, 0.2, 4);
-    t2.translate(Math.sin(a) * 0.62, -0.1, 0.74 + Math.cos(a) * 0.2);
-    parts.push(NI(t2));
-  }
-  parts.push(finGeo([[0, 0, -0.9], [0, 0.4, -1.4], [0, -0.4, -1.4]]));
-  const stalk = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(0, 0.7, 0.3), new THREE.Vector3(0, 1.6, 0.8), new THREE.Vector3(0, 1.0, 1.55)), 10, 0.025, 4);
-  parts.push(NI(stalk));
-  const g = mergeGeometries(parts);
-  g.computeVertexNormals();
-  return g;
+  parts.push(sheet(4, 5, (u, v) => { const y = (v - 0.5) * 2; return [0, y * (0.15 + 0.3 * u), -1.2 - u * (0.5 + 0.1 * Math.cos(y * 6))]; }), sheet(5, 2, (u, v) => [0, 0.42 + v * 0.3 * Math.sin(u * 3) - u * 0.25, -0.62 - u * 0.4]));
+  for (const sd of [-1, 1]) parts.push(sheet(4, 3, (u, v) => [sd * (0.74 + v * 0.34), -0.1 + (u - 0.5) * 0.36 * (0.6 + v), -0.28 - v * 0.24]));
+  parts.push(sheet(5, 12, (u, v) => { const a = -u * 6.2832, k = 1 - v, x = 0.7 + 0.75 * Math.sin(k * 2.6), z = 0.2 + 1.35 * k * k + 0.1 * k, r = 0.026; return [Math.cos(a) * r, x + Math.sin(a) * r * 0.8, z + Math.sin(a) * r * 0.6]; }, {}, true));
+  const g = join(parts); g.deleteAttribute('uv'); return g;
 }
+const LURE = [0, 1.085, 1.65];
 
 export class Anglers {
   constructor(scene, count = 6) {
-    const mat = std({ color: 0x2a2630, roughness: 0.4 }, {
-      key: 'angler', rim: 0.6, caustics: 0,
-      fragDiffuse: 'diffuseColor.rgb *= 0.7 + 0.5 * vnoise(vObj.xy * 12.0 + vObj.z * 4.0);',
-      fragEmissive: 'totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * step(0.5, vObj.z) * step(abs(vObj.y), 0.26) * step(0.55, abs(vObj.x)) * 0.0;',
+    const mat = deepMaterial({ color: 0xffffff, roughness: 0.4, side: THREE.DoubleSide }, {
+      key: 'angler', rim: 0.45, vertexHead: 'varying float vFlash; attribute float aFlash;', vertexTransform: 'vFlash = aFlash;', fragHead: `varying float vFlash; ${GLSL_SOFT}`,
+      fragDiffuse: `{ vec3 o = vObj; float n = vnoise(o.xy * 5.0 + o.z * 3.0) * 0.6 + vnoise(o.yz * 13.0) * 0.4; vec3 c = mix(vec3(0.075, 0.055, 0.05), vec3(0.15, 0.115, 0.1), n);
+        float t = smoothstep(0.42, 0.62, o.z) * step(length(o.xy), 0.7); vec2 e = vec2(o.z - 0.12, o.y - 0.52); float r = length(e); float on = step(0.3, abs(o.x)); c = mix(c, vec3(0.35, 0.4, 0.36), on * smoothstep(0.06, 0.05, r)); c = mix(c, vec3(0.0), on * smoothstep(0.036, 0.028, r)); diffuseColor.rgb = c; }`,
+      // (its own lamp shines on its teeth and into its mouth)
+      fragEmissive: `{ float d = distance(vObj, vec3(${LURE.map((x) => x.toFixed(3)).join(', ')})); vec3 l = normalize(vec3(${LURE.map((x) => x.toFixed(3)).join(', ')}) - vObj); totalEmissiveRadiance += (vec3(0.1, 0.75, 0.62) * (diffuseColor.rgb + 0.06) * 1.5 / (0.35 + d * d * 1.6) + vec3(0.02, 0.07, 0.08) * softEdge(vWNrm, vWPos, 2.0)) * (1.0 + 2.5 * vFlash); }`,
     });
-    const geo = anglerGeo();
-    const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.4, 2.2) });
-    const bulbGeo = new THREE.SphereGeometry(0.11, 12, 8);
+    const geo = anglerGeo(), bulbGeo = new THREE.SphereGeometry(0.1, 12, 8), bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 1.7, 1.45) });
+    this.flash = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); geo.setAttribute('aFlash', this.flash);
+    this.bodies = quiet(new THREE.InstancedMesh(geo, mat, count)); this.bulbs = quiet(new THREE.InstancedMesh(bulbGeo, bulbMat, count));
+    this.bodies.frustumCulled = this.bulbs.frustumCulled = false; this.bodies.name = 'anglerfish'; scene.add(this.bodies, this.bulbs);
     this.list = [];
+    const R = mulberry32(90210), r = (a, b) => a + R() * (b - a); // (the same places in both windows)
     for (let i = 0; i < count; i++) {
-      const z = rand(-1350, -1080), x = rand(-120, 120);
-      const y = groundHeight(x, z) + rand(3, 10);
-      const grp = new THREE.Group();
-      const body = new THREE.Mesh(geo, mat);
-      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-      bulb.position.set(0, 1.0, 1.58);
-      grp.add(body, bulb);
-      const s = rand(1.4, 2.6);
-      grp.scale.setScalar(s);
-      grp.position.set(x, y, z);
-      scene.add(grp);
-      this.list.push({ grp, bulb, home: grp.position.clone(), s, yaw: rand(0, 6.28), ph: rand(0, 10), snap: 0, cool: 0 });
+      const x = r(-120, 120), z = brinkZ(x) - r(68, 210), y = groundHeight(x, z) + r(3, 12), s = r(0.75, 1.35);
+      const grp = new THREE.Group(), bulb = new THREE.Mesh(bulbGeo, bulbMat); bulb.position.set(...LURE); grp.add(new THREE.Mesh(geo, mat), bulb); // (kept by itself: the field guide takes its picture)
+      grp.scale.setScalar(s); grp.position.set(x, y, z);
+      this.list.push({ grp, bulb, home: grp.position.clone(), s, yaw: r(0, 6.28), ph: r(0, 10), snap: 0, cool: 0 });
     }
   }
+  // gives back the one that has just snapped, if any
   update(dt, time, player) {
-    let dmg = 0;
-    for (const a of this.list) {
-      const t = time + a.ph;
-      const toP = player.pos.clone().sub(a.grp.position);
-      const d = toP.length();
+    let snapped = null; this.bodies.visible = this.bulbs.visible = player.pos.z < -985;
+    if (!this.bodies.visible) return null;
+    for (let i = 0; i < this.list.length; i++) {
+      const a = this.list[i], t = time + a.ph, g = a.grp, dx = player.pos.x - g.position.x, dy = player.pos.y - g.position.y, dz = player.pos.z - g.position.z, d = Math.hypot(dx, dy, dz);
       a.cool -= dt;
-      if (d < 18) a.yaw = dampAngle(a.yaw, Math.atan2(toP.x, toP.z), 1.2, dt);
-      else a.yaw += dt * 0.1;
-      a.grp.position.set(a.home.x + Math.sin(t * 0.2) * 2, a.home.y + Math.sin(t * 0.5) * 0.6, a.home.z + Math.cos(t * 0.17) * 2);
-      if (d < a.s * 2.2 && a.cool <= 0 && player.alive) { a.snap = 1; a.cool = 4; dmg += 12; }
-      a.snap = Math.max(0, a.snap - dt * 3);
-      a.grp.rotation.set(Math.sin(t * 0.7) * 0.05 - a.snap * 0.3, a.yaw, Math.sin(t * 0.5) * 0.06);
-      a.bulb.scale.setScalar(1 + Math.sin(t * 3) * 0.15);
+      if (d < 18) a.yaw = dampAngle(a.yaw, Math.atan2(dx, dz), 1.2, dt); else a.yaw += dt * 0.1;
+      g.position.set(a.home.x + Math.sin(t * 0.2) * 2, a.home.y + Math.sin(t * 0.5) * 0.6, a.home.z + Math.cos(t * 0.17) * 2);
+      if (d < a.s * 1.4 + player.size * 0.6 && a.cool <= 0 && player.alive) { a.snap = 1; a.cool = 5; snapped = a; }
+      a.snap = Math.max(0, a.snap - dt * 2.2);
+      g.rotation.set(Math.sin(t * 0.7) * 0.05 - a.snap * 0.3, a.yaw, Math.sin(t * 0.5) * 0.06);
+      a.bulb.scale.setScalar(1 + Math.sin(t * 3) * 0.12 + a.snap * 1.2); g.updateMatrixWorld(true);
+      this.bodies.setMatrixAt(i, g.matrixWorld); this.bulbs.setMatrixAt(i, a.bulb.matrixWorld); this.flash.array[i] = a.snap;
     }
-    return dmg;
+    this.bodies.instanceMatrix.needsUpdate = this.bulbs.instanceMatrix.needsUpdate = this.flash.needsUpdate = true;
+    return snapped;
   }
 }
