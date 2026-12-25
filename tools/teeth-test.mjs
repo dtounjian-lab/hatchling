@@ -62,6 +62,10 @@ if (part === 'balance') {
   console.log(`  a megalodon lies there in ${pc(base.filter((r) => r.meg).length, N)}, is dug up in ${pc(base.filter((r) => r.megUp).length, N)}`);
   const h2 = Array.from({ length: N }, (_, i) => round(5e6 + i * 7919, false, { bots: [{ fights: false }, {}] })); console.log(`  one who only digs and never fights beats one who does: ${pc(h2.filter((r) => r.win > 0).length, N)}`);
   const h3 = Array.from({ length: N }, (_, i) => round(9e6 + i * 7919, false, { bots: [{ bold: 1 }, { bold: 0.15 }] })); console.log(`  the bold beats the careful: ${pc(h3.filter((r) => r.win > 0).length, N)}`);
+  // two people who do not play games: slow to press, not good at steering, and not after each other all the time
+  const slow = { react: 0.7, aim: 0.3, bold: 0.25, keen: 0.2 }, h4 = Array.from({ length: N }, (_, i) => round(7e6 + i * 7919, false, { bots: [slow, slow] })), d4 = h4.filter((r) => r.dug[0] !== r.dug[1]), L4 = h4.filter((r) => r.atLast);
+  console.log(`  two slow ones: teeth ${f(avg(h4.map((r) => r.up)))}, swaps ${f(avg(h4.map((r) => r.swaps)))}, rounds without any ${h4.filter((r) => !r.swaps).length}, the biggest stays with who dug it ${pc(d4.filter((r) => (r.dug[0] > r.dug[1] ? r.win > 0 : r.win < 0)).length, d4.length)}, the leader changes at the end ${pc(L4.filter((r) => r.win && r.win !== r.atLast).length, L4.length)}`);
+  const h5 = Array.from({ length: N }, (_, i) => round(8e6 + i * 7919, false, { bots: [slow, {}] })); console.log(`  a slow one beats a quick one: ${pc(h5.filter((r) => r.win > 0).length, N)}`);
   const s = Array.from({ length: N }, (_, i) => round(3e6 + i * 7919, true)); console.log(`ALONE, ${N} rounds\n  teeth dug ${f(avg(s.map((r) => r.up)))}, the best ${f(avg(s.map((r) => r.end[0])))} inches (${f(qu(s.map((r) => r.end[0]), 0.1))} to ${f(qu(s.map((r) => r.end[0]), 0.9))}), met the ray in ${pc(s.filter((r) => r.ray).length, N)}, megalodon in ${pc(s.filter((r) => r.megUp).length, N)}`);
 }
 

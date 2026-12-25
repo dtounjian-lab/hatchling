@@ -286,9 +286,12 @@ export class ToothGame {
     constructor(play) {
       this.play = play; this.bed = new ToothBed(play.game); this.game = null; const [x, z] = K.at, H = play.game.home;
       play.door({ id: 'teeth', at: new THREE.Vector3(x, this.bed.Y(x, z) + 2.5, z), r: 12, text: 'Dig for shark teeth', when: () => this.bed.group.visible });
-      const tell = () => { let b = 0; for (const k of H.keys('teeth.best.')) b = Math.max(b, (H.get(k) || {}).v || 0); play.badge('teeth', b ? `${inches(b)} in` : ''); }; H.on('teeth.best.', tell); tell();
+      // (the biggest of all stands on its button on the title screen)
+      this.tell = () => { let b = 0; for (const k of H.keys('teeth.best.')) b = Math.max(b, (H.get(k) || {}).v || 0); play.badge('teeth', b ? `${inches(b)} in` : ''); }; H.on('teeth.best.', this.tell); this.tell(); this.tellT = 0;
     }
-    update() { const on = (this.game && this.game.live) || this.bed.dist(this.play.game.camera.position) < 80; if (this.bed.group.visible !== on) this.bed.show(on); }
+    update(dt) {
+      if (this.play.game.state === 'title' && (this.tellT -= dt) <= 0) { this.tellT = 1; this.tell(); }
+      const on = (this.game && this.game.live) || this.bed.dist(this.play.game.camera.position) < 80; if (this.bed.group.visible !== on) this.bed.show(on); }
   };
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
