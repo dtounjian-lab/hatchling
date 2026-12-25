@@ -20,7 +20,7 @@ function drawSlate() {
   const hand = document.createElement('canvas'); hand.width = w; hand.height = h; const y = hand.getContext('2d'); y.beginPath(); y.rect(0, 0, w, h - P * 0.8); y.clip(); y.translate(w / 2, h * 0.93); y.scale(P, P); y.lineCap = y.lineJoin = 'round';
   const fingers = [[[-1.0, -3.7], [-1.42, -5.2], [-1.62, -6.35], 0.66], [[-0.3, -3.9], [-0.42, -5.6], [-0.46, -7.0], 0.7], [[0.42, -3.85], [0.56, -5.4], [0.66, -6.65], 0.68], [[1.05, -3.5], [1.45, -4.6], [1.74, -5.5], 0.58], [[-1.0, -1.7], [-2.0, -2.75], [-2.62, -3.85], 0.78]];
   const shape = (grow, col) => { y.strokeStyle = y.fillStyle = col; for (const [a, b, e, t] of fingers) { y.lineWidth = t + grow; y.beginPath(); y.moveTo(a[0], a[1]); y.quadraticCurveTo(b[0], b[1], e[0], e[1]); y.stroke(); } y.lineWidth = 0.7 + grow; y.beginPath(); y.moveTo(-0.85, 0.6); y.lineTo(-0.95, -0.7); y.quadraticCurveTo(-1.2, -2.2, -1.02, -3.5); y.lineTo(0, -3.8); y.lineTo(1.02, -3.4); y.quadraticCurveTo(1.15, -1.9, 0.9, -0.7); y.lineTo(0.85, 0.6); y.closePath(); y.stroke(); y.fill(); };
-  shape(0.085, '#3a3d40'); y.globalCompositeOperation = 'destination-out'; shape(0, '#000'); y.globalCompositeOperation = 'source-over';
+  shape(0.12, '#26292c'); y.globalCompositeOperation = 'destination-out'; shape(0, '#000'); y.globalCompositeOperation = 'source-over';
   // (nails and creases, put in afterwards by somebody who was waiting for the boat)
   y.strokeStyle = '#3a3d40'; y.globalAlpha = 0.55; y.lineWidth = 0.04; for (const [a, , e, t] of fingers) { const dx = e[0] - a[0], dy = e[1] - a[1], l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l; for (const f of [0.5, 0.56]) { const cx = a[0] + dx * f, cy = a[1] + dy * f; y.beginPath(); y.moveTo(cx - uy * t * 0.24, cy + ux * t * 0.24); y.quadraticCurveTo(cx + ux * 0.05, cy + uy * 0.05, cx + uy * t * 0.24, cy - ux * t * 0.24); y.stroke(); } } y.globalAlpha = 1;
   // (traced twice, as one does when the first line was not good enough)
@@ -40,7 +40,7 @@ export class ToothShow {
     for (let i = 0; i < p.count; i++) uv.setXY(i, clamp(p.getX(i) / w + 0.5, 0.004, 0.996), clamp(p.getY(i) / d + 0.5, 0.004, 0.996));
     g.translate(0, 0, 0.025); g.rotateX(-Math.PI / 2);
     this.group = new THREE.Group(); this.group.name = 'teeth:slate'; this.group.visible = false; this.group.rotation.order = 'YXZ';
-    const mat = std({ color: 0xffffff, map: drawSlate(), roughness: 0.62, metalness: 0 }, { key: 'teethSlate', caustics: 0.32 });
+    const mat = std({ color: 0xb9b6a8, map: drawSlate(), roughness: 0.8, metalness: 0 }, { key: 'teethSlate', caustics: 0.2 });
     const m = new THREE.Mesh(g, mat); m.name = 'teeth:slateTop'; m.receiveShadow = true; m.castShadow = true; m.userData.shadowDone = true; m.userData.shadowCast = 1; this.group.add(m);
     // the pencil it was drawn with, on its string
     const wood = new THREE.CylinderGeometry(0.045, 0.045, 1.5, 6), tip = new THREE.ConeGeometry(0.045, 0.16, 6); tip.translate(0, 0.83, 0); const pen = mergeGeometries([wood, tip]); pen.rotateZ(Math.PI / 2); pen.rotateY(0.5); pen.translate(w * 0.5 + 0.75, 0.0, d * 0.22);
@@ -76,7 +76,7 @@ export class ToothShow {
       const grow = smoothstep(0, 0.18, u); _m.compose(_p.set(o.x, y, z), _q, _s.setScalar(Math.max(0.01, L * grow))); _m.premultiply(this.group.matrixWorld); this.pool.put(o.k, _m, o.tint, 0.25, 1.15);
     });
     if (G.rig.override !== C) { G.rig.override = C; G.rig.blend = 1; G.rig.pos.copy(C.pos); G.rig.look.copy(C.look); G.rig.fov = C.fov; G.rig.roll = 0; } G.rig.blend = 1;
-    this.list.forEach((o, i) => { const v = this.world(o.x, 0.1, 1.95).project(G.camera); this.tags[i].style.transform = `translate(${(((v.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - v.y) / 2) * innerHeight).toFixed(1)}px) translate(-50%, 0)`; });
+    this.list.forEach((o, i) => { const v = this.world(o.x, TH, 0.26 + 0.14 * o.inch * INCH).project(G.camera); this.tags[i].style.transform = `translate(${(((v.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - v.y) / 2) * innerHeight).toFixed(1)}px) translate(-50%, 0)`; });
   }
   world(x, y, z = 0) { return _v.set(x, y, z).applyMatrix4(this.group.matrixWorld); }
   // where each of the two looks on from: behind the slate, a head's width apart. i: 0 the left one, n: how many

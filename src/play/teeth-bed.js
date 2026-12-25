@@ -18,7 +18,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vect
 
 // ---------------------------------------------------------------- the gravel, stone by stone
 // (what it is made of, in linear color: mostly black and brown phosphate, some grey, some old bone, a little shell)
-const STUFF = [[0.4, 0.017, 0.017, 0.019, 0.34], [0.2, 0.05, 0.034, 0.023, 0.5], [0.14, 0.095, 0.092, 0.088, 0.6], [0.1, 0.12, 0.075, 0.042, 0.6], [0.09, 0.3, 0.235, 0.155, 0.75], [0.07, 0.56, 0.51, 0.43, 0.62]];
+const STUFF = [[0.4, 0.017, 0.017, 0.019, 0.34], [0.2, 0.05, 0.034, 0.023, 0.5], [0.14, 0.095, 0.092, 0.088, 0.6], [0.1, 0.12, 0.075, 0.042, 0.6], [0.1, 0.22, 0.165, 0.105, 0.8], [0.05, 0.4, 0.35, 0.28, 0.7]];
 export function layStones(N = 512) {
   const r = mulberry32(91), H = new Float32Array(N * N), C = new Float32Array(N * N * 4);
   const lay = (n, r0, r1, base, amp) => {
@@ -66,7 +66,7 @@ const DIFFUSE = /* glsl */ `{
   c = mix(c, reefRock, smoothstep(0.55, 0.7, n1) * (1.0 - vRib.y)) * 0.86;
   // (on the ribs it is washed a little paler, and in the troughs the dark dust of the gravel is in it)
   float w1 = vnoise(sp * 0.9 + 4.0), w2 = vnoise(sp * 3.1), w3 = vnoise(sp * 0.31 + 9.0);
-  c *= mix(1.0, mix(0.8, 1.1, vRib.x), vRib.y);
+  c *= mix(vec3(1.0), mix(vec3(0.42, 0.38, 0.33), vec3(1.1), smoothstep(0.02, 0.5, vRib.x)), vRib.y);
   // two tiles of the same gravel, turned and stretched against each other so that nothing is seen twice; the taller stone wins
   const mat2 R = mat2(0.788, 0.616, -0.616, 0.788);
   vec2 ua = sp / 3.7, ub = R * sp / 6.1 + 0.37;
@@ -125,10 +125,10 @@ export class ToothBed {
 
   // ---- the larger ones, as things of their own: cobbles, pieces of sea cow rib, broken shell
   stones() {
-    const r = mulberry32(417), lump = (seed, d) => { const g = new THREE.IcosahedronGeometry(1, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * noise2(x * 1.3 + seed, z * 1.3 + y) + 0.12 * noise2(y * 2.6 + seed, x * 2.6 - z); p.setXYZ(i, x * k, y * k * 0.62, z * k * 0.8); } g.deleteAttribute('uv'); g.computeVertexNormals(); return this.smooth(g); };
+    const r = mulberry32(417), lump = (seed, d) => { const g = new THREE.IcosahedronGeometry(1, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * noise2(x * 1.3 + seed, z * 1.3 + y) + 0.2 * noise2(y * 2.6 + seed, x * 2.6 - z); p.setXYZ(i, x * k, y * k * 0.46, z * k * 0.78); } g.deleteAttribute('uv'); g.computeVertexNormals(); return this.smooth(g); };
     const bone = () => { const g = new THREE.CylinderGeometry(0.24, 0.2, 2, 8, 5), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i), z = p.getZ(i); p.setXYZ(i, y, z * 1.25 + 0.05 * Math.sin(y * 7), x + 0.16 * y * y); } g.deleteAttribute('uv'); return this.smooth(g); };
     const chip = () => { const g = new THREE.SphereGeometry(1, 7, 3, 0, 1.9, 0.25, 0.75), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 0.7 - 0.5); g.deleteAttribute('uv'); g.computeVertexNormals(); return g; };
-    const mat = std({ color: 0xffffff, roughness: 0.55, metalness: 0 }, { key: 'teethStone', caustics: 0.8, fragDiffuse: `{ float a = vnoise(vObj.xz * 5.0 + vObj.y * 3.0), b = vnoise(vObj.xz * 19.0 - vObj.y * 11.0); diffuseColor.rgb *= 0.62 + 0.45 * a + 0.3 * b; float dust = smoothstep(0.55, 0.95, normalize(vWNrm).y) * smoothstep(0.4, 0.75, vnoise(vWPos.xz * 7.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.27), dust * 0.3); }` });
+    const mat = std({ color: 0xffffff, roughness: 0.92, metalness: 0 }, { key: 'teethStone', caustics: 0.8, fragDiffuse: `{ float a = vnoise(vObj.xz * 5.0 + vObj.y * 3.0), b = vnoise(vObj.xz * 19.0 - vObj.y * 11.0); diffuseColor.rgb *= 0.55 + 0.7 * a + 0.55 * b; float dust = smoothstep(0.55, 0.95, normalize(vWNrm).y) * smoothstep(0.4, 0.75, vnoise(vWPos.xz * 7.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.27), dust * 0.3); }` });
     const many = (name, g, n, size, sink, tint, trough) => {
       const m = new THREE.InstancedMesh(g, mat, n); m.name = 'teeth:' + name; m.receiveShadow = true; m.userData.shadowDone = true; m.userData.shadowCast = 0; let i = 0;
       for (let tries = 0; i < n && tries < n * 60; tries++) {
@@ -139,8 +139,8 @@ export class ToothBed {
       m.count = i; m.computeBoundingSphere(); this.group.add(m); return m;
     };
     const dark = [0x17171a, 0x1d1a18, 0x2a2119, 0x33302d, 0x231c17, 0x121215], pale = [0x6d5c46, 0x5a4a37, 0x3d342b, 0x84735a];
-    many('cobbles', lump(3, 1), 300, [0.07, 0.34], 0.12, (c, r) => c.set(r() < 0.86 ? dark[Math.floor(r() * 6)] : pale[Math.floor(r() * 4)]), 0.42);
-    many('bones', bone(), 46, [0.13, 0.36], 0.08, (c, r) => c.set([0x2b231c, 0x4a3b2b, 0x1d1b1a, 0x6a5842][Math.floor(r() * 4)]), 0.4);
+    many('cobbles', lump(3, 1), 300, [0.05, 0.2], -0.04, (c, r) => c.set(r() < 0.86 ? dark[Math.floor(r() * 6)] : pale[Math.floor(r() * 4)]), 0.42);
+    many('bones', bone(), 46, [0.1, 0.24], 0.03, (c, r) => c.set([0x2b231c, 0x4a3b2b, 0x1d1b1a, 0x6a5842][Math.floor(r() * 4)]), 0.4);
     many('shell', chip(), 90, [0.08, 0.2], 0.05, (c, r) => c.set([0xd8cdb8, 0xc7b496, 0xe4ddcf, 0xb79a7c][Math.floor(r() * 4)]).multiplyScalar(0.8), 0.7);
   }
   smooth(g) { // (one normal for every corner that lies in the same place)

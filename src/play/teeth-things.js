@@ -38,8 +38,8 @@ export class Glints {
       vertexShader: `uniform float uTime; attribute vec4 aAt; attribute vec2 aHow; varying vec2 vQ; varying float vK;
         void main(){ vQ = position.xy * 2.0; float t = uTime * 1.15 + aHow.x * 7.0;
           // two flashes and a rest, never in step with the next one
-          float f = pow(max(0.0, sin(t * 2.6)), 9.0) * step(0.0, sin(t * 0.87)) + 0.5 * pow(max(0.0, sin(t * 1.7 + 1.0)), 16.0); vK = aAt.w * (0.32 + 1.1 * f);
-          vec4 mv = viewMatrix * vec4(aAt.xyz, 1.0); float d = -mv.z, s = (0.5 + 0.75 * f) * aHow.y * (1.0 + d * 0.05); float a = 0.35 + 0.25 * sin(t), c = cos(a), n = sin(a);
+          float f = pow(max(0.0, sin(t * 2.6)), 9.0) * step(0.0, sin(t * 0.87)) + 0.5 * pow(max(0.0, sin(t * 1.7 + 1.0)), 16.0); vK = aAt.w * (0.5 + 1.2 * f);
+          vec4 mv = viewMatrix * vec4(aAt.xyz, 1.0); float d = -mv.z, s = (0.7 + 0.85 * f) * aHow.y * (1.0 + d * 0.05); float a = 0.35 + 0.25 * sin(t), c = cos(a), n = sin(a);
           mv.xy += mat2(c, n, -n, c) * position.xy * s; mv.z += 0.3; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec2 vQ; varying float vK;
         void main(){ vec2 q = abs(vQ); float r = length(vQ); if (r > 1.0) discard; float star = 0.02 / (q.x * q.y * 26.0 + 0.02 + 0.55 * r * r) + 0.5 * exp(-r * r * 16.0); float a = star * vK * (1.0 - r) * (1.0 - r); gl_FragColor = vec4(vec3(1.0, 0.95, 0.8) * a, a); }`,
@@ -70,9 +70,11 @@ export class Silt {
       fragmentShader: `uniform sampler2D uPuff; uniform vec3 uSunColor; uniform float uSunEnter; uniform vec3 uAmb; varying vec2 vUv; varying vec3 vK; varying float vD;
         #include <fog_pars_fragment>
         void main(){ vec4 t = texture2D(uPuff, vUv); float a = t.a * vK.x; if (a < 0.004) discard;
-          vec3 sun = uSunColor * uSunEnter * exp(-vec3(0.09, 0.035, 0.03) * vD); vec3 c = vec3(0.50, 0.43, 0.33) * (0.72 + 0.4 * t.r) * (sun * (0.2 + 0.3 * vK.y) + uAmb * 0.9 + 0.01);
+          vec3 sun = uSunColor * uSunEnter * exp(-vec3(0.09, 0.035, 0.03) * vD); vec3 c = vec3(0.37, 0.30, 0.215) * (0.6 + 0.6 * t.r) * (sun * (0.2 + 0.3 * vK.y) + uAmb * 0.9 + 0.01);
           gl_FragColor = vec4(c, a);
           #include <fog_fragment>
+          // (whoever digs gives it away to the whole bed: the haze takes only half of it)
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, c, 0.5);
         }`,
     })); this.mesh.name = 'teeth:silt'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false; scene.add(this.mesh);
   }
@@ -87,7 +89,7 @@ export class Silt {
   }
   one(x, y, z, vx, vy, vz, life, s0, s1, a) { const q = this.p[this.cur]; this.cur = (this.cur + 1) % this.n; q.on = true; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz; q.age = 0; q.life = life; q.s0 = s0; q.s1 = s1; q.a = a; q.seed = Math.random(); }
   // whoever digs, seat s: a column that grows out of the hole
-  smoke(s, x, y, z, dt) { this.owed[s] += dt * 10; while (this.owed[s] >= 1) { this.owed[s]--; const a = Math.random() * TAU, d = Math.random() * 0.5; this.one(x + Math.cos(a) * d, y + 0.15, z + Math.sin(a) * d, Math.cos(a) * 0.55, 1.5 + Math.random() * 1.7, Math.sin(a) * 0.55, 4.6 + Math.random() * 2, 0.7, 3.1 + Math.random() * 1.6, 0.5); } }
+  smoke(s, x, y, z, dt) { this.owed[s] += dt * 10; while (this.owed[s] >= 1) { this.owed[s]--; const a = Math.random() * TAU, d = Math.random() * 0.5; this.one(x + Math.cos(a) * d, y + 0.15, z + Math.sin(a) * d, Math.cos(a) * 0.4, 1.9 + Math.random() * 2.3, Math.sin(a) * 0.4, 4.8 + Math.random() * 2, 0.7, 2.7 + Math.random() * 1.5, 0.72); } }
   // one cloud at once
   puff(x, y, z, n = 8, k = 1) { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + Math.random(), v = (0.8 + Math.random() * 1.4) * k; this.one(x, y + 0.2, z, Math.cos(a) * v, 0.5 + Math.random() * 1.3 * k, Math.sin(a) * v, 1.7 + Math.random() * 1.3, 0.5 * k, 2.1 * k, 0.55); } }
   update(dt) {
