@@ -155,7 +155,7 @@ export const CREATURES = [
     line: 'Eyes as large as dinner plates, made to see a sperm whale coming. Nobody filmed one alive in the deep before 2012' },
   { id: 'deep_siphon', group: 'deep', name: 'Giant siphonophore', latin: 'Praya dubia', r: 0, art: ['deep', 'siphon'],
     line: 'Thousands of small animals on one stem, longer than a blue whale. Each has its own job' },
-  { id: 'deep_legend', group: 'deep', name: 'The one sailors tell of', latin: 'no name, and no picture of all of it', r: 0, art: ['deep', 'legend'],
+  { id: 'deep_legend', group: 'deep', name: "A sailors' tale", latin: 'no name, and no picture of all of it', r: 0, art: ['deep', 'legend'],
     line: 'They say the lights go out when it passes. They say it looked back' },
 ];
 
