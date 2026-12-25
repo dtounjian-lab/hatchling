@@ -26,7 +26,7 @@ const the = (d) => `the ${d.name.toLowerCase()}`;
 
 export class OctopusHat {
   static meta = {
-    id: 'octopus', name: 'That is not a hat', tab: 'Octopus', short: 'A grumpy octopus wants a hat', soon: true, low: true, hold: 2.3,
+    id: 'octopus', name: 'That is not a hat', tab: 'Octopus', short: 'A grumpy octopus wants a hat', low: true, hold: 2.3,
     line: 'He wants one particular hat. First to bring the right one wins',
     solo: 'He wants one particular hat. Watch his skin: red is warm',
     keys: '<b>E</b> pick up, offer',

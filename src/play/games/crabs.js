@@ -29,7 +29,7 @@ const WORDS = {
 
 export class CrabRun {
   static meta = {
-    id: 'crabs', name: 'Are we there?', tab: 'Crab run', short: 'A nervous passenger', soon: true, low: true, hold: 2.3,
+    id: 'crabs', name: 'Are we there?', tab: 'Crab run', short: 'A nervous passenger', low: true, hold: 2.3,
     line: 'Two nervous brothers, one front door. First one home wins',
     solo: 'Take him home. He falls off if you hurry',
     keys: '<b>E</b> scoop him up',

@@ -101,7 +101,8 @@ def manatee(S, cell):
         # two pads of lip that hang over the mouth, a groove between them, a chin under them
         pad = np.exp(-((x - 0.014) / 0.017) ** 2) * np.exp(-((th - 2.15) / 0.55) ** 2)
         groove = np.exp(-(lat / 0.006) ** 2) * sstep(0.05, 0.02, x) * (th > 1.2)
-        fold = np.exp(-((y + 0.053 + 0.10 * x) / 0.0036) ** 2) * sstep(0.07, 0.045, x)
+        my = np.interp(x, [0.004, 0.020, 0.036, 0.050, 0.060], [-0.0535, -0.0560, -0.0555, -0.0500, -0.0425])
+        fold = np.exp(-((y - my) / 0.0032) ** 2) * sstep(0.064, 0.050, x)
         eye = 0.0026 * np.exp(-((x - 0.075) / 0.012) ** 2 - ((y - 0.030) / 0.010) ** 2) * (lat > 0.01)
         return d + 0.0085 * pad - 0.0055 * groove - 0.0052 * fold + eye
     b.disp, b.warp = folds, 0.78
@@ -132,12 +133,17 @@ def manatee(S, cell):
         cap = sstep(0.007, 0.012, c.X)             # the very end is a small dome that shares one row of skin: keep it plain
         mz = sstep(0.06, 0.015, c.X) * cap
         d, rid = cells(c.Y / 0.006, c.LAT / 0.006, seed=5, jitter=0.7)
-        col = col * (1 - 0.5 * sstep(0.3, 0.15, d) * mz * sstep(0.6, 0.2, f))[..., None]
-        H = H + 1.5 * sstep(0.35, 0.15, d) * mz * sstep(0.6, 0.2, f)
+        br = mz * sstep(0.62, 0.45, f) * sstep(0.12, 0.24, f) * (rid > 0.25)
+        col = col * (1 - 0.34 * sstep(0.26, 0.12, d) * br)[..., None]
+        H = H + 0.9 * sstep(0.35, 0.15, d) * br
         nos = sstep(0.006, 0.003, np.hypot(c.X - 0.012, c.LAT - 0.012)) * sstep(0.3, 0.6, c.NU)
         col = col * (1 - 0.8 * nos)[..., None]
-        dm, _ = seg_dist(c.X, c.Y, (0.0, -0.05), (0.05, -0.06))
-        col = col * (1 - 0.5 * sstep(0.004, 0.002, dm) * cap)[..., None]
+        # the mouth: under the pads, and up at the corners, which is why everybody likes a manatee
+        dm, tm = path_dist(c.X, c.Y, [(0.004, -0.0535), (0.020, -0.0560), (0.036, -0.0555), (0.050, -0.0500), (0.060, -0.0425)])
+        mth = sstep(0.0030, 0.0012, dm) * sstep(0.003, 0.009, c.X)
+        col = mix(col, hexc('#2b2523'), 0.72 * mth)
+        col = col * (1 + 0.12 * sstep(0.010, 0.003, dm) * (1 - mth))[..., None]
+        H = H - 1.2 * mth
         ed = np.hypot(c.X - 0.075, c.Y - 0.03)
         col = col * (1 - 0.4 * sstep(0.012, 0.005, ed))[..., None]
         H = H - 0.8 * sstep(0.012, 0.006, ed)

@@ -208,9 +208,10 @@ export class Coop {
   onGoto(i) {
     if (!this.on) return;
     const P = this.game.player;
-    // side by side, not inside each other
+    // side by side, not inside each other (a game has its own places: a push here gave one of them a head start)
+    const game = this.game.play && this.game.play.on;
     const side = (this.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.9);
-    if (P.mode === 'land' || P.mode === 'swim') { P.pos.x += side; this.game.rig.snap(P); }
+    if (!game && (P.mode === 'land' || P.mode === 'swim')) { P.pos.x += side; this.game.rig.snap(P); }
     // (today's outing is not a chapter of a life: the room's chapter stays where their lives left it)
     if (i >= TODAY) return;
     if (!this.following && (this.net.shared.ch === undefined || i !== this.net.shared.ch)) this.net.setShared({ ch: i });
