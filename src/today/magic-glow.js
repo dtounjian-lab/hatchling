@@ -72,7 +72,7 @@ export class Glow {
           float px = w / (dist * uPx), wide = max(px, 1.6); vPx = px;
           at += side * position.y * (w * wide / px);
           vL = vec3(mix(a2.z, b2.z, position.x), position.y, w);
-          float near = smoothstep(1.0, 5.5, dist);
+          float near = smoothstep(1.0, 5.5, dist) * mix(1.0, smoothstep(3.0, 13.0, dist), up);
           vS = vec4(age, mix(a2.y, b2.y, position.x) * pow(px / wide, 0.75) * near * uK, a2.w + float(l) * 3.7, sl);
           vTr = glowThrough(dist);
           gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
@@ -87,19 +87,19 @@ export class Glow {
           if (uWaterSide > 0.5) {
             float q = 1.0 - u * u, m = (0.35 + 0.9 * vnoise(vec2(s * 1.1, u * vL.z * 1.1 + seed + age * 0.4))) * (0.45 + 1.1 * vnoise(vec2(s, u * vL.z) * 4.6 + vec2(-age * 0.6, seed)));
             float v = vS.y * exp(-age * 0.07) * (1.0 - smoothstep(${(STAY * 0.62).toFixed(1)}, ${(STAY - 0.8).toFixed(1)}, age)) * (1.0 + 1.2 * exp(-age * 2.0));
-            gl_FragColor = vec4(mix(vec3(0.0, 0.10, 0.50), vec3(0.03, 0.44, 0.92), clamp(q * m, 0.0, 1.0)) * exp(-u * u * 2.6) * q * m * v * vUp * 0.14 * uTint, 1.0); return;
+            gl_FragColor = vec4(mix(vec3(0.0, 0.11, 0.42), vec3(0.02, 0.58, 0.95), clamp(q * m, 0.0, 1.0)) * (0.55 + 1.5 * vnoise(vec2(s, u * vL.z) * 13.0 + seed) * vnoise(vec2(s, u * vL.z) * 5.0 - age * 0.3)) * exp(-u * u * 2.6) * q * m * v * vUp * 0.10 * uTint, 1.0); return;
           }
           // two threads that wind about one another, the way the water behind a wing does, and a haze of light between them
           float fray = 0.08 + 0.36 * old, tw = s * 0.8 + seed;
-          float a = sin(tw) * 0.25 + (vnoise(vec2(s * 1.4, seed)) - 0.5) * fray * 2.0, b = -sin(tw + 0.7) * 0.25 + (vnoise(vec2(s * 1.1 + 40.0, seed)) - 0.5) * fray * 2.0;
+          float a = sin(tw) * 0.25 + (vnoise(vec2(s * 1.4, seed)) - 0.5) * fray * 2.0, b = sin(tw * 1.41 + 2.0) * 0.2 + (vnoise(vec2(s * 1.1 + 40.0, seed)) - 0.5) * fray * 2.0;
           float thin = mix(46.0, 15.0, old), edge = 1.0 - u * u; edge *= edge;
-          float line = (exp(-(u - a) * (u - a) * thin) + 0.75 * exp(-(u - b) * (u - b) * thin)) * edge, haze = exp(-u * u * 3.2) * edge;
+          float line = (exp(-(u - a) * (u - a) * thin) + 0.5 * exp(-(u - b) * (u - b) * thin)) * edge, haze = exp(-u * u * 3.2) * edge;
           // it is made of single lives: grains that shimmer, thinning out with age (seen from far off they run together)
           vec2 w = vec2(s, u * vL.z); float close = smoothstep(5.0, 15.0, vPx), t = age * 0.7;
           float grain = pow(vnoise(w * 17.0 + vec2(t, seed)) * vnoise(w * 7.0 - vec2(seed, t * 0.6)), 1.5) * 5.2;
           grain = mix(0.8, grain, close * (0.55 + 0.4 * old));
           float cl = 0.35 + 1.3 * vnoise(vec2(s * 2.1, u * 1.3 + seed)) * (0.5 + vnoise(vec2(s * 0.45, seed + 9.0)));
-          float L = (line * 0.60 + haze * 0.17 * vT) * grain * mix(1.0, cl, 0.4 + 0.5 * old);
+          float L = (line * 0.52 + haze * 0.24 * vT) * grain * mix(1.0, cl, 0.4 + 0.5 * old);
           // and the ones that flash, once or twice, and are dark again
           vec2 q = w / 0.075, id = floor(q), f = fract(q) - 0.5; float r = hash12(id + seed * 7.3), r2 = hash12(id + 31.7 + seed);
           f -= (vec2(r2, fract(r * 57.0)) - 0.5) * 0.55;
@@ -145,7 +145,7 @@ export class Glow {
     this.dots = new THREE.Points(p, this.dotMat);
     for (const o of [this.lines, this.dots]) { o.frustumCulled = false; o.visible = false; o.renderOrder = 10; o.userData.shadowDone = true; game.scene.add(o); }
     this.lines.userData.layerDone = true; this.lines.layers.set(LAYER.OVERLAY);
-    this.who = [0, 1].map((k) => ({ lane: k * 3, was: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], fresh: true, dash: 0, mode: '', q: 0, up: 0 }));
+    this.who = [0, 1].map((k) => ({ lane: k * 3, was: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], fresh: true, b: [0, 0, 0], dash: 0, mode: '', q: 0, up: 0 }));
     this.fish = new Map(); this.ambT = 0; this.wakes = [];
     this.tip = null;
   }
@@ -223,8 +223,8 @@ export class Glow {
       const p = pts[j], was = W.was[j], sp = W.fresh ? 0 : p.distanceTo(was) / Math.max(dt, 1e-3); was.copy(p);
       const ys = surfaceHeight(p.x, p.z, t) - 0.06, wet = !air && p.y < ys + 0.35 ? 1 : 0; p.y = Math.min(p.y, ys, -0.2);
       const stir = smoothstep(1.0, 4.6, j < 2 ? sp : v) * wet;
-      if (j < 2) this.draw(W.lane + j, p, size * (0.085 + 0.05 * dash), stir * (0.95 + 1.4 * dash));
-      else this.draw(W.lane + j, p, size * (0.23 + 0.16 * dash), stir * (0.30 + 0.75 * dash));
+      // (a line swells and dies away, it does not begin or end with a cut)
+      const b = (W.b[j] += ((j < 2 ? stir * (0.95 + 1.4 * dash) : stir * (0.30 + 0.75 * dash)) - W.b[j]) * Math.min(1, dt * 9)); this.draw(W.lane + j, p, size * (j < 2 ? 0.085 + 0.05 * dash : 0.23 + 0.16 * dash), b);
     }
     W.fresh = false;
     // the cells that go off against her: along the flippers, round the rim of the shell, at her head. The faster the more, and none at rest
@@ -262,7 +262,7 @@ export class Glow {
       const a = F && F[i] && F[i].a, l = 9 + i, w = (this.wakes[i] ||= { p: new THREE.Vector3(), v: 0 });
       if (!a || !a.active || a.pos.y > -0.3) { this.draw(l, _a, 0, 0); continue; }
       const v = a.pos.distanceTo(w.p) / Math.max(dt, 1e-3); w.p.copy(a.pos); w.v = lerp(w.v, Math.min(v, 12), Math.min(1, dt * 6));
-      this.pace = w.v; this.draw(l, _a.copy(a.pos), 0.12, 0.26 * smoothstep(1.2, 4, w.v));
+      this.pace = w.v; this.draw(l, _a.copy(a.pos), 0.14, 0.11 * smoothstep(1.2, 4, w.v));
     }
     // a fish that darts away leaves a spark or two where it was: a few of them are asked each frame
     const S = G.fish && G.fish.schools;
@@ -283,7 +283,7 @@ export class Glow {
     this.lineMat.uniforms.uK.value = this.dotMat.uniforms.uK.value = e;
     const H = G.renderer.domElement.height, f = Math.tan((cam.fov * Math.PI) / 360); this.lineMat.uniforms.uPx.value = (2 * f) / H; this.dotMat.uniforms.uH.value = H / (2 * f);
     // (over the water the picture is balanced for the light of the night: taken off again here, so that blue stays blue)
-    if (G.atmos.underwater) this.tint.value.set(1, 1, 1); else { const w = G.skyfx.wb, k = 1.9; this.tint.value.set(k / Math.max(w.x, 0.2), k / Math.max(w.y, 0.2), k / Math.max(w.z, 0.2)); }
+    if (G.atmos.underwater) this.tint.value.set(1, 1, 1); else { const w = G.skyfx.wb, k = 2.5; this.tint.value.set(k / Math.max(w.x, 0.2), k / Math.max(w.y, 0.2), k / Math.max(w.z, 0.2)); }
     G.water.uniforms.uBio.value = 0.8 * e; this.bio = true; // (the crests that break have it in them too)
     this.turtle(G.player, 0, dt); this.turtle(G.coop && G.coop.partner, 1, dt); this.others(dt); this.send();
   }

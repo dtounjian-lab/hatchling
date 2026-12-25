@@ -22,7 +22,7 @@ export class Whale {
       sh.fragmentShader = sh.fragmentShader.replace(d, `{
         float g = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), cl = fbm2(vec2(vObj.z * 1.3, atan(vObj.x, vObj.y) * 1.6)), fine = fbm2(vec2(vObj.z * 9.0, atan(vObj.x, vObj.y) * 7.0));
         vec3 w = mix(vec3(0.66, 0.685, 0.69), vec3(0.86, 0.85, 0.82), clamp(g * 2.2 + 0.55 * cl, 0.0, 1.0)); w = mix(w, vec3(0.80, 0.70, 0.66), 0.22 * smoothstep(0.55, 0.8, cl)); w *= 0.90 + 0.18 * fine;
-        if (vMark < 0.75) diffuseColor.rgb = w; }\n${d}`).replace(at, `${at}\n totalEmissiveRadiance += diffuseColor.rgb * uSunColor * exp(-vec3(0.09, 0.035, 0.03) * max(0.0, -vWPos.y)) * 0.13 * smoothstep(12.0, 34.0, distance(vWPos, cameraPosition)) * step(vMark, 0.75);`);
+        if (vMark < 0.75) diffuseColor.rgb = w; }\n${d}`).replace(at, `${at}\n totalEmissiveRadiance += diffuseColor.rgb * uSunColor * exp(-vec3(0.09, 0.035, 0.03) * max(0.0, -vWPos.y)) * (0.36 + 0.26 * normalize(vWNrm).y) * smoothstep(12.0, 34.0, distance(vWPos, cameraPosition)) * step(vMark, 0.75);`);
     };
     mat.customProgramCacheKey = () => `${key}_white`;
     this.mesh = s.mesh; this.sp = s.sp; this.swim = s.swim; this.mat = mat; s.look.set(0.6, 1, 0, 0); mat.userData.uniforms.uShine.value.y *= 0.26; // (the net of light from the waves only as a breath on her: she is to be white)
@@ -60,7 +60,7 @@ export class Whale {
     const s = T - R.r / 1000; if (s < 0) return;
     const b = R.a, d = this.dir, u = this.along(s) * d, bow = 0.0022 * u * u; // (her line bends a little round them)
     _a.set(R.x + Math.sin(b) * (NEAR + bow * 0.4) + Math.cos(b) * u, 0, R.z + Math.cos(b) * (NEAR + bow * 0.4) - Math.sin(b) * u).add(this.push);
-    const bed = Math.max(seabedY(_a.x, _a.z), seabedY(_a.x + 8, _a.z), seabedY(_a.x - 8, _a.z)); _a.y = clamp((R.y || -8) + 1.2 * Math.sin(s * 0.1 + 2) + 0.8, bed + 4.6, -4.6);
+    const bed = Math.max(seabedY(_a.x, _a.z), seabedY(_a.x + 8, _a.z), seabedY(_a.x - 8, _a.z)); _a.y = clamp((R.y || -8) + 1.2 * Math.sin(s * 0.1 + 2) + 2.2, bed + 4.6, -4.6);
     if (this.yaw === null) { this.pos.copy(_a); this.yaw = Math.atan2(Math.cos(b) * d, -Math.sin(b) * d); this.last.copy(_a); }
     // whoever comes at her: she draws off, as fast as she is come at, and after a while of it she has had enough
     let near = 1e9; this.pv.multiplyScalar(Math.exp(-dt * 0.9));

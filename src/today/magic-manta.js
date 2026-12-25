@@ -24,6 +24,10 @@ export class Manta {
     const was = s.mat.onBeforeCompile, key = s.mat.customProgramCacheKey(), d = '#include <roughnessmap_fragment>'; s.mat.customProgramCacheKey = () => `${key}_great`;
     s.mat.onBeforeCompile = (sh, r) => { was(sh, r); sh.fragmentShader = sh.fragmentShader.replace(d, `{ float g = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); if (vMark < 0.75) diffuseColor.rgb *= mix(0.34, 1.32, smoothstep(0.10, 0.42, g)); }\n${d}`); };
     s.mesh.scale.setScalar(METER * SIZE); s.mesh.rotation.order = 'YXZ'; s.mesh.visible = false; s.mesh.frustumCulled = false; s.mesh.name = 'great-manta'; G.scene.add(s.mesh);
+    // (its tail is a short whip, not a rope: at this size the long one of the other manta trails right through the picture)
+    const g = s.mesh.geometry, p = g.attributes.position.clone(), wide = new Float32Array(80); let lo = 1e9, hi = -1e9, most = 0; for (let i = 0; i < p.count; i++) { lo = Math.min(lo, p.getZ(i)); hi = Math.max(hi, p.getZ(i)); most = Math.max(most, Math.abs(p.getX(i))); }
+    for (let i = 0; i < p.count; i++) { const k = Math.min(79, Math.floor(((p.getZ(i) - lo) / (hi - lo)) * 80)); wide[k] = Math.max(wide[k], Math.abs(p.getX(i))); } let k = 0; while (k < 60 && wide[k] < most * 0.05) k++;
+    const root = lo + ((hi - lo) * k) / 80; for (let i = 0; i < p.count; i++) if (p.getZ(i) < root) p.setZ(i, root + (p.getZ(i) - root) * 0.42); g.setAttribute('position', p); this.root = [lo, hi, root, most];
     this.way = new Float32Array(HZ * LONG * STEP); this.n = 0;
     this.at = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, ph: 0, amp: 1, up: 0, v: 0, q: new THREE.Quaternion() };
     this.eye = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 76, lambda: 1.5, follow: 4.2 };

@@ -51,7 +51,7 @@ export class Magic {
     const make = (id, f) => { try { this.acts[id] = f(); } catch (e) { console.warn(`magic: ${id} could not be made`, e); } };
     make('glow', () => new GlowNight(this)); make('manta', () => new Manta(this)); make('stars', () => new Stars(this)); make('whale', () => new Whale(this));
     const css = document.createElement('style');
-    css.textContent = '#hudObjective, .today-list, #hudCompass, #tips { transition: opacity 1.6s ease } body.wonder #hudObjective, body.wonder .today-list, body.wonder #hudCompass, body.wonder #tips { opacity: 0 !important }';
+    css.textContent = '#hudObjective, .today-list, #hudCompass, #tips { transition: opacity 1.6s ease } body.wonder .today-tag.name, body.wonder #hudObjective, body.wonder .today-list, body.wonder #hudCompass, body.wonder #tips { opacity: 0 !important }';
     document.head.appendChild(css);
   }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.notes)); } catch (e) { /* private window: this visit only */ } }
@@ -173,11 +173,12 @@ export class Magic {
 class GlowNight {
   constructor(M) { this.M = M; this.glow = new Glow(M.game); }
   over() { return false; } // (it lasts as long as she swims)
-  start(R, T) { this.glow.start(T > 14); this.askT = 0; this.best = 0; }
+  start(R, T) { this.glow.start(T > 14); this.askT = 0; this.back = false; }
   stop() { this.glow.stop(); }
   update(dt, T) {
     this.glow.update(dt);
+    if (T > 100 && !this.back) { this.back = true; this.M.aside(false); } // (it stays all night, and the day's list may come back)
     if (this.M.told || T < 26 || (this.askT -= dt) > 0) return;
-    this.askT = 0.4; const n = this.glow.inView(); if (n > (T < 60 ? 120 : T < 120 ? 60 : 24)) this.M.met('glow');
+    this.askT = 0.4; const n = this.glow.inView(); if (n > (T < 60 ? 90 : T < 120 ? 36 : 12)) this.M.met('glow');
   }
 }

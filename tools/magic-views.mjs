@@ -45,7 +45,7 @@ export const views = {
     // two or three of the fainter ones, higher up
     c: () => { const M = game.today.magic, l = act.list.filter((s) => s.t > M.T + 1); let q = l[0]; for (let i = 0; i + 1 < l.length; i++) if (l[i + 1].t - l[i].t < 0.4) { q = l[i + 1]; break; } while (M.T < q.t + q.dur * 0.5) drive(1 / 30, () => face_(q)); const P = game.player.pos; lens([P.x, 1.6, P.z], [P.x + q.mid.x * 50, 1.6 + 18, P.z + q.mid.z * 50], 70); drive(1 / 60); settle(3); lens(null); return { T: M.T, m: q.m }; },
     // the one that does not go out
-    d: () => { const M = game.today.magic, P = game.player; put(P.pos.x, -0.4, P.pos.z, Math.PI, 0.2); while (!M.rec.b && M.T < 170) drive(0.25); const f = () => { P.aimYaw = P.yaw = Math.atan2(M.rec.sx - P.pos.x, M.rec.sz - P.pos.z) + 0.1; P.aimPitch = 0.25; }; window.f_ = f; while (M.T < M.rec.b / 1000 + 1.4) drive(1 / 30, f); settle(3); return { T: M.T, rec: M.rec, d: Math.hypot(M.rec.sx - P.pos.x, M.rec.sz - P.pos.z) }; },
+    d: () => { const M = game.today.magic, P = game.player; put(P.pos.x, -0.4, P.pos.z, Math.PI, 0.2); while (!M.rec.b && M.T < 170) drive(0.25); const f = () => { P.aimYaw = P.yaw = Math.atan2(M.rec.sx - P.pos.x, M.rec.sz - P.pos.z) + 0.1; P.aimPitch = 0.25; }; window.f_ = f; while (M.T < M.rec.b / 1000 + 1.4) drive(1 / 30, f); settle(3); return { T: M.T, rec: M.rec, d: Math.hypot(M.rec.sx - P.pos.x, M.rec.sz - P.pos.z), moon: game.skyfx.moonIrr.toArray(), wb: game.skyfx.wb.toArray(), star: game.skyfx.star }; },
     e: () => { drive(1.6, f_, 1 / 30); settle(3); },
     k: () => { drive(0.7, f_, 1 / 30); settle(3); },
     f: () => { const M = game.today.magic; while (M.T < M.rec.b / 1000 + 3.9 + 0.7) drive(1 / 30, f_); settle(3); return { told: M.told, T: M.T }; },
