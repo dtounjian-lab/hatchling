@@ -364,7 +364,7 @@ export class Deep {
     up -= 46 * smoothstep(D - 15, D, t) ** 1.6; // (it goes down, not by: nobody sees where it ends)
     const dist = gap + Q.eyeX, sd = b.s & 8 ? 1 : -1; // (which way it goes)
     _b.copy(this.f).multiplyScalar(-1); _c.copy(this.r).multiplyScalar(sd); _d.crossVectors(_c, _b); // (its own x toward her, z the way it goes)
-    m.visible = t < D; if (sd > 0) _m.makeBasis(_b, _d, _c); else _m.makeBasis(_b, _d, _c); m.quaternion.setFromRotationMatrix(_m); this.w(0, up, dist, m.position); m.position.addScaledVector(_c, -z); m.scale.y = 1; m.updateMatrixWorld();
+    m.visible = t < D; _m.makeBasis(_b, _d, _c); m.quaternion.setFromRotationMatrix(_m); this.w(0, up, dist, m.position); m.position.addScaledVector(_c, -z); m.scale.y = sd > 0 ? -1 : 1; m.updateMatrixWorld(); // (to the right it is its own mirror image, or it would swim on its back)
     Q.show.value = k; V.uEye.value.x = eye; V.uEye.value.y = lerp(0.52, 0.34, smoothstep(0.7, 1, eye)); V.uEyeLit.value = lit * (0.35 + 0.65 * eye) * 0.85 * k; V.uRow.value.set(out, row * k, 0, 0); V.uAim.value.copy(this.w(0, 0, 0, _a)); V.uReach.value.set(face === 2 ? 40 : 21, near * bump(t, 2, 9, D - 7, D - 1), 1, 0); Q.gaze(dt, this.aim);
     this.once('l', eye > 0.03, () => this.sound.lid()); this.once('h', t > 21, () => this.sound.low(b.s));
     // she cannot swim through it: it is a wall
