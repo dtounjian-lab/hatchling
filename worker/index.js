@@ -17,9 +17,30 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
     }
     if (url.pathname === '/room/health') return new Response('ok');
+    if (url.pathname === '/room/weather') return weather();
     return env.ASSETS.fetch(request);
   },
 };
+
+// [florida] The weather off Casey Key, for the day at sea. One fixed point in the Gulf, asked at most every twenty minutes for
+// everybody together: nothing about whoever is playing is looked at, passed on or kept. Weather data by Open-Meteo.com (CC BY 4.0,
+// free for non-commercial use, no key). Whatever goes wrong the answer is null, and the game has its own weather.
+const WEATHER = 'https://api.open-meteo.com/v1/forecast?latitude=27.15&longitude=-82.5&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&temperature_unit=fahrenheit&wind_speed_unit=mph';
+const FRESH = 20 * 60;
+let known = null; // { t, body }
+async function weather() {
+  const now = Date.now(), say = (body, age = 0) => new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${Math.max(30, FRESH - Math.round(age / 1000))}` } });
+  if (known && now - known.t < FRESH * 1000) return say(known.body, now - known.t);
+  try {
+    const r = await fetch(WEATHER, { signal: AbortSignal.timeout(2500), headers: { accept: 'application/json', 'user-agent': 'weather-client/1.0' }, cf: { cacheTtl: FRESH, cacheEverything: true } });
+    const c = r.ok && (await r.json()).current, ok = c && [c.temperature_2m, c.weather_code, c.cloud_cover].every(Number.isFinite);
+    if (!ok) throw new Error('no weather');
+    known = { t: now, body: JSON.stringify({ f: Math.round(c.temperature_2m), code: Math.round(c.weather_code), cloud: Math.round(c.cloud_cover), wind: Math.round(c.wind_speed_10m) || 0 }) };
+    return say(known.body);
+  } catch (e) {
+    return new Response('null', { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
+  }
+}
 
 const MAX_MSG = 16 * 1024, MAX_HOME = 48 * 1024; // (a clue in a bottle is a small picture)
 // [home] what a room keeps besides its garden: small named records, each under its own key (src/net/home.js)

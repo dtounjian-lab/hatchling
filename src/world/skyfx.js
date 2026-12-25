@@ -211,6 +211,7 @@ export class SkyFX {
     // what the rest of the game reads (world space, pre-exposed units)
     this.sunW = new THREE.Vector3(0, 1, 0); this.moonW = new THREE.Vector3(0, 1, 0); this.keyW = new THREE.Vector3(0, 1, 0);
     this.sunIrr = new THREE.Color(); this.moonIrr = new THREE.Color(); this.keyIrr = new THREE.Color();
+    this.star = 0; this.starSea = [0.001, 0.004, 0.009]; // (florida.js: a swim under stars alone, and the blue the water keeps then)
     this.wb = new THREE.Vector3(1, 1, 1); this.wbCfg = { tint: 0.3, temp: 0.2 };
     this.skyIrr = 0;
     this.version = 0; // bumps when the cube finishes a round (for the PMREM refresh)
@@ -453,7 +454,7 @@ export class SkyFX {
       if (useMoon) { Pb.sunDirection.copy(sunE); Pb.update(); I.r += c0.x * sk; I.g += c0.y * sk; I.b += c0.z * sk; }
       // White balance: a mild one, as a camera set to daylight would apply. (The sky model's shortage of green
       // is handled per pixel in the exposure pass, where warm and cool tones can be treated differently.)
-      const m = Math.max(I.r, I.g, I.b, 1e-12), r = I.r / m, g = Math.max(I.g / m, 0.05), b = Math.max(I.b / m, 0.05);
+      const m = Math.max(I.r, I.g, I.b, 1e-12), r = Math.max(I.r / m, 0.05), g = Math.max(I.g / m, 0.05), b = Math.max(I.b / m, 0.05);
       const W = this.wbCfg, gG = Math.min(Math.pow(((r + b) * 0.5) / g, W.tint), 2.4);
       const gR = Math.pow(b / Math.max(r, 0.05), W.temp), gB = Math.pow(r / b, W.temp);
       const k = (0.2126 * r + 0.7152 * g + 0.0722 * b) / (0.2126 * r * gR + 0.7152 * g * gG + 0.0722 * b * gB);

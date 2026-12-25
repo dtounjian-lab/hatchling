@@ -1337,7 +1337,7 @@ class Game {
           this.particles.bubbles.spawn(p.x, p.y, p.z, -f.x * sp * 0.3, -f.y * sp * 0.3, -f.z * sp * 0.3, rand(0.6, 1.2), rand(0.03, 0.06) + P.size * 0.02);
         }
       }
-      const dark = zi === 4 || this.day < 0.3;
+      const dark = zi === 4 || (this.day < 0.3 && !(this.today && this.today.inOuting)); // (on a night at sea the water glows only on the rare nights it does)
       if (dark && sp > 0.8 && Math.random() < 0.9) {
         const p = P.pos.clone().addScaledVector(f, -P.size * 0.5).addScaledVector(side, rand(-1, 1) * P.size * 0.6);
         this.particles.glow.spawn(p.x, p.y, p.z, rand(-0.2, 0.2), rand(-0.2, 0.2), rand(-0.2, 0.2), rand(1.5, 2.8), rand(0.04, 0.08) + P.size * 0.02, new THREE.Color(0.25, 1.4, 1.8));

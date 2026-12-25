@@ -284,6 +284,7 @@ export class Play {
   prepare(R) {
     const G = this.game, P = G.player, first = !this.on;
     if (this.cur) this.putAway();
+    if (first) this.light(); // (a game is always in good light)
     const o = G.coop.partner, own = (ALL.find((g) => g.meta.id === R.id) || ALL[0]).meta.own;
     this.doorHint(null); this.x = R.x ?? null; this.again_ = true;
     this.pair = !!(!own && G.today.inRoom && o && (G.today.partnerIn || R.wait));
@@ -467,6 +468,8 @@ export class Play {
     for (let i = 0; i < this.pins.length; i++) this.pin(i, null);
     this.cur = null;
   }
+  // From a low sun or a night, both windows into a good hour of the day (it is dark on the screen, and whoever leads the room sets the sky)
+  light() { const G = this.game, T = G.today; if (G.skyClock.now.sunEl < 24 || T.florida.night) { T.florida.night = false; T.goodLight(); } }
   // back to the free sea. tell: say so to the other window (hers goes on alone if a round is under way)
   leave(tell) {
     if (!this.on) return;

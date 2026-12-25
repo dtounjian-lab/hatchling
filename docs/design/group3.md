@@ -1,15 +1,20 @@
-# Group 3: wonder (second version, after the critic)
+# Group 3: wonder (third version, attacked twice)
 
 Build order: A tooth beds, B night swim and real hour, C rare moments (needs B), D the slab, only if there is time.
 Numbers marked (guess) go into `src/play/tune.js` so they can be changed after Devon and Christine have played.
 
 ## A. 21 Real places: the Venice shark tooth beds
-Dark gravel ribs in pale sand, about 25 feet down off Venice Beach. A game for two in the `play` frame, 90 s, in a patch 30 across the radius (guess).
-- **Loop, 30 s:** swim low over the gravel until something glints, hold E to fan, a tooth comes up, compare it with the one you carry: swap or keep. You carry one, so every find is a decision.
-- **What we do to each other:** digging is loud. One second finds a small one, four seconds a big one, but the silt stands up like smoke and can be seen from 40 away. She will come. A dash into the other makes her drop what she carries.
-- **Funny or tense:** four seconds with your head in the gravel while somebody is on the way.
-- **End:** the card shows both teeth to scale beside a hand. "Biggest ever" stays on the title for each of the two. Teeth go to the finds and the cove.
-- **Alone:** against your own biggest. A megalodon tooth is hand sized (about 7 inches at the very most), about once in 20 rounds.
+Dark gravel ribs in pale sand, about 25 feet down off Venice Beach. A game for two in the `play` frame, 90 s, in a patch about 30 across (guess). Third version, after a second attack.
+- **Within 10 seconds:** "The biggest tooth wins". Swim low over the gravel, something glints, hold E to fan the sand away, a tooth comes up. You carry one; a bigger find takes its place by itself, a smaller one is tossed over your shoulder (so
+  there is never a question on the screen).
+- **What we do to each other:** your own screen shows how big yours is, the other only sees *that* you carry one. A dash into the other **swaps what you both carry**, then no swap for 3 s. So you do not know whether you are stealing a
+  megalodon or being handed a baby tooth, and whoever has a poor one goes looking for you. Somebody who turns and flees gives it away.
+- **Digging is loud.** One second finds a small one, up to four seconds a big one, but the silt stands up like smoke and is seen from 40 away. Head in the gravel, you do not see who is coming.
+- **Bluff:** once a round each may take a look (Q): the other one's size shows for a second, and they are told "Christine had a look".
+- **Tense at the end:** nobody digs in the last 10 s. Only swaps. (Two things: the clock turns, and the gravel goes quiet.)
+- **End:** both teeth to scale beside a hand, turned over in the light, the smaller first. "Biggest ever" of each of the two is kept (`game.home`) and stands on the title tile. The tooth goes to the finds.
+- **Alone:** 60 s, against your own biggest, with a nurse shark's worth of trouble: a stingray under one of the good spots lifts off in your face and you lose a second. A megalodon tooth is hand sized (7 inches at the very most), about once in 20 rounds.
+- **Real teeth:** the kinds that are really found there, by how often: lemon, bull, dusky, sand tiger, tiger, mako, great white (rare), megalodon (very rare). The name shows as it comes up: that is how one learns them.
 - Cut: the **mangroves** (no models, a maze of roots fights the lens, hide and seek has the reef) and the **spring** (the real ones are inland or in the Atlantic, and the old whale's blow already throws her up).
 
 ## B. 22 Real weather and hour over Casey Key (day at sea only)
@@ -19,7 +24,7 @@ Dark gravel ribs in pale sand, about 25 feet down off Venice Beach. A game for t
 - A night swim has no list of three. It needs a look of its own: the day at sea has only been lit from late morning to afternoon.
 - Games are always in good light.
 - Prints are stamped: "Casey Key, 24 December, 75°, light rain". Fahrenheit.
-- Cut: rain rings, sea height from the marine service.
+- Cut: rain rings, sea height from the marine service, wind in the waves (both windows must stand on the same water).
 
 ## C. 23 Rare moments: never announced, never explained
 | Moment | Odds (guess) | One thing to do |

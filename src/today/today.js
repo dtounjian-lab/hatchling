@@ -17,13 +17,14 @@
 import * as THREE from 'three';
 import { wrapAngle } from '../core/util.js';
 import { MOMENT } from '../world/ephemeris.js';
-import { TODAY, dayKey, validDay, dateLabel, missionsFor, MISSIONS } from './day.js';
+import { TODAY, dayKey, validDay, dateLabel, dayNumber, hash, missionsFor, MISSIONS } from './day.js';
 import { makeMission } from './missions.js';
 import { Garden } from './garden.js';
 import { Followers } from './followers.js';
 import { Play } from '../play/play.js';
 import { Treasures } from '../play/treasures.js';
 import { Hats } from '../play/hats.js';
+import { Florida, words, moonIcon } from './florida.js';
 
 const KEY = 'hatchling.today';
 const HINT_AFTER = 90; // seconds without progress before a gentle hint
@@ -56,6 +57,7 @@ export class Today {
     this.finds = new Treasures(game); this.hats = new Hats(game); // [play] (game.treasures, game.hats)
     this.play = new Play(game);
     this.garden.onChange = () => { this.refreshCard(); this.refreshList(); };
+    this.florida = new Florida(game); // the real hour, weather and moon over Casey Key
     this.missions = [];
     this.outingDay = null; // the date of the outing she is on (it does not change at midnight)
     this.partnerIn = false; this.partnerDay = null;
@@ -63,6 +65,13 @@ export class Today {
     this.pushT = [0, 0, 0];
     this.forced = validDay(params.get('today')) ? params.get('today') : null;
     this.buildDOM();
+    this.askSky();
+  }
+  // the weather there, said once beside the name of the place, and the moon on the button for the night
+  askSky() {
+    const F = this.florida, M = F.moon();
+    this.nightBtn.innerHTML = `${moonIcon(M)}<span>Night swim</span>`; this.nightBtn.title = M.name;
+    F.ask().then((w) => { const e = document.querySelector('.title-left > .eyebrow'); if (!e || !w) return; if (!this.skyEl) { this.skyEl = document.createElement('a'); this.skyEl.className = 'sky-now'; this.skyEl.href = 'https://open-meteo.com/'; this.skyEl.target = '_blank'; this.skyEl.rel = 'noopener'; this.skyEl.title = 'Off Casey Key right now. Weather data by Open-Meteo.com'; e.append(' · ', this.skyEl); } this.skyEl.textContent = `${w.f}° ${words(w)}`; });
   }
 
   // ---------------------------------------------------------------- which day
@@ -123,12 +132,12 @@ export class Today {
     const card = (this.card = el('div', 'today-card', `
       <div class="today-head"><span class="eyebrow">Today</span><span class="today-date"></span></div>
       <div class="today-row"></div>
-      <button class="today-go">Swim today's sea</button>
+      <div class="today-gos"><button class="today-go">Swim today's sea</button><button class="today-night"></button></div>
       <div class="today-foot"></div>`));
     const left = document.querySelector('.title-left');
     if (left) { left.appendChild(card); left.appendChild(this.play.titleRow()); this.play.placeRow(); }
     this.cardDate = card.querySelector('.today-date'); this.cardRow = card.querySelector('.today-row');
-    this.goBtn = card.querySelector('.today-go'); this.cardFoot = card.querySelector('.today-foot');
+    this.goBtn = card.querySelector('.today-go'); this.nightBtn = card.querySelector('.today-night'); this.cardFoot = card.querySelector('.today-foot');
     // the checklist on the HUD (it comes and goes with the HUD)
     const list = (this.list = el('div', 'today-list hidden'));
     const hud = document.getElementById('hud');
@@ -162,7 +171,8 @@ export class Today {
 
   bindUI() {
     // (the button gives the keyboard back at once: Space and Enter are the game's keys)
-    this.goBtn.onclick = () => { this.goBtn.blur(); this.start(); };
+    this.goBtn.onclick = () => { this.goBtn.blur(); this.florida.night = false; this.start(); };
+    this.nightBtn.onclick = () => { this.nightBtn.blur(); this.florida.night = true; this.start(); };
     window.addEventListener('keydown', (e) => {
       const G = this.game;
       if (e.target && e.target.tagName === 'INPUT') return;
@@ -220,14 +230,16 @@ export class Today {
 
   // ---------------------------------------------------------------- going out, and coming back
   // from the card. (fromNet: her partner started it, and both go)
-  start(fromNet = false, d = null, g = null) {
+  start(fromNet = false, d = null, g = null, night = false) {
     const G = this.game, N = G.net;
     if (G.state !== 'title' || this.starting) return false;
     if (this.waiting) return true;
+    if (fromNet) this.florida.night = !!night;
+    if (g || this.playNext) this.florida.night = false; // (a game is always in good light)
     const day = validDay(d) ? d : this.partnerIn && validDay(this.partnerDay) ? this.partnerDay : this.day;
     // [play] (a game picked on the card goes with them)
     if (fromNet && g) this.playNext = g;
-    if (!fromNet && N.active && !(this.playNext && this.playNext.own)) N.event('td', { k: 'go', d: day, g: this.playNext });
+    if (!fromNet && N.active && !(this.playNext && this.playNext.own)) N.event('td', { k: 'go', d: day, g: this.playNext, n: this.florida.night ? 1 : 0 });
     // the sea may still be arriving behind the title: the button says so, and she goes the moment it is in
     if (!G.seaLoaded && G.seaReady) {
       this.waiting = day; this.cardKey = '';
@@ -245,7 +257,7 @@ export class Today {
     this.starting = true;
     try {
       G.audio.init();
-      await G.ui.fade(1, 550);
+      await Promise.all([G.ui.fade(1, 550), this.florida.ask()]); // (two seconds at the very most, and then without)
       if (G.state !== 'title') return;
       this.outingDay = day;
       this.ledBy = fromNet ? (G.coop.partner ? G.coop.partner.name : 'Your partner') : null;
@@ -297,7 +309,8 @@ export class Today {
   beginOuting() {
     const G = this.game, N = G.net, d = this.outingDay || (this.outingDay = this.day);
     const ids = missionsFor(d), rec = this.dayRec(d);
-    this.missions = ids.map((id, i) => makeMission(this, i, id, d));
+    this.nightOut = this.florida.night;
+    this.missions = this.nightOut ? [] : ids.map((id, i) => makeMission(this, i, id, d)); // (a night has no list: only the sea)
     for (const m of this.missions) {
       // what is already done or begun today: the room's word in a room, her own notes alone
       const p = this.inRoom ? N.shared['td' + m.i] : rec.st[m.id];
@@ -310,7 +323,7 @@ export class Today {
     for (const m of this.missions) { try { m.begin(); } catch (e) { console.warn(`today: ${m.id} could not be set out`, e); } }
     this.track = Math.max(0, this.missions.findIndex((m) => !m.done));
     this.quietT = 0; this.cheers = []; this.cardT = 0; this.hints = 0; this.listHtml = '';
-    this.list.classList.remove('hidden');
+    this.list.classList.toggle('hidden', this.nightOut);
     this.followers.begin();
     if (N.active) {
       N.event('td', { k: 'in', d });
@@ -335,6 +348,7 @@ export class Today {
   }
 
   objective() {
+    if (this.nightOut) return '';
     if (this.track === 3) return this.garden.cuttings > 0 ? 'Plant a cutting in the reef garden. Each stamp brings one' : 'The reef garden is planted for today';
     const m = this.missions[this.track];
     if (!m) return '';
@@ -343,6 +357,7 @@ export class Today {
   }
   // Tab: the compass turns to the next thing still to do
   next() {
+    if (!this.missions.length) return;
     const n = this.missions.length + (this.garden.cuttings > 0 ? 1 : 0);
     for (let k = 1; k <= n; k++) {
       const i = (this.track + k) % n;
@@ -406,12 +421,20 @@ export class Today {
     if (!quiet) G.resume();
   }
 
+  // a good hour of a summer's day, a different one each date, and the sky that date drew
+  goodLight(n = dayNumber(this.outingDay || this.day)) {
+    const G = this.game, F = this.florida, N = G.net; F.leave(); F.night = false; if (N.active) N.setShared({ fl: F.say() });
+    if (this.nightOut && this.inOuting) G.ui.setChapter(`Today  ·  ${dateLabel(this.outingDay)}`);
+    G.skySeed = hash(n * 31 + 7); G.skyClock.hold = false;
+    G.setTime(MOMENT.morning + (50 + (hash(n) % 4) * 80) * 60e3); G.runTime(MOMENT.afternoon + 40 * 60e3, 5); G.setSky('day');
+  }
+
   // [play] while a game is on, the day's list, its compass and the hatchlings who tag along step aside
   quietly(v) {
     // (the reef run's rings of light would look like gates of the game)
     for (const m of this.missions) if (m.hoops) for (const h of m.hoops) if (h) h.m.visible = !v && h.m.visible;
     if (v) { this.followers.end(); this.list.classList.add('hidden'); this.game.ui.setObjective(''); this.tuneEl.classList.add('hidden'); }
-    else { this.followers.begin(); this.list.classList.remove('hidden'); this.quietT = 0; this.listHtml = ''; this.refreshList(); this.game.ui.setObjective(this.objective()); }
+    else { this.followers.begin(); this.list.classList.toggle('hidden', this.nightOut); this.quietT = 0; this.listHtml = ''; this.refreshList(); this.game.ui.setObjective(this.objective()); }
   }
 
   // a few motes strung along the first stretch of a path (the pale lights to a find, the nudge of a hint)
@@ -555,7 +578,7 @@ export class Today {
     if (!data) return;
     if (data.k === 'go') {
       this.partnerIn = true; this.partnerDay = data.d;
-      if (G.state === 'title') this.start(true, data.d, data.g);
+      if (G.state === 'title') this.start(true, data.d, data.g, data.n);
       else if (G.state === 'play' && G.chapterIndex !== TODAY) G.ui.toast(`${who ? who.name : 'Your partner'} went to swim today's sea. Esc, to join her`, 'good');
     } else if (data.k === 'in') { this.partnerIn = true; this.partnerDay = data.d; }
     else if (data.k === 'out') this.partnerIn = false;

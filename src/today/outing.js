@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { Chapter } from '../chapters/base.js';
 import { groundHeight, zoneIndexAt } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
-import { MOMENT } from '../world/ephemeris.js';
 import { dietGuide } from '../species.js';
 import { dateLabel, dayNumber, hash } from './day.js';
 
@@ -27,13 +26,12 @@ export class Outing extends Chapter {
     G.atmos.interior = 0; G.atmos.sunset = false; G.godrayBoost = 0;
     G.rig.noClip = false; G.rig.view = 'third'; G.rig.override = null; G.lookFree = false;
     if (G.hunt && G.hunt.state !== 'idle') G.hunt.reset();
-    // a good hour of a summer's day, a different one each date, and the sky that date drew
-    const n = dayNumber(day);
-    G.skySeed = hash(n * 31 + 7);
-    G.skyClock.hold = false;
-    G.setTime(MOMENT.morning + (50 + (hash(n) % 4) * 80) * 60e3);
-    G.runTime(MOMENT.afternoon + 40 * 60e3, 5);
-    G.setSky('day');
+    // the hour, the clouds and the moon there really are over Casey Key (florida.js). For a game, or with ?old: a good hour of a
+    // summer's day, a different one each date, and the sky that date drew
+    const n = dayNumber(day), F = T.florida, N = G.net, seed = hash(n * 31 + 7);
+    if (T.inRoom && T.partnerIn && N.shared.fl) F.adopt(N.shared.fl); // (the one who was here first has the sky: the other comes under it)
+    else if (N.active) N.setShared({ fl: F.say() });
+    if (T.playNext) T.goodLight(n); else F.set(seed);
     // a grown turtle of her species, at the surface over the reef
     P.growth = 1; P.eggs = false; P.visible = true; P.lockAnim = null; P.displayScale = 1; P.digging = false;
     P.model.setGlow && P.model.setGlow(0);
@@ -51,9 +49,9 @@ export class Outing extends Chapter {
     G.rig.snap(P);
     Object.assign(G.sys, { food: true, shells: false, sharks: false, currents: true });
     G.hud({ meters: true, growth: false, diet: false });
-    G.ui.setChapter(`Today  ·  ${dateLabel(day)}`);
+    G.ui.setChapter(`${F.night ? 'Tonight' : 'Today'}  ·  ${dateLabel(day)}`);
     G.ui.prompt(''); G.ui.hold(null); G.ui.compass(null); G.ui.harmony(null); G.ui.warn(0);
-    G.ui.tips('<b>Tab</b> the next thing to do<br><b>E</b> bite a strand, plant a cutting<br><b>T</b> play a game<br><b>P</b> the camera<br><b>Esc</b> pause, and the way back to the beach');
+    G.ui.tips(`${F.night ? '' : '<b>Tab</b> the next thing to do<br><b>E</b> bite a strand, plant a cutting<br>'}<b>T</b> play a game<br><b>P</b> the camera<br><b>Esc</b> pause, and the way back to the beach`);
     this.tipT = 22;
     this.foodT = 0;
     T.beginOuting();
@@ -62,7 +60,7 @@ export class Outing extends Chapter {
     const next = T.playNext; T.playNext = null;
     if (next && G.play) { G.play.prepare({ ...next, wait: true }); return; }
     (async () => {
-      G.showCard({ num: `Today  ·  ${dateLabel(day)}`, title: Outing.meta.title, sub: Outing.meta.sub });
+      G.showCard({ num: `${F.night ? 'Tonight' : 'Today'}  ·  ${dateLabel(day)}`, title: F.night ? 'A night at sea' : Outing.meta.title, sub: F.line() || Outing.meta.sub });
       await G.sleep(0.5);
       if (T.ledBy && G.chapter === this) { G.ui.toast(`${T.ledBy} leads the way`, 'good'); T.ledBy = null; }
     })();
@@ -72,6 +70,7 @@ export class Outing extends Chapter {
     super.update(dt);
     const G = this.game, P = G.player, T = G.today;
     if (!this.ready) return;
+    T.florida.update(dt);
     // nothing out here can end the day: a bump or a mouthful of plastic costs a moment, never a life
     if (P.health < P.maxHealth * 0.35) P.health = P.maxHealth * 0.35;
     if (!P.alive) { P.alive = true; P.control = true; }
@@ -98,7 +97,7 @@ export class Outing extends Chapter {
   exit() {
     const G = this.game, P = G.player;
     if (G.play) { G.play.leaving = true; G.play.leave(true); G.play.leaving = false; } // [play]
-    G.today.endOuting();
+    G.today.endOuting(); G.today.florida.leave();
     G.ui.compass(null); G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
     P.bounds = null; P.depthLimit = -1e9; P.entangled = null;
     G.crowd.clear();

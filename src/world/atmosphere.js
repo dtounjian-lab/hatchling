@@ -75,6 +75,8 @@ export class Atmosphere {
     this.sunset = false;
     this.sunW = 0;
     this.moonVis = 1;
+    this.star = { air: 0.6, lift: 0.02 };
+    this.nightSea = false; // a swim by night in the day at sea (florida.js): eyes used to the dark, and starlight when there is no moon
     this.gloom = 0; // 0..1: how deep in the trench the camera is (the light there is nearly gone)
     // the water column behind everything: the same haze the fog fades things into, so nothing has a hard edge
     this.dome = new THREE.Mesh(
@@ -139,13 +141,17 @@ export class Atmosphere {
     if (moonUp > 0.05) night.set(this.moonDir.x, Math.max(this.moonDir.y, 0.12), this.moonDir.z).normalize();
     else night.set(sun.x, 0, sun.z).normalize().multiplyScalar(0.96).setY(0.26).normalize();
     this.nightK = Math.max(moonUp, glow * 0.55, 0.12); // how much key light the night has
+    // (no moon worth the name: the light of the whole sky, from nearly overhead. Black water is true, and nobody can swim in it)
+    const star = this.nightSea && moonUp < 0.35 ? 1 - moonUp / 0.35 : 0;
+    if (star > 0) { night.lerp(this.tmpStar || (this.tmpStar = new THREE.Vector3(-0.3, 0.92, -0.25).normalize()), star).normalize(); this.nightK = Math.max(this.nightK, 0.5 * star); }
+    if (fx) { fx.star = star; if (star > 0) { fx.wb.x += (1 - fx.wb.x) * star; fx.wb.y += (1 - fx.wb.y) * star; fx.wb.z += (1 - fx.wb.z) * star; } } // (nothing to balance for: with no light at all it took every bit of blue out, and the stars were yellow)
     this.lightDir.copy(night).lerp(sun, this.sunW).normalize();
     U.uSunDir.value.copy(this.lightDir);
     {
       // how much of the key light enters the sea, from how high it stands (degrees): none on the horizon, most of it
       // by twenty degrees up
       const elKey = fx && fx.ready && fx.info && sky ? (fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : Math.asin(clamp(this.lightDir.y, -1, 1)) * 57.3;
-      U.uSunEnter.value = Math.pow(smoothstep(0.3, 28, elKey), 0.6);
+      U.uSunEnter.value = Math.max(Math.pow(smoothstep(0.3, 28, elKey), 0.6), 0.75 * star);
     }
     const warm = smoothstep(-0.07, 0.04, sun.y) * (1 - smoothstep(0.2, 0.5, sun.y)) * (this.warmScale ?? 1);
     U.uWarm.value = warm;
@@ -161,7 +167,7 @@ export class Atmosphere {
       // key light: the sun, or the moon once the sun is well down; nothing at all in the gap between
       const kI = fx.keyIrr, mag = Math.max(kI.r, kI.g, kI.b);
       this.sunE = mag;
-      if (mag > 1e-5) { U.uSunColor.value.copy(kI).multiplyScalar(1 / mag); this.lightDir.set(fx.keyW.x, Math.max(fx.keyW.y, 0.07), fx.keyW.z).normalize(); }
+      if (mag > 1e-5 && star < 0.5) { U.uSunColor.value.copy(kI).multiplyScalar(1 / mag); this.lightDir.set(fx.keyW.x, Math.max(fx.keyW.y, 0.07), fx.keyW.z).normalize(); }
       U.uSunDir.value.copy(this.lightDir);
       this.sunTrans.copy(fx.sunIrr);
       this.moonVis = fx.info.useMoon ? 1 : this.moonVis;
@@ -230,6 +236,7 @@ export class Atmosphere {
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
+      if (this.nightSea) this.fillK *= 0.45; // (a lamp at the lens made lanterns of the fish that came near)
       this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
@@ -326,6 +333,10 @@ export class Atmosphere {
         // easy to make out (it was graded nearly black for a while, to look like low-light footage: nobody could play it)
         const deep = this.night * smoothstep(-8, -14, el);
         this.grade.exp *= 1 + 0.35 * deep;
+        // (out at sea there is no pale sand to see by: the water and the sky have to carry it)
+        if (this.nightSea) { this.grade.exp *= 1 + 0.9 * deep; this.hemi.color.r += 0.1 * deep; this.hemi.color.g += 0.16 * deep; this.hemi.color.b += 0.3 * deep; }
+        // (under stars alone the picture is lit as a film would light it: the water keeps a dark blue of its own, see water.js, and so does the air)
+        const Q = this.star, k = fx.star * deep; if (k > 0) { this.hemi.color.r += Q.air * 0.5 * k; this.hemi.color.g += Q.air * 0.8 * k; this.hemi.color.b += Q.air * 1.3 * k; this.grade.lift.x += Q.lift * 0.2 * k; this.grade.lift.y += Q.lift * 0.55 * k; this.grade.lift.z += Q.lift * k; }
       }
     }
     // (photo mode: the photographer's own exposure compensation, in stops)
