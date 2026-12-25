@@ -179,7 +179,7 @@ export class Bottle {
     _w.copy(this.spot); _w.y += 0.6;
     for (const o of base || [1.25, -1.25, 1.7, -1.7, 0.85, -0.85, 2.3, -2.3, 3.1]) {
       const a = back + o; _v.set(this.spot.x + Math.sin(a) * d, 0, this.spot.z + Math.cos(a) * d); _v.y = this.sea.sand(_v.x, _v.z) + h;
-      const hid = this.sea.behind(_v, _w, green) + this.sea.behind(_v, _n.copy(this.stand), green), s = (this.sea.sees(_v, _w, 0.25) ? 4 : 0) - Math.min(3, hid * 0.8) - (this.sea.rock(_v.x, _v.z) > _v.y - 0.5 ? 4 : 0) - Math.abs(Math.abs(o) - 1.3) * 0.5;
+      const hid = this.sea.behind(_v, _w, green) + this.sea.behind(_v, _n.copy(this.stand), green), s = (this.sea.sees(_v, _w, 0.25) ? 4 : 0) + (this.sea.sees(_v, _n, 0.35) ? 2 : 0) - Math.min(3, hid * 0.8) - (this.sea.rock(_v.x, _v.z) > _v.y - 0.5 ? 4 : 0) - Math.abs(Math.abs(o) - 1.3) * 0.5;
       if (s > best) { best = s; L.pos.copy(_v); }
     }
     L.look.copy(this.spot); L.look.y += lookUp; L.fov = 46; L.follow = 5; L.lambda = 7; this.game.rig.override = L;
@@ -332,7 +332,7 @@ export class Bottle {
     if (this.ph !== 'put' || L.put !== 'burp') this.watch(dt, this.neck.y);
     const hang = (b, base, k = 1) => { _v.copy(this.spot); _v.y += base + 0.05 * Math.sin(G.time * 1.9); b.put(_v, this.yaw, 0.07 * Math.sin(G.time * 1.4) * k, G.time * 0.7); this.tip(b); };
     if (this.ph === 'rise') {
-      const k = smoothstep(0, 1, u / T.rise), up = 1 - (1 - k) ** 3; this.lie(1 - up, 0.46); this.b.group.position.y = this.spot.y + lerp(-0.98, 0.62, up); this.b.group.position.x += Math.sin(u * 40) * 0.03 * (1 - k); this.work.pile(this.spot, 0.55 * (1 - 0.7 * k), this.lay); this.tip();
+      const k = smoothstep(0, 1, u / T.rise), up = 1 - (1 - k) ** 3; this.lie(1 - up, 0.46); this.b.group.position.y = this.spot.y + lerp(-0.98, 0.62, up); this.b.group.position.x += Math.sin(u * 40) * 0.03 * (1 - k); this.work.pile(this.spot, 0.55 * (1 - k), this.lay); this.tip();
       this.puffT -= dt; if (this.puffT <= 0) { this.puffT = 0.08; this.puff(k < 0.4 ? this.spot : this.b.group.position, k < 0.4 ? 8 : 3, k < 0.4 ? 1.1 : 0.4); if (A.ready && u < 0.5 && (this.dn = (this.dn || 0) + 1) % 2) A.dig(); }
       if (u >= T.rise) { this.ph = 'cork'; this.u = 0; this.wr = 0; }
       return;
