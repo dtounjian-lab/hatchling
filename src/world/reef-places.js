@@ -205,7 +205,7 @@ export function placeLife(K, F) {
     for (let i = 0; i < cnt * 0.8; i++) {
       const q = pick(r, f.rocks), a = r() * 6.283, d = 0.9 + r() * 0.35, x = q.x + Math.cos(a) * d * q.ex, z = q.z + Math.sin(a) * d * q.ez;
       const y = topH(x, z);
-      green(r, th.rock ? 'algae_rock' : 'algae_sand', x, y, z, lerp(1, 1.9, r()) * M, th.rock ? PAL.algaRed : PAL.alga, 18 + 4 * r());
+      green(r, th.rock ? 'algae_rock' : 'algae_sand', x, y, z, lerp(1, 1.9, r()) * M, th.rock ? PAL.algaRed : PAL.alga, 15 + 3 * r());
     }
   };
   // she comes in from the shore and goes home toward it, so here a fan shows its face along the way, not its edge
@@ -234,7 +234,7 @@ export function placeLife(K, F) {
       if (Math.hypot(x + 12, zz + 200) < 15 || Math.hypot(x + 23, zz + 282) < 31 || Math.hypot(x - 35, zz + 365) < 24) continue;
       const kinds = a0 < 0.3 ? ['sea_whip_a', 'sea_whip_a', 'sponge_tube_yellow'] : a0 < 0.55 ? ['sea_plume', 'sea_fan_purple', 'sponge_vase_azure'] : a0 < 0.8 ? ['sponge_rope_red', 'sea_plume', 'sea_whip_b'] : ['sea_fan_purple', 'sea_plume', 'sea_whip_a', 'coral_brain'];
       for (let i = 0; i < 9 + b0 * 7; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 3.4, kind = kinds[i % kinds.length]; onRock(r, kind, x + Math.cos(a) * d, zz + Math.sin(a) * d * 0.8, kind === 'coral_brain' || kind === 'coral_maze' ? lerp(0.25, 0.6, r()) : lerp(0.7, 1.7, r()) * (kind === 'sponge_barrel' ? 0.6 : 1), 0.35, { sand: true, yaw: faceWay(r), lean: 0.3 }); }
-      for (let i = 0; i < 6; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 4.4, px = x + Math.cos(a) * d, pz = zz + Math.sin(a) * d; const y = topH(px, pz); green(r, 'algae_sand', px, y, pz, lerp(1.1, 2, r()) * M, PAL.alga, 20 + 4 * r()); }
+      for (let i = 0; i < 6; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 4.4, px = x + Math.cos(a) * d, pz = zz + Math.sin(a) * d; const y = topH(px, pz); green(r, 'algae_sand', px, y, pz, lerp(1.1, 2, r()) * M, PAL.alga, 15 + 4 * r()); }
     }
   }
   if (F.garden) {

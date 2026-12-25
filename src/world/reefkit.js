@@ -638,6 +638,7 @@ export class CellGrid {
     this.pm = new THREE.Matrix4();
     this.sphere = new THREE.Sphere();
     this.stamp = 0;
+    this.eye = null;
   }
   idOf(x, z) {
     const i = Math.min(this.nx - 1, Math.max(0, Math.floor((x - this.x0) / this.cell))), j = Math.min(this.nz - 1, Math.max(0, Math.floor((z - this.z0) / this.cell)));
@@ -652,6 +653,7 @@ export class CellGrid {
     const i0 = Math.max(0, Math.floor((camPos.x - range - this.x0) / c)), i1 = Math.min(this.nx - 1, Math.floor((camPos.x + range - this.x0) / c));
     const j0 = Math.max(0, Math.floor((camPos.z - range - this.z0) / c)), j1 = Math.min(this.nz - 1, Math.floor((camPos.z + range - this.z0) / c));
     let n = 0;
+    this.eye = camPos;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const id = j * this.nx + i;
       const xa = this.x0 + i * c, za = this.z0 + j * c;
@@ -673,7 +675,7 @@ export class CellGrid {
 
 const MODE = { fade: 0, hi: 1000, lo: 2000 };
 export class Stream {
-  // opts: range (never drawn beyond), cast (0 never, 1 always, 2 High only), mode ('fade' | 'hi' | 'lo')
+  // opts: range (never drawn beyond), pick (cull one by one), cast (0 never, 1 always, 2 High only), mode ('fade' | 'hi' | 'lo')
   constructor(name, geo, mat, opts = {}) {
     this.name = name;
     this.src = geo; this.mat = mat;
@@ -682,7 +684,7 @@ export class Stream {
     this.mode = MODE[opts.mode || 'fade'];
     this.m = []; this.t = []; this.cx = [];
     this.count = 0;
-    this.sig = -1; this.drawn = 0;
+    this.sig = -1; this.drawn = 0; this.asked = 0; this.fine = false; this.pick = !!opts.pick;
   }
   // m: Matrix4, tint: [r, g, b] linear, fade: world distance at which it is gone
   add(m, r, g, b, fade) {
@@ -696,7 +698,7 @@ export class Stream {
   build(group, grid, near) {
     const n = this.count;
     if (!n) return null;
-    if (near && this.range <= 34) grid = near;
+    if (near && this.range <= 34) { grid = near; this.fine = true; }
     this.grid = grid;
     // order by cell, then by how far each is drawn (farthest first), so a cell's nearest-needed are a prefix
     const cell = new Int32Array(n), order = new Uint32Array(n);
@@ -747,9 +749,14 @@ export class Stream {
     while (lo < hi) { const mid = (lo + hi) >> 1; if (f[s + mid] > d) lo = mid + 1; else hi = mid; }
     return lo;
   }
-  update(range) {
+  // clear: how far the water lets anything be seen
+  update(range, clear = 1e9) {
     if (!this.mesh) return;
     const G = this.grid, R = Math.min(range, this.range);
+    // Near things are the dear ones, and by whole cells half of them would be sent only for the shader to throw away:
+    // these are picked one by one, again each time the lens has moved a unit. So are the big stones, whose cells
+    // reach twice as far as anyone sees under water.
+    const e = this.fine || this.pick ? G.eye : null, st = e ? 1 : 3, most = this.pick ? clear : 1e9;
     let nv = 0, total = 0, sig = 7;
     for (let k = 0; k < G.nVis; k++) {
       const id = G.vis[k], rec = this.cellRec[id];
@@ -757,23 +764,35 @@ export class Stream {
       const d = G.dist[id];
       if (d > R) continue;
       // (a step of three units is fine: the shader has already shrunk whatever the step lets linger)
-      const cnt = this.countAt(rec, Math.floor(d / 3) * 3);
+      const cnt = this.countAt(rec, Math.floor(d / st) * st);
       if (!cnt) continue;
       if (nv >= this.selC.length) { const a = new Int32Array(nv * 2), b = new Int32Array(nv * 2); a.set(this.selC); b.set(this.selN); this.selC = a; this.selN = b; }
       this.selC[nv] = rec; this.selN[nv++] = cnt;
       total += cnt;
       sig = (Math.imul(sig, 31) + rec * 131 + cnt) | 0;
     }
-    if (sig === this.sig && total === this.drawn) return;
-    this.sig = sig; this.drawn = total;
+    if (e) sig = Math.imul(sig, 31) + Math.floor(e.x) * 73 + Math.floor(e.y) * 1009 + Math.floor(e.z) * 9176 + (this.pick ? Math.round(clear) * 77 : 0) | 0;
+    if (sig === this.sig && total === this.asked) return;
+    this.sig = sig; this.asked = total;
     const im = this.mesh.instanceMatrix, ai = this.aInst;
     let o = 0;
     for (let k = 0; k < nv; k++) {
       const s = this.cStart[this.selC[k]], c = this.selN[k];
+      if (e) {
+        for (let i = s; i < s + c; i++) {
+          const a = i * 16, x = this.mats[a + 12] - e.x, y = this.mats[a + 13] - e.y, z = this.mats[a + 14] - e.z, f = Math.min(this.fades[i], most) + 2;
+          if (x * x + y * y + z * z > f * f) continue;
+          for (let q = 0; q < 16; q++) im.array[o * 16 + q] = this.mats[a + q];
+          for (let q = 0; q < 4; q++) ai.array[o * 4 + q] = this.inst[i * 4 + q];
+          o++;
+        }
+        continue;
+      }
       im.array.set(this.mats.subarray(s * 16, (s + c) * 16), o * 16);
       ai.array.set(this.inst.subarray(s * 4, (s + c) * 4), o * 4);
       o += c;
     }
+    this.drawn = total = o;
     this.mesh.count = total;
     this.mesh.visible = total > 0;
     if (total) {

@@ -281,7 +281,8 @@ export function createReef(scene) {
       if (!reef.ready) return;
       grid.update(camPos, reef.camera, Math.min(range, 130));
       near.update(camPos, reef.camera, Math.min(range, 36));
-      for (const s of streams) s.update(range);
+      const fog = group.parent && group.parent.fog, clear = fog && fog.density ? Math.max(50, 2 / fog.density) : 1e9;
+      for (const s of streams) s.update(range, clear);
       const T = REEF_U.uTurtle.value, ps = reef.turtles;
       for (let i = 0; i < 2; i++) {
         const p = ps && ps[i];
@@ -348,8 +349,10 @@ export function createReef(scene) {
       for (let i = Math.floor(x / 3) - 1; i <= Math.floor(x / 3) + 1; i++) for (let j = Math.floor(z / 3) - 1; j <= Math.floor(z / 3) + 1; j++) { const c = grown.get(i * 4096 + j); if (c) for (let k = 0; k < c.length; k += 3) if ((c[k] - x) ** 2 + (c[k + 1] - z) ** 2 < (c[k + 2] + r) ** 2) return true; }
       return false;
     };
+    // (thin, plain things that stand about in crowds: a picture does for them from a few lengths on)
+    const THIN = new Set(['sea_whip_a', 'sea_whip_b', 'algae_sand']);
     const putTwin = (kind, x, y, z, yaw, sx, sy, sz, tint, fade, nrm, sat = 0, near = 0) => {
-      const bb = !ghost && !near && kit.geo[kind] && (kit.geo[kind].boundingBox || (kit.geo[kind].computeBoundingBox(), kit.geo[kind].boundingBox));
+      const bb = !ghost && (!near || THIN.has(kind)) && kit.geo[kind] && (kit.geo[kind].boundingBox || (kit.geo[kind].computeBoundingBox(), kit.geo[kind].boundingBox));
       if (bb && bb.max.y * sy > 0.45) { const key = Math.floor(x / 3) * 4096 + Math.floor(z / 3), c = grown.get(key) || (grown.set(key, []), grown.get(key)); c.push(x, z, Math.max(bb.max.x * sx, bb.max.z * sz) * 0.75); }
       put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? LOD * (near ? 0.5 : 1) + 3 : fade, 0, 0, nrm);
       const c = kit.card[kind];
@@ -361,10 +364,10 @@ export function createReef(scene) {
     const slabs = [slabGeo(seed + 11, { skirt: SKIRT[0] }), slabGeo(seed + 37, { round: true, b: 0.85, pw: 2.1, skirt: SKIRT[1] })];
     const slabTop = slabs.map((g) => bakeTop(g, 44));
     const arch = archGeo(seed + 51), archTop = bakeTop(arch, 56);
-    slabs.forEach((g, i) => stream('slab' + i, g, kit.mat.rock, { range: 130 }));
+    slabs.forEach((g, i) => stream('slab' + i, g, kit.mat.rock, { range: 130, pick: true }));
     stream('arch', arch, kit.mat.rock, { range: 130 });
     const ROCKS = ['rock_a', 'rock_c'];
-    for (const n of ROCKS) stream(n, kit.geo[n], kit.mat.rock, { range: 120 });
+    for (const n of ROCKS) stream(n, kit.geo[n], kit.mat.rock, { range: 120, pick: true });
     stream('rubble', kit.geo.rubble, kit.mat.rock, { range: 48 });
 
     // every rock that life may stand on, findable by place
@@ -802,7 +805,7 @@ export function createReef(scene) {
       if (kit.card[kind]) {
         // with no far pictures, only one in three is drawn to the full distance: a far reef keeps its look for a third of the cost
         const fade = sp.fade * rangeK * jit * (cards || cls < 0.34 ? 1 : cls < 0.68 ? 0.62 : 0.38);
-        putTwin(kind, x, y - 0.025 * sc, z, fyaw, sc, sc * tall, sc, tint, fade, lean, sp.sat || 0);
+        putTwin(kind, x, y - 0.025 * sc, z, fyaw, sc, sc * tall, sc, tint, fade, lean, sp.sat || 0, THIN.has(kind) ? 1 : 0);
       } else put(S[kind], x, y - 0.02 * sc, z, fyaw, sc, sc * tall, sc, [tint[0], tint[1] + 4 * (sp.sat || 0), tint[2]], sp.fade * rangeK * jit, 0, 0, lean);
       return true;
     };
@@ -884,7 +887,7 @@ export function createReef(scene) {
         const y = topH(pt.x, pt.z), on = th.rock, sc = lerp(0.9, 1.8, rS()) * M;
         if (!okSite(F, pt.x, pt.z) || (!on && F.zone === 'trench')) continue;
         if (on) { topN(pt.x, pt.z, nrm); if (nrm.y < 0.55) continue; }
-        green(rS, on ? 'algae_rock' : 'algae_sand', pt.x, y, pt.z, sc, on ? PAL.algaRed : PAL.alga, 18 + 4 * rS(), on ? lean.copy(UP).lerp(nrm, 0.8).normalize() : null, on ? 2 : 0);
+        green(rS, on ? 'algae_rock' : 'algae_sand', pt.x, y, pt.z, sc, on ? PAL.algaRed : PAL.alga, 15 + 3 * rS(), on ? lean.copy(UP).lerp(nrm, 0.8).normalize() : null, on ? 2 : 0);
       }
       // and around the foot, caulerpa runners and halimeda on the sand
       const foot = Math.round(F.rocks.length * 2.4 * dens * (F.zone ? 0.3 : 1));
@@ -892,7 +895,7 @@ export function createReef(scene) {
         const rec = pick(rS, F.rocks), a = rS() * 6.283, d = 1.02 + rS() * 0.3, x = rec.x + Math.cos(a) * rec.ex * d * rec.c + Math.sin(a) * rec.ez * d * rec.s, z = rec.z - Math.cos(a) * rec.ex * d * rec.s + Math.sin(a) * rec.ez * d * rec.c;
         const y = topH(x, z), sc = lerp(1, 1.9, rS()) * M;
         if (th.rock || !clearOfSite(x, z)) continue;
-        green(rS, 'algae_sand', x, y, z, sc, PAL.alga, 18 + 4 * rS());
+        green(rS, 'algae_sand', x, y, z, sc, PAL.alga, 15 + 3 * rS());
       }
     }
 
