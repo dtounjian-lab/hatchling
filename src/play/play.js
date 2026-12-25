@@ -1,7 +1,7 @@
 // Games for two, out on the day at sea. This file is everything the games have in common; each game is one file in
 // games/ and knows nothing of rooms, countdowns or cards.
 //
-//   opening     four buttons on the title screen, or T while out at sea. In a room either may pick, and both go
+//   opening     "Games" on the title screen, or T while out at sea. In a room either may pick, and both go
 //   a round     dark: the game sets itself up and both windows say they are ready. Then its name and its one line,
 //               3, 2, 1, go. When the game says it is over: a card with who won, a print, the tally between the two
 //   again       R, at once. T picks another game, Enter swims on
@@ -30,7 +30,7 @@
 //                       sea and in a life (a stretch of reef they cleaned, an octopus in a jar). play.worlds[id] is it
 //   play.door({ id, at, r, text, x, when })   E beside this spot in the free sea starts it. at: a Vector3 it may move, x: comes back as play.x
 //   play.propose(id, x) and play.x            a round with something to say about it (small plain JSON)
-//   play.badge(id, text)                      a small gold word on its button on the title screen ('' for none)
+//   play.badge(id, text)                      a small gold word on its button on the title screen, and on the sheet of games ('' for none)
 //   card() may also say: find (what the sea gives them, a treasure's id; left out: anything; null: nothing) and again: false (no R)
 import * as THREE from 'three';
 import { RiverRace } from './games/race.js';
@@ -56,6 +56,7 @@ const PICK = [...GAMES, ...PLACES], letter = (g) => g.meta.id[0].toUpperCase(); 
 // rows of a menu, as even as they come: 7 is 4 and 3, never 6 and 1
 const lines = (list, most) => { const k = Math.max(1, Math.ceil(list.length / most)), out = []; let i = 0; for (let r = 0; r < k; r++) { const n = Math.ceil((list.length - i) / (k - r)); out.push(list.slice(i, i + n)); i += n; } return out; };
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
+const BALL = svg('<circle cx="16" cy="16" r="11.5"/><path d="M16 4.5c-5 6-5 17 0 23M16 4.5c5.5 4 8.5 12 7.5 20M5 13c6-3.5 15-4 22-1"/>');
 const ICONS = {
   race: svg('<path d="M3 23c5 0 5-5 10-5s5 5 10 5 4-3 6-3"/><path d="M3 28c5 0 5-4 10-4s5 4 10 4 4-3 6-3" opacity=".55"/><path d="M12 13V4l9 3-9 3"/>'),
   keepaway: svg('<path d="M4 21c4-10 13-14 22-9-3 0-4 1-5 3 3 1 5 3 6 6-3-2-6-2-8-1-5 2-9 1-11-1"/><path d="M10 6c2-3 5-3 6-1s3 2 5 0"/><path d="M22 12.5v.1"/>'),
@@ -134,23 +135,52 @@ export class Play {
     this.quitBtn.onclick = () => { this.quitBtn.blur(); this.quit(); this.game.resume(); };
     window.addEventListener('keydown', (e) => this.onKey(e));
   }
-  // on the title screen, under Today's card
-  titleRow() {
-    const b = (g) => `<button data-id="${g.meta.id}" title="${esc(g.meta.short)}"><i>${g.meta.icon}</i><span>${GAMES.length > 4 ? g.meta.tab || g.meta.name : g.meta.name}</span></button>`;
-    const row = el('play-title', `<div class="today-head"><span class="eyebrow">Play</span><span class="pt-note">Alone, or the two of you</span></div>${lines(GAMES, 5).map((L) => `<div class="pt-row">${L.map(b).join('')}</div>`).join('')}`);
-    row.classList.toggle('many', GAMES.length > 4);
-    for (const q of row.querySelectorAll('button')) q.onclick = () => { q.blur(); this.fromTitle(q.dataset.id); };
-    return row;
+  // on the title screen: one door for all the games, and the sheet behind it
+  titleRow(after) {
+    const b = (g) => `<button data-id="${g.meta.id}" title="${esc(g.meta.short)}"><i>${g.meta.icon}</i><span>${g.meta.tab || g.meta.name}</span></button>`;
+    const door = el('guide-btn', `<i class="sr-i">${BALL}</i><b>Games</b>`, 'button'); door.id = 'gamesBtn'; door.dataset.sheet = 'gamesSheet'; door.title = 'Alone, or the two of you'; door.setAttribute('aria-haspopup', 'dialog');
+    after.after(door);
+    const sheet = el('t-sheet', `<div class="t-box play-title"><div class="t-head"><h2>Games</h2><span class="pt-note">Alone, or the two of you</span><button class="t-close">Close</button></div>${lines(GAMES, 5).map((L) => `<div class="pt-row">${L.map(b).join('')}</div>`).join('')}</div>`);
+    sheet.id = 'gamesSheet'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Games');
+    document.getElementById('title').append(sheet);
+    for (const q of sheet.querySelectorAll('.pt-row button')) q.onclick = () => { q.blur(); this.sheet(null); this.fromTitle(q.dataset.id); };
+    this.titleFolds();
   }
-  // what is theirs and not a game: beside the field guide, in one row of equal buttons
-  placeRow() {
-    const guide = document.getElementById('guideBtn');
-    if (!PLACES.length || !guide) return;
-    const row = el('sea-row'); guide.replaceWith(row); row.append(guide);
+  // what is theirs and not a game: beside the field guide, two more doors
+  placeRow(dock) {
     for (const g of PLACES) {
-      const b = el('guide-btn', `<i class="sr-i">${g.meta.icon}</i><span><b>${g.meta.tab || g.meta.name}</b><i></i></span>`, 'button');
-      b.dataset.id = g.meta.id; b.title = g.meta.short; b.onclick = () => { b.blur(); this.fromTitle(g.meta.id); }; row.append(b);
+      const b = el('guide-btn', `<i class="sr-i">${g.meta.icon}</i><b>${g.meta.tab || g.meta.name}</b>`, 'button');
+      b.dataset.id = g.meta.id; b.title = g.meta.short; b.onclick = () => { b.blur(); this.fromTitle(g.meta.id); }; dock.append(b);
     }
+  }
+  // the folds of the title: a sheet over it (the games, the keys), one at a time, and the facts about her kind on the back of her panel
+  titleFolds() {
+    const T = document.getElementById('title'), about = document.getElementById('aboutBtn');
+    for (const b of T.querySelectorAll('[data-sheet]')) b.onclick = () => this.sheet(b.dataset.sheet, b);
+    for (const s of T.querySelectorAll('.t-sheet')) s.onclick = (e) => { if (e.target === s || e.target.closest('.t-close')) this.sheet(null, this.sheetFrom); };
+    about.onclick = () => about.setAttribute('aria-expanded', about.parentElement.classList.toggle('about'));
+    // Enter begins her life, unless the keyboard has walked to another button: then it presses that one, as Space does. Tab walks
+    // round the title and nowhere else (the game's own keys leave it no Tab), Esc closes a sheet
+    window.addEventListener('keydown', (e) => {
+      const G = this.game, k = e.code, at = document.activeElement;
+      if (G.state !== 'title' || [G.album && G.album.isOpen, G.shellshop && G.shellshop.open, G.begins && G.begins.open, G.bottlePanel && G.bottlePanel.on].some(Boolean)) return;
+      if (k === 'Escape' && this.sheetUp) { e.preventDefault(); e.stopPropagation(); this.sheet(null, this.sheetFrom); }
+      else if ((k === 'Enter' && this.sheetUp) || (['Enter', 'Space'].includes(k) && this.walked && at && at.matches('#title :is(button, a)'))) e.stopPropagation();
+      else if (k === 'Tab') {
+        const F = [...T.querySelectorAll('button, input, a[href]')].filter((q) => !q.closest('[inert]') && q.checkVisibility({ visibilityProperty: true })), i = F.indexOf(at);
+        e.preventDefault(); e.stopPropagation(); this.walked = true;
+        const q = i < 0 ? F.find((x) => x.id === 'beginBtn') || F[0] : F[(i + (e.shiftKey ? F.length - 1 : 1)) % F.length]; if (q) q.focus();
+      }
+    }, true);
+    window.addEventListener('pointerdown', () => { this.walked = false; }, true); // (a button the mouse has pressed does not keep Enter)
+  }
+  // (from: the button it was opened with, or on closing the one that has the keyboard again)
+  sheet(id, from) {
+    const T = document.getElementById('title');
+    if (!T || (id ? this.game.state !== 'title' : !this.sheetUp)) return;
+    this.sheetUp = id; if (id) this.sheetFrom = from;
+    for (const e of T.children) { const s = e.classList.contains('t-sheet'), on = e.id === id; if (s) e.classList.toggle('open', on); e.inert = s ? !on : !!id; }
+    const q = id ? document.querySelector(`#${id} .t-close`) : from; if (q) q.focus({ preventScroll: true });
   }
   badge(id, text = '') { for (const q of document.querySelectorAll(`.sea-row [data-id="${id}"], .play-title [data-id="${id}"], .pp-t[data-id="${id}"]`)) { q.dataset.badge = text; q.classList.toggle('badged', !!text); } }
   fromTitle(id, x = null) {

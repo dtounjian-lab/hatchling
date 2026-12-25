@@ -23,23 +23,25 @@
     </div>
   </div>
 
-  <!-- title / species select -->
+  <!-- title / species select. Three quiet groups and one bright button: her life (left), who she is (right), and six equal
+       doors along the foot (today's sea, the night, the games, the field guide, the bottle, the cove). The games, the keys and
+       the facts about her kind are one plainly named click away (Play.titleFolds in src/play/play.js) -->
   <div id="title" class="overlay">
     <div class="title-left">
       <div class="eyebrow">Casey Key · Nokomis, Florida</div>
       <h1 class="wordmark">Hatchling</h1>
       <p class="tagline">Hatch under the moon on Casey Key. Grow up out in the Gulf. Return to the sand where it all began</p>
-      <div class="controls-hint">
-        <span><b>WASD</b> or <b>arrows</b> move</span><span><b>Mouse</b> steer</span><span><b>Shift</b> dash</span><span><b>Space</b> rise</span><span><b>C</b> dive</span>
+      <button class="begin" id="beginBtn">Begin her life</button>
+      <button class="carry hidden" id="carryBtn"></button>
+      <button class="together" id="togetherBtn">Play together</button>
+      <div class="coop-panel hidden" id="coopPanel">
+        <span class="label">Two turtles, one sea</span>
+        <div class="coop-status" id="coopStatus">Opening the room</div>
+        <div class="coop-row"><input id="coopLink" readonly spellcheck="false" aria-label="Link to share" /><button id="coopCopy">Copy link</button></div>
       </div>
-      <!-- [album] the way into the field guide (creatures, shells and teeth, scrapbook, hitchhikers) -->
-      <button class="guide-btn" id="guideBtn">
-        <svg viewBox="0 0 34 34" fill="none" stroke="#f4e6bd" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 9.5c-2.6-1.9-6-2.6-10-2.4v17.6c4-.2 7.4.5 10 2.4 2.6-1.9 6-2.6 10-2.4V7.1c-4-.2-7.4.5-10 2.4z"/><path d="M17 9.5v17.6"/><path d="M10 12.4c1.5.1 2.9.5 4.2 1.1M10 16.2c1.5.1 2.9.5 4.2 1.1M20 13.5c1.2-.6 2.6-1 4.1-1.1M20 17.3c1.2-.6 2.6-1 4.1-1.1" opacity=".6"/></svg>
-        <span><b>Field guide</b><i id="guideBtnCount">Creatures, shells, shark teeth and photographs</i></span><kbd>G</kbd>
-      </button>
-      <!-- [/album] -->
+      <button class="t-link" id="keysBtn" data-sheet="keysSheet" aria-haspopup="dialog">Keys and controls</button>
     </div>
-    <div class="species-panel glass">
+    <div class="species-panel">
       <div class="sp-head">
         <button class="sp-arrow" id="spPrev" aria-label="Previous species">&#8249;</button>
         <div class="sp-names">
@@ -49,29 +51,51 @@
         </div>
         <button class="sp-arrow" id="spNext" aria-label="Next species">&#8250;</button>
       </div>
-      <p class="sp-desc" id="spDesc"></p>
-      <div class="sp-stats" id="spStats"></div>
-      <div class="sp-diet"><span class="label">Diet</span><div id="spDiet" class="diet-chips"></div></div>
-      <div class="sp-facts">
-        <div><span class="label">Status</span><span id="spStatus" class="status"></span></div>
-        <div class="sp-local" id="spLocal"></div>
+      <div class="sp-pages">
+        <div class="sp-hers">
+          <p class="sp-desc" id="spDesc"></p>
+          <label class="sp-namefield"><span class="label">Name her</span><input id="turtleName" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+          <div class="sp-hitch"><span class="label">Her shell</span><button class="sp-shell" id="shellBtn" aria-label="Design her shell"><canvas id="shellMini" width="64" height="64"></canvas><span id="shellName">Natural</span><i>&#8250;</i></button></div>
+          <!-- [album] what rides on her: one hitchhiker at a time, earned by filling the field guide -->
+          <div class="sp-hitch"><span class="label">Hitchhiker</span><div class="sp-hitch-pick"><button id="hitchPrev" aria-label="Previous hitchhiker">&#8249;</button><span class="sp-hitch-name"><span id="hitchName">None</span><small id="hitchNote"></small></span><button id="hitchNext" aria-label="Next hitchhiker">&#8250;</button></div></div>
+          <!-- [/album] -->
+          <div class="lineage hidden" id="lineageLine"><span id="lineageText"></span><button id="lineageNew" title="Forget this family and start again">New line</button></div>
+        </div>
+        <div class="sp-about" id="spAbout">
+          <div class="sp-stats" id="spStats"></div>
+          <div class="sp-diet"><span class="label">Diet</span><div id="spDiet" class="diet-chips"></div></div>
+          <div class="sp-facts">
+            <div><span class="label">Status</span><span id="spStatus" class="status"></span></div>
+            <div class="sp-local" id="spLocal"></div>
+          </div>
+        </div>
       </div>
-      <label class="sp-namefield"><span class="label">Name her</span><input id="turtleName" maxlength="16" autocomplete="off" spellcheck="false" /></label>
-      <!-- [album] what rides on her: one hitchhiker at a time, earned by filling the field guide -->
-      <div class="sp-hitch"><span class="label">Hitchhiker</span><div class="sp-hitch-pick"><button id="hitchPrev" aria-label="Previous hitchhiker">&#8249;</button><span class="sp-hitch-name"><span id="hitchName">None</span><small id="hitchNote"></small></span><button id="hitchNext" aria-label="Next hitchhiker">&#8250;</button></div></div>
+      <button class="t-link" id="aboutBtn" aria-controls="spAbout" aria-expanded="false"><span>Speed, food and status</span><span>Back to her name and shell</span></button>
+    </div>
+    <!-- the doors: Today puts its line and two of them in front, the games and the two places join them (today.js, play.js) -->
+    <div class="title-dock sea-row">
+      <!-- [album] the way into the field guide (creatures, shells and teeth, scrapbook, hitchhikers) -->
+      <button class="guide-btn" id="guideBtn" title="Creatures, shells, shark teeth and photographs. Key G">
+        <svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 9.5c-2.6-1.9-6-2.6-10-2.4v17.6c4-.2 7.4.5 10 2.4 2.6-1.9 6-2.6 10-2.4V7.1c-4-.2-7.4.5-10 2.4z"/><path d="M17 9.5v17.6"/><path d="M10 12.4c1.5.1 2.9.5 4.2 1.1M10 16.2c1.5.1 2.9.5 4.2 1.1M20 13.5c1.2-.6 2.6-1 4.1-1.1M20 17.3c1.2-.6 2.6-1 4.1-1.1" opacity=".6"/></svg>
+        <b>Field guide</b><i id="guideBtnCount"></i>
+      </button>
       <!-- [/album] -->
-      <div class="sp-hitch"><span class="label">Her shell</span><button class="sp-shell" id="shellBtn" aria-label="Design her shell"><canvas id="shellMini" width="64" height="64"></canvas><span id="shellName">Natural</span><i>&#8250;</i></button></div>
-      <div class="lineage hidden" id="lineageLine"><span id="lineageText"></span><button id="lineageNew" title="Forget this family and start again">New line</button></div>
-      <button class="carry hidden" id="carryBtn"></button>
-      <button class="begin" id="beginBtn">Begin her life</button>
-      <button class="together" id="togetherBtn">Play together</button>
-      <div class="coop-panel hidden" id="coopPanel">
-        <span class="label">Two turtles, one sea</span>
-        <div class="coop-row"><input id="coopLink" readonly spellcheck="false" aria-label="Link to share" /><button id="coopCopy">Copy link</button></div>
-        <div class="coop-status" id="coopStatus">Opening the room</div>
-        <div class="coop-keys"><b>F</b> hold flippers · <b>1</b> chirp · <b>2</b> spin · <b>3</b> heart</div>
+    </div>
+    <div class="t-sheet" id="keysSheet" role="dialog" aria-label="Keys and controls">
+      <div class="t-box">
+        <div class="t-head"><h2>Keys and controls</h2><button class="t-close">Close</button></div>
+        <div class="controls-hint">
+          <span><b>WASD</b> or <b>arrows</b><i>Move</i></span><span><b>Mouse</b><i>Steer</i></span>
+          <span><b>Shift</b><i>Dash</i></span><span><b>Space</b><i>Rise</i></span>
+          <span><b>C</b><i>Dive</i></span><span><b>G</b><i>Field guide</i></span>
+        </div>
+        <span class="label">With the two of you</span>
+        <div class="controls-hint">
+          <span><b>F</b><i>Hold flippers</i></span><span><b>1</b><i>Chirp</i></span>
+          <span><b>2</b><i>Spin</i></span><span><b>3</b><i>Heart</i></span>
+        </div>
+        <div class="sp-foot">Here, &#8592; &#8594; choose her kind and Enter begins · headphones recommended</div>
       </div>
-      <div class="sp-foot">Use &#8592; &#8594; to choose · headphones recommended</div>
     </div>
   </div>
 

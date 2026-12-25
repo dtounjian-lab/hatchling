@@ -29,6 +29,7 @@ import { Mate } from './mate.js';
 import { Florida, words, moonIcon } from './florida.js';
 
 const KEY = 'hatchling.today';
+const SEA = '<svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 18a6.5 6.5 0 0 1 13 0"/><path d="M17 5.5v2.6M6.6 9.6l1.9 1.8M27.4 9.6l-1.9 1.8" opacity=".6"/><path d="M4 22.5c3.3 0 3.3-2.4 6.5-2.4s3.3 2.4 6.5 2.4 3.3-2.4 6.5-2.4 3.3 2.4 6.5 2.4"/><path d="M8 28c2.3 0 2.3-1.8 4.5-1.8S14.8 28 17 28s2.3-1.8 4.5-1.8S23.8 28 26 28" opacity=".6"/></svg>';
 const HINT_AFTER = 90; // seconds without progress before a gentle hint
 const params = new URLSearchParams(location.search);
 const _v = new THREE.Vector3(), _c = new THREE.Color();
@@ -74,7 +75,7 @@ export class Today {
   // the weather there, said once beside the name of the place, and the moon on the button for the night
   askSky() {
     const F = this.florida, M = F.moon();
-    this.nightBtn.innerHTML = `${moonIcon(M)}<span>Night swim</span>`; this.nightBtn.title = M.name;
+    this.nightBtn.innerHTML = `${moonIcon(M)}<b>Night swim</b>`; this.nightBtn.title = M.name;
     F.ask().then((w) => { const e = document.querySelector('.title-left > .eyebrow'); if (!e || !w) return; if (!this.skyEl) { this.skyEl = document.createElement('a'); this.skyEl.className = 'sky-now'; this.skyEl.href = 'https://open-meteo.com/'; this.skyEl.target = '_blank'; this.skyEl.rel = 'noopener'; this.skyEl.title = 'Off Casey Key right now. Weather data by Open-Meteo.com'; e.append(' · ', this.skyEl); } this.skyEl.textContent = `${w.f}° ${words(w)}`; });
   }
 
@@ -132,14 +133,12 @@ export class Today {
   // ---------------------------------------------------------------- the things on screen
   buildDOM() {
     const el = (tag, cls, html) => { const d = document.createElement(tag); if (cls) d.className = cls; if (html) d.innerHTML = html; return d; };
-    // the card on the title screen
+    // the day on the title screen: one quiet line over the doors (the date, its three missions, what there is to say), and the first two doors
     const card = (this.card = el('div', 'today-card', `
-      <div class="today-head"><span class="eyebrow">Today</span><span class="today-date"></span></div>
-      <div class="today-row"></div>
-      <div class="today-gos"><button class="today-go">Swim today's sea</button><button class="today-night"></button></div>
-      <div class="today-foot"></div>`));
-    const left = document.querySelector('.title-left');
-    if (left) { left.appendChild(card); left.appendChild(this.play.titleRow()); this.play.placeRow(); }
+      <div class="today-line"><span class="eyebrow">Today</span><span class="today-date"></span><div class="today-row"></div><div class="today-foot"></div></div>
+      <button class="guide-btn today-go">${SEA}<b>Swim today's sea</b></button><button class="guide-btn today-night"></button>`));
+    const dock = document.querySelector('.title-dock');
+    if (dock) { dock.prepend(card); this.play.titleRow(card); this.play.placeRow(dock); }
     this.cardDate = card.querySelector('.today-date'); this.cardRow = card.querySelector('.today-row');
     this.goBtn = card.querySelector('.today-go'); this.nightBtn = card.querySelector('.today-night'); this.cardFoot = card.querySelector('.today-foot');
     // the checklist on the HUD (it comes and goes with the HUD)
@@ -210,9 +209,9 @@ export class Today {
     this.cardDate.textContent = dateLabel(d);
     this.cardRow.innerHTML = ids.map((id, i) => `<div class="today-m${st[i] ? ' on' : ''}"><i class="stamp">${STAMP}</i><span>${MISSIONS[id].name}</span></div>`).join('');
     const all = st.every(Boolean), who = G.coop && G.coop.partner;
-    this.goBtn.textContent = this.waiting ? 'Gathering the sea' : theirs ? `Join ${who0.name || 'your partner'}` : "Swim today's sea";
+    this.goBtn.querySelector('b').textContent = this.waiting ? 'Gathering the sea' : theirs ? `Join ${who0.name || 'your partner'}` : "Swim today's sea";
     this.nightBtn.classList.toggle('hidden', !!theirs);
-    this.goBtn.classList.toggle('wait', !!this.waiting);
+    this.goBtn.classList.toggle('wait', !!this.waiting); this.goBtn.classList.toggle('join', !!theirs);
     const cut = this.garden.cuttings, n = this.stampsEver, bits = [];
     if (this.partnerIn && who) bits.push(`${esc(who.name)} is out there now, by ${theirs || 'day'}`);
     else if (all) bits.push('All three stamped. The sea is still there');
@@ -260,7 +259,7 @@ export class Today {
   async begin(day, fromNet) {
     const G = this.game;
     if (G.state !== 'title' || this.starting) return;
-    this.starting = true;
+    this.starting = true; this.play.sheet(null);
     try {
       G.audio.init();
       await Promise.all([G.ui.fade(1, 550), this.florida.ask()]); // (two seconds at the very most, and then without)
