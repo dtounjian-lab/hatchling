@@ -22,7 +22,7 @@ import { clamp, damp, lerp, mulberry32, smoothstep, wrapAngle } from '../../core
 
 const LOOSE = 0, HELD = 1, GONE = 2; // where a piece is
 const RARE = ['seat', 'basket', 'gnome'];
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _far = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const GLINT = new THREE.Color('#fff2c8'), GOLD = '#ffd873', NONE = { forward: false };
 const tri = (n) => (n * (n + 1)) / 2;
 const many = (n, w = 'piece') => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -216,8 +216,10 @@ export class BigSweep {
     const H = this.hands[s], ids = H.tail.slice(), w = this.worth(ids); H.tail.length = 0;
     H.score += w; H.pieces += ids.length; H.best = Math.max(H.best, w); H.banks.push([++H.bankSeq, w, ...ids]); if (H.banks.length > 3) H.banks.shift(); H.v++; this.kT = 0;
     this.stow(ids, H); if (this.fakes) return;
-    this.play.say(ids.length > 6 ? `${ids.length} pieces, ${w} points` : `+${w}`, 'good', 1500);
-    if (ids.length > 6) { this.game.rig.shake(0.12); const A = this.game.audio; if (A.ready) [60, 64, 67, 72, 76].forEach((k, i) => A.pluck(A.now + 0.5 + i * 0.07, 440 * 2 ** ((k - 69) / 12), 0.18)); }
+    // (a piece caught on the way through the hoop does not talk over the haul it came with)
+    const sum = this.t - (this.bigAt ?? -9) < 2.2 ? (this.bigW += w) : 0, big = ids.length > 4; if (big) { this.bigAt = this.t; this.bigW = w; }
+    this.play.say(big ? `${ids.length >= W.most ? 'A full line' : `${ids.length} pieces`}, ${w} points` : sum ? `${sum} points` : `+${w}`, big || sum ? 'gold' : 'good', big || sum ? 2000 : 1500);
+    if (big) { this.game.rig.shake(0.12); const M = this.skiff.mid, B = this.game.particles.bubbles; for (let i = 0; i < 8 + ids.length * 5; i++) { const a = Math.random() * 6.283, q = 1.5 + Math.random() * 3; B.spawn(M.x + Math.cos(a) * 1.6, M.y + Math.sin(a) * 1.6, M.z, Math.cos(a) * q, Math.sin(a) * q + 1.2, (Math.random() - 0.5) * 3, 1.5 + Math.random(), 0.08 + 0.12 * Math.random()); } const A = this.game.audio; if (A.ready) [60, 64, 67, 72, 76].forEach((k, i) => A.pluck(A.now + 0.5 + i * 0.07, 440 * 2 ** ((k - 69) / 12), 0.18)); }
   }
   // (both windows: what was on the line goes into the sack)
   stow(ids, H) { ids.forEach((id, i) => { const it = this.items[id]; it.st = GONE; it.by = H.s; it.from.copy(it.vis); it.bank = this.t + i * 0.085; it.rang = false; it.note = i; it.sack = this.skiff.full < 26 ? this.skiff.full : -1; this.skiff.full++; }); }
@@ -229,6 +231,9 @@ export class BigSweep {
     let best = -1, bd = 9; Q.forward ? Q.forward(_c) : _c.set(Math.sin(Q.yaw), 0, Math.cos(Q.yaw)); _d.copy(Q.pos).addScaledVector(_c, -Q.size * 0.36);
     for (let j = 0; j < n; j++) { const d = gapOf(_a, _b, _d, V.at[j], W.flat), lim = j < W.safe ? W.reachKnot : W.reachCut; if (d < lim && d - (j < W.safe ? 0 : 0.25) < bd) { bd = d; best = j; } _d.copy(V.at[j]); }
     if (best < 0 || n <= W.safe) return;
+    // (straight for the knot: then it is the knot she meets. The line behind it is caught from further off, and always gave way first,
+    // so that a dash at the other one's very tail had no risk in it)
+    if (best >= W.safe) { _far.copy(P.pos).addScaledVector(_f, P.size * 0.42 + W.ahead); _d.copy(Q.pos).addScaledVector(_c, -Q.size * 0.36); let kd = 9; for (let j = 0; j < W.safe; j++) { kd = Math.min(kd, gapOf(_a, _far, _d, V.at[j], W.flat)); _d.copy(V.at[j]); } if (kd < W.reachKnot && gapOf(_a, _b, V.at[W.safe - 1], V.at[W.safe], W.flat) > kd) return; }
     const at = V.at[best]; if (this.skiff.calm(at)) { if (this.real(s)) this.once('calm', 'No cutting by the net', '', 5); return; }
     H.didCut = true;
     if (best < W.safe) { // the knot
@@ -328,7 +333,7 @@ export class BigSweep {
 
   // ---------------------------------------------------------------- alone: the triggerfish
   fishes(dt, t, run) {
-    const { play } = this, H = this.hands[play.me], P = this.T(play.me), S = (this.S ||= { floor: (x, z) => this.floor(x, z), calm: (p) => this.skiff.calm(p),
+    const { play } = this, H = this.hands[play.me], P = this.T(play.me), S = (this.S ||= { floor: (x, z) => this.floor(x, z), calm: (p) => this.skiff.calm(p, W.shy),
       warn: (f) => { this.clack(f.pos); this.once('trig', 'It wants your tail', 'bad', 25); },
       bite: (f, i) => { const V = this.hands[play.me], id = V.tail[i]; if (id === undefined || i < W.safe) return; this.stats.bites++; this.settle(-1, play.me, id, 0); const it = this.items[id]; it.st = HELD; it.by = 5; f.has = id; },
       drop: (f) => { const it = this.items[f.has]; f.has = -1; if (!it) return; it.e++; this.spill(it); it.st = LOOSE; it.by = -1; it.t0 = this.t; it.free = this.t + 0.3; },
@@ -366,11 +371,12 @@ export class BigSweep {
     const s = (i) => ({ v: String(this.hands[i].score), k: null, hot: this.hands[i].tail.length > 5 }), left = Math.max(0, Math.ceil(W.time - Math.max(0, t)));
     play.score(s(0), this.solo ? null : s(1), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
     // ---- the marks: the net, where it goes next, the other one's haul, her own
-    _a.copy(K.mid); _a.y += W.hoop + 0.6; play.pin(0, t < W.time ? _a : null, K.open ? (n > 0 ? 'Bring it here' : t < 6 ? 'The net' : '') : 'Moving', '#ffe9b4');
-    play.pin(1, K.sign && run ? K.nextAt : null, `Next, ${Math.max(1, Math.ceil(K.soon))}`, '#ffb066');
+    _a.copy(K.mid); { const c = G.camera, q = _b.copy(_a).setY(_a.y + W.hoop + 0.6).project(c); if (q.z < 1 && q.y < 0.62) _a.y += W.hoop + 0.6; } // (over the hoop, or in it while the top of it is out of the picture)
+    play.pin(0, t < W.time ? _a : null, K.open ? (n > 0 ? 'Bring it here' : t < 6 ? 'The net' : '') : 'Moving', '#ffe9b4');
+    play.pin(1, K.sign && run ? K.nextAt : null, `The net moves here in ${Math.max(1, Math.ceil(K.soon))}`, '#ffb066');
     if (!this.solo) { const V = this.hands[1 - me], Q = this.T(1 - me), m = V.tail.length; if (Q) { _b.copy(m > 1 ? V.at[Math.floor(m / 2)] : Q.pos); _b.y += 0.9; } play.pin(2, Q ? _b : null, m ? `${many(m)}, ${this.worth(V.tail)}` : play.name(1 - me), play.tint(1 - me)); const E = play.pins[2]; if (E) { E.el.classList.add('sweep-them'); E.el.classList.toggle('fat', m > 5); } }
     if (n) { _c.copy(H.at[0]); _c.y += 0.55; } play.pin(3, n && !this.fin ? _c : null, n ? `${n === W.most ? 'Full' : many(n)}, ${this.worth(H.tail)}` : '', play.tint(me));
-    const E = play.pins[3].el; E.classList.add('sweep-mine'); E.classList.toggle('fat', n > 6); if (H.bump) { H.bump = 0; E.classList.remove('bump'); void E.offsetWidth; E.classList.add('bump'); }
+    const E = play.pins[3].el; E.classList.toggle('sweep-mine', n > 0 && !this.fin); E.classList.toggle('fat', n > 6); if (H.bump) { H.bump = 0; E.classList.remove('bump'); void E.offsetWidth; E.classList.add('bump'); }
     const odd = run ? this.items.find((i) => i.odd && i.st === LOOSE && i.shown && t - i.born < 14) : null; if (odd) { _d.copy(odd.vis); _d.y += 0.8; if (this.oddSaid !== odd.i) { this.oddSaid = odd.i; const A = G.audio; if (A.ready) [880, 1174.7, 1568].forEach((f, i) => A.pluck(A.now + i * 0.07, f, 0.13)); A.splash && A.splash(0.4); } } play.pin(4, odd ? _d : null, odd ? `${KINDS[odd.k].name}, +${odd.worth}` : '', GOLD);
     // ---- greed: the lens draws back as it grows
     this.lensK = damp(this.lensK, 1 + W.lens * n, 2.2, dt); G.rig.distScale = this.lensK;
@@ -426,7 +432,7 @@ export class BigSweep {
   card(res) {
     const { play } = this, E = play.endCard, F = this.fin || { n1: res.n0, fresh: false }, n = F.n1, s = stageOf(n), U = this.way;
     E.classList.add('sweep-on'); E.classList.toggle('sweep-two', F.fresh);
-    U.querySelector('u').style.width = `${Math.min(100, (n / (3 * W.per)) * 100)}%`; U.querySelector('span').textContent = F.fresh ? `${STAGE[s]}. It stays that way` : s >= 4 ? `${n} pieces off this reef so far` : `${s * W.per - n} more pieces until the stretch changes`;
+    U.querySelector('u').style.width = `${Math.min(100, (n / (3 * W.per)) * 100)}%`; U.querySelector('span').textContent = F.fresh ? `${STAGE[s]}. It stays that way` : s >= 4 ? `${n} pieces off this reef so far` : `${s * W.per - n} more pieces until ${['', 'the grass comes back', 'the small fish move in', 'everybody is home again'][s] || 'something comes back'}`;
     if (res.win == null) {
       if (this.left) return { title: `${res.s[0]} points`, sub: 'Finished for the both of you', cells: [[res.p[0], 'pieces off the reef'], [res.long[0], 'longest tail']] };
       const b = play.record('sweep', res.s[0]);

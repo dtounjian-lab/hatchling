@@ -1351,6 +1351,7 @@ class Game {
     const surfAt = (x, z) => surfaceHeight(x, z, time);
     // (sand thrown up on the beach is lit like the beach: at its own color it glowed in the half light)
     { const A = this.atmos, L = this.particles.sand.lit; if (P.mode === 'land') L.copy(A.sun.color).multiplyScalar(A.sun.intensity * Math.max(0.25, U.uSunDir.value.y) / Math.PI).add(_lit.copy(A.hemi.color).multiplyScalar(A.hemi.intensity / Math.PI)).multiplyScalar(2.6); else L.setRGB(1, 1, 1); }
+    { const d = U.uDay.value; this.particles.bubbles.lit.setRGB(0.2 + 0.8 * d, 0.26 + 0.74 * d, 0.34 + 0.66 * d); } // (a bubble has no light of its own: at noon's white they glowed in the night)
     for (const k in this.particles) this.particles[k].update(dt, surfAt);
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
     TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);

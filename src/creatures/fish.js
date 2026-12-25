@@ -1162,6 +1162,9 @@ export class FishSchools {
       o.reach2 = o.reach * o.reach;
       T.push(o);
     }
+    // the lens swims behind her, and nobody swims through it: a small quiet room of its own
+    const eye = this.game && this.game.camera;
+    if (eye && turtle && eye.position.y < -0.3) T.push({ x: eye.position.x, y: eye.position.y, z: eye.position.z, vx: turtle.vx, vy: turtle.vy, vz: turtle.vz, spd: turtle.spd, dx: turtle.dx, dy: turtle.dy, dz: turtle.dz, r: 3, reach: 3.6, reach2: 12.96, scare: 0.1, turtle: true, room: 3.8 });
     // --- how far a fish can be seen: to the edge of the haze
     // (what is left of the clearest color after that much water: about one part in twenty-five)
     const ext = U.uFogExt ? U.uFogExt.value : null, fog = this.scene.fog;

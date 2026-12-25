@@ -20,7 +20,8 @@ const CSS = `
 .octopus-told { --skin: #96512f; position: absolute; left: 50%; top: 70px; transform: translateX(-50%); display: flex; align-items: center; gap: 13px; padding: 8px 18px; border-radius: 999px; color: rgba(255,255,255,0.5); background: rgba(5,24,33,0.5); box-shadow: inset 0 0 0 1.5px var(--skin), 0 0 22px -4px var(--skin); opacity: 0; transition: opacity 0.4s, box-shadow 0.7s; pointer-events: none; }
 .octopus-told.show { opacity: 1; }
 .octopus-told span { font-size: 14px; color: rgba(255,255,255,0.86); margin-right: 1px; }
-.octopus-told .octopus-sign { width: 27px; height: 27px; margin: 0; transition: color 0.3s; }
+.octopus-told em { display: flex; align-items: center; gap: 6px; font-style: normal; transition: color 0.3s; } .octopus-told b { font-size: 13px; font-weight: 500; }
+.octopus-told .octopus-sign { width: 25px; height: 25px; margin: 0; }
 .octopus-told .octopus-sign path, .octopus-told .octopus-sign circle { transition: opacity 0.3s; }
 .octopus-told .yes { color: #ffd66b; filter: drop-shadow(0 0 7px rgba(255,200,80,0.65)); }
 .octopus-told .not { color: rgba(255,255,255,0.62); } .octopus-told .not .octopus-no { opacity: 1; stroke: #ff8f7a; stroke-width: 3; }
@@ -30,11 +31,11 @@ const CSS = `
 export class ToldPill {
   constructor() {
     if (!document.getElementById('octopus-css')) { const s = document.createElement('style'); s.id = 'octopus-css'; s.textContent = CSS; document.head.appendChild(s); }
-    this.el = document.createElement('div'); this.el.className = 'octopus-told'; this.el.innerHTML = `<span>He wants</span>${TRAITS.map((k) => sign(k)).join('')}`;
+    this.el = document.createElement('div'); this.el.className = 'octopus-told'; this.el.innerHTML = `<span>Is it</span>${TRAITS.map((k) => `<em>${sign(k)}<b>${k}?</b></em>`).join('')}`;
     (document.getElementById('hud') || document.body).appendChild(this.el); this.now = [0, 0, 0];
   }
   show(on) { this.el.classList.toggle('show', on); }
-  set(i, v) { if (this.now[i] === v) return; this.now[i] = v; const s = this.el.children[i + 1]; s.setAttribute('class', `octopus-sign${v > 0 ? ' yes' : v < 0 ? ' not' : ''}`); }
+  set(i, v) { if (this.now[i] === v) return; this.now[i] = v; const e = this.el.children[i + 1]; e.className = v > 0 ? 'yes' : v < 0 ? 'not' : ''; e.lastChild.textContent = v > 0 ? TRAITS[i] : v < 0 ? `not ${TRAITS[i]}` : `${TRAITS[i]}?`; }
   skin(c) { if (c !== this.c) { this.c = c; this.el.style.setProperty('--skin', c); } }
 }
 

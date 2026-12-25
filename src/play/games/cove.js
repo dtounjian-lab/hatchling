@@ -268,7 +268,10 @@ class CoveWorld {
   // ---------------------------------------------------------------- a picture of it for the scrapbook
   postcard() {
     this.end(); const G = this.game, p = this.place, L = this.lens, g = p.gate(C.ring - 2.6, -2.2, _b); this.shot = { t: 0, taken: false };
-    L.pos.set(g.x, p.y + 4.7, g.z); L.look.set(p.x - p.out.x * 1.6, p.y + 1.1, p.z - p.out.z * 1.6); L.fov = 60; G.player.control = false; this.auto = G.player.auto; G.player.auto = NONE;
+    L.pos.set(g.x, p.y + 4.7, g.z); L.look.set(p.x - p.out.x * 1.6, p.y + 1.1, p.z - p.out.z * 1.6); L.fov = 60;
+    // (as near as it all fits: from the gate her finds were specks on empty sand)
+    { const V = [...this.items.values()]; if (V.length) { let x = 0, z = 0, r = 0; for (const v of V) { const a = p.x + v.x, b = p.z + v.z; x += a / V.length; z += b / V.length; } for (const v of V) { const a = p.x + v.x, b = p.z + v.z; r = Math.max(r, Math.hypot(a - x, b - z)); }
+      const dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz) || 1, far = Math.min(d, Math.max(4.2, r * 1.25 + 3)); L.pos.set(x + (dx / d) * far, 0, z + (dz / d) * far); L.pos.y = Math.max(p.floorY(L.pos.x, L.pos.z) + 1.4, p.y + 1.5 + far * 0.28); L.look.set(x - (dx / d) * 0.6, p.y + 0.7, z - (dz / d) * 0.6); } } G.player.control = false; this.auto = G.player.auto; G.player.auto = NONE;
     G.rig.override = L; G.rig.blend = 1; G.rig.pos.copy(L.pos); G.rig.look.copy(L.look); G.rig.fov = 60; document.body.classList.add('cove-shot'); this.play.keyHint('');
   }
   // the print, held up for a moment. (The other one gets the same moment as she saw it: a postcard belongs to both)

@@ -258,7 +258,8 @@ export class Atmosphere {
       this.hemi.color.setRGB(0.3, 0.42, 0.7).lerp(C('#bfe2ff'), day);
       this.hemi.groundColor.setRGB(0.12, 0.1, 0.1).lerp(C('#c7b28a'), day);
       this.hemi.intensity = lerp(0.55, 1.3, day) * lerp(1, 0.4, this.sunW);
-      U.uCaustic.value = 0.4 * (this.causticK ?? 1) * (real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1);
+      // (a swim by night: seen from above, moonlit ripples on the bed were bright green stripes that hid her)
+      U.uCaustic.value = 0.4 * (this.nightSea ? 0.2 : 1) * (this.causticK ?? 1) * (real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1);
       U.uRimColor.value.setRGB(0.32, 0.42, 0.68).lerp(C('#fff0d0'), day * 0.6);
       this.fillK = 0; // above water the sky does the filling
       const g0 = day > 0.5 ? ABOVE_DAY : BEACH_NIGHT;

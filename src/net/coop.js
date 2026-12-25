@@ -49,7 +49,7 @@ export class Coop {
     N.on.ev = (kind, data, from) => {
       const who = this.partner;
       if (typeof kind === 'string' && kind.startsWith('w:')) this.world.onEvent(kind.slice(2), data, from);
-      else if (kind === 'emote' && who) this.show(data && data.k, who);
+      else if (kind === 'emote' && who) { this.show(data && data.k, who); const T = this.game.today; if (T && T.mate && T.inOuting) { T.mate.call(); if (who.pos.distanceTo(this.game.player.pos) >= 60) this.game.audio.chirp(); } }
       else if (kind === 'rescue') {
         this.rescue = true;
         G.ui.toast(`${who ? who.name : 'Your partner'} pulled you free`, 'good');
@@ -360,6 +360,10 @@ export class Coop {
     // (generous, and sticky once held: each sees the other a tenth of a second in the past)
     const d = P.pos.distanceTo(who.pos), reachD = ((P.size + who.size) * 1.5 + 1.6) * (this.linkK > 0.5 ? 1.6 : 1);
     // ---- hold flippers: both reaching, close, in the water
+    // (two bodies are two bodies: they slide apart instead of into one. Each window moves its own. The games judge a touch themselves, except where
+    // a game says so: `bodies`)
+    const room = (P.size + who.size) * 0.34, L = G.play;
+    if (d < room && (!L || !L.on || (L.cur && L.cur.bodies)) && P.control && P.mode === 'swim' && who.mode === 'swim' && !P.lockAnim) { _v.copy(P.pos).sub(who.pos); if (_v.lengthSq() < 1e-3) _v.set(this.net.slot ? 1 : -1, 0, 0.2); _v.normalize(); _v.y *= 0.5; P.ext.addScaledVector(_v, (1 - d / room) * 12); }
     const linked = P.reach && who.reach && d < reachD && P.mode === 'swim' && who.mode === 'swim';
     const was = this.linkK > 0.5;
     this.linkK = Math.max(0, Math.min(1, this.linkK + (linked ? dt * 2.5 : -dt * 3)));

@@ -16,8 +16,9 @@ const wall = (ms, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Ne
 
 const WORDS = [[95, 'thunder'], [85, 'snow, somehow'], [80, 'showers'], [71, 'snow, somehow'], [61, 'rain'], [51, 'light rain'], [45, 'fog']];
 export const words = (w) => { for (const [c, t] of WORDS) if (w.code >= c) return t; return w.cloud >= 85 ? 'gray' : w.cloud >= 55 ? 'cloudy' : w.cloud >= 25 ? 'some cloud' : 'clear'; };
+const falls = (w) => (w.code >= 51 && w.code < 71) || (w.code >= 80 && w.code < 85) || w.code >= 95;
 // which of the game's good skies is most like it. (Gray stops at broken cloud: how far one can see is never taken away)
-export const skyFor = (w) => (w.code >= 95 ? 'towering' : w.code >= 45 || w.cloud >= 62 ? 'broken' : w.cloud >= 38 ? 'cirrus' : w.cloud >= 12 ? 'fair' : 'clear');
+export const skyFor = (w) => (w.code >= 95 ? 'rain' : falls(w) && (w.code >= 61 || w.cloud >= 80) ? 'rain' : w.code >= 45 || w.cloud >= 62 ? 'broken' : w.cloud >= 38 ? 'cirrus' : w.cloud >= 12 ? 'fair' : 'clear');
 
 const PHASES = ['New moon', 'Young moon', 'Half moon', 'Nearly full', 'Full moon', 'Just past full', 'Half moon', 'Old moon'];
 
@@ -119,7 +120,7 @@ export class Florida {
     // (by night heaped cloud reads as cotton wool: the high kinds only)
     if (w) { const k = skyFor(w); G.setSky(this.night ? (w.cloud >= 38 ? 'veil' : 'clear') : k); } else G.setSky(this.night ? 'veil' : 'day');
     this.at = ms; G.atmos.nightSea = this.night;
-    this.rain.on = !!w && w.code >= 51 && w.code < 71 || !!w && w.code >= 80 && (w.code < 85 || w.code >= 95); this.rain.k = w ? (w.code >= 80 ? 1 : w.code >= 61 ? 0.8 : 0.45) : 0; this.storm = !!(w && w.code >= 95); this.boltT = 14;
+    this.rain.on = !!w && falls(w); this.rain.k = w ? (w.code >= 80 ? 1 : w.code >= 61 ? 0.8 : 0.45) : 0; this.storm = !!(w && w.code >= 95); this.boltT = 14;
   }
   // the line on the card as it begins
   line() {

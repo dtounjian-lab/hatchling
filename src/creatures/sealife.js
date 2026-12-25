@@ -200,7 +200,7 @@ const FRAG_EMISSIVE = /* glsl */ `
       vec3 Vs = normalize(cameraPosition - vWPos);
       vec3 Ls = normalize(vec3(uSunDir.x * 0.5, 1.0, uSunDir.z * 0.5));
       float fl = pow(max(dot(nS, normalize(Vs + Ls)), 0.0), uShine.z);
-      totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y);
+      totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y) * mix(0.3, 1.0, uDay) * mix(0.18, 1.0, smoothstep(2.0, 12.0, distance(vWPos, cameraPosition)));
     }
     // (a reef fish carries its color through the haze: a little of the light it stands in comes back out of it)
     if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * mix(0.25, 1.0, uDay) * (0.14 + 0.86 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition))); // (by night they are pale shapes, not lamps)
@@ -240,7 +240,8 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   if (instanced) defines.SWIM_INST = '';
   if (sp.jaw) defines.SWIM_JAW = '';
   // (keys that start with "fish" stay out of the sun shadow map: see sunshadow.js)
-  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${sp.jaw ? 'j' : ''}${kit.low ? 'l' : ''}`;
+  const mist = instanced && sp.len < 3; // (a whale at the lens stays a whale)
+  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${kit.low ? 'l' : ''}`;
   patchMaterial(mat, {
     key, caustics: 0, rim: 0.22, uniforms, defines,
     vertexHead: VERT_HEAD,
@@ -249,9 +250,14 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
     fragHead: FRAG_HEAD,
     // (each animal a shade of its own; and inside a wreck, as dark as the room it is in)
     // (vivid: the water takes the red and the yellow out of everything, and a reef fish seen through ten meters of it should still sing)
-    fragDiffuse: `diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w * (0.35 + 0.65 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)))), 0.0);
+    fragDiffuse: `float nearL = distance(vWPos, cameraPosition);
+      // (whatever swims at the lens itself comes apart like mist: a silver side a hand's breadth away was one white screen)
+      ${mist ? `if (nearL < 2.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.8, 2.6, nearL)) discard;` : ''}
+      diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w * (0.35 + 0.65 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)))), 0.0);
       // (a pale fish right at the lens, with no water in between, would burn out)
-      diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y) * mix(0.78, 1.0, smoothstep(1.0, 9.0, distance(vWPos, cameraPosition)));`,
+      diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y) * mix(0.6, 1.0, smoothstep(1.0, 9.0, nearL));
+      // (a mirror by night has only the night to show: they shone like lamps)
+      diffuseColor.rgb *= mix(1.0 - 0.62 * min(1.0, uShine.x), 1.0, uDay);`,
     fragNormal: FRAG_NORMAL,
     fragEmissive: FRAG_EMISSIVE,
   });

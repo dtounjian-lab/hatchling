@@ -141,7 +141,7 @@ export class ToothBed {
     const dark = [0x17171a, 0x1d1a18, 0x2a2119, 0x33302d, 0x231c17, 0x121215], pale = [0x6d5c46, 0x5a4a37, 0x3d342b, 0x84735a];
     many('cobbles', lump(3, 1), 300, [0.04, 0.15], 0.0, (c, r) => c.set(r() < 0.86 ? dark[Math.floor(r() * 6)] : pale[Math.floor(r() * 4)]), 0.42);
     many('bones', bone(), 46, [0.1, 0.24], 0.03, (c, r) => c.set([0x2b231c, 0x4a3b2b, 0x1d1b1a, 0x6a5842][Math.floor(r() * 4)]), 0.4);
-    many('shell', chip(), 90, [0.07, 0.15], 0.28, (c, r) => c.set([0xd8cdb8, 0xc7b496, 0xe4ddcf, 0xb79a7c][Math.floor(r() * 4)]).multiplyScalar(0.8), 0.7);
+    many('shell', chip(), 90, [0.07, 0.15], 0.28, (c, r) => c.set([0xd8cdb8, 0xc7b496, 0xe4ddcf, 0xb79a7c][Math.floor(r() * 4)]).multiplyScalar(0.42), 0.7); // (dull: a white one looked like the glint of a tooth)
   }
   smooth(g) { // (one normal for every corner that lies in the same place)
     const p = g.attributes.position, ix = g.index, at = new Map(), k = (i) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`, n = ix ? ix.count : p.count, V = [0, 1, 2].map(() => new THREE.Vector3());

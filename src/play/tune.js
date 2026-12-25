@@ -184,6 +184,7 @@ export const SWEEP = {
   // ---- the round
   time: 90, roof: -4.4, // seconds; nobody swims higher than this (the skiff's business is up there)
   nets: [[-11.5, 1.5], [7.5, -8.5], [5.5, 10]], stay: 30, move: 4.4, sign: 8, // where the hoop hangs (x, z), how long, seconds to haul it up, motor on and let it down, and how long before that the next place lights up
+  shy: 1.35, // the triggerfish stays this much further off than the others may cut
   hoop: 2.5, netHigh: 4.2, reach: 3.1, zone: 10, // the hoop: how wide, how high over the sand, how near its middle counts as through. zone: nobody cuts within this of it
   // ---- the rubbish
   start: 22, every: 1.35, last: 80, // pieces lying about at the start, seconds from one new one to the next, and when the last one comes down
@@ -194,7 +195,7 @@ export const SWEEP = {
   most: 10, first: 2.3, gap: 1.25, sag: 0.95, // the longest it gets, how far back the first piece hangs, how far apart they are, how low they hang
   slower: 0.02, lens: 0.055, dashRest: 2.4, dashLoad: 0.07, // for each piece: how much slower she is, how far the lens draws back, how much longer until the next dash
   // ---- the cut
-  safe: 2, reachCut: 1.6, reachKnot: 0.8, flat: 0.6, // pieces that cannot be cut off, how near a dash has to pass the line and the knot, and how much up and down counts
+  safe: 2, reachCut: 1.6, reachKnot: 0.8, ahead: 2.2, flat: 0.6, // pieces that cannot be cut off, how near a dash has to pass the line and the knot, from how far it counts as going for the knot, and how much up and down counts
   loose: 0.7, spill: [1.4, 3.6], tangle: 1.5, tangled: 0.28, // seconds nobody can touch what came loose, how far it tumbles, how long the one who hit the knot is wound up, and how fast she is then
   // ---- alone: where they live (x, z), when each first comes, seconds between two tries, of warning, how fast, for how long they chase (each at the start and at the end)
   trigger: { homes: [[-8, -13], [11.5, 4.5]], first: [9, 26], gap: [9, 4.5], warn: [1.25, 0.8], pace: [10, 13.5], tire: 3.2, carry: 6.2, boop: 2.1, sulk: 9, size: 1.25 },
@@ -264,7 +265,7 @@ export const WHALE = {
   quick: 10, // alone: this many more for an instant answer, one less with every second
   bend: 5, see: 17, // a dash at the itch bends toward it this briskly, from this far off
   again: 0.35, pause: 2.1, // seconds until the itch can be hit where it slid to, and until the next one begins
-  tire: 14, // nobody has found it in this many seconds: he gives up on that one
+  tire: 14, tireSolo: 20, // nobody has found it in this many seconds: he gives up on that one
   toss: 7, // how hard his shudder throws off whoever hit the spot
   thump: 5.5, wrong: 8, // running into him this hard anywhere else gets "The other left", but not again for so many seconds
   stones: 130, crust: 2.6, // small things on the slope that hop when he groans, and how thickly the barnacles sit on him
@@ -305,7 +306,7 @@ export const BOTTLE = {
   bet: [60, 180],
   // ---- finding
   from: 120, astray: 1.05, // the search starts this far off, looking at most this far to one side of it (radians)
-  warm: [60, 30, 10], // the picture's edge warms as they come this near
+  warm: [48, 26, 10], // the picture's edge warms as they come this near
   lost: 150, // further off than this, a word says so
   dig: 0.95, // seconds for one hole
   hit: 2.7, close: 6.5, // a hole this near has it; this near, and the word is "close"
@@ -358,8 +359,9 @@ export const SLAB = {
   at: [-72, -205], yaw: 1.1, // the middle of it, and which way the way in looks
   wide: 9, deep: 7, rim: 0.95, mesh: 1.02, // how big the frame is, how high it stands over the floor, how far apart the bars are
   open: 0.42, squeeze: 0.95, // how far the lid goes up (radians), and how wide a gap must be to get through
-  stand: 0.95, handle: 3.6, // where the one who lifts it hangs beside the corner, and how near one must be to take hold
+  stand: 0.95, handle: 8, see: 1.3, // where the one who lifts it hangs beside the corner, how near one must be to take hold (either corner), and how long whoever let go looks at what that did
   // ---- one turn
+  wait: 8, // seconds a lid that was put down again may stay down before the turn is over
   turns: 4, strength: 13, solo: [[8.5, 14], [7, 12.5], [5.5, 10.5], [3.5, 11]], // seconds it stays up: for two, and for the four things that hold it for one alone (somewhere between)
   lift: 0.7, fall: 0.55, lower: 1.3, // seconds up, down when it is let go, and down gently when all is out
   coins: 5, coin: 1, prize: 3, coinSize: 1.3, // heaps under it, what one is worth, and the good thing at the back
@@ -407,5 +409,5 @@ export const TEETH = {
   ray: { first: 2, stun: 1, lift: 1.1, after: 0.45 }, // it lies under one of the good ones, from the so many-th on. seconds she tumbles, how fast it goes, and how long after the digging began
   // ---- the end
   show: [0.5, 0.35, 1.3], turn: [0.7, 1.1], // seconds to the hand, to the first tooth, to the second. How long each of the two turns in the light
-  hold: 4.3, // seconds until the card (R or Enter brings it at once)
+  hold: 5.4, // seconds until the card (R or Enter brings it at once)
 };

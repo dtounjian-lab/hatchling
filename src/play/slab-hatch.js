@@ -18,8 +18,10 @@ const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d, Math.max(1, Mat
 
 // old iron in the sea: rust in patches, a pale crust along what is up, and nothing shines
 const RUST = {
-  fragHead: 'float slabK;',
-  fragDiffuse: `{
+  fragHead: 'float slabK; uniform vec4 uPeek;',
+  // (while somebody is under the bars, a window opens in them between her and the lens)
+  fragDiffuse: `if (uPeek.w > 0.01) { vec3 pa = cameraPosition, pd = uPeek.xyz - pa; float pt = dot(vWPos - pa, pd) / dot(pd, pd); if (pt < 1.0) { float pq = distance(vWPos, pa + pd * pt) / max(0.3, pt); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < uPeek.w * smoothstep(2.9, 2.2, pq)) discard; } }
+  {
     vec3 q = vObj * 1.0; float a = vnoise(q.xz * 2.6 + q.y * 3.1), b = vnoise(q.xz * 11.0 + q.yy * vec2(9.0, -7.0)), c = vnoise(q.zx * 0.8 + q.y * 1.9 + 9.0);
     slabK = smoothstep(0.15, 0.6, a * 0.55 + b * 0.45);
     vec3 iron = vec3(0.12, 0.07, 0.052), rust = mix(vec3(0.3, 0.1, 0.036), vec3(0.46, 0.185, 0.06), b), crust = vec3(0.44, 0.4, 0.31);
@@ -38,7 +40,7 @@ export class Hatch {
     for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const a = (i / 4) * W / 2, b = (j / 4) * D / 2; hi = Math.max(hi, S(x + a * cs + b * sn, z - a * sn + b * cs)); }
     this.y = hi + 0.05; this.S = S; this.cs = cs; this.sn = sn;
     this.root = new THREE.Group(); this.root.position.set(x, this.y, z); this.root.rotation.y = K.yaw; this.root.name = 'slab'; game.scene.add(this.root);
-    const iron = std({ color: 0xffffff, roughness: 0.85, metalness: 0.15 }, { key: 'slabiron', caustics: 0.16, ...RUST });
+    const iron = std({ color: 0xffffff, roughness: 0.85, metalness: 0.15 }, { key: 'slabiron', caustics: 0.16, uniforms: { uPeek: { value: this.peek = new THREE.Vector4(0, 0, 0, 0) } }, ...RUST });
     // ---- the frame, down into the sand
     const deep = 1.9, h = R + deep, y = R - h / 2, t = 0.2, parts = [box(W + 0.4, h, t, 0, y, -D / 2 - t / 2), box(W + 0.4, h, t, 0, y, D / 2 + t / 2), box(t, h, D, -W / 2 - t / 2, y, 0), box(t, h, D, W / 2 + t / 2, y, 0)];
     for (const s of [-1, 1]) { parts.push(box(W + 0.8, 0.14, 0.42, 0, R - 0.5, s * (D / 2 + 0.3)), box(0.42, 0.14, D + 0.8, s * (W / 2 + 0.3), R - 0.5, 0)); for (let i = -3; i <= 3; i++) { parts.push(box(0.1, R + 0.5, 0.36, i * (W / 7.2), R / 2 - 0.75, s * (D / 2 + 0.32))); if (Math.abs(i) < 3) parts.push(box(0.36, R + 0.5, 0.1, s * (W / 2 + 0.32), R / 2 - 0.75, i * (D / 5.6))); } }

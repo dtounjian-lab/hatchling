@@ -118,7 +118,7 @@ export class Play {
     this.call = el('play-call'); this.count = el('play-count'); this.key = el('play-key');
     this.intro = el('play-intro', '<h2></h2><p></p><small></small><em></em>');
     this.pinBox = el('play-pins');
-    this.esc = el('play-esc', '<b>Esc</b> leave');
+    this.esc = el('play-esc', '<b>Esc</b> pause or leave');
     hud.append(this.bar, this.pinBox, this.call, this.count, this.key, this.intro, this.esc);
     this.endCard = el('play-end', '<div class="pe-print"></div><div class="pe-text"><div class="eyebrow"></div><h2></h2><p class="pe-sub"></p><div class="pe-cells"></div><div class="pe-find"></div><p class="pe-tally"></p><div class="pe-keys"><span><kbd>R</kbd> again</span><span><kbd>T</kbd> another game</span><span><kbd>Enter</kbd> swim on</span></div></div>');
     const tile = (g) => { const i = PICK.indexOf(g); return `<div class="pp-t" data-i="${i}" data-id="${g.meta.id}"><kbd>${g.meta.place ? letter(g) : (i + 1) % 10}</kbd><i>${g.meta.icon}</i><b>${g.meta.name}</b><span>${g.meta.short}</span></div>`; };
@@ -173,6 +173,8 @@ export class Play {
     if (G.paused) return;
     if (e.code === 'KeyT' && (this.phase === 'off' || this.phase === 'end')) { this.showPick(true); return; }
     if (e.code === 'KeyE' && this.phase === 'off' && this.near && !this.busy) { const d = this.near; this.propose(d.id, d.x ?? null); return; }
+    // (whoever has seen enough of the end has the card at once)
+    if (this.phase === 'end' && !this.cardUp && !this.going && this.endT > 0.7 && (e.code === 'KeyR' || e.code === 'Enter')) { this.endT = 99; return; }
     if (this.phase === 'end' && this.cardUp) {
       if (e.code === 'KeyR') { if (this.again_ !== false) this.propose(this.cur.constructor.meta.id, this.x); }
       else if (e.code === 'Enter') this.leave(true);
@@ -234,16 +236,17 @@ export class Play {
   drawPins() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     this.pinBox.style.opacity = this.intro.classList.contains('show') ? 0 : 1; // (they would lie across the words that say what to do)
-    const laid = this.laid || (this.laid = []), keys = !!this.keyText; laid.length = 0;
+    const laid = this.laid || (this.laid = []), keys = !!this.keyText, calls = this.call.classList.contains('show'); laid.length = 0;
     for (const p of this.pins) {
       if (!p || !p.on) continue;
       const d = _v.copy(p.pos).sub(cam.position).length();
       _v.copy(p.pos).project(cam);
       const behind = _v.z > 1;
       let x = _v.x, y = _v.y;
-      if (behind) { x = -x; y = -y; }
+      // (behind her: at the side she has to turn to, half way down. Anywhere else it pointed up or down at nothing)
+      if (behind) { x = x > 0 ? -2 : 2; y = -0.2; }
       // (clear of the score above and of the dash bar below)
-      const m = Math.max(Math.abs(x) / 0.94, y > 0 ? y / 0.8 : -y / 0.72), out = behind || m > 1;
+      const m = Math.max(Math.abs(x) / 0.94, y > 0 ? y / (Math.abs(x) < 0.42 ? 0.66 : 0.8) : -y / 0.72), out = behind || m > 1;
       if (out) { const k = 1 / Math.max(m, 1e-3); x *= k; y *= k; }
       let py = ((1 - y) / 2) * h; const px = ((x + 1) / 2) * w; if (keys && Math.abs(px - w / 2) < 330) py = Math.min(py, h - 150);
       // (one under the other, never on top of each other)
@@ -251,7 +254,8 @@ export class Play {
       const half = p.label.length * 3.6 + 12, sx = Math.round(Math.min(w - half, Math.max(half, px)) - px);
       p.el.style.transform = `translate(${px}px, ${py}px)`;
       if (p.sx !== sx) { p.sx = sx; p.el.lastChild.style.marginLeft = `${sx}px`; } // (the words never run off the side)
-      p.el.style.opacity = out ? 1 : Math.max(0, Math.min(0.9, (d - 5) / 8));
+      const under = calls && !out && Math.abs(x) < 0.45 && y > 0.35 && y < 0.8; // (not through a word that is being said)
+      p.el.style.opacity = out ? 1 : under ? 0 : Math.max(0, Math.min(0.9, (d - 5) / 8));
       p.el.classList.toggle('out', out);
       if (out) p.el.style.setProperty('--a', `${Math.atan2(x, y)}rad`);
     }
@@ -392,7 +396,7 @@ export class Play {
     this.doorHint(best);
   }
   // after the lens has moved
-  late() { if (this.on) this.drawPins(); }
+  late() { if (this.on) this.drawPins(); if (this.game.today.mate) this.game.today.mate.draw(!this.on); }
   // (a stumble in a game must not take the day at sea with it)
   guard(fn, ...a) { try { if (this.cur && typeof this.cur[fn] === 'function') return this.cur[fn](...a); } catch (e) { if (this.broke !== this.n) { this.broke = this.n; console.error(`play: ${fn}`, e); } } return undefined; }
   tick(c) { const A = this.game.audio; if (!A.ready) return; const t = A.now; if (c > 0) A.pluck(t, 523.25, 0.3); else [523.25, 783.99, 1046.5].forEach((f, i) => A.pluck(t + i * 0.05, f, 0.26)); }

@@ -26,7 +26,7 @@ const the = (d) => `the ${d.name.toLowerCase()}`;
 
 export class OctopusHat {
   static meta = {
-    id: 'octopus', name: 'That is not a hat', tab: 'Octopus', short: 'A grumpy octopus wants a hat', low: true, hold: 2.3,
+    id: 'octopus', name: 'That is not a hat', tab: 'Octopus', short: 'A grumpy octopus wants a hat', low: true, hold: 3.8,
     line: 'He wants one particular hat. First to bring the right one wins',
     solo: 'He wants one particular hat. Watch his skin: red is warm',
     keys: '<b>E</b> pick up, offer',
@@ -130,7 +130,7 @@ export class OctopusHat {
   // in a beak, or on a head: part of that turtle from now on
   put(h, s, where) {
     const T = this.play.turtle(s); if (!T || !T.model || !T.model.headGroup) return false; const M = T.model, S = this.play.game.hats.seat(M), H = M.head, k = S.w * H.scale.x * 0.98, n = h.node; M.headGroup.add(n);
-    if (where === 'beak') { n.position.set(0, H.position.y - 0.62 * H.scale.y - k * 0.12, H.position.z + H.scale.z * 1.12 + k * 0.3); n.scale.setScalar(k * 0.92); n.rotation.set(0.35, 0.4, 0.12); }
+    if (where === 'beak') { n.position.set(0, H.position.y - 0.2 * H.scale.y, H.position.z + H.scale.z * 1.35 + k * 0.62); n.scale.setScalar(k * 1.3); n.rotation.set(0.2, 0.4, 0.12); } // (held high and well out: from behind her own shell hid it)
     else { n.position.set(0, (S.y - 0.1) * H.scale.y + H.position.y, -0.22 * H.scale.z + H.position.z); n.scale.setScalar(k * 1.15); n.rotation.set(-0.12, 0, 0.14); }
     h.where = where; return true;
   }

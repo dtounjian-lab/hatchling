@@ -25,6 +25,7 @@ import { Play } from '../play/play.js';
 import { Treasures } from '../play/treasures.js';
 import { Hats } from '../play/hats.js';
 import { Magic } from './magic.js'; // [magic]
+import { Mate } from './mate.js';
 import { Florida, words, moonIcon } from './florida.js';
 
 const KEY = 'hatchling.today';
@@ -60,6 +61,7 @@ export class Today {
     { const L = this.play, worlds = L.buildWorlds; L.buildWorlds = async () => { await worlds.call(L); this.magic = new Magic(game); }; } // [magic] (made with the last of the sea's models, before anything is drawn for the first time)
     this.garden.onChange = () => { this.refreshCard(); this.refreshList(); };
     this.florida = new Florida(game); // the real hour, weather and moon over Casey Key
+    this.mate = new Mate(this); // where the other one is
     this.missions = [];
     this.outingDay = null; // the date of the outing she is on (it does not change at midnight)
     this.partnerIn = false; this.partnerDay = null;
@@ -198,19 +200,21 @@ export class Today {
 
   refreshCard() {
     if (!this.card) return;
-    const G = this.game, d = this.day, ids = missionsFor(d), st = this.stampsOf(d), N = G.net;
+    const G = this.game, d = this.day, ids = missionsFor(d), st = this.stampsOf(d), N = G.net, who0 = G.coop && G.coop.partner;
     // (in a room a stamp is theirs: it goes onto her own card too)
     if (this.inRoom) st.forEach((on, i) => { if (on) this.record(d, ids[i]); });
-    const key = `${d}|${st.join()}|${this.waiting ? 1 : 0}|${this.partnerIn ? 1 : 0}|${this.garden.cuttings}|${this.stampsEver}|${this.inRoom ? 1 : 0}`;
+    const theirs = this.partnerIn && who0 ? (N.shared.fl && N.shared.fl.n ? 'night' : 'day') : ''; // (she comes under the sky the other one is out in)
+    const key = `${d}|${st.join()}|${this.waiting ? 1 : 0}|${this.partnerIn ? 1 : 0}|${theirs}|${this.garden.cuttings}|${this.stampsEver}|${this.inRoom ? 1 : 0}`;
     if (key === this.cardKey) return;
     this.cardKey = key;
     this.cardDate.textContent = dateLabel(d);
     this.cardRow.innerHTML = ids.map((id, i) => `<div class="today-m${st[i] ? ' on' : ''}"><i class="stamp">${STAMP}</i><span>${MISSIONS[id].name}</span></div>`).join('');
     const all = st.every(Boolean), who = G.coop && G.coop.partner;
-    this.goBtn.textContent = this.waiting ? 'Gathering the sea' : "Swim today's sea";
+    this.goBtn.textContent = this.waiting ? 'Gathering the sea' : theirs ? `Join ${who0.name || 'your partner'}` : "Swim today's sea";
+    this.nightBtn.classList.toggle('hidden', !!theirs);
     this.goBtn.classList.toggle('wait', !!this.waiting);
     const cut = this.garden.cuttings, n = this.stampsEver, bits = [];
-    if (this.partnerIn && who) bits.push(`${esc(who.name)} is out there now`);
+    if (this.partnerIn && who) bits.push(`${esc(who.name)} is out there now, by ${theirs || 'day'}`);
     else if (all) bits.push('All three stamped. The sea is still there');
     else if (N.active && who) bits.push('Either of you may start, and both go');
     if (n) bits.push(`${n} ${n === 1 ? 'stamp' : 'stamps'} so far`);

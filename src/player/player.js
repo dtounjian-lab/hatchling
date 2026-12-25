@@ -266,7 +266,7 @@ export class Player {
     // stroke cadence syncs to speed; bigger turtles stroke slower
     const cad = thrusting ? lerp(0.75, 1.45, clamp(speed / vmax, 0, 1)) / Math.sqrt(0.6 + size * 0.5) + (this.dashT > 0 ? 0.8 : 0) : 0.28;
     this.stroke += dt * cad;
-    this.amp = damp(this.amp, thrusting ? 1 : 0.28, 3, dt);
+    this.amp = damp(this.amp, thrusting ? 1 : I.back ? 0.55 : 0.28, 3, dt);
     this.glide = damp(this.glide, thrusting || this.dashT > 0 ? 0 : clamp(speed / (vmax * 0.35), 0, 0.85), 2.5, dt);
     // each downstroke: a soft whoosh and a puff of bubbles off the flippers
     const strokeN = Math.floor(this.stroke + 0.5);
@@ -277,7 +277,10 @@ export class Player {
       const power = 0.32 + 0.68 * Math.pow(Math.max(0, -Math.cos(ph)), 1.5) * 1.35;
       this.vel.addScaledVector(fwd, vmax * 1.05 * power * (this.fair ? 1 : this.species.stats.accel ?? 1) * dt);
     }
-    if (I.back) this.vel.multiplyScalar(Math.exp(-1.8 * dt));
+    // S: she brakes, and once she hangs still she sculls backward, slowly: whoever has swum past a thing need not go round for it
+    const back = I.back && !thrusting && this.dashT <= 0, on = back ? this.vel.dot(fwd) : 1;
+    if (I.back && on > 0) this.vel.multiplyScalar(Math.exp(-(back ? 2.6 : 1.8) * dt));
+    if (back && on < 0.5 && on > -0.3 * vmax) this.vel.addScaledVector(fwd, -vmax * 0.7 * dt);
     if (vIn) this.vel.y += vIn * vmax * 0.55 * dt;
     if (I.dash && this.dashCD <= 0) {
       this.vel.addScaledVector(fwd, vmax * 1.15);
@@ -288,14 +291,14 @@ export class Player {
     // carve: velocity bends toward the heading like a wing
     const sp = this.vel.length();
     if (sp > 1e-3) {
-      _t.copy(fwd).multiplyScalar(sp);
+      _t.copy(fwd).multiplyScalar(on < 0 ? -sp : sp);
       this.vel.lerp(_t, 1 - Math.exp(-2.4 * dt));
     }
     // drag: gentle, for a long glide after every stroke
     const cap = vmax * (this.dashT > 0 ? 2.1 : 1);
     // (hands off the keys: the glide she has earned, and then she settles. She used to sail on for ten lengths by herself, and to
     // somebody steering with the arrow keys that looks like a turtle with a will of her own)
-    this.coastT = thrusting || this.dashT > 0 || vIn ? 0 : (this.coastT || 0) + dt;
+    this.coastT = thrusting || back || this.dashT > 0 || vIn ? 0 : (this.coastT || 0) + dt;
     const k = 0.24 + (0.36 / vmax) * sp + (sp > cap ? (sp - cap) * 0.6 : 0) + TUNE.settle * smoothstep(0.6, 1.8, this.coastT);
     this.vel.multiplyScalar(Math.max(0, 1 - k * dt));
     // external forces (surf, currents, rips)

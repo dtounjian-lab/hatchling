@@ -472,6 +472,9 @@ const FRAG = /* glsl */ `
         // (but not so much that the patch reads as a second, larger turtle swimming ahead of her)
         seen *= 0.82;
       }
+      // (by night the sea is a black mirror, and she was lost in it from above: where she swims just under it one sees in)
+      float herN = uBody.w > 0.0 ? uBody.w * (1.0 - smoothstep(0.05, 0.6, uDay)) * smoothstep(uBody.z * 2.0, uBody.z * 0.9, length(q - uBody.xy)) : 0.0;
+      seen *= 1.0 + 1.5 * herN;
       vec3 Tv = exp(-uSigma * path);
       // (where the bent ray had to be cut short, what it found is not what lies under that water: in deep water
       // let the sea's own color stand in for the bed, or the stand-in shows as green streaks down the frame)
@@ -492,7 +495,7 @@ const FRAG = /* glsl */ `
       under += uSssCol * uSunColor * uSunE * back * lift * (0.35 + 0.65 * (1.0 - NdV)) * 0.075 * keyLit;
       // thin water at the shore reflects less of the sky
       float thin = smoothstep(0.0, 0.08, path);
-      col = mix(under, refl, F * mix(0.45, 1.0, thin));
+      col = mix(under, refl, F * mix(0.45, 1.0, thin) * (1.0 - 0.7 * herN));
       // ---- the sun and the moon: sharp GGX glints with soft halos
       // far off, the sun's path is not a bar of light but a field of separate flashes: each one a facet
       // that happens to face the sun for an instant

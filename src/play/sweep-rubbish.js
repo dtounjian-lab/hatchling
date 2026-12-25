@@ -19,7 +19,7 @@ export function stuffMaterial() {
       if (aWear.y > 0.0) { float w = uTime * 2.1 + aTint.w * 40.0; transformed += normal * aWear.y * sin(w + position.y * 5.0 + position.x * 4.0); }`,
     fragHead: 'varying vec3 vLook; varying vec4 vWear;',
     // (bright paint in shallow water comes out white: held down, and the colour kept)
-    fragDiffuse: '{ diffuseColor.rgb *= mix(vec3(1.0), vWear.rgb, vWear.a); float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = max(vec3(0.0), mix(vec3(g), diffuseColor.rgb, 1.15)) * mix(0.8, 0.52, smoothstep(0.3, 0.9, g)); }',
+    fragDiffuse: '{ diffuseColor.rgb *= mix(vec3(1.0), vWear.rgb, vWear.a); float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = max(vec3(0.0), mix(vec3(g), diffuseColor.rgb, 1.15)) * mix(0.8, 0.52, smoothstep(0.3, 0.9, g)) * mix(0.42, 1.0, smoothstep(1.2, 8.0, distance(vWPos, cameraPosition))); }',
     fragRoughness: 'roughnessFactor = vLook.x;',
     fragNormal: 'metalnessFactor = vLook.y;',
     // (thin plastic lets the light through, most at its edges. Everything gets a little: it has to be seen from across the field)

@@ -39,6 +39,11 @@ export const SKY_TYPES = {
   broken: { coverage: 0.62, layers: [
     { channel: 'g', altitude: 1100, height: 550, densityScale: 0.3, weatherExponent: 0.6, shapeAlteringBias: 0.5, coverageFilterWidth: 0.35, shadow: true },
     { channel: 'r', altitude: 1000, height: 450, densityScale: 0.25, weatherExponent: 0.8, coverageFilterWidth: 0.4, shadow: true } ] },
+  // it rains: the same heaps closed up, and a veil behind them, so that no blue shows between
+  rain: { coverage: 0.8, layers: [
+    { channel: 'g', altitude: 1000, height: 600, densityScale: 0.26, weatherExponent: 0.45, shapeAlteringBias: 0.5, coverageFilterWidth: 0.5, shadow: true },
+    { channel: 'r', altitude: 900, height: 450, densityScale: 0.22, weatherExponent: 0.6, coverageFilterWidth: 0.55, shadow: true },
+    { channel: 'a', altitude: 6500, height: 600, densityScale: 0.004, shapeAmount: 0.3, shapeDetailAmount: 0, coverageFilterWidth: 1 } ] },
   towering: { coverage: 0.4, layers: [
     { channel: 'g', altitude: 700, height: 4200, densityScale: 0.3, weatherExponent: 1.8, shapeAlteringBias: 0.3, coverageFilterWidth: 0.5, shadow: true },
     { channel: 'r', altitude: 700, height: 800, densityScale: 0.22, weatherExponent: 1.2, shadow: true },

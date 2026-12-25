@@ -40,7 +40,7 @@ export class CrabRun {
     this.W = play.worlds.crabs || (play.worlds.crabs = new CrabRun.World(play)); this.way = this.W.way;
     if (!document.getElementById('crabs-css')) { const s = document.createElement('style'); s.id = 'crabs-css'; s.textContent = CSS; document.head.appendChild(s); }
     const hud = document.getElementById('hud') || document.body, mk = (cls, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; hud.appendChild(e); return e; };
-    this.bubble = mk('crabs-say'); this.bar = mk('crabs-nerve', '<span>His nerve</span><i><u></u></i>'); this.fill = this.bar.querySelector('u');
+    this.bubble = mk('crabs-say'); this.bar = mk('crabs-nerve', '<span>How scared he is</span><i><u></u></i>'); this.fill = this.bar.querySelector('u');
     this.start0 = new THREE.Vector3(); this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 44, follow: 60, lambda: 60 };
     this.C = this.W.crabs.map((c, s) => ({ s, c, mode: 'ride', nerve: 0, cover: 0, pos: new THREE.Vector3(), v: new THREE.Vector3(), to: new THREE.Vector3(), spot: new THREE.Vector3(), ang: 0, dir: 1, t: 0, safe: 0, falls: 0, at: 0, spin: 0, from: new THREE.Vector3(), scream: 0, lastV: new THREE.Vector3(), yaw: 0 }));
     this.live = false;

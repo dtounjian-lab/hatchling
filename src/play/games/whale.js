@@ -41,7 +41,7 @@ export class OldWhale {
     line: 'Find the itch and hit it. Then hold on',
     solo: 'Find the itch and hit it. Then hold on',
     keys: '<b>Shift</b> hit the itch',
-    hold: 2.6,
+    hold: 3.4,
   };
   static W = W; // (for the tests)
 
@@ -193,7 +193,7 @@ export class OldWhale {
   run(t) {
     const S = this.S, dt = 1 / 60;
     if (!S.T0) {
-      if (S.claim) { S.settle -= this.lastT !== undefined ? Math.max(0, t - this.lastT) : dt; if (S.settle <= 0) { const c = S.claim; this.take(c[2], c[3], t, c[5]); } } else if (t - S.at > W.tire) this.take(-1, 0, t, 0);
+      if (S.claim) { S.settle -= this.lastT !== undefined ? Math.max(0, t - this.lastT) : dt; if (S.settle <= 0) { const c = S.claim; this.take(c[2], c[3], t, c[5]); } } else if (t - S.at > (this.solo ? W.tireSolo : W.tire)) this.take(-1, 0, t, 0);
     } else if (S.up && !S.ended) {
       const L = S.land, k = t - S.Tb, all = this.solo ? !!L[0] : !!L[0] && !!L[1];
       if (all) this.after += Math.max(0, t - (this.lastT ?? t)); if (this.after > W.settle || k > W.late) { S.ended = true; this.play.finish(this.result()); }
@@ -238,7 +238,7 @@ export class OldWhale {
           this.say(kk > 0.28 ? 'Ohhh. There' : 'Mmm. There', 2.6); this.set.hop(I.p, 0.35 + 0.65 * kk); this.shiver(kk);
           if (this.local.includes(s)) { const P = play.turtle(s); P.vel.addScaledVector(I.n, W.toss * (0.4 + 0.6 * kk)); if (kk > 0.5) P.spinT = 0.9; }
         } else this.say(W.asks[i][step] > 0 ? 'A little to the left' : 'The other left', 2.2);
-      } else this.say('Never mind', 1.8);
+      } else this.say('Too late. Never mind', 2.1);
       S.claim = null; S.settle = -1; this.hands.forEach((h) => { h.out = !last && s >= 0 ? false : true; h.sent = -9; });
       S.last = [S.z, S.a]; S.i = ni; S.step = ns; S.at = at;
       if (ni >= W.asks.length) { S.T0 = t + (s < 0 ? 0.6 : W.bliss); S.Tb = S.T0 + W.hold; S.z = z; S.a = a; I.want = 0; play.keyHint(''); play.pin(0, null); return; }
@@ -257,7 +257,7 @@ export class OldWhale {
   }
   say(text, sec) { const e = this.says; e.textContent = text; e.style.setProperty('--d', `${sec}s`); e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); this.said = text; }
   popup(s, pts, at, why = '') {
-    const e = this.pops[s], c = this.game.camera; _v.copy(at).project(c); if (_v.z > 1) _v.set(0, 0.1, 0); e.style.setProperty('--c', this.play.tint(s)); e.firstChild.textContent = why ? `+${pts} ${why}` : `+${pts}`;
+    const e = this.pops[s], c = this.game.camera; _v.copy(at).project(c); if (_v.z > 1) _v.set(0, 0.1, 0); e.style.setProperty('--c', this.play.tint(s)); e.firstChild.textContent = why ? `+${pts}  ·  ${why}` : `+${pts}`;
     e.style.transform = `translate(${((clamp(_v.x, -0.8, 0.8) + 1) / 2) * innerWidth}px, ${((1 - clamp(_v.y, -0.6, 0.6)) / 2) * innerHeight}px)`; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show');
   }
   // the whole sea feels it: sand lifts off the slope

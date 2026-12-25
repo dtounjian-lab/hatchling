@@ -124,7 +124,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 
 /* HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-.hud-tl { position: absolute; top: 26px; left: 30px; max-width: 460px; }
+.hud-tl { position: absolute; top: 26px; left: 30px; max-width: min(460px, calc(50vw - 110px)); } /* (never into the compass in the middle) */
 .hud-chapter { font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
 .hud-objective { font-family: var(--display); font-size: 22px; margin-top: 6px; line-height: 1.25; color: var(--ink); text-shadow: 0 2px 18px rgba(0,0,0,0.5); transition: opacity 0.4s; }
 .hud-tr { position: absolute; top: 26px; right: 30px; text-align: right; }
@@ -211,19 +211,19 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 
 /* pause */
 #pause { background: rgba(2, 8, 12, 0.55); z-index: 40; }
-.pause-box { padding: 30px 34px; width: 420px; }
+.pause-box { padding: 26px 34px; width: 620px; max-width: calc(100vw - 32px); max-height: calc(100vh - 24px); overflow-y: auto; }
 .pause-title { font-family: var(--display); font-size: 42px; color: var(--moon); margin-bottom: 18px; }
-.pause-controls { display: grid; gap: 8px; margin-bottom: 18px; }
+.pause-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 34px; margin-bottom: 18px; } @media (max-width: 640px) { .pause-controls { grid-template-columns: 1fr; } }
 .pause-controls div { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-dim); }
 .pause-controls b { color: var(--ink); font-weight: 500; }
-.pause-opts { display: grid; gap: 12px; font-size: 13px; color: var(--ink-dim); }
+.pause-opts { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 12px 34px; font-size: 13px; color: var(--ink-dim); }
 .pause-opts label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pause-opts input[type=range] { width: 170px; accent-color: #8fe3cf; }
+.pause-opts input[type=range] { width: 140px; accent-color: #8fe3cf; }
 .pause-opts input[type=checkbox] { accent-color: #8fe3cf; }
 .opt-q { display: inline-flex; align-items: center; gap: 10px; }
 #optQualityNow { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-faint); }
 .pause-opts select {
-  width: 170px; padding: 6px 10px; border-radius: 10px; font: inherit; font-size: 13px; color: var(--ink);
+  width: 110px; padding: 6px 10px; border-radius: 10px; font: inherit; font-size: 13px; color: var(--ink);
   background: rgba(255,255,255,0.06); border: 1px solid var(--glass-edge); outline: none; cursor: pointer;
 }
 .pause-opts select option { background: #0b1d26; color: #e8f4f2; }
@@ -526,19 +526,19 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 @keyframes play-pop { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 .play-call { position: absolute; left: 50%; top: 19vh; transform: translate(-50%, 0) scale(0.9); font-family: var(--display); font-size: clamp(30px, 3.4vw, 46px); line-height: 1.1; white-space: nowrap; color: #fff; opacity: 0; transition: opacity 0.22s; pointer-events: none; text-shadow: 0 3px 26px rgba(0,14,24,0.8); }
 .play-call.show { opacity: 1; animation: play-call 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) forwards; }
-.play-call.good { color: var(--moon); } .play-call.bad { color: #ffa48f; }
+.play-call.good { color: var(--moon); } .play-call.gold { color: #ffd66b; font-size: clamp(34px, 4.2vw, 58px); } .play-call.bad { color: #ffa48f; }
 @keyframes play-call { from { transform: translate(-50%, 12px) scale(0.7); } to { transform: translate(-50%, 0) scale(1); } }
-.play-key { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); font-size: 16px; color: #fff; opacity: 0; transition: opacity 0.2s; white-space: nowrap; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
+.play-key { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); font-size: 16px; color: #fff; opacity: 0; transition: opacity 0.2s; white-space: nowrap; text-shadow: 0 0 3px rgba(0,16,24,0.9), 0 1px 9px rgba(0,16,24,0.85), 0 0 20px rgba(0,16,24,0.55); }
 .play-key.show { opacity: 1; } .play-key b { margin-left: 0; }
 body.playing .hunt, body.playing .hunt-map { display: none; } /* (the freighter's list, when a game goes past the wreck) */
 .play-pins { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .play-pin { --c: #fff; --a: 0rad; position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; }
 .play-pin i { position: absolute; left: -5px; top: -34px; width: 0; height: 0; border: 5px solid transparent; border-top: 8px solid var(--c); border-bottom: 0; }
-.play-pin span { position: absolute; left: 0; top: -54px; transform: translateX(-50%); font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--c); text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+.play-pin span { position: absolute; left: 0; top: -54px; transform: translateX(-50%); font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--c); text-shadow: 0 0 3px rgba(0,16,24,0.95), 0 1px 7px rgba(0,16,24,0.9), 0 0 16px rgba(0,16,24,0.6); }
 .play-pin.out i { left: -9px; top: -11px; border-width: 9px; border-top: 0; border-bottom: 18px solid var(--c); transform: rotate(var(--a)); }
 .play-pin.out span { top: 14px; }
-.play-end { --c: #fff; position: fixed; z-index: 14; left: 50%; top: 50%; transform: translate(-50%, -46%); display: flex; align-items: center; gap: 30px; max-width: 92vw; padding: 26px 34px; border-radius: 22px; background: rgba(5,18,26,0.66); border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity 0.35s, transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
-.play-end.show { opacity: 1; transform: translate(-50%, -50%); }
+.play-end { --c: #fff; position: fixed; z-index: 14; left: 50%; bottom: 5vh; transform: translate(-50%, 24px); display: flex; align-items: center; gap: 30px; max-width: 92vw; padding: 22px 34px; border-radius: 22px; background: rgba(5,18,26,0.86); border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity 0.35s, transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.play-end.show { opacity: 1; transform: translate(-50%, 0); } /* (low: what it is about stands in the middle of the picture) */
 .play-end.won { border-color: rgba(244,230,189,0.55); }
 .pe-print { display: none; flex: none; width: 300px; aspect-ratio: 16 / 10; border: 9px solid #fbf6e9; border-bottom-width: 30px; background: #0a2a36 center / cover; box-shadow: 0 14px 40px rgba(0,0,0,0.5); transform: rotate(-3deg); }
 .pe-print.has { display: block; }

@@ -165,7 +165,7 @@ if (part === 'all' || part === 'pair') {
   P = await ask(b); check('the panel offers it first', P.ids.join() === 'find,write,sea', P.ids.join()); await key(b, 'Enter'); await phase(b, 'run', 150000); await until(b, () => !!game.play.cur.pic, 9000);
   r = await ev(b, () => { const P = game.player, c = game.play.cur; return { far: Math.hypot(P.pos.x - c.spot.x, P.pos.z - c.spot.z), up: P.pos.y - c.sea.sand(P.pos.x, P.pos.z), pic: !!c.pic }; }); check('in the water, with the picture', r.pic && r.far > 60 && r.up > 0.5, `${Math.round(r.far)} away`);
   // warmth, by word as well as by color
-  const W = []; for (const d of [80, 50, 25, 6]) { await beside(b, d); await wait(350); W.push(await text(b, '.bc-w b')); } check('cold, warm, warmer, hot: in words', W.join() === 'Cold,Warm,Warmer,Hot', W.join());
+  const W = []; for (const d of [80, 40, 20, 6]) { await beside(b, d); await wait(350); W.push(await text(b, '.bc-w b')); } check('cold, warm, warmer, hot: in words', W.join() === 'Cold,Warm,Warmer,Hot', W.join());
   await beside(b, 25); await key(b, 'KeyE'); await wait(300); check('digging needs the sand, and a wrong hole is only a hole', await ev(b, () => game.play.cur.st !== 'open'));
   await wait(2500); const t1 = (await st(b)).sec; await over(b); check('nothing of it is left behind (looking)', await clean(b)); check('left in the middle: it is still there', await ev(b, () => !!game.home.get('bottle.b.devon')));
   await ev(b, () => game.play.propose('bottle', { m: 'find', k: 'bottle.b.devon' })); await phase(b, 'run', 40000); const t2 = (await st(b)).sec; check('and the clock goes on where it stopped', t1 > 2 && t2 >= Math.floor(t1), `${t1.toFixed(1)} then ${t2.toFixed(1)}`);

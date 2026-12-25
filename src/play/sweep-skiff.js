@@ -29,7 +29,7 @@ export class Skiff {
     parts.push(paint(new THREE.TorusGeometry(R, 0.1, 8, 60), (x, y) => (Math.floor((Math.atan2(y, x) + 3.1416) / 0.3927) % 2 ? '#ff7a22' : '#fff6df')));
     for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(0.028, 0.028, 2.4, 5); g.rotateZ(s * 0.62).translate(s * 0.7, R + 0.92, 0); parts.push(paint(g, () => '#d9cda6')); }
     parts.push(paint(new THREE.SphereGeometry(0.34, 14, 10).translate(0, R + 1.9, 0), (x, y) => (y > R + 1.9 ? '#ff7a22' : '#fff6df')));
-    this.hoop = new THREE.Mesh(mergeGeometries(parts), std({ color: 0xffffff, vertexColors: true, roughness: 0.45 }, { key: 'sweephoop', caustics: 0.3, uniforms: { uLit: (this.uLit = { value: 0.6 }) }, fragHead: 'uniform float uLit;', fragEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLit;' }));
+    this.hoop = new THREE.Mesh(mergeGeometries(parts), std({ color: 0xffffff, vertexColors: true, roughness: 0.45 }, { key: 'sweephoop', caustics: 0.3, uniforms: { uLit: (this.uLit = { value: 0.6 }) }, fragHead: 'uniform float uLit;', fragDiffuse: 'float hoopN = mix(0.42, 1.0, smoothstep(1.2, 8.0, distance(vWPos, cameraPosition))); diffuseColor.rgb *= hoopN;', fragEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLit * hoopN;' }));
     this.net = new THREE.Group(); this.net.add(this.hoop); this.g.add(this.net);
     this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#cfc39c', roughness: 1 })); this.line.frustumCulled = false; this.g.add(this.line);
     // ---- the sack, a web of cord
@@ -97,6 +97,6 @@ export class Skiff {
     this.nextK = damp(this.nextK, sign && this.ni >= 0 ? 0.9 + 0.35 * Math.sin(T * 7) : 0, 6, dt); this.next.show(this.nextK); this.sign = sign && this.ni >= 0 && (this.soon < W.sign);
   }
   // is this place inside the ring where nobody may cut?
-  calm(p) { return this.open && Math.hypot(p.x - this.mid.x, p.z - this.mid.z) < W.zone; }
+  calm(p, k = 1) { return this.open && Math.hypot(p.x - this.mid.x, p.z - this.mid.z) < W.zone * k; }
   show(v) { this.g.visible = v; if (!v) { this.zone.show(0); this.next.show(0); } }
 }
