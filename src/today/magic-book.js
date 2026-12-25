@@ -17,7 +17,7 @@ export const RARE = [
     line: 'The widest are eight meters from tip to tip. They have the largest brain of any fish, and there is reason to think they know themselves in a mirror',
     art: svg('<path d="M50 14c4 0 5-5 8-7 1 4-1 8 1 11 14 3 28 9 39 23-14-4-25-2-34 7-5 5-9 8-13 8l1 13-2-13c-5 0-9-3-14-8-9-9-20-11-34-7 11-14 25-20 39-23 2-3 0-7 1-11 3 2 4 7 8 7z"/>') },
   { id: 'whale', name: 'White whale', latin: 'Balaenoptera ricei', kicker: 'By day',
-    line: "Rice's whale lives in this Gulf and nowhere else, and there may be fifty of them. Nobody has ever written down a white one",
+    line: "Rice's whale is the Gulf's own, and there may be no more than fifty of them. This book knows of one white one",
     art: svg('<path d="M3 38c8-9 24-15 42-15 14 0 25 4 33 9 5 1 8-1 11-5 2 3 2 6 0 9 4 0 7 2 9 5-6 1-11 0-15-3-9 3-19 7-31 8-3 5-8 8-13 9 1-3 2-6 2-9-16 0-30-3-38-8z"/><path d="M62 24c1-4 4-6 7-7 0 4 0 7 1 10z"/>') },
 ];
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
