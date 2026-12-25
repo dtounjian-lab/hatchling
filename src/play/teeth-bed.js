@@ -24,7 +24,7 @@ export function layStones(N = 512) {
   const lay = (n, r0, r1, base, amp) => {
     for (let i = 0; i < n; i++) {
       const cx = r() * N, cy = r() * N, R = r0 + (r1 - r0) * r() ** 2, a = r() * TAU, el = 0.55 + 0.45 * r(), ca = Math.cos(a), sa = Math.sin(a), sq = 1.7 + r() * 1.6, w1 = r() * TAU, w2 = r() * TAU;
-      let u = r(), k = 0; while (k < STUFF.length - 1 && (u -= STUFF[k][0]) > 0) k++; const S = STUFF[k], flat = k > 3 ? 0.55 : 1, v = 0.75 + r() * 0.55, warm = (r() - 0.5) * 0.16, b = base + r() * 0.12;
+      let u = r(), k = 0; while (k < STUFF.length - 1 && (u -= STUFF[k][0]) > 0) k++; if (k > 3 && R > (k > 4 ? 7 : 11)) k = w1 > 4 ? 1 : 0; const S = STUFF[k], flat = k > 3 ? 0.9 : 1, v = 0.75 + r() * 0.55, warm = (r() - 0.5) * 0.16, b = base + r() * 0.12;
       const x0 = Math.floor(cx - R * 1.2), x1 = Math.ceil(cx + R * 1.2), y0 = Math.floor(cy - R * 1.2), y1 = Math.ceil(cy + R * 1.2);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const dx = (x - cx) / R, dy = (y - cy) / R, px = dx * ca + dy * sa, py = (dy * ca - dx * sa) / el, an = Math.atan2(py, px), rim = 1 + 0.1 * Math.sin(an * 3 + w1) + 0.06 * Math.sin(an * 5 + w2);
@@ -37,7 +37,7 @@ export function layStones(N = 512) {
   };
   // (coarse sand and shell grit at the bottom, then smaller and larger stones)
   for (let i = 0; i < N * N; i++) { const g = r(); H[i] = 0.05 + 0.08 * g; const p = g > 0.94 ? 0.4 : 0.05 + 0.13 * r(); C[i * 4] = p; C[i * 4 + 1] = p * 0.84; C[i * 4 + 2] = p * 0.66; C[i * 4 + 3] = 0.85; }
-  const f = (N / 512) ** 2; lay(9000 * f, 1.6, 4, 0.1, 0.2); lay(2300 * f, 4, 10, 0.12, 0.34); lay(330 * f, 9, 20, 0.12, 0.52); lay(34 * f, 18, 30, 0.1, 0.68);
+  const f = (N / 512) ** 2; lay(9000 * f, 1.6, 4, 0.1, 0.2); lay(2300 * f, 4, 10, 0.12, 0.34); lay(330 * f, 9, 18, 0.12, 0.5); lay(14 * f, 17, 26, 0.1, 0.62);
   // soft light under and between them
   const B = new Float32Array(N * N), T = new Float32Array(N * N), w = 5, blur = (src, dst, sx, sy) => { for (let a = 0; a < N; a++) { let s = 0; const at = (b) => { b = ((b % N) + N) % N; return sx ? a * N + b : b * N + a; }; for (let b = -w; b <= w; b++) s += src[at(b)]; for (let b = 0; b < N; b++) { dst[at(b)] = s / (2 * w + 1); s += src[at(b + w + 1)] - src[at(b - w)]; } } };
   blur(H, T, 1, 0); blur(T, B, 0, 1);
@@ -69,7 +69,7 @@ const DIFFUSE = /* glsl */ `{
   c *= mix(vec3(1.0), mix(vec3(0.42, 0.38, 0.33), vec3(1.1), smoothstep(0.02, 0.5, vRib.x)), vRib.y);
   // two tiles of the same gravel, turned and stretched against each other so that nothing is seen twice; the taller stone wins
   const mat2 R = mat2(0.788, 0.616, -0.616, 0.788);
-  vec2 ua = sp / 3.7, ub = R * sp / 6.1 + 0.37;
+  vec2 ua = sp / 2.6, ub = R * sp / 4.3 + 0.37;
   vec4 a = texture2D(uGrvA, ua), a2 = texture2D(uGrvA, ub), b = texture2D(uGrvB, ua), b2 = texture2D(uGrvB, ub);
   b.xy = b.xy * 2.0 - 1.0; b2.xy = (b2.xy * 2.0 - 1.0) * R;
   float pick = clamp((a2.a - a.a) * 5.0 + (w1 - 0.5) * 2.2 + 0.35, 0.0, 1.0);
@@ -125,7 +125,7 @@ export class ToothBed {
 
   // ---- the larger ones, as things of their own: cobbles, pieces of sea cow rib, broken shell
   stones() {
-    const r = mulberry32(417), lump = (seed, d) => { const g = new THREE.IcosahedronGeometry(1, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * noise2(x * 1.3 + seed, z * 1.3 + y) + 0.2 * noise2(y * 2.6 + seed, x * 2.6 - z); p.setXYZ(i, x * k, y * k * 0.46, z * k * 0.78); } g.deleteAttribute('uv'); g.computeVertexNormals(); return this.smooth(g); };
+    const r = mulberry32(417), lump = (seed, d) => { const g = new THREE.IcosahedronGeometry(1, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * noise2(x * 1.3 + seed, z * 1.3 + y) + 0.2 * noise2(y * 2.6 + seed, x * 2.6 - z); p.setXYZ(i, x * k, y * k * 0.56, z * k * 0.78); } g.deleteAttribute('uv'); g.computeVertexNormals(); return this.smooth(g); };
     const bone = () => { const g = new THREE.CylinderGeometry(0.24, 0.2, 2, 8, 5), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i), z = p.getZ(i); p.setXYZ(i, y, z * 1.25 + 0.05 * Math.sin(y * 7), x + 0.16 * y * y); } g.deleteAttribute('uv'); return this.smooth(g); };
     const chip = () => { const g = new THREE.SphereGeometry(1, 7, 3, 0, 1.9, 0.25, 0.75), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 0.7 - 0.5); g.deleteAttribute('uv'); g.computeVertexNormals(); return g; };
     const mat = std({ color: 0xffffff, roughness: 0.92, metalness: 0 }, { key: 'teethStone', caustics: 0.8, fragDiffuse: `{ float a = vnoise(vObj.xz * 5.0 + vObj.y * 3.0), b = vnoise(vObj.xz * 19.0 - vObj.y * 11.0); diffuseColor.rgb *= 0.55 + 0.7 * a + 0.55 * b; float dust = smoothstep(0.55, 0.95, normalize(vWNrm).y) * smoothstep(0.4, 0.75, vnoise(vWPos.xz * 7.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.27), dust * 0.3); }` });
@@ -139,7 +139,7 @@ export class ToothBed {
       m.count = i; m.computeBoundingSphere(); this.group.add(m); return m;
     };
     const dark = [0x17171a, 0x1d1a18, 0x2a2119, 0x33302d, 0x231c17, 0x121215], pale = [0x6d5c46, 0x5a4a37, 0x3d342b, 0x84735a];
-    many('cobbles', lump(3, 1), 300, [0.05, 0.2], -0.04, (c, r) => c.set(r() < 0.86 ? dark[Math.floor(r() * 6)] : pale[Math.floor(r() * 4)]), 0.42);
+    many('cobbles', lump(3, 1), 300, [0.04, 0.15], 0.0, (c, r) => c.set(r() < 0.86 ? dark[Math.floor(r() * 6)] : pale[Math.floor(r() * 4)]), 0.42);
     many('bones', bone(), 46, [0.1, 0.24], 0.03, (c, r) => c.set([0x2b231c, 0x4a3b2b, 0x1d1b1a, 0x6a5842][Math.floor(r() * 4)]), 0.4);
     many('shell', chip(), 90, [0.08, 0.2], 0.05, (c, r) => c.set([0xd8cdb8, 0xc7b496, 0xe4ddcf, 0xb79a7c][Math.floor(r() * 4)]).multiplyScalar(0.8), 0.7);
   }

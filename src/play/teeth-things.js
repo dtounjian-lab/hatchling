@@ -64,7 +64,7 @@ export class Silt {
         void main(){ float a = aHow.y * 6.28 + aHow.z, c = cos(a), n = sin(a); vec2 q = mat2(c, n, -n, c) * position.xy; vUv = (position.xy + 0.5) * 0.5 + 0.5 * floor(vec2(mod(aHow.y * 97.0, 2.0), mod(aHow.y * 53.0, 2.0)));
           vec4 mvPosition = viewMatrix * vec4(aAt.xyz, 1.0); mvPosition.xy += q * aAt.w; float d = -mvPosition.z;
           // (never a curtain across the lens: what comes too near is let through)
-          vK = vec3(aHow.x * smoothstep(1.2, 4.5, d), 0.5 + 0.5 * q.y, aHow.y); vD = max(0.0, -aAt.y); gl_Position = projectionMatrix * mvPosition;
+          vK = vec3(aHow.x * smoothstep(1.1, 3.9, d), 0.5 + 0.5 * q.y, aHow.y); vD = max(0.0, -aAt.y); gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
       fragmentShader: `uniform sampler2D uPuff; uniform vec3 uSunColor; uniform float uSunEnter; uniform vec3 uAmb; varying vec2 vUv; varying vec3 vK; varying float vD;
@@ -74,7 +74,7 @@ export class Silt {
           gl_FragColor = vec4(c, a);
           #include <fog_fragment>
           // (whoever digs gives it away to the whole bed: the haze takes only half of it)
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, c, 0.5);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, c, 0.62);
         }`,
     })); this.mesh.name = 'teeth:silt'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false; scene.add(this.mesh);
   }
@@ -89,7 +89,7 @@ export class Silt {
   }
   one(x, y, z, vx, vy, vz, life, s0, s1, a) { const q = this.p[this.cur]; this.cur = (this.cur + 1) % this.n; q.on = true; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz; q.age = 0; q.life = life; q.s0 = s0; q.s1 = s1; q.a = a; q.seed = Math.random(); }
   // whoever digs, seat s: a column that grows out of the hole
-  smoke(s, x, y, z, dt) { this.owed[s] += dt * 10; while (this.owed[s] >= 1) { this.owed[s]--; const a = Math.random() * TAU, d = Math.random() * 0.5; this.one(x + Math.cos(a) * d, y + 0.15, z + Math.sin(a) * d, Math.cos(a) * 0.4, 1.9 + Math.random() * 2.3, Math.sin(a) * 0.4, 4.8 + Math.random() * 2, 0.7, 2.7 + Math.random() * 1.5, 0.72); } }
+  smoke(s, x, y, z, dt) { this.owed[s] += dt * 10; while (this.owed[s] >= 1) { this.owed[s]--; const a = Math.random() * TAU, d = Math.random() * 0.5; this.one(x + Math.cos(a) * d, y + 0.15, z + Math.sin(a) * d, Math.cos(a) * 0.4, 1.9 + Math.random() * 2.3, Math.sin(a) * 0.4, 4.8 + Math.random() * 2, 0.7, 2.7 + Math.random() * 1.5, 0.82); } }
   // one cloud at once
   puff(x, y, z, n = 8, k = 1) { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + Math.random(), v = (0.8 + Math.random() * 1.4) * k; this.one(x, y + 0.2, z, Math.cos(a) * v, 0.5 + Math.random() * 1.3 * k, Math.sin(a) * v, 1.7 + Math.random() * 1.3, 0.5 * k, 2.1 * k, 0.55); } }
   update(dt) {

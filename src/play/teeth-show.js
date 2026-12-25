@@ -73,7 +73,7 @@ export class ToothShow {
       _e.set(lerp(1.05, 0, lay), ang + (1 - lay) * 0.0, 0, 'XYZ'); _q.setFromEuler(_e); let y = lerp(y0, TH + 0.055 * L, lay), z = lerp(0.1, -0.1, lay);
       if (!i && this.list.length > 1 && this.hop > -5) { const h = e - this.hop, T = this.hopT; if (h < T) { const a = h / T; y += 4 * a * (1 - a) * this.hopH; _q.multiply(new THREE.Quaternion().setFromEuler(_e.set(a * TAU, 0, a * 0.5))); } }
       if (fall >= 1 && !o.landed) { o.landed = true; tag.classList.add('on'); this.jolt = clamp(o.inch / 3, 0.15, 1.6); sound('land', o.inch, this.world(o.x, 0.2)); if (i) { this.hop = e; this.hopH = clamp(o.inch * 0.16, 0.12, 0.8); this.hopT = 0.28 + this.hopH * 0.42; } }
-      const grow = smoothstep(0, 0.18, u); _m.compose(_p.set(o.x, y, z), _q, _s.setScalar(Math.max(0.01, L * grow))); _m.premultiply(this.group.matrixWorld); this.pool.put(o.k, _m, o.tint, 0.25, 1.15);
+      const grow = smoothstep(0, 0.18, u); _m.compose(_p.set(o.x, y, z), _q, _s.setScalar(Math.max(0.01, L * grow))); _m.premultiply(this.group.matrixWorld); this.pool.put(o.k, _m, o.tint, 0.1, 1.55);
     });
     if (G.rig.override !== C) { G.rig.override = C; G.rig.blend = 1; G.rig.pos.copy(C.pos); G.rig.look.copy(C.look); G.rig.fov = C.fov; G.rig.roll = 0; } G.rig.blend = 1;
     this.list.forEach((o, i) => { const v = this.world(o.x, TH, 0.26 + 0.14 * o.inch * INCH).project(G.camera); this.tags[i].style.transform = `translate(${(((v.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - v.y) / 2) * innerHeight).toFixed(1)}px) translate(-50%, 0)`; });

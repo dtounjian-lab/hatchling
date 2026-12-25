@@ -381,7 +381,7 @@ export const TEETH = {
   aim: [0.42, 0.95], bend: [0.55, 3], // how far off her nose the other may be for the key to light up, and how briskly the dash bends there (sideways, up and down)
   wake: 1.03, wakeFar: 13, // whoever is chasing is carried along a little: how much faster, and from how far. At 1.1 nobody gets away, at 1 the one in front mostly does
   push: 6, spin: 0.9, // how hard the two fly apart, and how long they turn
-  look: 2, lens: [2.7, 0.5, 1.5], linger: 0.75, // seconds a look lasts
+  look: 2, lens: [3.2, 0.2, 1.75], linger: 0.75, // seconds a look lasts
   // ---- alone: the ray
   ray: { first: 2, stun: 1, lift: 1.1, after: 0.45 }, // it lies under one of the good ones, from the so many-th on. seconds she tumbles, how fast it goes, and how long after the digging began
   // ---- the end
