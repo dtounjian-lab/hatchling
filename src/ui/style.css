@@ -422,6 +422,11 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .today-go { width: 100%; padding: 12px 18px; border: 0; border-radius: 12px; cursor: pointer; font-family: var(--ui); font-size: 14.5px; font-weight: 500; letter-spacing: 0.08em; color: #062019; background: linear-gradient(135deg, #f4e6bd, #b9f3e3 60%, #8fe3cf); box-shadow: 0 8px 26px rgba(244,230,189,0.2); transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s; }
 .today-go:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(244,230,189,0.34); }
 .today-go.wait { opacity: 0.72; cursor: progress; transform: none; }
+.today-gos { display: flex; gap: 8px; } .today-gos .today-go { flex: 1 1 0; width: auto; padding: 12px 10px; }
+.today-night { flex: 0 0 142px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 0 10px; border-radius: 12px; cursor: pointer; font-family: var(--ui); font-size: 14.5px; font-weight: 500; letter-spacing: 0.02em; color: #dfe8ff; background: linear-gradient(160deg, rgba(38,48,98,0.75), rgba(10,16,44,0.75)); border: 1px solid rgba(190,205,255,0.32); transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; }
+.today-night:hover { transform: translateY(-2px); border-color: rgba(214,224,255,0.7); box-shadow: 0 12px 34px rgba(90,110,220,0.32); }
+.today-night svg { width: 21px; height: 21px; } .today-night .dark { fill: rgba(200,212,255,0.16); } .today-night .lit { fill: #f6f0dc; }
+.sky-now { color: inherit; text-decoration: none; } .sky-now:hover { color: var(--moon); }
 .today-foot { margin-top: 9px; text-align: center; font-size: 12px; line-height: 1.4; letter-spacing: 0.02em; color: var(--ink-dim); }
 .together-row { display: flex; gap: 8px; }
 .together-row .together { flex: 1 1 0; width: auto; padding-left: 8px; padding-right: 8px; }

@@ -143,8 +143,9 @@ export class Album {
     const G = this.game;
     let who = null;
     try { who = this.guide.nearestInFrame(G.camera); } catch (e) { /* a caption without an animal */ }
+    const T = G.today, sea = T && T.inOuting && !(T.play && T.play.on) ? T.florida.stamp() : '';
     const title = G.chapter && G.chapter.constructor.meta ? G.chapter.constructor.meta.title : '';
-    const caption = [title, timeOfDay(G), who && who.name].filter(Boolean).join(' · ');
+    const caption = [sea || title, sea ? '' : timeOfDay(G), who && who.name].filter(Boolean).join(' · ');
     return this.scrap.keep(canvas, caption).then((p) => { if (p) { this.guide.addPhoto(); this.changed(); } return p; });
   }
 
