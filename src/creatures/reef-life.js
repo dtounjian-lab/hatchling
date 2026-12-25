@@ -299,7 +299,50 @@ function lurkers(F, s) {
   };
 }
 
-export const BRAINS = { browse, sentinel, clean, parade, lurkers };
+// ---------------------------------------------------------------- the cloud in the arch
+// Grunts and porkfish going slowly round and round in the opening, some of them out of either mouth and back in. She swims
+// at it: those before her slide aside to the rock, a tunnel of fish just wide enough for her, and it closes behind her.
+// o.mill: { x: how wide, z: how far out of the mouths, y0, y1, turn: seconds for a round }
+function mill(F, s) {
+  const o0 = s.opts.mill, C = s.center, f = s.f, r = s.rnd, at = [];
+  for (let i = 0; i < s.n; i++) at.push({ a: r() * TAU, k: 0.35 + 0.65 * Math.sqrt(r()), y: lerp(o0.y0, o0.y1, r()), w: 0.85 + 0.3 * r(), ox: 0, oy: 0 });
+  s.life = { wall: true };
+  return (dt, time) => {
+    const ts = F.game && F.game.players ? F.game.players : [];
+    for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {
+      const c = at[i], seed = f[o + SEED];
+      c.a += (dt * TAU / o0.turn) * c.w;
+      let x = C.x + Math.cos(c.a) * o0.x * c.k, z = C.z + Math.sin(c.a) * o0.z * c.k, y = c.y + 0.16 * Math.sin(time * 0.6 + seed * 20);
+      const hx = -Math.sin(c.a) * o0.x, hz = Math.cos(c.a) * o0.z, hl = Math.hypot(hx, hz) || 1;
+      // aside: across the line she swims, never along it
+      let wx = 0, wy = 0, near = 0;
+      for (const p of ts) {
+        if (!p || !p.pos || p.visible === false) continue;
+        const dz = z - p.pos.z, R = 1.25 + (p.size || 1) * 0.85, k = (1 - smoothstep(2.2 + R, 6 + R, Math.abs(dz)));
+        if (k <= 0) continue;
+        const dx = x - p.pos.x, dy = y - p.pos.y, l = Math.hypot(dx, dy) || 0.1, push = Math.max(0, R - l * 0.45) * k;
+        wx += ((dx || 0.1) / l) * push; wy += (dy / l) * push * 0.7; near = Math.max(near, k * Math.max(0, 1 - l / (R + 1)));
+      }
+      const q = Math.min(1, dt * 3.2); c.ox += (wx - c.ox) * q; c.oy += (wy - c.oy) * q;
+      x += c.ox; y = Math.max(o0.y0 - 0.5, Math.min(o0.y1 + 0.5, y + c.oy));
+      // (the rock on either side is as far as they can give way: the rest goes up or down)
+      const half = o0.half * Math.sqrt(Math.max(0.1, 1 - ((y - o0.y0) / (o0.top - o0.y0)) ** 2)), over = Math.abs(x - C.x) - half;
+      if (over > 0 && Math.abs(z - C.z) < 3.4) x -= Math.sign(x - C.x) * over;
+      const v = (TAU / o0.turn) * c.w * c.k * hl, kx = x - f[o], ky = y - f[o + 1], kz = z - f[o + 2], l = Math.hypot(kx, ky, kz);
+      if (l > 3.5 * s.bl + 0.8) go(f, o, x, y, z, Math.max(v * 2.2, s.cruise * 1.6), s.bl);
+      else {
+        const dx = hx / hl + kx * 0.5, dz = hz / hl + kz * 0.5, dy = ky * 0.35, dl = Math.hypot(dx, dy, dz) || 1;
+        f[o + D] = dx / dl; f[o + D + 1] = dy / dl; f[o + D + 2] = dz / dl; f[o + DS] = v * 0.9;
+        const g = 1.1 + 2.6 * near; f[o + DR] = kx * g; f[o + DR + 1] = ky * g; f[o + DR + 2] = kz * g;
+      }
+      f[o + FEAR] = Math.max(f[o + FEAR], near * 0.4);
+      f[o + FLOOR] = -1e9;
+    }
+    finish(s);
+  };
+}
+
+export const BRAINS = { browse, sentinel, clean, parade, lurkers, mill };
 
 // ---------------------------------------------------------------- who lives at the five places
 export function populateReefLife(F) {
@@ -314,9 +357,9 @@ export function populateReefLife(F) {
   // tarpon: a string of them past her in the shallows, on the reef and over the weed; as many on every machine
   F.addSchool({ kind: 'tarpon', count: low ? 6 : 9, center: V(0, -400, 0), radius: 4, behaviour: 'parade', scale: 1.3, pass: { zone: [-430, -58], first: 9, every: [75, 120], near: 6.4 } });
   // the goliath: at the mouth of the arch, with the young porkfish that keep him clean
-  const gy = W.floor + 2.6, goliath = F.addSchool({ kind: 'goliath_grouper', count: 1, center: V(W.x - 0.5, gy, W.z + 9.5), radius: 0.2, behaviour: 'sentinel', scale: 1.3, face: 0.5,
-    way: [[W.x - 7, gy + 0.6, W.z + 14], [W.x - 15, gy + 0.8, W.z + 7], [W.x - 17, gy + 0.8, W.z - 4], [W.x - 12, gy + 0.8, W.z - 13], [W.x - 2, gy + 0.3, W.z - 14], [W.x, gy, W.z - 6], [W.x, gy, W.z + 2], [W.x - 0.5, gy, W.z + 8]] });
-  F.addSchool({ kind: 'porkfish', count: low ? 3 : 6, center: V(W.x - 0.5, gy, W.z + 9.5), radius: 1.6, behaviour: 'clean', scale: 0.5, host: goliath });
+  const gy = W.floor + 2.6, goliath = F.addSchool({ kind: 'goliath_grouper', count: 1, center: V(W.x + 6.8, gy + 0.6, W.z + 8), radius: 0.2, behaviour: 'sentinel', scale: 1.3, face: -0.5,
+    way: [[W.x + 13, gy + 0.6, W.z + 11], [W.x + 17, gy + 0.8, W.z + 4], [W.x + 17, gy + 0.8, W.z - 5], [W.x + 11, gy + 0.8, W.z - 13], [W.x + 2, gy + 0.3, W.z - 14], [W.x, gy, W.z - 6], [W.x, gy, W.z + 2], [W.x + 3, gy + 0.4, W.z + 9]] });
+  F.addSchool({ kind: 'porkfish', count: low ? 3 : 6, center: V(W.x + 6.8, gy + 0.6, W.z + 8), radius: 1.6, behaviour: 'clean', scale: 0.5, host: goliath });
 
   // ---- the bright ones: two by two or alone, at every place that makes her stop and here and there on the way between
   const home = (kind, n, x, z, life, scale = 1.3) => F.addSchool({ kind, count: n, center: V(x, top(x, z) + 0.8, z), radius: 0.8, behaviour: 'browse', scale, life });
@@ -340,18 +383,18 @@ export function populateReefLife(F) {
     home('blue_angelfish', 2, R.glow.x - 7, R.glow.z - 4, BLUE);
   }
   // the arch: full
-  const inside = (kind, n, radius, d0, d1, extra) => F.addSchool({ kind, count: Math.max(4, Math.round(n * Dn)), center: V(W.x, W.floor + (d0 + d1) / 2, W.z), radius, under: true, depth: [W.floor + d0, W.floor + d1], ...extra });
-  inside('porkfish', 14, 2.6, 0.9, 2.8, { behaviour: 'hover', scale: 1.3, face: 0 });
-  inside('french_grunt', 56, 3.6, 1.6, 4.3, { behaviour: 'hover', scale: 1.3, face: Math.PI });
+  const inside = (kind, n, d0, d1, m) => F.addSchool({ kind, count: Math.max(8, Math.round(n * Dn)), center: V(W.x, W.floor + (d0 + d1) / 2, W.z), radius: 3, under: true, depth: [W.floor + d0, W.floor + d1], behaviour: 'mill', scale: 1.4, mill: { y0: W.floor + d0, y1: W.floor + d1, half: W.half - 0.5, top: W.top - 0.6, ...m } });
+  inside('french_grunt', 90, 0.6, 4.3, { x: 4.1, z: 4.4, turn: 26 });
+  inside('porkfish', 22, 0.9, 3.4, { x: 3.0, z: 5.6, turn: -34 });
   F.addSchool({ kind: 'sergeant_major', count: Math.max(6, Math.round(26 * Dn)), center: V(W.x, W.top + 1.6, W.z), radius: 5, depth: [W.top + 0.5, W.top + 3], behaviour: 'hover', scale: 1.4 });
-  home('queen_triggerfish', 1, W.x + 8, W.z + 5, QUEEN);
+  home('queen_triggerfish', 1, W.x + 8, W.z - 9, QUEEN);
   home('spotfin_butterflyfish', 2, W.x - 8, W.z + 5, SPOT, 1.6);
   home('hogfish', 2, W.x - 5, W.z + 13, HOG);
   home('scrawled_cowfish', 1, W.x + 4, W.z - 11, COW);
   // on the way between, one or two at a time (z of the low gardens)
   const KIND = [['hogfish', 1, HOG], ['spotfin_butterflyfish', 2, SPOT], ['queen_triggerfish', 1, QUEEN], ['blue_angelfish', 2, BLUE], ['scrawled_cowfish', 1, COW], ['rock_beauty', 1, ROCK]];
   let k = 0;
-  for (const z of [-143, -196, -219, -240, -298, -322, -348, -376, -402]) { const [kind, n, life] = KIND[k++ % KIND.length], x = 4 + r() * 20; if (low && k % 2) continue; home(kind, n, x, z, life, n === 2 && kind !== 'blue_angelfish' ? 1.6 : 1.3); }
+  for (const z of [-143, -196, -219, -240, -298, -322, -348, -376, -402]) { const [kind, n, life] = KIND[k++ % KIND.length], x = 3 + (k % 2 ? 1 : -1) * (4 + r() * 4); if (low && k % 2) continue; home(kind, n, x, z, life, n === 2 && kind !== 'blue_angelfish' ? 1.6 : 1.3); }
   // the sponge wall in the Gulf: they pick along its side, and swallow a crowd of silver before it
   if (R.wall && R.wall.face) {
     const on = (kind, n, a, y, life, scale) => { const spots = []; for (let i = 0; i < 6; i++) spots.push(R.wall.face(a + (r() - 0.5) * 0.5, y + (r() - 0.5) * 5)); F.addSchool({ kind, count: n, center: V(spots[0][0] + spots[0][3] * 2, y, spots[0][2] + spots[0][4] * 2), radius: 0.8, behaviour: 'browse', scale, life: { ...life, spots } }); };

@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { groundHeight, siteMask, TRENCH, WRECK_SITE } from './terrain.js';
 import { U } from '../core/shared.js';
 import { mulberry32, fbm2, noise2, ridged2, smoothstep, clamp, lerp } from '../core/util.js';
+import { FANS } from './reef-fans.js';
+import { FRY, fryGeometry, fryMaterial } from './reef-fry.js';
 import { placeRocks, placeLife, REPLACED, LANE, fansAt } from './reef-places.js';
 import { M, REEF_U, loadReefKit, lodOf, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
 
@@ -176,14 +178,14 @@ function makeSurface(terrain) {
 // of green water. The places
 // (reef-places.js) carry the strong colors.
 const PAL = {
-  fan: ['#c8a8d8', '#b49ad0', '#d8bc88', '#c49ab0'].map(lin),
+  fan: ['#e0707e', '#e8b04a', '#b83a48', '#b494d0', '#d86aa0', '#ecd8a8'].map(lin),
   whipA: ['#e0c49a', '#c9a27a', '#d6b070', '#b8a0aa', '#dccb9c'].map(lin),
-  whipB: ['#d6c8e4', '#bcb0c4', '#e1caae', '#c7b8a8'].map(lin),
+  whipB: ['#dcc8e4', '#e08ab0', '#ecc890', '#d8a878'].map(lin),
   plume: ['#f0e0e8', '#fae6c2', '#e0d6d8', '#e6e2c8'].map(lin),
   barrel: ['#d0a48c', '#b89078', '#c49a86', '#a8887e'].map(lin),
   tube: ['#e6cc70', '#d0b45c', '#e0c884', '#d8a850'].map(lin),
-  vase: ['#d4d8e8', '#e4b8d4', '#c8d8dc', '#dccce0'].map(lin),
-  rope: ['#e09a84', '#cc8a78', '#dca070', '#b896b8'].map(lin),
+  vase: ['#e8809c', '#f0a060', '#a8cce0', '#ccdc80'].map(lin),
+  rope: ['#e88060', '#dc5a50', '#e8984c', '#d07aa4'].map(lin),
   encr: ['#e09850', '#cc7c48', '#d4a050', '#b8606a'].map(lin),
   anem: ['#d6c2b0', '#c9b0a6', '#bfb49a'].map(lin),
   worm: ['#e0c9a0', '#d0a890', '#c2b6c8', '#d8d0b0'].map(lin),
@@ -268,7 +270,7 @@ export function createReef(scene) {
     solids: [], // { x, y, z, r, tag }: the big rock as spheres, for whoever keeps the turtle out of it
     places: {}, // named spots: { x, y, z }
     ready: false,
-    camera: null, turtles: null,
+    camera: null, turtles: null, dim: 0,
     // what the reef is drawing right now (shadow passes not counted)
     stats() {
       let calls = 0, tris = 0, inst = 0;
@@ -281,7 +283,7 @@ export function createReef(scene) {
       if (!reef.ready) return;
       grid.update(camPos, reef.camera, Math.min(range, 130));
       near.update(camPos, reef.camera, Math.min(range, 36));
-      const fog = group.parent && group.parent.fog, clear = fog && fog.density ? Math.max(50, 2 / fog.density) : 1e9;
+      const fog = group.parent && group.parent.fog, clear = fog && fog.density ? Math.max(50, 1.75 / fog.density) : 1e9;
       for (const s of streams) s.update(range, clear);
       const T = REEF_U.uTurtle.value, ps = reef.turtles;
       for (let i = 0; i < 2; i++) {
@@ -290,6 +292,7 @@ export function createReef(scene) {
       }
       const far = Math.min(range, 100);
       for (const k of skins) k.mesh.visible = Math.hypot(Math.max(0, k.x0 - camPos.x, camPos.x - k.x1), Math.max(0, k.z0 - camPos.z, camPos.z - k.z1)) < far;
+      REEF_U.uTrue.value = (0.06 + 0.94 * U.uDay.value) * (1 - 0.8 * reef.dim) * (1 - 0.75 * smoothstep(-26, -60, camPos.y));
       if (carpet) carpet.visible = camPos.z > -210 && camPos.z < 140;
     },
     // The hollow on the way home: the last light goes there as she comes near, and what lives in it begins to glow.
@@ -299,6 +302,7 @@ export function createReef(scene) {
       if (!P) return 0;
       const near = evening ? 1 - smoothstep(15, 50, Math.hypot(camPos.x - P.x, camPos.z - P.z)) : 0;
       G.set(P.x, P.z, P.r, Math.max(near, 1 - smoothstep(0.1, 0.55, U.uDay.value)));
+      reef.dim = near;
       return near * 0.62;
     },
     // tier: a quality tier (see quality.js); seed: the world seed; ctx: { terrain, camera, players, renderer }
@@ -352,6 +356,8 @@ export function createReef(scene) {
     // (thin, plain things that stand about in crowds: a picture does for them from a few lengths on)
     const THIN = new Set(['sea_whip_a', 'sea_whip_b', 'algae_sand']);
     const putTwin = (kind, x, y, z, yaw, sx, sy, sz, tint, fade, nrm, sat = 0, near = 0) => {
+      // (the kit's fan is only its name here: two kinds grow, told apart by where they stand, and at a hundred triangles they stay models)
+      if (kind === 'sea_fan_purple') { kind = FANS[Math.abs(Math.floor(x * 7.3) + Math.floor(z * 5.1)) % 2]; near = 0; }
       const bb = !ghost && (!near || THIN.has(kind)) && kit.geo[kind] && (kit.geo[kind].boundingBox || (kit.geo[kind].computeBoundingBox(), kit.geo[kind].boundingBox));
       if (bb && bb.max.y * sy > 0.45) { const key = Math.floor(x / 3) * 4096 + Math.floor(z / 3), c = grown.get(key) || (grown.set(key, []), grown.get(key)); c.push(x, z, Math.max(bb.max.x * sx, bb.max.z * sz) * 0.75); }
       put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? LOD * (near ? 0.5 : 1) + 3 : fade, 0, 0, nrm);
@@ -360,8 +366,9 @@ export function createReef(scene) {
     };
 
     // ------------------------------------------------------------ rock
-    const SKIRT = [0.9, 1.5];
-    const slabs = [slabGeo(seed + 11, { skirt: SKIRT[0] }), slabGeo(seed + 37, { round: true, b: 0.85, pw: 2.1, skirt: SKIRT[1] })];
+    const SKIRT = [0.9, 1.5, 1.6];
+    const slabs = [slabGeo(seed + 11, { skirt: SKIRT[0] }), slabGeo(seed + 37, { round: true, b: 0.85, pw: 2.1, skirt: SKIRT[1] }),
+      slabGeo(seed + 71, { round: true, b: 0.85, pw: 2.0, skirt: SKIRT[2], n: 22 })]; // (the last: the low islands along her way, many and small)
     const slabTop = slabs.map((g) => bakeTop(g, 44));
     const arch = archGeo(seed + 51), archTop = bakeTop(arch, 56);
     slabs.forEach((g, i) => stream('slab' + i, g, kit.mat.rock, { range: 130, pick: true }));
@@ -405,6 +412,7 @@ export function createReef(scene) {
 
     const TINT = {
       reef: (r) => shade([1.0, 0.96, 0.87], 0.84 + 0.24 * r()),
+      way: (r) => { const q = shade([1.02, 0.96, 0.86], 0.9 + 0.24 * r()); q[1] += 8; return q; }, // (+ 4 a quarter: crusted over)
       kelp: (r) => shade([0.8, 0.82, 0.74], 0.85 + 0.25 * r()),
       kelpDark: (r) => { const k = 0.85 + 0.25 * r(); return [2 + 2.6 * k, 2.6 * k, 2.4 * k]; }, // r + 2: the dark offshore stone
       trench: (r) => shade([0.7, 0.7, 0.64], 0.85 + 0.25 * r()),
@@ -577,7 +585,7 @@ export function createReef(scene) {
       const rW = mulberry32(seed * 13 + 77);
       const WAY = [[-13, -98], [21, -104], [-22, -126], [17, -140], [-9, -158], [27, -168], [-41, -170], [25, -200], [-47, -208], [31, -232] /* (clear of the garden at -12, -200) */, [4, -238], [-14, -262], [20, -272], [-30, -296], [3, -306], [-9, -338], [24, -342], [6, -372], [34, -388], [-6, -400]];
       WAY.forEach(([x, z], i) => {
-        const o = { x, z, mix: ['mixed', 'fans', 'sponges', 'plumes', 'whips'][i % 5], corals: CORAL_SETS[i % CORAL_SETS.length].slice(), horn: i % 2 ? 'coral_elkhorn' : 'coral_staghorn' };
+        const o = { x, z, mix: ['mixed', 'fans', 'sponges', 'plumes', 'whips'][i % 5], corals: CORAL_SETS[i % CORAL_SETS.length].slice(), horn: i % 2 ? 'coral_elkhorn' : 'coral_staghorn', tint: 'way' };
         ghost = REPLACED.some(([a, b]) => a === x && b === z);
         const at0 = forms.length;
         if (i % 4 === 3) ledge(rW, { ...o, head: rW() * 3.1, n: 3, L: [4.5, 7], D: [4, 6], H: [1.1, 1.9], gap: 0.3, dens: 1.5 });
@@ -762,6 +770,8 @@ export function createReef(scene) {
       if (kit.card[name]) twin(name, kit.geo[name], kit.mat.soft, sp.fade * rangeK);
       else stream(name, kit.geo[name], kit.mat.soft, { range: sp.fade * rangeK });
     }
+    for (const name of FANS) twin(name, kit.geo[name], kit.mat[name], 80 * rangeK);
+    stream('fry', fryGeometry(seed), fryMaterial(), { range: 44 * rangeK });
     for (const name of Object.keys(CORAL)) twin(name, kit.geo[name], kit.mat[name], 76 * rangeK);
     for (const name of ['seagrass_turtle_a', 'seagrass_turtle_b', 'seagrass_manatee']) twin(name, kit.geo[name], kit.mat.greens, 54 * rangeK, 1);
     for (const name of ['algae_rock', 'algae_sand']) stream(name, kit.geo[name], kit.mat.greens, { range: 22 * rangeK });

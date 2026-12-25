@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
+import { FANS, makeFans } from './reef-fans.js';
 
 export const M = 2.1; // world units per real meter for sea life (the adult turtle is about 2 units long)
 
@@ -21,6 +22,8 @@ export const REEF_U = {
   uSurge: { value: new THREE.Vector4(0.97, 0.24, 7.0, 1.0) },
   // the hollow that glows when the light goes: x, z, how wide, how strongly (0 by day)
   uGlow: { value: new THREE.Vector4(0, 1e4, 15, 0) },
+  // how much of the color that the water swallowed is given back to what is near her (see REEF_TRUE)
+  uTrue: { value: 1 },
 };
 
 // ---------------------------------------------------------------- shader pieces
@@ -73,7 +76,7 @@ const VERT_BODY = /* glsl */ `
     vLayer = 0.0;
     vSat = reefSat(floor(rc / 2.0));
     if (mod(rc, 2.0) > 0.5) lodD *= 0.5;
-    vCls = step(8.5, sid) + step(17.5, sid);
+    vCls = step(10.5, sid) + step(19.5, sid);
     #endif
     // far things shrink into the rock before their cell stops being drawn, so nothing pops
     float keep = 1.0 - smoothstep(fd * 0.8, fd, dCam);
@@ -153,7 +156,7 @@ const VERT_NORMAL_FIX = /* glsl */ `
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vTint; varying float vLayer; varying float vCut; varying float vSat;
-uniform vec4 uGlow;
+uniform vec4 uGlow; uniform float uTrue;
 // living color that gives back its own light: every colony breathes a little, each in its own time
 vec3 reefGlow(vec3 c, vec3 p){
   if (uGlow.w < 0.003) return vec3(0.0);
@@ -175,6 +178,15 @@ void reefLens(float reach){
   if (vCut > ign || (cdn < reach && ign > (cdn - 0.25 * reach) / (0.75 * reach))) discard;
 }
 `;
+
+// Water takes red first: at eight meters rose is violet and orange is mud, and a reef painted in seven colors comes out in
+// two. A diver sees them again in the beam of a lamp, and the eye that has been down a while makes up the rest. So what
+// is near her gets its reds back, less and less with distance, and the haze keeps what is far.
+const REEF_TRUE = /* glsl */ `
+  {
+    float tD = distance(cameraPosition, vWPos);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(0.52, 0.18, 0.15) * exp(min(tD, 16.0) * uFogExt.rgb * 0.75) * uTrue * (1.0 - smoothstep(9.0, 34.0, tD)) * (0.62 + 0.38 * normalize(vWNrm).y);
+  }`;
 
 // Cutouts (sea fan lattice, plume feathers, blades) thin out and sparkle under a plain alpha test once
 // their holes shrink below a pixel. Near, the test is the usual one; far, the averaged alpha becomes
@@ -211,12 +223,12 @@ const defs = (tier, extra) => Object.assign(tier.id === 'low' ? {} : { REEF_RETR
 export const lodOf = (tier) => (tier.id === 'high' ? 13 : tier.id === 'medium' ? 11 : 9);
 
 // Sponges, whips, fans, plumes, worms, anemones and sea squirts: one material for the whole soft atlas.
-export function softMaterial(src, tier) {
+export function softMaterial(src, tier, size = 2048) {
   const low = tier.id === 'low';
   return std({ ...kitMaps(src, tier), side: THREE.DoubleSide }, {
     key: 'reef_soft', caustics: 0.75, rim: 0.0, translucency: low ? 0 : 0.28,
     defines: defs(tier, { REEF_KIT: 1 }),
-    uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uTexSize: { value: 2048 }, uMute: { value: 0.46 } },
+    uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uTexSize: { value: size }, uMute: { value: 0.46 } },
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
     fragDiffuse: /* glsl */ `
@@ -230,7 +242,8 @@ export function softMaterial(src, tier) {
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, 0.07, vObj.y);
       }`,
     // the azure vase is the one thing down here that fluoresces, and only faintly
-    fragEmissive: 'totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay) + reefGlow(diffuseColor.rgb, vWPos) * (0.35 + 0.65 * vKit.x);',
+    // (only where its own blue was left to it: a rose or an orange vase glowed blue as well)
+    fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay) * smoothstep(1.4, 1.9, vSat) + reefGlow(diffuseColor.rgb, vWPos) * (0.35 + 0.65 * vKit.x);`,
   });
 }
 
@@ -302,7 +315,7 @@ export function coralMaterial(src, tier) {
         diffuseColor.rgb = mix(live, vec3(0.36, 0.37, 0.31) * (0.5 + 0.8 * l), dead * 0.6);
       }`,
     fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.82);',
-    fragEmissive: 'totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.75;',
+    fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.75;`,
   });
 }
 
@@ -366,10 +379,11 @@ export function rockMaterial(pbr, tier, pave = false) {
         c = mix(c, vec3(0.44, 0.35, 0.39) * (0.65 + 0.6 * ch.a), crust * 0.5);
         if (vSat > 0.01) {
           // living rock: crusts of sponge and coralline algae in patches, each patch one color
-          vec2 q = vWPos.xz + vWPos.y * vec2(0.83, -0.61);
+          // (seen square on from the side that a face looks to: on the arch they were drawn out into stripes)
+          vec3 an = abs(normalize(vWNrm)); vec2 q = an.y > 0.62 ? vWPos.xz : an.x > an.z ? vWPos.zy + 40.0 : vWPos.xy + 80.0;
           vec2 w = q * 0.85 + 1.5 * vec2(vnoise(q * 1.1 + 7.0), vnoise(q * 1.1 + 31.0)) + 0.35 * vnoise(q * 4.3), wc = floor(w), wf = abs(fract(w) - 0.5);
           float hue = hash12(wc + 3.7), size = hash12(wc * 1.7 + 9.1), rag = vnoise(q * 3.1 + 3.0) * 0.55 + vnoise(q * 9.0) * 0.45;
-          vec3 live = hue < 0.27 ? vec3(0.66, 0.24, 0.05) : hue < 0.42 ? vec3(0.44, 0.05, 0.06) : hue < 0.68 ? vec3(0.5, 0.2, 0.4) : hue < 0.84 ? vec3(0.66, 0.46, 0.07) : vec3(0.2, 0.2, 0.46);
+          vec3 live = hue < 0.27 ? vec3(0.66, 0.24, 0.05) : hue < 0.42 ? vec3(0.44, 0.05, 0.06) : hue < 0.66 ? vec3(0.6, 0.19, 0.27) : hue < 0.84 ? vec3(0.68, 0.47, 0.06) : vec3(0.36, 0.44, 0.07);
           // (ragged blots that thin out toward the edge of their patch, never a map of stripes)
           float cov = smoothstep(0.02, 0.2, 0.44 - max(wf.x, wf.y) + (rag - 0.5) * 0.5 - 0.2 * step(size, 0.4) - 0.14 * smoothstep(0.4, 0.95, nW.y));
           c = mix(c, live * (0.55 + 0.75 * ch.a) * (0.8 + 0.4 * m1), cov * vSat * lit * 0.88);
@@ -389,7 +403,7 @@ export function rockMaterial(pbr, tier, pave = false) {
         diffuseColor.rgb = c * vRk.x;
       }`,
     fragRoughness: 'roughnessFactor = mix(0.82 + 0.18 * gRkR, 0.96, gRkSand);',
-    fragEmissive: 'totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.35 * gRkLive;',
+    fragEmissive: `{ vec3 e0 = totalEmissiveRadiance; ${REEF_TRUE} totalEmissiveRadiance = mix(e0, totalEmissiveRadiance, 0.12 + 0.88 * gRkLive); } totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.35 * gRkLive;`,
     fragNormal: /* glsl */ `
       {
         vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -880,11 +894,11 @@ export function cardMaterial(atlas, tier) {
         float l = dot(c, vec3(0.3, 0.55, 0.15));
         // the same treatment the modeled thing gets: soft life, stony coral, greens
         if (vCls < 0.5) c = mix(vec3(l), c, 0.46 * vSat) * vTint;
-        else if (vCls < 1.5) c = vTint * (0.35 + 0.95 * smoothstep(0.08, 0.75, l));
+        else if (vCls < 1.5) c = vTint * (0.35 + 0.95 * smoothstep(0.08, 0.75, l)) * (0.42 + 0.72 * smoothstep(0.0, 0.8, vObj.y)) * (1.0 - 1.1 * vObj.x * vObj.x - 1.1 * vObj.z * vObj.z); // (a head is round: dark at its foot and at its sides)
         else c = mix(vec3(l), c, 0.78) * vTint;
         diffuseColor = vec4(c, 1.0);
       }`,
-    fragEmissive: 'totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.6;',
+    fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.6;`,
     fragNormal: /* glsl */ `
       {
         vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -919,8 +933,8 @@ const ANIMALS = {
 };
 const ROCKS = ['rock_a', 'rock_c']; // (rock_b is a pebble at true size: the rubble is made here instead)
 export const CORALS = ['coral_brain', 'coral_brain_b', 'coral_maze', 'coral_lettuce', 'coral_star', 'coral_pencil', 'coral_fire', 'coral_elkhorn', 'coral_staghorn'];
-// the order of the far pictures: nine soft things, nine corals, three grasses (the card shader tells them apart by this)
-export const CARD_ORDER = [...Object.keys(SOFT).filter((k) => SOFT[k].card !== undefined), ...CORALS, ...Object.keys(GREENS).filter((k) => GREENS[k].card !== undefined)];
+// the order of the far pictures: nine soft things and the two sea fans, nine corals, three grasses (the card shader tells them apart by this)
+export const CARD_ORDER = [...Object.keys(SOFT).filter((k) => SOFT[k].card !== undefined), ...FANS, ...CORALS, ...Object.keys(GREENS).filter((k) => GREENS[k].card !== undefined)];
 
 // Several prepared kit meshes as one, each moved to its own spot ([x, z, yaw, scale]), so a clump costs one draw.
 function clump(parts) {
@@ -968,7 +982,10 @@ export async function loadReefKit(tier, renderer) {
   kit.mat.rock = rockMaterial(pbr, tier);
   kit.mat.pave = rockMaterial(pbr, tier, true);
   for (const [name, spec] of Object.entries(SOFT)) if (plants[name]) kit.geo[name] = prepKit(plants[name], spec);
-  if (kit.geo.sea_fan_purple) trimFan(kit.geo.sea_fan_purple);
+  if (kit.geo.sea_fan_purple) trimFan(kit.geo.sea_fan_purple); // (the reef itself grows its own: reef-fans.js)
+  const fans = makeFans();
+  fans.map.anisotropy = tier.aniso ?? 8;
+  for (const k of FANS) { kit.geo[k] = fans.geo[k]; kit.mat[k] = kit.mat[FANS[0]] || softMaterial({ map: fans.map, roughness: 0.78 }, tier, fans.size); }
   for (const [name, spec] of Object.entries(GREENS)) if (plants[name]) kit.geo[name] = prepKit(plants[name], spec);
   for (const [name, spec] of Object.entries(ANIMALS)) if (animals[name]) kit.geo[name] = prepKit(animals[name], spec);
   // algae grow mixed: two clumps instead of four separate plants
@@ -993,12 +1010,12 @@ export async function loadReefKit(tier, renderer) {
   kit.geo.rubble = rockAttr(pebbleGeometry(7), 0.25);
   for (const k in kit.geo) { if (!kit.geo[k].boundingBox) kit.geo[k].computeBoundingBox(); kit.size[k] = kit.geo[k].boundingBox.getSize(new THREE.Vector3()); }
   if (renderer) {
-    const items = CARD_ORDER.map((name) => (SOFT[name] ? { geo: kit.geo[name], map: softSrc.map, cut: true, double: true } : GREENS[name] ? { geo: kit.geo[name], map: greenSrc.map, cut: true, double: true } : { geo: kit.geo[name], map: coralMap[name] }));
+    const items = CARD_ORDER.map((name) => (FANS.includes(name) ? { geo: kit.geo[name], map: fans.map, cut: true, double: true } : SOFT[name] ? { geo: kit.geo[name], map: softSrc.map, cut: true, double: true } : GREENS[name] ? { geo: kit.geo[name], map: greenSrc.map, cut: true, double: true } : { geo: kit.geo[name], map: coralMap[name] }));
     const atlas = bakeCards(renderer, items, low ? 96 : 160);
     kit.atlas = atlas;
     kit.mat.card = cardMaterial(atlas, tier);
     kit.geo.card = cardGeometry();
-    CARD_ORDER.forEach((name, i) => { kit.card[name] = { id: i, box: atlas.boxes[i], sway: (SOFT[name] || GREENS[name] || {}).card || 0 }; });
+    CARD_ORDER.forEach((name, i) => { kit.card[name] = { id: i, box: atlas.boxes[i], sway: FANS.includes(name) ? 2 : (SOFT[name] || GREENS[name] || {}).card || 0 }; });
   }
   return kit;
 }
