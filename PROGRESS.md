@@ -400,6 +400,9 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- **Shark teeth: deployed 2026-12-25 about 04:20** (built by the Fable helper; `src/album/tooth.js`, `tools/shots/teeth.js`). Five kinds lofted from cross sections, serrations in the mesh, one shader for enamel, bourlette, porous root, cracks and mineral
+  colors, no textures. On the beach, in the sea, in the field guide and in the small pictures. In the sea they rock with their face to her, clear of the sand, and are tinted against the blue of the water. High: chapters 1, 6 and 8 at 60.0 fps, p99 16.8 ms,
+  longest 17 ms; chapter 1 on Low 60.0. Weak: megalodon serrations coarser than real ones; from hatchling height a tooth seen from behind is mostly root.
 - **Group 2 complete with the cove: deployed 2026-12-25 about 04:05** (bottle, octopus and crab about 03:50 as version `cf08cf3a`). Checked by `tools/ship.sh`.
 - **The animals: deployed 2026-12-25 about 02:55, version `aaee8238`, bundle `index-B4M5Osrz.js`, commit 0edf3bc.** The old whale, the big sweep and the finished schools went out before that as version `46cc269b`. Both checked by `tools/ship.sh`.
 - **Christine's fixes, riptides, first schools: deployed 2026-12-25 about 02:10, version `8d9fec6e`, bundle `index-B3HlyGK9.js`, commit 8f0618d.** `/` and `/room/health` 200, private paths 404, live still `index-fZxJQt2t.js`.

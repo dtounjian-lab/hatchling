@@ -114,7 +114,7 @@ export class Shells {
     this.toothMeshes = [...new Set(kinds)].map((k) => {
       const mine = teeth.filter((t, i) => kinds[i % kinds.length] === k);
       const m = new THREE.InstancedMesh(toothGeometry(k, true), toothMat, Math.max(1, mine.length));
-      mine.forEach((t, i) => { t.i = i; t.mesh = m; m.setColorAt(i, toothTint(teeth.indexOf(t) * 5, c)); });
+      mine.forEach((t, i) => { t.i = i; t.mesh = m; toothTint(teeth.indexOf(t) * 5, c); if (!t.land) { c.r *= 0.86; c.g *= 0.62; c.b *= 0.4; } m.setColorAt(i, c); }); // (the water lends its blue: slate came out as a blue toy)
       m.count = mine.length;
       return m;
     });
@@ -162,7 +162,7 @@ export class Shells {
       // It rocks to and fro with its face to her, so the light runs over the enamel and she never meets it edge on)
       const up = s.kind === 'tooth' && !s.land;
       _q.setFromEuler(_eT.set(up ? 1.0 : 0, up ? Math.atan2(player.pos.x - s.pos.x, player.pos.z - s.pos.z) + Math.sin(time * 0.8 + s.ph) * 0.8 : time * (s.land ? 0 : 0.8) + s.ph, 0));
-      _p.copy(s.pos); if (!s.land) _p.y += Math.sin(time * 1.5 + s.ph) * 0.1;
+      _p.copy(s.pos); if (!s.land) _p.y += Math.sin(time * 1.5 + s.ph) * 0.08 + (up ? 0.3 : 0); // (clear of the sand, root and all)
       _m.compose(_p, _q, _s.setScalar(sc));
       s.mesh.setMatrixAt(s.i, _m);
       if (!got && player.pos.distanceTo(s.pos) < player.size * 0.6 + (s.land ? 0.35 : 0.6)) {
