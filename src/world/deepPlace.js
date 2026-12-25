@@ -314,6 +314,8 @@ export class DeepPlace {
     const W = G.water.mesh, lost = near ? smoothstep(-92, -138, c.y) : 0;
     NOSKY.uDeepDark.value = lost; if (lost === 1 ? W.visible : this.noSky) { W.visible = lost < 1; this.noSky = lost === 1; }
     if (!near) { GLOW.uDGlow.value.w = 0; this.k = 0; return; }
+    // (what stands on the floor cannot be made out from up here: not drawn until she is well on her way down)
+    this.low = c.y < -118; this.bonesMesh.visible = this.worms.visible = this.low;
     // how far down in it the lens is: 0 on the shelf, 1 below the brink
     const k = (this.k = smoothstep(-1010, -1062, c.z) * smoothstep(-72, -112, c.y)), d = smoothstep(-106, -226, c.y);
     const g = smoothstep(-960, -1040, c.z) * smoothstep(-26, -78, c.y);

@@ -274,7 +274,7 @@ export class Anglers {
   }
   // gives back the one that has just snapped, if any
   update(dt, time, player) {
-    let snapped = null; this.bodies.visible = this.bulbs.visible = player.pos.z < -985;
+    let snapped = null; this.bodies.visible = this.bulbs.visible = player.pos.z < -985 && player.pos.y < -88;
     if (!this.bodies.visible) return null;
     for (let i = 0; i < this.list.length; i++) {
       const a = this.list[i], t = time + a.ph, g = a.grp, dx = player.pos.x - g.position.x, dy = player.pos.y - g.position.y, dz = player.pos.z - g.position.z, d = Math.hypot(dx, dy, dz);

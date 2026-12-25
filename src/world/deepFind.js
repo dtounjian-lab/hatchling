@@ -96,6 +96,7 @@ export class DeepFind {
     const G = this.game, P = G.player, m = this.mesh; if (this.phase === 'none') return false;
     const d = P.pos.distanceTo(m.position); this.place.held = this.phase === 'show' ? smoothstep(0, 0.5, this.t) : 0;
     if (this.phase === 'lie') {
+      m.visible = this.place.low;
       this.lit.value = smoothstep(48, 10, d); m.position.y = this.place.find.y + Math.sin(time * 0.7) * 0.06; m.rotation.y += dt * 0.12;
       if (d > 1.1 + P.size * 0.75 || !P.alive || G.state !== 'play' || G.frozen) return false;
       this.phase = 'show'; this.t = 0; this.from.copy(m.position); this.len = m.scale.x; this.rot = m.quaternion.clone();

@@ -71,7 +71,7 @@ export class Deep {
     this.siphon = new Siphonophore(fine); await beat(); this.legend = new Legend(fine); await beat();
     this.school = new School(fine); this.find.load();
     G.add(this.squid.mesh, this.shark.mesh, this.eel.mesh, this.eel.shrimp, this.siphon.mesh, this.legend.mesh, this.legend.fluke, this.school.mesh, this.school.bait);
-    this.actors = [this.squid.mesh, this.shark.mesh, this.eel.mesh, this.eel.shrimp, this.siphon.mesh, this.legend.mesh, this.legend.fluke, this.school.mesh, this.school.bait];
+    this.actors = [this.squid.mesh, this.shark.mesh, this.eel.mesh, this.eel.shrimp, this.siphon.mesh, this.legend.mesh, this.legend.fluke, this.school.mesh, this.school.bait]; this.hide();
   }
   get notes() { const S = this.game.stats || (this.game.stats = {}); return S.deep && S.deep.seed === this.seed ? S.deep : (S.deep = { seed: this.seed, dives: 0, last: [], found: false, x: null }); }
   // while something is going on down there the story does not move on by itself
