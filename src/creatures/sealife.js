@@ -27,12 +27,12 @@ const shark = (mesh, len, o) => ({ ...base, file: 'sharks', mesh, len, bl: len, 
 const mammal = (mesh, len, o) => ({ ...base, file: 'mammals', mesh, len, bl: len, mode: 1, cast: true, k: 3.4, head: 0.05, pw: 2.4, fin: 0.012, finHz: 1.2, f0: 0.4, f1: 0.9, fmax: 3, cruise: 0.6, turn: 1.2, bend: 0.2, bank: 0.25, flash: 0, ...o });
 
 export const SPECIES = {
-  sergeant_major: small('fish_sergeant_major', 0.15, { sweep: 0.06, fin: 0.07, finHz: 4.5, cruise: 2.0 }),
-  yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { sweep: 0.085, cruise: 1.5, f0: 1.0, flash: 0.35 }),
-  french_grunt: small('fish_french_grunt', 0.2, { sweep: 0.07, fin: 0.05, cruise: 1.5 }),
-  blue_tang: small('fish_blue_tang', 0.25, { sweep: 0.05, fin: 0.09, finHz: 3.5, cruise: 2.0, flash: 0.12 }),
-  stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { sweep: 0.04, fin: 0.11, finHz: 2.6, cruise: 1.1, turn: 2.2, flash: 0.1 }),
-  queen_angelfish: small('fish_queen_angelfish', 0.35, { sweep: 0.055, fin: 0.05, finHz: 2.2, cruise: 0.9, f0: 0.8, turn: 2.2, flash: 0.1 }),
+  sergeant_major: small('fish_sergeant_major', 0.15, { vivid: 0.25, sweep: 0.06, fin: 0.07, finHz: 4.5, cruise: 2.0 }),
+  yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { vivid: 0.3, sweep: 0.085, cruise: 1.5, f0: 1.0, flash: 0.35 }),
+  french_grunt: small('fish_french_grunt', 0.2, { vivid: 0.35, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
+  blue_tang: small('fish_blue_tang', 0.25, { vivid: 0.35, sweep: 0.05, fin: 0.09, finHz: 3.5, cruise: 2.0, flash: 0.12 }),
+  stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { vivid: 0.2, sweep: 0.04, fin: 0.11, finHz: 2.6, cruise: 1.1, turn: 2.2, flash: 0.1 }),
+  queen_angelfish: small('fish_queen_angelfish', 0.35, { vivid: 0.25, sweep: 0.055, fin: 0.05, finHz: 2.2, cruise: 0.9, f0: 0.8, turn: 2.2, flash: 0.1 }),
   spadefish: small('fish_spadefish', 0.4, { sweep: 0.07, cruise: 0.9, f0: 0.8, f1: 1.3, turn: 2.0, flash: 0.45 }),
   lookdown: small('fish_lookdown', 0.3, { sweep: 0.06, cruise: 1.5, f0: 1.4, flash: 1.0, bank: 0.1 }),
   pinfish: small('fish_pinfish', 0.18, { sweep: 0.075, cruise: 1.8, f0: 1.6, flash: 0.4 }),
@@ -172,13 +172,13 @@ void swimPose(vec3 p, inout vec3 n, out vec3 off) {
 
 const VERT_HEAD = /* glsl */ `
 ${VERT_POSE}
-flat varying float vMark; varying vec3 vLook;
+flat varying float vMark; varying vec4 vLook;
 vec3 swimOff;
 `;
 
 const FRAG_HEAD = /* glsl */ `
-flat varying float vMark; varying vec3 vLook;
-uniform vec4 uShine; // mirror flash, sun ripples, flash tightness, spare
+flat varying float vMark; varying vec4 vLook;
+uniform vec4 uShine; // mirror flash, sun ripples, flash tightness, how vivid
 uniform vec3 uGlow; uniform vec3 uEye;
 `;
 
@@ -202,6 +202,8 @@ const FRAG_EMISSIVE = /* glsl */ `
       float fl = pow(max(dot(nS, normalize(Vs + Ls)), 0.0), uShine.z);
       totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y);
     }
+    // the school turns, and for a moment every flank the turn passes stands square to the sun: silver goes white, color goes bright
+    if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * downS * vLook.w * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
     // light organs along the belly, and the eye shine of a deep-water shark
     if (vMark > 0.25 && vMark < 0.75) totalEmissiveRadiance += uGlow * vLook.z;
     if (vMark > 0.75) totalEmissiveRadiance += uEye;
@@ -227,7 +229,7 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   mat.vertexColors = false;
   const uniforms = {
     ...bodyUniforms(sp),
-    uShine: { value: new THREE.Vector4(sp.flash, sp.caus, 9, 0) },
+    uShine: { value: new THREE.Vector4(sp.flash, sp.caus, 9, sp.vivid || 0) },
     uGlow: { value: new THREE.Color(...(sp.glow || [0, 0, 0])) },
     uEye: { value: new THREE.Color(...(sp.eye || [0, 0, 0])) },
   };
@@ -240,11 +242,13 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   patchMaterial(mat, {
     key, caustics: 0, rim: 0.22, uniforms, defines,
     vertexHead: VERT_HEAD,
-    vertexNormal: 'swimPose(position, objectNormal, swimOff); vMark = aData.b; vLook = aLook.xyz;',
+    vertexNormal: 'swimPose(position, objectNormal, swimOff); vMark = aData.b; vLook = aLook;',
     vertexTransform: 'transformed += swimOff;',
     fragHead: FRAG_HEAD,
     // (each animal a shade of its own; and inside a wreck, as dark as the room it is in)
-    fragDiffuse: 'diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y);',
+    // (vivid: the water takes the red and the yellow out of everything, and a reef fish seen through ten meters of it should still sing)
+    fragDiffuse: `diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w), 0.0);
+      diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y);`,
     fragNormal: FRAG_NORMAL,
     fragEmissive: FRAG_EMISSIVE,
   });
@@ -306,7 +310,7 @@ export class SwimBatch {
 
 // Write one animal into a batch: position, heading (unit vector), roll about the heading, scale in world units.
 // up (optional) lays it on a slope instead of keeping its back to the sky.
-export function writeSwimmer(b, px, py, pz, fx, fy, fz, roll, sc, phase, amp, bend, arch, seed, sun, glow, ux = 0, uy = 1, uz = 0) {
+export function writeSwimmer(b, px, py, pz, fx, fy, fz, roll, sc, phase, amp, bend, arch, seed, sun, glow, ux = 0, uy = 1, uz = 0, flash = 0) {
   if (b.n >= b.cap) return;
   // left = up x forward, back = forward x left
   let lx = uy * fz - uz * fy, ly = uz * fx - ux * fz, lz = ux * fy - uy * fx;
@@ -327,7 +331,7 @@ export function writeSwimmer(b, px, py, pz, fx, fy, fz, roll, sc, phase, amp, be
   im[o + 12] = px; im[o + 13] = py; im[o + 14] = pz; im[o + 15] = 1;
   const sw = b.swim, lk = b.look;
   sw[q] = phase; sw[q + 1] = amp; sw[q + 2] = bend; sw[q + 3] = arch;
-  lk[q] = seed; lk[q + 1] = sun; lk[q + 2] = glow; lk[q + 3] = 0;
+  lk[q] = seed; lk[q + 1] = sun; lk[q + 2] = glow; lk[q + 3] = flash;
   b.n++;
 }
 

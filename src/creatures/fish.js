@@ -12,7 +12,7 @@ import { M, speciesOf, loadSeaKit, SwimBatch, writeSwimmer, seabedY } from './se
 
 // One fish = one row of STRIDE floats.
 const P = 0, H = 3, SPD = 6, D = 7, DS = 10, PH = 11, AMP = 12, BEND = 13, ROLL = 14, SIZE = 15, SEED = 16, FEAR = 17,
-  FLOOR = 18, DR = 19, AUX = 22, AUX2 = 23, SO = 24, ARCH = 27, STRIDE = 28;
+  FLOOR = 18, DR = 19, AUX = 22, AUX2 = 23, SO = 24, ARCH = 27, FLASH = 28, STRIDE = 29;
 const TAU = Math.PI * 2;
 
 // How each kind of group holds together. Lengths are in body lengths.
@@ -39,6 +39,9 @@ const BEHAVE = {
   lurk: { ...hover, dart: 0, wander: 0.05, sway: 0.5 },
   graze: { ...school, sep: 2.0, nb: 4, wSep: 2.2, wAli: 0.4, wCoh: 0.2, roam: 12, pace: 0.7, wander: 0.3, loose: 0.85, route: 'hop' },
   glide: { ...school, roam: 0, wander: 0.05, route: 'loop' },
+  // the big ones: hundreds that travel as one body, turn as one (a wave of turning runs from the first fish to the last, and every flank
+  // it passes catches the sun) and open around the turtle like a curtain
+  river: { ...school, sep: 0.95, nb: 3.0, wSep: 1.9, wAli: 1.5, wCoh: 0.25, wLeash: 2.2, wSlot: 0.55, wField: 1.1, shape: [1, 0.42], loose: 0.8, pace: 1.35, roam: 34, wander: 0.08, maxPitch: 0.4, grand: true },
   rest: { ...school, custom: 'rest', route: 'fixed' },
   den: { ...school, custom: 'den', route: 'fixed' },
 };
@@ -50,6 +53,8 @@ const DEFAULT = {
 };
 // species that flash now and then whatever they are doing
 const FLICK = { lookdown: 16, tarpon: 24, sardine: 9 };
+// A wave of turning (or of alarm) through a school, in units a second, and how long one fish takes to roll through its flash
+const WAVE = { turn: 9, alarm: 15, roll: 0.62, again: 2.6 };
 
 // scratch for the neighbour search (one school at a time)
 const HASH_N = 1024, HASH_MASK = HASH_N - 1;
@@ -179,6 +184,7 @@ export class FishSchools {
     const fa = (s.fa = o.face ?? rnd() * TAU);
     s.face = new THREE.Vector3(Math.sin(fa), 0, Math.cos(fa));
     s.dir = s.face.clone();
+    s.wave = null; s.waveAt = -9;
     s.wait = 0; s.pause = 0; s.fear = 0; s.ext = s.radius; s.speed = 0;
     s.grid = null; s.clear = false; s.asleep = false; s.tick = 0;
     s.code = B.custom === 'rest' ? 1 : B.custom === 'den' ? 2 : 0;
@@ -328,7 +334,13 @@ export class FishSchools {
     for (let i = 0; i < 2; i++) onBottom('lookdown', cnt(30), 'flat', -380, -90, 3, [1.0, 3.0], { roam: 25, visit: i === 0 ? REEF : null });
     for (let i = 0; i < grp(6); i++) onBottom('stoplight_parrotfish', 1 + Math.floor(rnd() * 3), 'ledge', -410, -90, 3.2, [0.35, 1.3], { roam: 10 }, 14);
     for (let i = 0; i < grp(5); i++) onBottom('queen_angelfish', 2, 'ledge', -410, -100, 3.0, [0.5, 2.0], { roam: 8 }, 14);
-    atDepth('sardine', cnt(120), -380, -180, 2.8, [-6.5, -2.5], { visit: REEF });
+    // --- the great schools of the reef. Never two in one place, always one not far ahead of her. (scale: full grown ones, as long as
+    // the species gets. From behind a turtle the everyday size is a handful of specks)
+    onBottom('blue_tang', cnt(250), 'any', -330, -115, 9.5, [1.4, 6.5], { behaviour: 'river', visit: REEF, scale: 1.45 }, 40);
+    onBottom('french_grunt', cnt(280), 'any', -300, -100, 9.0, [1.2, 6.0], { behaviour: 'river', visit: REEF, scale: 1.5 }, 40);
+    onBottom('yellowtail_snapper', cnt(190), 'any', -400, -150, 11.5, [2.5, 9.5], { behaviour: 'river', visit: REEF, scale: 1.2 }, 40);
+    onBottom('lookdown', cnt(230), 'flat', -400, -130, 9.0, [1.4, 7.0], { behaviour: 'river', visit: REEF, scale: 1.3 }, 40);
+    atDepth('sardine', cnt(360), -380, -180, 5.2, [-7.5, -2], { visit: REEF, scale: 1.6 });
     for (let i = 0; i < grp(3); i++) onBottom('barracuda', 1, 'any', -415, -300, 1, [3, 6], {}, 30);
     for (let i = 0; i < grp(3); i++) onBottom('green_moray', 1, 'ledge', -400, -100, 1, [0, 0], { off: 0 }, 16);
     for (let i = 0; i < grp(4); i++) onBottom('southern_stingray', 1, 'flat', -400, -90, 1, [0, 0], {}, 14);
@@ -338,14 +350,16 @@ export class FishSchools {
 
     // --- under the Sargassum Line: bait and the hunters that follow it
     for (let i = 0; i < (Dn < 0.5 ? 1 : 2); i++) atDepth('mahi', 6, -700, -450, 9, [-5.5, -1.6], { roam: 85, visit: i === 0 ? SARG : null });
-    for (let i = 0; i < 2; i++) atDepth('sardine', cnt(140), -700, -450, 3.0, [-11, -4], { visit: i === 0 ? SARG : null });
+    for (let i = 0; i < 2; i++) atDepth('sardine', cnt(i ? 140 : 380), -700, -450, i ? 3.0 : 5.4, [-11, -4], { visit: i === 0 ? SARG : null, scale: i ? 1 : 1.6 });
+    onBottom('yellowtail_snapper', cnt(180), 'any', -690, -440, 11.5, [4, 11], { behaviour: 'river', visit: SARG, scale: 1.2 }, 40);
+    onBottom('lookdown', cnt(210), 'flat', -690, -440, 9.0, [2, 8], { behaviour: 'river', visit: SARG, scale: 1.3 }, 40);
     for (let i = 0; i < 2; i++) onBottom('yellowtail_snapper', cnt(34), 'any', -690, -440, 5.5, [4, 10], { visit: i === 0 ? SARG : null });
     for (let i = 0; i < 2; i++) atDepth('sergeant_major', cnt(24), -700, -440, 3.4, [-3.4, -1.2]);
     onBottom('lookdown', cnt(30), 'flat', -690, -440, 3, [1.2, 3.5], { roam: 25 });
     for (let i = 0; i < grp(2); i++) atDepth('barracuda', 1, -700, -430, 1, [-9, -3]);
 
     // --- the open Gulf: big bait balls, tarpon, and the rare giants
-    for (let i = 0; i < 2; i++) atDepth('sardine', cnt(260), -1000, -770, 4.0, [-26, -9], { visit: i === 0 ? OPEN : null }, 110);
+    for (let i = 0; i < 2; i++) atDepth('sardine', cnt(i ? 260 : 520), -1000, -770, i ? 4.0 : 5.0, [-26, -9], { visit: i === 0 ? OPEN : null }, 110);
     atDepth('tarpon', Math.max(4, cnt(9)), -800, -740, 13, [-12, -3], { roam: 60, visit: OPEN }, 120);
     this.addSchool({ kind: 'manta', count: 1, center: V(0, -16, -890), radius: 3, depth: [-26, -8], loop: { cx: (rnd() - 0.5) * 60, cz: -890, rx: 135, rz: 95, y: -16, ya: 6, a: rnd() * TAU } });
     // (the whale shark swings wide of the play area: most dives never meet it)
@@ -364,7 +378,7 @@ export class FishSchools {
   _wreckOutside(mid, along, length, deckAt) {
     const Dn = this.density, out = this.wreck;
     const at = (t, up) => new THREE.Vector3(mid.x + along.x * t * length * 0.5, (deckAt ? deckAt(t * length * 0.5) : mid.y) + up, mid.z + along.z * t * length * 0.5);
-    out.push(this.addSchool({ kind: 'spadefish', count: Math.round(36 * Dn), center: new THREE.Vector3(mid.x, mid.y + 5, mid.z), radius: 9, depth: [mid.y + 2.5, mid.y + 8], behaviour: 'circle', site: true }));
+    out.push(this.addSchool({ kind: 'spadefish', count: Math.round(70 * Dn), center: new THREE.Vector3(mid.x, mid.y + 5, mid.z), radius: 11, depth: [mid.y + 2.5, mid.y + 8], behaviour: 'circle', site: true }));
     for (const t of Dn < 0.5 ? [0.45] : [-0.6, 0.2, 0.62]) { const p = at(t, 2.6); out.push(this.addSchool({ kind: 'barracuda', count: 1, center: p, radius: 1, depth: [p.y - 1.2, p.y + 2], site: true })); }
     for (const t of [-0.4, 0.5]) { const p = at(t, 1.7); out.push(this.addSchool({ kind: 'sergeant_major', count: Math.round(22 * Dn), center: p, radius: 3.2, depth: [p.y - 1.1, p.y + 1.4], site: true })); }
     // (tarpon wheel wide around the hull, not through it)
@@ -484,10 +498,28 @@ export class FishSchools {
       }
       s.target.set(x, Math.min(y, -0.5), z);
       s.wait = d / Math.max(0.2, s.cruise) + 6 + rnd() * 8;
+      if (s.B.grand) {
+        s.wait = Math.min(s.wait, 5 + rnd() * 5);
+        const a = s.anchor, l = Math.hypot(x - a.x, z - a.z) || 1, nx = (x - a.x) / l, nz = (z - a.z) / l;
+        if (nx * s.dir.x + nz * s.dir.z < 0.86) this._wave(s, nx, nz);
+      }
       return;
     }
     s.target.copy(c);
     s.wait = 5;
+  }
+
+  // The first fish have turned: the turn runs back through the rest of them. (nx, nz): the new way
+  _wave(s, nx, nz) {
+    const ox = s.dir.x, oz = s.dir.z, l = Math.hypot(ox, oz) || 1, R = s.ext || s.radius, c = s.centroid;
+    s.wave = { t: this.now, x: c.x + ox / l * R, y: c.y, z: c.z + oz / l * R, nx: -ox / l, nz: -oz / l, ox, oy: s.dir.y, oz, sp: WAVE.turn, side: ox * nz - oz * nx > 0 ? 1 : -1, k: 1, ring: false };
+    s.waveAt = this.now;
+    s.dir.set(nx, s.dir.y * 0.3, nz).normalize();
+  }
+  // Something is among them: the flash goes out from there in a ring
+  _alarm(s, x, y, z, k) {
+    s.wave = { t: this.now, x, y, z, nx: 0, nz: 0, ox: s.dir.x, oy: s.dir.y, oz: s.dir.z, sp: WAVE.alarm, side: s.rnd() < 0.5 ? 1 : -1, k, ring: true };
+    s.waveAt = this.now;
   }
 
   // A school the turtle has left behind in the haze takes up a new home ahead of her, still out of sight,
@@ -501,6 +533,8 @@ export class FishSchools {
       // (far enough that a fish is a speck in the haze, near enough that she gets there)
       const d = Math.max(52, drawR * (0.8 + 0.1 * rnd()));
       const x = camPos.x + Math.sin(a) * d, z = camPos.z + Math.cos(a) * d;
+      // (one great school at a time in one place)
+      if (s.B.grand && this.schools.some((q) => q !== s && q.B.grand && q.f && (q.anchor.x - x) ** 2 + (q.anchor.z - z) ** 2 < 34 * 34)) continue;
       if (Math.abs(x) > 175 || z < z0 || z > z1 || siteMask(x, z) > 0.3) continue;
       const g = this._top(x, z), Rv = s.radius * s.B.shape[1];
       let y;
@@ -572,8 +606,11 @@ export class FishSchools {
   }
 
   // ------------------------------------------------------------------ what each fish wants (not every frame)
-  _steer(s, dts, time, turtle) {
-    const f = s.f, n = s.n, B = s.B, bl = s.bl;
+  // part: only every part-th fish this time (a big school is thought through over several frames, never all at once)
+  _steer(s, dts, time, turtle, part = 1) {
+    const f = s.f, n = s.n, B = s.B, bl = s.bl, W = s.wave, wt = W ? (time - W.t) * W.sp : 0;
+    const from = part > 1 ? (s.slice = ((s.slice | 0) + 1) % part) : 0;
+    let among = 0, amongX = 0, amongY = 0, amongZ = 0;
     const nbR = B.nb * bl, nbR2 = nbR * nbR, sepR = B.sep * bl, inv = 1 / nbR;
     const useGrid = n > 24;
     if (useGrid) {
@@ -597,7 +634,7 @@ export class FishSchools {
     const near = s.camDist < 45;
     let fearSum = 0;
     this.tickN = (this.tickN | 0) + 1;
-    for (let i = 0, o = 0; i < n; i++, o += STRIDE) {
+    for (let i = from, o = from * STRIDE; i < n; i += part, o += STRIDE * part) {
       const px = f[o], py = f[o + 1], pz = f[o + 2], fx = f[o + 3], fy = f[o + 4], fz = f[o + 5];
       const seed = f[o + SEED], size = f[o + SIZE];
       let fear = f[o + FEAR];
@@ -660,7 +697,7 @@ export class FishSchools {
       // --- staying with the group
       const ex = px - ax, ey = py - ay, ez = pz - az;
       let hold = false, ds = cruise * size;
-      let rbx = 0, rby = 0, rbz = 0;
+      let rbx = 0, rby = 0, rbz = 0, slid = false, mineY = 0;
       if (box) {
         // where it is in the room's own frame; the walls, floor and ceiling shoulder it back in
         rbx = ex * box.Xx + ey * box.Xy + ez * box.Xz; rby = ex * box.Yx + ey * box.Yy + ez * box.Yz; rbz = ex * box.Zx + ey * box.Zy + ez * box.Zz;
@@ -739,7 +776,9 @@ export class FishSchools {
           if (!bottom) accy += (f[o + SO + 1] - ey) * k;
         }
         if (B.field === 1) {
-          accx += dirx * B.wField * moving; accy += diry * B.wField * moving; accz += dirz * B.wField * moving;
+          // (the way the school goes now, or, where the turn has not come through yet, the way it was going)
+          const old = W && !W.ring && wt < (px - W.x) * W.nx + (pz - W.z) * W.nz;
+          accx += (old ? W.ox : dirx) * B.wField * moving; accy += (old ? W.oy : diry) * B.wField * moving; accz += (old ? W.oz : dirz) * B.wField * moving;
           if (moving < 0.95) {
             // nowhere to go for now: the school idles in a slow wheel where it is
             const eh = Math.sqrt(ex * ex + ez * ez) || 1e-6, w = B.wField * (1 - moving);
@@ -768,6 +807,22 @@ export class FishSchools {
         const T = th[t];
         const dx = px - T.x, dy = py - T.y, dz = pz - T.z;
         const d2 = dx * dx + dy * dy + dz * dz;
+        if (B.grand && T.turtle && d2 < T.room * T.room) {
+          // a great school makes room for her: a hollow the shape of her way through it, closing again behind her tail. They slide aside
+          // on their fins as much as they swim, so it opens at any speed and nobody has to flee
+          const d = Math.sqrt(d2) || 1e-4, w = 1 - d / T.room, al = dx * T.dx + dy * T.dy + dz * T.dz;
+          let qx = dx, qy = dy, qz = dz;
+          if (T.spd > 0.6) { const m = al > 0 ? 0.92 : 0.5; qx -= al * T.dx * m; qy -= al * T.dy * m; qz -= al * T.dz * m; }
+          let ql = Math.sqrt(qx * qx + qy * qy + qz * qz);
+          if (ql < 0.25) { const an = seed * TAU; qx += Math.cos(an) * (T.dz || 1); qz -= Math.cos(an) * T.dx; qy += Math.sin(an); ql = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1e-4; }
+          qx /= ql; qy /= ql; qz /= ql;
+          const v = Math.min(5.5, (0.7 + T.spd * 0.95) * Math.sqrt(w) * 1.5);
+          f[o + DR] = f[o + DR] * 0.35 + qx * v; mineY = qy * v * 0.75; f[o + DR + 2] = f[o + DR + 2] * 0.35 + qz * v;
+          slid = true;
+          // the nose goes round her, not away from her
+          accx += qx * w * 2.2 + (T.spd > 0.6 && al > 0 ? T.dx * -0.4 * w : 0); accy += qy * w; accz += qz * w * 2.2 + (T.spd > 0.6 && al > 0 ? T.dz * -0.4 * w : 0);
+          if (w > 0.3) { among++; amongX = T.x; amongY = T.y; amongZ = T.z; }
+        }
         if (d2 > T.reach2) continue;
         const d = Math.sqrt(d2) || 1e-4;
         const w = 1 - d / T.reach;
@@ -808,8 +863,8 @@ export class FishSchools {
       accy += Math.sin(time * 0.53 + seed * 29.1) * B.wander * 0.3;
       if (!hold) {
         // a fish changes depth with its fins and its swim bladder as much as by pointing up or down
-        f[o + DR] *= 0.5; f[o + DR + 2] *= 0.5;
-        f[o + DR + 1] = (accy > 1.5 ? 1.5 : accy < -1.5 ? -1.5 : accy) * 0.3 * bl;
+        if (!slid) { f[o + DR] *= 0.5; f[o + DR + 2] *= 0.5; }
+        f[o + DR + 1] = mineY + (accy > 1.5 ? 1.5 : accy < -1.5 ? -1.5 : accy) * 0.3 * bl;
         accy *= 0.4;
       }
       // --- the heading it turns toward, and how hard it swims
@@ -823,7 +878,8 @@ export class FishSchools {
       f[o + FEAR] = fear;
       fearSum += fear;
     }
-    s.fear += (fearSum / n - s.fear) * 0.5;
+    s.fear += (fearSum * part / n - s.fear) * 0.5;
+    if (among > 1 && time - s.waveAt > WAVE.again * (1 - 0.4 * s.fear)) this._alarm(s, amongX, amongY, amongZ, clamp(0.55 + (turtle ? turtle.spd : 0) * 0.1, 0.55, 1));
   }
 
   // ------------------------------------------------------------------ every frame: turn, swim, beat the tail
@@ -832,6 +888,8 @@ export class FishSchools {
     const turn = sp.turn, topY = -0.25 - bl * 0.25;
     const fdec = Math.exp(-dt / 1.3), kb = 1 - Math.exp(-9 * dt), kr = 1 - Math.exp(-6 * dt), ka = 1 - Math.exp(-5 * dt);
     const invBl = 1 / bl, flick = s.flick, fd = bl > 1.6 ? 1.8 : 0.5; // (a tarpon rolls slowly, a sardine flicks)
+    const W = s.wave, wt = W ? time - W.t : 0, wd = bl > 1.2 ? WAVE.roll * 1.6 : WAVE.roll;
+    if (W && wt > 7) s.wave = null;
     let cx = 0, cy = 0, cz = 0, ext = 0;
     const ax = s.anchor.x, ay = s.anchor.y, az = s.anchor.z;
     for (let i = 0, o = 0; i < n; i++, o += STRIDE) {
@@ -883,7 +941,15 @@ export class FishSchools {
           if (t < fd) roll += Math.sin(t / fd * Math.PI) * (f[o + SEED] < 0.5 ? -1 : 1) * (bl > 1.6 ? 1.2 : 0.75);
         }
       }
-      f[o + ROLL] += (roll - f[o + ROLL]) * kr;
+      let fl = 0;
+      if (W) {
+        // the wave comes through: over on its side, all of them the same way, and back
+        const wx = px - W.x, wz = pz - W.z, wy = py - W.y;
+        const age = wt - (W.ring ? Math.sqrt(wx * wx + wy * wy + wz * wz) : wx * W.nx + wz * W.nz) / W.sp - f[o + SEED] * 0.09;
+        if (age > 0 && age < wd) { fl = Math.sin(age / wd * Math.PI) * W.k; roll += fl * W.side * 0.85; }
+      }
+      f[o + FLASH] = fl;
+      f[o + ROLL] += (roll - f[o + ROLL]) * (fl ? Math.min(1, kr * 2.2) : kr);
       f[o + FEAR] = fear * fdec;
       cx += px; cy += py; cz += pz;
       const ex = px - ax, ey = py - ay, ez = pz - az, e2 = ex * ex + ey * ey + ez * ez;
@@ -899,7 +965,7 @@ export class FishSchools {
     for (let i = 0, o = 0; i < n; i++, o += STRIDE) {
       writeSwimmer(b, f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + ROLL], sc0 * f[o + SIZE],
         f[o + PH], f[o + AMP], f[o + BEND], f[o + ARCH], f[o + SEED], shade, glow * (0.5 + f[o + SEED]),
-        lying ? f[o + SO] : 0, lying ? f[o + SO + 1] : 1, lying ? f[o + SO + 2] : 0);
+        lying ? f[o + SO] : 0, lying ? f[o + SO + 1] : 1, lying ? f[o + SO + 2] : 0, f[o + FLASH]);
     }
   }
 
@@ -1089,6 +1155,8 @@ export class FishSchools {
         const rush = smoothstep(1.5, 5.5, spd);
         o.reach = clamp(th.r * (0.22 + 0.78 * rush), 0.8, 7.5);
         o.scare = 0.25 + 0.75 * rush;
+        o.turtle = true;
+        o.room = clamp(1.3 + (th.r - 2.5) * 0.42 + spd * 0.3, 1.6, 6.5); // (th.r is 2.5 and three times her size)
         turtle = o;
       } else { o.reach = th.r * 1.5; o.scare = 1; }
       o.reach2 = o.reach * o.reach;
@@ -1102,7 +1170,7 @@ export class FishSchools {
     else if (camPos.y < 0.4 && fog && fog.density > 0.002) drawR = clamp(1.7 / fog.density, 45, 160);
     const cam = this.game && this.game.camera;
     if (cam) { _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _frustum.setFromProjectionMatrix(_pm); }
-    this.turtle = turtle;
+    this.turtle = turtle; this.now = time;
     for (const b of this.batches.values()) b.begin();
     let awake = 0, drawn = 0;
     for (const s of this.schools) {
@@ -1129,13 +1197,13 @@ export class FishSchools {
       else {
         if (!s.box) this._ground(s);
         // near schools think more often; far ones coast on their last decision
-        const every = dist < 38 ? 2 : dist < 80 ? 3 : 5;
+        const every = dist < 38 ? 2 : dist < 80 ? 3 : 5, slices = s.n > 110 ? every : 1;
         s.tick += dt;
-        if ((frame + s.id) % every === 0) {
+        if (slices > 1 || (frame + s.id) % every === 0) {
           const list = (s.th || (s.th = []));
           list.length = 0;
-          for (const t of T) { const r = s.ext + t.reach + 1; if ((t.x - A.x) ** 2 + (t.y - A.y) ** 2 + (t.z - A.z) ** 2 < r * r) list.push(t); }
-          this._steer(s, s.tick, time, turtle);
+          for (const t of T) { const r = s.ext + Math.max(t.reach, t.room || 0) + 1; if ((t.x - A.x) ** 2 + (t.y - A.y) ** 2 + (t.z - A.z) ** 2 < r * r) list.push(t); }
+          this._steer(s, s.tick * slices, time, turtle, slices);
           s.tick = 0;
         }
         this._integrate(s, dt, time);
