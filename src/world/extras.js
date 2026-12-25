@@ -6,7 +6,7 @@ import { groundHeight, WORLD } from './terrain.js';
 import { rand, TAU, clamp } from '../core/util.js';
 import { toothGeometry, toothMaterial, toothTint } from '../album/tooth.js';
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _eT = new THREE.Euler(0, 0, 0, 'YXZ'), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 // ------------------------------------------------------------------ eggs
@@ -113,7 +113,7 @@ export class Shells {
     this.toothMeshes = [...new Set(kinds)].map((k) => {
       const mine = teeth.filter((t, i) => kinds[i % kinds.length] === k);
       const m = new THREE.InstancedMesh(toothGeometry(k, true), toothMat, Math.max(1, mine.length));
-      mine.forEach((t, i) => { t.i = i; t.mesh = m; m.setColorAt(i, toothTint(teeth.indexOf(t) * 3 + 2, c)); });
+      mine.forEach((t, i) => { t.i = i; t.mesh = m; m.setColorAt(i, toothTint(teeth.indexOf(t) * 5, c)); });
       m.count = mine.length;
       return m;
     });
@@ -157,7 +157,8 @@ export class Shells {
       const idx = this.items.indexOf(s);
       if (arr.getY(idx) < -9999) { arr.setY(idx, s.pos.y + 0.25); dirty = true; }
       const sc = (s.land ? 0.13 : 0.45) * (s.kind === 'glass' ? 0.7 : 1.3); // (a tooth is one unit long: this keeps them the size they were)
-      _q.setFromEuler(_e.set(0, time * (s.land ? 0 : 0.8) + s.ph, 0));
+      // (a tooth in the sea stands up as it turns: lying flat, a swimmer saw only its edge)
+      _q.setFromEuler(_eT.set(s.kind === 'tooth' && !s.land ? 1.0 : 0, time * (s.land ? 0 : 0.8) + s.ph, 0));
       _p.copy(s.pos); if (!s.land) _p.y += Math.sin(time * 1.5 + s.ph) * 0.1;
       _m.compose(_p, _q, _s.setScalar(sc));
       s.mesh.setMatrixAt(s.i, _m);

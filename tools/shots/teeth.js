@@ -18,16 +18,16 @@ if (part.includes('beach')) {
   KINDS.forEach((k, i) => {
     let t = F.teeth.find((x) => x.kind === k && !x.got && !x.staged);
     if (!t) { t = { kind: k, got: false }; F.teeth.push(t); }
-    Object.assign(t, { staged: true, x: x0 + [-0.62, -0.36, -0.08, 0.22, 0.66][i], z: z0 + [0.06, -0.05, 0.05, -0.04, -0.1][i], yaw: [0.5, -0.4, 0.2, 2.6, -0.3][i], tilt: 0.04, roll: 0.03 });
+    Object.assign(t, { staged: true, x: x0 + [-0.55, -0.32, -0.08, 0.17, 0.55][i], z: z0 + [0.06, -0.05, 0.05, -0.04, -0.1][i], yaw: [2.5, 3.7, 2.75, 1.2, 3.5][i], tilt: 0.04, roll: 0.03 });
   });
   F.build(); F.lay(G.debris.scale);
   F.group.visible = true;
   const bull = F.teeth.find((x) => x.kind === 'bull' && x.staged), meg = F.teeth.find((x) => x.kind === 'megalodon' && x.staged);
   lens(new V(bull.x + 0.3, bull.y + 0.22, bull.z + 0.5), new V(bull.x, bull.y, bull.z));
   await H.shot(`${tag}-beach-1-tooth`, 1200);
-  lens(new V(x0 + 0.1, bull.y + 0.75, z0 + 1.35), new V(x0, bull.y, z0), 30);
+  lens(new V(x0 + 0.1, bull.y + 0.8, z0 + 1.4), new V(x0 + 0.08, bull.y, z0), 36);
   await H.shot(`${tag}-beach-2-row`, 1200);
-  lens(new V(meg.x - 0.35, meg.y + 0.3, meg.z + 0.7), new V(meg.x - 0.1, meg.y, meg.z));
+  lens(new V(meg.x - 0.45, meg.y + 0.7, meg.z + 1.0), new V(meg.x - 0.12, meg.y, meg.z), 30);
   await H.shot(`${tag}-beach-3-megalodon`, 1200);
   // the older scatter's tooth on the sand
   const s = G.shells.items.filter((x) => x.kind === 'tooth' && x.land && !x.got).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0];

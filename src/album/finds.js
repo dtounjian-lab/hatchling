@@ -94,7 +94,7 @@ export class Finds {
         this.group.add(m);
       }
       // (every tooth its own mineral: the same kind turns up black, blue-grey, brown or tan)
-      mine.forEach((x, i) => { x.mesh = m; x.i = i; m.setColorAt(i, toothTint(i * 5 + TEETH.indexOf(t) * 3 + 1, c)); });
+      mine.forEach((x, i) => { x.mesh = m; x.i = i; m.setColorAt(i, toothTint(i * 7 + TEETH.indexOf(t) * 2, c)); });
       m.count = mine.length;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }

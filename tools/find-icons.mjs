@@ -8,7 +8,7 @@ const base = process.argv[2] || 'http://localhost:8787', out = 'public/assets/fi
 const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=640,400'], defaultViewport: { width: 640, height: 400 }, protocolTimeout: 600000 });
 try {
   const p = await b.newPage(); p.on('pageerror', (e) => console.log('ERR', String(e))); p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') console.log(m.type(), m.text().slice(0, 300)); });
-  await p.goto(`${base}/?sea&nolock&mute&q=${/tooth/.test(process.argv[3] || '') ? 'high' : 'low'}`); // (the teeth alone are taken with their fine detail, which Low leaves out) await p.waitForFunction(() => window.game && game.seaLoaded && game.album && game.treasures && game.treasures.shape.gnome, { timeout: 90000 });
+  await p.goto(`${base}/?sea&nolock&mute&q=low`); await p.waitForFunction(() => window.game && game.seaLoaded && game.album && game.treasures && game.treasures.shape.gnome, { timeout: 90000 });
   await p.evaluate(() => { game.album.open(); }); await p.waitForFunction(() => game.album.studio, { timeout: 20000 });
   const pics = await p.evaluate((pat) => {
     const only = pat ? new RegExp(pat) : null, S = game.album.studio, r = {}, flat = { sand_dollar: 'flat', sea_star: 'flat', flipflop: 'three' };

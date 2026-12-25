@@ -170,13 +170,13 @@ export function toothGeometry(kind, lite = false) {
 export const TOOTH_COLOR = { sand_tiger: 0x46525f, lemon: 0x76593a, bull: 0x1f2125, tiger: 0x4a3423, megalodon: 0x596068 };
 // what the root and the wear of the book's own tooth of each kind come out as (see the shader)
 const TOOTH_SEED = { sand_tiger: 0.153, lemon: 0.28, bull: 0.12, tiger: 0.42, megalodon: 0.02 };
-// phosphate black and blue-grey are the common ones, then slate and brown, now and then tan or honey
-const FAMILY = [0x1c1d20, 0x39424e, 0x1f2023, 0x4a4e54, 0x3d2c20, 0x323a45, 0x24201d, 0x7c6448, 0x2a2d33, 0x4f3a27, 0x191a1c, 0x96743f];
+// phosphate black and blue-grey are the common ones, then slate and brown, now and then a tan or a honey one
+// (kept darker than the sand, or nobody would ever find them)
+const FAMILY = [0x1c1d20, 0x232a33, 0x39424e, 0x5a4733, 0x211d1b, 0x3a4654, 0x3d2c20, 0x1a1b1e, 0x3f454d, 0x66502c, 0x2a2d33, 0x33271f];
 const _c = new THREE.Color();
 // the enamel color of the n-th tooth somebody lays out
 export function toothTint(n, out = _c) {
-  const h = Math.abs(Math.sin(n * 12.9898 + 4.1) * 43758.5453) % 1;
-  return out.set(FAMILY[Math.floor(h * FAMILY.length) % FAMILY.length]).offsetHSL((((n * 37) % 7) - 3) * 0.004, 0, (((n * 53) % 5) - 2) * 0.012);
+  return out.set(FAMILY[Math.abs(n) % FAMILY.length]).offsetHSL((((n * 37) % 7) - 3) * 0.004, 0, (((n * 53) % 5) - 2) * 0.01);
 }
 
 // ---------------------------------------------------------------- material
@@ -204,7 +204,8 @@ const FRAG_HEAD = /* glsl */ `
   }`;
 const FRAG_DIFFUSE = /* glsl */ `
   {
-    vec2 q = vObj.xz;
+    // (across and along the tooth; its height leans in a little, so the steep sides are not smeared)
+    vec2 q = vObj.xz + vObj.y * vec2(0.6, 0.8);
     float sd = vSeed, s2 = fract(sd * 7.31 + 0.17), s3 = fract(sd * 13.7 + 0.61), s4 = fract(sd * 29.3 + 0.4);
     float wear = smoothstep(0.55, 1.0, s2);
     // (detail finer than a pixel only glitters: let it go as the tooth gets small)
@@ -225,8 +226,8 @@ const FRAG_DIFFUSE = /* glsl */ `
       // (a pit is a small round dot somewhere in its cell, and not every cell has one)
       vec2 pp = q * 70.0;
       float ph = hash12(floor(pp) + 17.0);
-      vec2 pf = fract(pp) - 0.5 - (vec2(ph, fract(ph * 7.13)) - 0.5) * 0.5;
-      pores = (1.0 - smoothstep(0.08, 0.2 + 0.12 * fract(ph * 3.7), length(pf))) * step(0.45, fract(ph * 5.3)) * kFine;
+      vec2 pf = fract(pp) - 0.5 - (vec2(ph, fract(ph * 7.13)) - 0.5) * 0.7;
+      pores = (1.0 - smoothstep(0.04, 0.1 + 0.16 * fract(ph * 3.7), length(pf))) * step(0.6, fract(ph * 5.3)) * kFine;
       grain = vnoise(q * 150.0 + 9.0) - 0.5;
     }
     // enamel: the mineral color, clouded; on some a second, paler mineral in patches
@@ -236,7 +237,7 @@ const FRAG_DIFFUSE = /* glsl */ `
     enamel *= 1.0 + (stri - 0.5) * 0.22 * kFine;
     enamel *= 1.0 - 0.35 * crack;
     // thin at the cutting edge it reads paler; the beach-worn ones are scuffed pale all over
-    enamel = mix(enamel, enamel * 1.5 + 0.025, smoothstep(0.82, 1.0, au) * 0.55);
+    enamel = mix(enamel, enamel * 1.5 + 0.025, smoothstep(0.82, 1.0, au) * 0.4);
     enamel = mix(enamel, enamel * 1.25 + 0.03, wear * 0.5);
     // the bourlette: a dark matte band between enamel and root on the inner face
     float zb = vTooth.z + (n2 - 0.5) * 0.25;
@@ -245,16 +246,16 @@ const FRAG_DIFFUSE = /* glsl */ `
     // chips along the edge show the paler dentine under the enamel
     float chip = max(clamp(abs(vTooth.y) - 1.0, 0.0, 1.0), smoothstep(0.93, 1.0, au) * smoothstep(0.7, 0.8, vnoise(vec2(q.y * 26.0, sd * 40.0))) * 0.8);
     enamel = mix(enamel, mix(vec3(0.3, 0.24, 0.17), base * 2.2 + 0.04, 0.5), chip);
-    // the root is bone, not enamel: it took a mineral of its own (tan, grey, grey-green, or as dark as the crown)
-    vec3 rc = mix(vec3(0.2, 0.135, 0.075), vec3(0.13, 0.13, 0.125), step(0.3, s3));
-    rc = mix(rc, vec3(0.105, 0.125, 0.075), step(0.55, s3));
-    rc = mix(rc, base * 1.2 + 0.012, step(0.72, s3));
-    rc = mix(rc, base * 1.5 + 0.015, 0.25);
+    // the root is bone, not enamel: it took a mineral of its own (tan, grey, grey-green or charcoal)
+    vec3 rc = mix(vec3(0.135, 0.09, 0.05), vec3(0.08, 0.081, 0.079), step(0.3, s3));
+    rc = mix(rc, vec3(0.066, 0.08, 0.048), step(0.55, s3));
+    rc = mix(rc, base * 0.25 + vec3(0.026, 0.024, 0.022), step(0.72, s3));
+    rc = mix(rc, base * 1.4 + 0.012, 0.2);
     float rn = vnoise(q * 31.0 + 3.0);
-    vec3 root = rc * (0.74 + 0.3 * n2 + 0.22 * rn + 0.3 * grain * kFine) * (1.0 - 0.6 * pores);
+    vec3 root = rc * (0.74 + 0.3 * n2 + 0.22 * rn + 0.3 * grain * kFine) * (1.0 - 0.3 * pores);
     // the nutrient groove down the middle of the root's inner face
-    float groove = ling * (1.0 - smoothstep(0.015, 0.06, au)) * (1.0 - smoothstep(-0.06, -0.02, d)) * smoothstep(-0.26, -0.16, d);
-    root *= 1.0 - 0.55 * groove;
+    float groove = ling * (1.0 - smoothstep(0.0, 0.045, au + 0.02 * (n2 - 0.5))) * (1.0 - smoothstep(-0.09, -0.03, d)) * smoothstep(-0.22, -0.1, d);
+    root *= 1.0 - 0.5 * groove;
     diffuseColor.rgb = mix(root, enamel, gEn);
     gRo = mix(0.93, mix(mix(0.2, 0.52, wear) + 0.12 * (n2 - 0.5), 0.5, max(bour, chip)), gEn);
     float sc = length(dFdx(vViewPosition)) / max(length(dFdx(vObj)), 1e-7);
@@ -267,7 +268,7 @@ const OPTS = {
   fragRoughness: 'roughnessFactor = gRo;',
   fragNormal: 'if (uDetail > 0.5 && gK > 0.01) normal = toothBump(-vViewPosition, normal, gH * gK);',
   // (seen from a hatchling's height a glossy tooth would be all sky: a fossil must stay dark, with the sun's glint on it)
-  fragAO: 'reflectedLight.indirectSpecular *= 0.45;',
+  fragAO: 'reflectedLight.indirectSpecular *= mix(0.15, 0.5, gEn);',
 };
 // The color set on it (or per instance) is the enamel. `seed` picks root and wear for a tooth drawn on its own;
 // instanced teeth take theirs from where they lie.
