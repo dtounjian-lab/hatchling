@@ -1,6 +1,6 @@
 // The stretch they clean up, for good. It is there in the free sea and in a life, and what it looks like comes from one number, how
 // many pieces the two of them have ever carried off (home 'sweep.n'):
-//   1 bare and littered   2 the grass comes back, and colour on the rocks   3 small fish, a seahorse   4 a manatee, a grouper, a nurse shark
+//   1 bare and littered   2 the grass comes back, and colour on the rocks   3 small fish, a seahorse   4 a pillar of fish, a manatee, a grouper, a nurse shark
 // In between it grows a little with every piece. `g` is that number as a stage, 1 to 4, and everything here knows from which g on it
 // is there. The plants are the reef's own models and materials (G.reef.kit), so nothing of it can be told from the reef.
 import * as THREE from 'three';
@@ -11,6 +11,7 @@ import { M } from '../world/reefkit.js';
 import { seabedY } from '../creatures/sealife.js';
 import { mulberry32, smoothstep } from '../core/util.js';
 import { SWEEP as W } from './tune.js';
+import { Shoal } from './sweep-shoal.js';
 import { rubbishOf, stuffMaterial, KIND, pick } from './sweep-rubbish.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -138,11 +139,11 @@ export class SweepWorld {
         if (!hit.length || hit[0].point.y < this.y(x, z) + 0.2) continue;
         const y = hit[0].point.y - 0.05, nn = hit[0].face.normal.clone().applyQuaternion(R.o.q); if (nn.y < 0) nn.negate();
         const u = i % 9, at = 2 + r() * 0.12, late = 2.35 + r() * 1.3;
-        if (u === 0) seat('coral_staghorn', x, y, z, nn, 0.5, (0.95 * M) / Math.max(kit.size.coral_staghorn.x, kit.size.coral_staghorn.z) * (0.8 + 0.5 * r()), 1, '#c08a4a', 1.15, { at: -9, dead: DEAD, wake: 2 });
+        if (i === 0) seat('coral_staghorn', x, y, z, nn, 0.5, (0.95 * M) / Math.max(kit.size.coral_staghorn.x, kit.size.coral_staghorn.z) * (0.8 + 0.5 * r()), 1, '#c08a4a', 1.15, { at: -9, dead: DEAD, wake: 2 });
         else if (u === 1) seat('coral_brain', x, y - 0.1, z, nn, 0.7, (0.62 * M) / kit.size.coral_brain.x * (0.8 + 0.5 * r()), 0.9, '#8f9a4c', 1.1, { at: -9, dead: DEAD, wake: 2 });
         else if (u === 2 || u === 6) seat('sea_fan_purple', x, y, z, nn, 0.3, M * (2.3 + 1.1 * r()), 1, r() < 0.7 ? '#b07ac8' : '#c89a5a', 1.2, { at: u === 2 ? at : late, sat: 3 });
         else if (u === 3 || u === 8) seat('sea_plume', x, y, z, nn, 0.2, M * (2.3 + 1.3 * r()), 1, r() < 0.5 ? '#e8d0e4' : '#d8b8e0', 1.05, { at: u === 3 ? at : late, sat: 1 });
-        else if (u === 4) seat('sponge_tube_yellow', x, y, z, nn, 0.4, M * (2 + 1.1 * r()), 1, '#f0c850', 1.2, { at, sat: 3 });
+        else if (u === 4 || u === 0) seat('sponge_tube_yellow', x, y, z, nn, 0.4, M * (2 + 1.1 * r()), 1, '#f0c850', 1.2, { at, sat: 3 });
         else if (u === 5) seat('sponge_rope_red', x, y, z, nn, 0.3, M * (1.8 + r()), 1, '#e07058', 1.15, { at: late, sat: 3 });
         else seat('sea_whip_a', x, y, z, nn, 0.2, M * (2.6 + 1.4 * r()), 1.1, r() < 0.5 ? '#e0a050' : '#c878b0', 1.15, { at: r() < 0.5 ? at : late, sat: 3 });
       }
@@ -217,6 +218,8 @@ export class SweepWorld {
     // (one more in the herd that grazes nearer the beach: her own batch draws her)
     const herd = G.dolphins && G.dolphins.manatees;
     if (herd && herd.list && herd.batch.cap > herd.list.length) this.extra = { herd, m: { home: { x: W.at[0] + 3, z: W.at[1] + 7 }, calf: false, size: 1, pos: new THREE.Vector3(W.at[0] + 3, W.bed + 1.4, W.at[1] + 7), yaw: 2, pitch: -0.2, speed: 0.2, state: 'graze', t: 60, ph: 0, amp: 0.2, bend: 0, arch: 0, seed: 0.37, wander: 5 }, in: false };
+    // ---- the pillar of fish over the middle
+    this.shoal = new Shoal(G.scene, V(0, 5, 0), Math.round(360 * (0.45 + 0.55 * this.k)));
     // ---- seahorses, each holding on to something
     const geo = seahorse(), n = 3; { const c = geo.attributes.color.array; for (let i = 0; i < c.length; i++) c[i] *= 0.6; } geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     const S = (this.horses = new THREE.InstancedMesh(geo, stuffMaterial(), n)); S.name = 'sweep:seahorse'; S.count = 0; S.visible = false; S.frustumCulled = false; S.userData.shadowDone = true; S.instanceMatrix.setUsage(THREE.DynamicDrawUsage); G.scene.add(S);
@@ -248,7 +251,7 @@ export class SweepWorld {
   show(v) {
     this.on = v;
     for (const V of this.groves) V.mesh.visible = v;
-    this.floor.visible = v; this.horses.visible = v;
+    this.floor.visible = v; this.horses.visible = v; if (!v) this.shoal.mesh.visible = false;
     if (!this.play.cur || this.play.cur.constructor.meta.id !== 'sweep') this.rubbish.show(v);
     this.wrote = -1;
   }
@@ -258,6 +261,7 @@ export class SweepWorld {
     if (!on) return;
     if (this.g !== this.want) { const s = this.rate * dt; this.g = this.rate <= 0 || Math.abs(this.want - this.g) <= s ? this.want : this.g + Math.sign(this.want - this.g) * s; }
     if (this.wrote !== this.g) this.write();
+    this.shoal.update(dt, this.game.time, this.g >= 4 ? 1 : this.g >= 3 ? 0.42 : 0, this.game.player.pos, this.rate > 0);
     if (this.horses.count && d < 45) {
       const t = this.game.time, A = this.horses.geometry.attributes.aTint;
       for (let i = 0; i < 3; i++) {

@@ -200,7 +200,7 @@ export const SWEEP = {
   trigger: { homes: [[-8, -13], [11.5, 4.5]], first: [9, 26], gap: [9, 4.5], warn: [1.25, 0.8], pace: [10, 13.5], tire: 3.2, carry: 6.2, boop: 2.1, sulk: 9, size: 1.25 },
   // ---- what stays
   per: 60, // pieces carried off for each of the three changes
-  meadow: 25, grass: 560, litter: 44, // how far the grass will reach, tufts of it (on High), and pieces of old litter that belong to the place itself
+  meadow: 25, grass: 460, litter: 44, // how far the grass will reach, tufts of it (on High), and pieces of old litter that belong to the place itself
 };
 
 export const OCTOPUS = {};

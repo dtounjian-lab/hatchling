@@ -319,7 +319,7 @@ export class BigSweep {
   alone(was) {
     const O = this.hands[1 - was]; for (const i of O.tail) { const it = this.items[i]; it.e++; this.spill(it); it.st = LOOSE; it.by = -1; it.t0 = this.t; it.free = this.t + W.loose; } O.tail.length = 0; O.line.hide(); O.snarl.mesh.visible = false;
     if (was === 1) { const [a, b] = this.hands, keep = ['tail', 'at', 'trail', 'prev', 'score', 'pieces', 'longest', 'cuts', 'lost', 'best', 'tied', 'dash', 'didCut', 'wasDash', 'half', 'banks', 'bankSeq', 'home']; for (const k of keep) [a[k], b[k]] = [b[k], a[k]]; for (const it of this.items) if (it.by >= 0) it.by = 1 - it.by; b.line.hide(); b.snarl.mesh.visible = false; }
-    this.solo = true; this.left = true; this.local = [0]; this.pending.length = 0; this.play.pin(2, null); if (this.play.phase === 'run') this.triggers.start(Math.max(0, this.t), (x, z) => this.floor(x, z));
+    this.solo = true; this.left = this.play.phase === 'run'; this.local = [0]; this.pending.length = 0; this.play.pin(2, null); if (this.play.phase === 'run') this.triggers.start(Math.max(0, this.t), (x, z) => this.floor(x, z));
   }
 
   // ---------------------------------------------------------------- alone: the triggerfish
@@ -397,22 +397,21 @@ export class BigSweep {
   // ---------------------------------------------------------------- the end: the net goes up, and the lens goes where the whole stretch can be seen
   over(res) {
     const { play } = this, add = res.p[0] + res.p[1], n1 = res.n0 + add, fresh = stageOf(n1) > stageOf(res.n0), H = this.game.home;
-    this.fin = { t: 0, res, n1, add, fresh, step: 0 }; BigSweep.meta.hold = fresh ? 6.0 : 3.1;
+    this.fin = { t: 0, res, n1, add, fresh, step: 0 }; BigSweep.meta.hold = fresh ? 2.8 : 2.4; // (seconds until the card: nobody who wants another go is kept waiting)
     if (H && add) H.once(`sweep:${play.seed}.${play.n}`, (h) => h.add('sweep.n', add));
     const P = play.P; P.control = false; P.auto = NONE; P.mod = 1; for (let i = 0; i < 5; i++) play.pin(i, null); this.plain();
-    const me = play.me, left = res.left[me]; play.say(left > 3 ? `Still ${left} on the line` : 'Net up', left > 3 ? 'bad' : '', 1400);
+    const me = play.me, left = res.left[me]; play.say(left > 3 ? `Still ${left} on the line` : 'Net up', left > 3 ? 'bad' : '', 900);
   }
   finale(dt) {
-    const F = this.fin, { play } = this, G = this.game, w = this.world, T = (F.t += dt), C = this.cam, P = play.P, CUT = 1.1; 
+    const F = this.fin, { play } = this, G = this.game, w = this.world, T = (F.t += dt), C = this.cam, P = play.P, CUT = 0.65;
     if (F.step === 0) { this.t = W.time + T; this.skiff.set(this.t, dt, null); this.place(dt); this.draw(dt, this.t); if (T < CUT) return; F.step = 1; this.clearField(); if (w) { w.to(grown(F.res.n0), 0); w.litterShown(true); } }
-    const x = W.at[0], z = W.at[1], y = W.bed, e = T - CUT; C.pos.set(x - 0.6 + e * 0.2, y + 6.7, z + 22.5 - e * 0.3); C.look.set(x, y + 1.6, z);
+    const x = W.at[0], z = W.at[1], y = W.bed, e = Math.min(5, T - CUT); C.pos.set(x - 0.6 + e * 0.2, y + 6.7, z + 22.5 - e * 0.3); C.look.set(x, y + 1.6, z);
     if (G.rig.override !== C) { G.rig.override = C; G.rig.blend = 1; G.rig.pos.copy(C.pos); G.rig.look.copy(C.look); G.rig.fov = C.fov; G.rig.distScale = 1; } G.rig.blend = 1;
     // the two of them hang there and look at it
     const sd = play.pair ? (play.me ? 1 : -1) : 0; P.mode = 'swim'; P.pos.set(x + 2.2 + sd * 1.7, y + 5.3 + 0.12 * Math.sin(T * 1.4 + sd), z + 13); P.vel.set(0, 0, 0); P.yaw = P.aimYaw = Math.PI + sd * 0.12; P.pitch = P.aimPitch = -0.12; P.roll = 0.05 * Math.sin(T + sd);
-    const grow = F.fresh ? 2.0 : 1.4;
-    if (F.fresh && F.step === 1 && T > 1.75) { F.step = 2; this.grab(0); }
-    if (F.step < 3 && T > grow) { F.step = 3; if (w) w.to(grown(F.n1), F.fresh ? 2.2 : 0.9); if (F.fresh) { play.say(STAGE[stageOf(F.n1)], 'good', 2600); const A = G.audio; if (A.ready) [55, 62, 67, 71, 74, 79].forEach((k, i) => A.pluck(A.now + i * 0.22, 440 * 2 ** ((k - 69) / 12), 0.2)); } }
-    if (F.step === 3 && T > (F.fresh ? 5.2 : 2.5)) { F.step = 4; if (F.fresh) this.grab(1); play.snap(F.fresh ? `The stretch: ${STAGE[stageOf(F.n1)].toLowerCase()}` : F.res.win == null ? `${F.res.p[0]} pieces off the reef` : `${F.add} pieces off the reef between them`); }
+    if (F.fresh && F.step === 1 && T > 0.95) { F.step = 2; this.grab(0); }
+    if (F.step < 3 && T > (F.fresh ? 1.02 : 0.85)) { F.step = 3; if (w) w.to(grown(F.n1), F.fresh ? 1.45 : 0.9); if (F.fresh) { play.say(STAGE[stageOf(F.n1)], 'good', 1800); const A = G.audio; if (A.ready) [55, 62, 67, 71, 74, 79].forEach((k, i) => A.pluck(A.now + i * 0.19, 440 * 2 ** ((k - 69) / 12), 0.2)); } }
+    if (F.step === 3 && T > (F.fresh ? 2.55 : 1.9)) { F.step = 4; if (F.fresh) this.grab(1); play.snap(F.fresh ? `The stretch: ${STAGE[stageOf(F.n1)].toLowerCase()}` : F.res.win == null ? `${F.res.p[0]} pieces off the reef` : `${F.add} pieces off the reef between them`); }
   }
   // the marks are everybody's: ours look like themselves again
   plain() { for (const p of this.play.pins) if (p) p.el.classList.remove('sweep-mine', 'sweep-them', 'fat', 'bump'); }
@@ -427,7 +426,7 @@ export class BigSweep {
     if (res.win == null) {
       if (this.left) return { title: `${res.s[0]} points`, sub: 'Finished for the both of you', cells: [[res.p[0], 'pieces off the reef'], [res.long[0], 'longest tail']] };
       const b = play.record('sweep', res.s[0]);
-      return { title: b.fresh && b.was ? 'Your best haul yet' : `${res.s[0]} points`, sub: res.left[0] > 3 ? `With ${res.left[0]} still on the line when the net went up` : b.fresh ? (b.was ? `${res.s[0]}. It was ${b.was}` : 'A haul to beat') : `Your best is ${b.best}`, cells: [[res.p[0], 'pieces off the reef'], [res.long[0], 'longest tail'], [res.lost[0], 'bitten off again']] };
+      return { title: b.fresh && b.was ? 'Your best haul yet' : `${res.s[0]} points`, sub: res.left[0] > 3 ? `With ${res.left[0]} still on the line when the net went up` : b.fresh ? (b.was ? `${res.s[0]}. It was ${b.was}` : 'A haul to beat') : `Your best is ${b.best}`, cells: [[res.p[0], 'pieces off the reef'], [res.long[0], 'longest tail'], [res.lost[0], 'bitten off']] };
     }
     const w = res.win, l = 1 - w, a = play.name(0), b = play.name(1), c = res.cuts, top = c[0] === c[1] ? -1 : c[0] > c[1] ? 0 : 1, times = (k) => (k === 1 ? 'once' : k === 2 ? 'twice' : `${k} times`);
     const sub = w >= 0 && res.left[l] > 3 ? `${play.name(l)} still had ${res.left[l]} on the line when the net went up` : top >= 0 ? `${play.name(top)} cut ${play.name(1 - top)} loose ${times(c[top])}` : c[0] ? `You cut each other loose ${times(c[0])} each` : 'Not one line was cut. How civil';

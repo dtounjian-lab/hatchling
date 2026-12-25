@@ -66,12 +66,12 @@ if (part === 'cost') {
   const br = await launch(1280, 800), a = await open(br, `${base}/?ch=8&play=sweep&nolock&mute&q=${arg('q', 'high')}`); await phase(a, 'run', 120000); await robot(a); await wait(12000);
   const r = await a.p.evaluate(async () => {
     const R = game.renderer, C = game.play.cur, frame = () => new Promise((r) => requestAnimationFrame(() => r())), was = R.info.autoReset; R.info.autoReset = false;
-    // (over two dozen frames: the shadows are not drawn in every one)
-    const count = async () => { await frame(); await frame(); R.info.reset(); for (let i = 0; i < 24; i++) await frame(); return [Math.round(R.info.render.calls / 24), R.info.render.triangles / 24]; };
+    // (the very same moment drawn twice in a row, with and without it, so that nothing else has moved)
+    const count = () => { R.info.reset(); R.shadowMap.needsUpdate = true; R.render(game.scene, game.camera); return [R.info.render.calls, R.info.render.triangles]; };
     // (everything that carries the name of the sweep is taken out for a moment, and what is missing then is what it costs)
     const mine = []; game.scene.traverse((o) => { if ((o.isMesh || o.isSprite || o.isPoints || o.isGroup) && /^sweep/.test(o.name || '')) mine.push(o); });
     const out = {}, W = C.world, u = C.update; C.update = () => {};
-    for (const g of [1, 2.5, 3.5, 4.4]) { W.to(g, 0); await frame(); await frame(); const on = await count(), vis = mine.map((o) => o.visible); for (const o of mine) o.visible = false; const upd = W.update; W.update = () => {}; const off = await count(); mine.forEach((o, i) => { o.visible = vis[i]; }); W.update = upd; out['stage ' + g] = `${on[0] - off[0]} calls, ${Math.round((on[1] - off[1]) / 1000)}k triangles (all: ${on[0]}, ${Math.round(on[1] / 1000)}k)`; }
+    for (const g of [1, 2.5, 3.5, 4.4]) { W.to(g, 0); await frame(); await frame(); await frame(); const on = count(), vis = mine.map((o) => o.visible); for (const o of mine) o.visible = false; const off = count(); mine.forEach((o, i) => { o.visible = vis[i]; }); out['stage ' + g] = `${on[0] - off[0]} calls, ${Math.round((on[1] - off[1]) / 1000)}k triangles (all: ${on[0]}, ${Math.round(on[1] / 1000)}k)`; }
     C.update = u; R.info.autoReset = was;
     const T = []; for (const o of mine) o.traverse((m) => { if (!m.isMesh || !m.geometry) return; const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; T.push([Math.round(n * (m.isInstancedMesh ? m.count : 1)), `${m.name || o.name}: ${Math.round(n)}${m.isInstancedMesh ? ' x ' + m.count : ''}${m.castShadow ? ' + shadow' : ''}`]); }); out.most = T.sort((a, b) => b[0] - a[0]).slice(0, 14).map((x) => `${(x[0] / 1000).toFixed(1)}k ${x[1]}`); return out;
   });
