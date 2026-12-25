@@ -63,6 +63,6 @@ export class Book {
     const m = this.get(r.id), by = m && m.by && m.by.length ? m.by.map(esc).join(' and ') : 'She';
     entry.innerHTML = `<div class="entry-art rare ${m ? 'met' : 'unmet'}"><img alt="" src="${m ? this.pic(r.id) || r.art : r.art}" /></div>
       <div class="entry-kicker">${m ? `Hardly ever  ·  ${r.kicker}` : 'Hardly ever'}</div><h3 class="entry-name">${m ? r.name : 'Not met yet'}</h3>${m ? `<div class="entry-latin">${r.latin}</div>` : ''}<div class="entry-rule"></div>
-      <p class="entry-line">${m ? r.line : 'Some have swum here for years and never saw it'}</p>${m ? `<div class="entry-met"><span class="label">Met</span><span>${by} met it, ${day(m.t)}</span><span>${esc(m.s || '')}</span>${m.n > 1 ? `<span>${m.n} times so far</span>` : ''}</div>` : ''}`;
+      <p class="entry-line">${m ? r.line : 'Some have swum here for years and never saw it'}</p>${m ? `<div class="entry-met"><span class="label">Met</span><span>${by} met it, ${day(m.t)}</span><span>${esc((m.s || '').replace(/, \d+ [A-Za-z]+/, ''))}</span>${m.n > 1 ? `<span>${m.n} times so far</span>` : ''}</div>` : ''}`;
   }
 }

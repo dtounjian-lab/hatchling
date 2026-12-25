@@ -1,7 +1,7 @@
 // The four rare moments (src/today/magic.js), looked at and tried out.
 //   node tools/turn.mjs --max 8 node tools/magic-test.mjs http://localhost:8794 look glow [--sky full|none|half|noon|late] [--views a,b] [--q high] [--out dir]
 //   ... logic                 the dice, the calendar, the clock, the notes, the book; alone, in a small window
-//   ... pair glow|stars|manta|whale   two windows of one room: the same moment, the same place, and one of them goes home in the middle
+//   ... pair glow|stars|manta|whale [--w 1200 --h 750 --q high]   (for the first window's picture) two windows of one room: the same moment, the same place, and one of them goes home in the middle
 // Alone the game's own loop is stopped and stepped by hand, so a minute of the sea takes a few seconds and every picture is the same twice.
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -50,7 +50,7 @@ if (part === 'look') {
 }
 
 if (part === 'logic') {
-  const b = await launch(640, 400), ids = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4].split(',') : ['dice', 'glow', 'manta', 'stars', 'whale'];
+  const b = await launch(+arg('w', 640), +arg('h', 400)), ids = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4].split(',') : ['dice', 'glow', 'manta', 'hold', 'stars', 'whale'];
   if (ids.includes('dice')) {
     const q = await open(b, `ch=8&nolock&mute&q=low&today=2026-12-25&florida=${SKY.noon}`); await atSea(q); await q.p.evaluate(tools);
     const r = await q.p.evaluate(() => {
@@ -77,14 +77,29 @@ if (part === 'logic') {
     check('the goal line and the list step aside', s.aside); check('a game puts it away, and it is there again after', !s.game && s.back, JSON.stringify([s.game, s.back])); check('a visit is counted', s.counted === 1, s.counted); check('nothing of it is left when she goes', !s.left);
     check('dice: no errors', !q.errs.length, q.errs.slice(0, 3).join(' | ')); await q.p.close();
   }
-  for (const id of ids.filter((x) => x !== 'dice')) {
+  // however she comes under it, it takes her along to the end; and when she turns away it lets her go
+  if (ids.includes('hold')) {
+    const q = await open(b, `ch=8&nolock&mute&q=low&today=2026-12-25&magic=manta&florida=${SKY.noon}`); await atSea(q); await q.p.evaluate(tools);
+    const r = await q.p.evaluate(async () => {
+      hold(); const M = game.today.magic, A = M.acts.manta, out = [];
+      for (const [off, up] of [[0, 0], [1.3, 0.3], [-1.3, 0.6], [2.4, 0], [-3.1, -0.4], [0, 0]]) {
+        const away = out.length === 5; if (M.on) M.stop(); M.rec = null; M.t = 0; put(8, -7, -300, Math.PI); if (!begin()) { out.push('did not begin'); continue; }
+        while (M.T < 9) drive(0.5); const P = game.player, s = A.slot(1, V3(0, 0, 0)); P.pos.copy(s); P.vel.copy(A.at.vel); P.aimYaw = P.yaw = A.at.yaw + off; P.aimPitch = up;
+        let n = 0; while (!A.hang && n++ < 40) drive(0.05); const took = A.hang > 0; drive(10); const held = A.hang; if (away) { let k = 0; while (A.hang && k++ < 60) drive(0.05, () => { P.aimYaw = A.at.yaw + 1.6; }); }
+        out.push([took, held, +A.slot(A.side, V3(0, 0, 0)).distanceTo(P.pos).toFixed(2), away ? A.hang : 1]); await new Promise((r) => setTimeout(r, 0));
+      }
+      return out;
+    });
+    check('hold: it takes her along from wherever she looked', r.slice(0, 5).every((x) => x[0] && x[1] === 1), JSON.stringify(r)); check('hold: she turns away and is free', r[5][1] === 1 && r[5][3] === 0); check('hold: no errors', !q.errs.length, q.errs.join(' | ')); await q.p.close();
+  }
+  for (const id of ids.filter((x) => x !== 'dice' && x !== 'hold')) {
     const night = id === 'glow' || id === 'stars', q = await open(b, `ch=8&nolock&mute&q=low&today=2026-12-25&magic=${id}&florida=${SKY[night ? 'geminids' : 'noon']}`); await atSea(q); await q.p.evaluate(tools);
     const r = await q.p.evaluate(async (id) => {
       hold(); if (id !== 'stars') put(8, -7, -300, Math.PI); const M = game.today.magic, I = game.renderer.info, o = {}; I.autoReset = false; const cost = () => { I.reset(); game.post.render(1 / 60); return [I.render.calls, I.render.triangles, I.programs.length, I.memory.geometries, I.memory.textures]; };
       const t = M.t; settle(6); const c0 = cost(); o.began = begin(); o.after = M.t - t; key('KeyW', true); let top = [0, 0], prog = 0, n = 0; const swim = (s, P) => { if (id === 'manta') { const q = M.acts.manta.slot(1, V3(0, 0, 0)); P.aimYaw = Math.atan2(q.x - P.pos.x, q.z - P.pos.z); P.aimPitch = Math.atan2(q.y - P.pos.y, Math.hypot(q.x - P.pos.x, q.z - P.pos.z)); } else { P.aimYaw += 0.004; P.aimPitch = id === 'stars' ? 0.2 : -0.02; } };
       while (M.on && n++ < (id === 'glow' ? 80 : 260)) { drive(1, swim, 1 / 30); { const own = game.scene.children.filter((k) => k.visible && (k.renderOrder === 10 || k.renderOrder === 1004 || k.renderOrder === 11 || k.name === 'star-pool' || k.name === 'fallen-star' || k.name === 'great-manta' || k.name === 'white-whale')); const c = cost(); top[0] = Math.max(top[0], own.length); top[1] = Math.max(top[1], own.reduce((s, k) => s + (k.isPoints ? 0 : (k.geometry.index ? k.geometry.index.count : k.geometry.attributes.position.count) / 3 * (k.geometry.isInstancedBufferGeometry ? k.geometry.instanceCount : 1)), 0)); prog = Math.max(prog, c[2]); o.last = c; } await new Promise((r) => setTimeout(r, 0)); }
       o.first = c0; o.top = top; o.prog = prog; o.secs = n; o.over = !M.on; o.told = M.told; o.rec = M.rec; o.min = M.acts.whale.near; await new Promise((r) => setTimeout(r, 500)); const B = M.book.get(id); o.book = B && { by: B.by, s: B.s }; o.pic = (M.book.pics[id] || '').length; o.prints = game.album.scrap.items.length;
-      game.album.open('creatures'); const rows = [...document.querySelectorAll('.album-list .plate.rare')]; o.plates = rows.length; o.rowsN = [...document.querySelectorAll('.album-list .album-group:last-child .album-row')].map((e) => e.children.length); o.met = rows.filter((e) => e.classList.contains('met')).map((e) => e.dataset.id); o.names = rows.map((e) => e.querySelector('.plate-name').textContent); const el = rows.find((e) => e.dataset.id === id); if (el) el.click(); o.entry = document.querySelector('.album-entry').innerText.replace(/\s+/g, ' ').slice(0, 300); 
+      game.album.open('creatures'); const rows = [...document.querySelectorAll('.album-list .plate.rare')]; o.plates = rows.length; o.rowsN = [...document.querySelectorAll('.album-list .album-group:last-child .album-row')].map((e) => e.children.length); o.met = rows.filter((e) => e.classList.contains('met')).map((e) => e.dataset.id); o.names = rows.map((e) => e.querySelector('.plate-name').textContent); const el = rows.find((e) => e.dataset.id === id); if (el) el.click(); const L = document.querySelector('.album-list'); L.scrollTop = L.scrollHeight; o.entry = document.querySelector('.album-entry').innerText.replace(/\s+/g, ' ').slice(0, 300); 
       return o;
     }, id);
     await wait(500); await shot(q, `book-${id}`); await q.p.evaluate(() => { game.album.close(); game.today.magic.leave(); });
@@ -97,7 +112,7 @@ if (part === 'logic') {
 }
 
 if (part === 'pair') {
-  const night = what === 'glow' || what === 'stars', A = await launch(640, 400), B = await launch(640, 400), room = 'mag' + Math.random().toString(36).slice(2, 9), u = (p) => `nolock&mute&q=low&room=${room}&pid=${p}&today=2026-12-25&magic=${what}&florida=${SKY[night ? 'geminids' : 'noon']}`;
+  const night = what === 'glow' || what === 'stars', A = await launch(+arg('w', 640), +arg('h', 400)), B = await launch(640, 400), room = 'mag' + Math.random().toString(36).slice(2, 9), u = (p) => `nolock&mute&q=${p === 'alpha' ? arg('q', 'low') : 'low'}&room=${room}&pid=${p}&today=2026-12-25&magic=${what}&florida=${SKY[night ? 'geminids' : 'noon']}`;
   const a = await open(A, u('alpha')), c = await open(B, u('bravo')), both = [a, c];
   for (const [x, nm] of [[a, 'Ada'], [c, 'Bo']]) { await x.p.waitForFunction(() => window.game && game.state === 'title' && game.net.status === 'open' && game.today.magic, { timeout: 200000 }); await x.p.evaluate((n) => { const e = document.getElementById('turtleName'); e.value = n; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }, nm); }
   await a.p.waitForFunction(() => game.net.peers.size === 1, { timeout: 30000 }); await wait(500);

@@ -121,7 +121,7 @@ export class Manta {
   inFront(far) { const c = this.game.camera; if (this.at.pos.distanceTo(c.position) > far) return false; _p.copy(this.at.pos).project(c); return _p.z < 1 && Math.abs(_p.x) < 0.75 && Math.abs(_p.y) < 0.8; }
 
   takeHold(L, T, R) {
-    const G = this.game, o = G.coop && G.coop.partner; this.side = L.x < 0 ? -1 : 1; this.hang = 0.001; this.offT = 0; this.sway = 0;
+    const G = this.game, o = G.coop && G.coop.partner; this.side = L.x < 0 ? -1 : 1; this.hang = 0.001; this.offT = 0; this.sway = 0; this.along = false;
     if (o && o.visible) { const l = this.local(o.pos, _v); if (Math.sign(l.x) === this.side && Math.abs(l.x - SLOT.x * this.side) < 2.4 && Math.abs(l.y - SLOT.y) < 2 && l.z > -6 && l.z < 2) this.side = -this.side; }
     if (!R.r && T < WAITS - 1) this.M.tell({ r: Math.round(T * 1000 + 700) }); // (the first one under it: off they go)
     if (G.audio.ready) G.audio.noiseHit(G.audio.now, 2.4, 'lowpass', 240, 90, 0.16, 0.6);
@@ -132,10 +132,12 @@ export class Manta {
     // both on one side: the one who came second in the room goes to the other
     if (o && o.visible && G.net.slot) { const l = this.local(o.pos, _v); if (Math.abs(l.x - SLOT.x * this.side) < 1.5 && Math.abs(l.y - SLOT.y) < 1.6 && Math.abs(l.z - SLOT.z) < 3.5) this.side = -this.side; }
     // she lets go with a dash, by braking, or by turning away
-    const dev = wrapAngle(P.aimYaw - A.yaw); this.offT = Math.abs(dev) > 0.8 || Math.abs(P.aimPitch - A.pitch) > 0.95 ? this.offT + dt : 0;
+    // (turning away counts only once she has looked along with it: whoever came at it from the side is not dropped for that)
+    const dev = wrapAngle(P.aimYaw - A.yaw); if (Math.abs(dev) < 0.45 && Math.abs(P.aimPitch - A.pitch) < 0.55) this.along = true;
+    this.offT = this.along && (Math.abs(dev) > 0.8 || Math.abs(P.aimPitch - A.pitch) > 0.95) ? this.offT + dt : 0;
     if (P.dashT > 0 || this.offT > 0.35 || (G.input.back && k > 0.5) || s > RIDE || P.mode !== 'swim' || !P.control) { this.letGo(true); return; }
     // her head goes where it goes, as long as she lets it; what she steers moves her a little in its lee
-    P.aimYaw += wrapAngle(A.yaw - yawWas) * k + wrapAngle(A.yaw - P.aimYaw) * (1 - Math.exp(-1.1 * dt)) * k; P.aimPitch = damp(P.aimPitch, A.pitch, 1.1, dt);
+    P.aimYaw += wrapAngle(A.yaw - yawWas) * k + wrapAngle(A.yaw - P.aimYaw) * (1 - Math.exp(-(this.along ? 1.1 : 2.6) * dt)) * k; P.aimPitch = damp(P.aimPitch, A.pitch, this.along ? 1.1 : 2.6, dt);
     const t = this.game.time; this.slot(this.side, _p); _d.set(Math.cos(A.yaw), 0, -Math.sin(A.yaw)); _p.addScaledVector(_d, clamp(dev, -0.8, 0.8) * 1.1 + 0.12 * Math.sin(t * 1.3)); _p.y += clamp(P.aimPitch - A.pitch, -0.8, 0.8) * 1.2 + 0.1 * Math.sin(t * 0.9 + 1);
     _p.y = Math.min(_p.y, -0.9);
     _v.copy(_p).sub(P.pos).multiplyScalar(3.4); const most = 7 + 5 * k; if (_v.length() > most) _v.setLength(most); _v.add(A.vel);
