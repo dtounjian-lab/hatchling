@@ -130,7 +130,7 @@ export const BREACH = {
   // ---- the heckle: which fish stands in for a mullet and how big, how far out it jumps, seconds till it crosses her way, the
   // lowest and highest it goes for, how near is a hit. it flies at the height she has when it is sent, so: just before the top.
   // a hit throws her back the way she came (kick) and for a moment she can neither tuck nor steer (daze): about a flip, or a clean entry
-  mullet: { kind: 'tarpon', scale: 0.62, before: 5.5, cross: 0.72, from: 1.4, to: 9, hit: 1.25, kick: 7, daze: 0.85, see: 7 },
+  mullet: { kind: 'tarpon', scale: 0.62, before: 5.5, cross: 0.72, from: 1.4, to: 9, hit: 1.25, kick: 7, daze: 0.75, see: 7 },
   solo: [12, 18, 24], // what the pelicans want to see, alone, out of 30
 };
 
