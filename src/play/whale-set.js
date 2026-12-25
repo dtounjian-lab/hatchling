@@ -66,12 +66,12 @@ export class WhaleSet {
     const shadeMat = () => new THREE.ShaderMaterial({ uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uK; varying vec2 vUv; void main(){ float d = length(vUv); gl_FragColor = vec4(0.0, 0.05, 0.08, smoothstep(1.0, 0.35, d) * uK); }' });
     this.shades = [0, 1].map(() => skin(1, 3, 20, shadeMat(), 6));
     // ---- more sea, out to where the lens stops seeing. (a frame round the water's own square, in the water's own material. its
-    // outer edge is lifted a little, to where the sky begins: from up there a dark thread showed between the two)
+    // outer edge is lifted to where the sky begins: from up there a dark band showed between the two. see horizon())
     {
       const N = 40, M = 6, pos = [], ix = [];
       const edge = (i) => { const u = (i / N) * 4, s = Math.floor(u) % 4, f = (u % 1) * 2 - 1; return s === 0 ? [f, -1] : s === 1 ? [1, f] : s === 2 ? [-f, 1] : [-1, -f]; };
-      for (let j = 0; j <= M; j++) for (let i = 0; i < N; i++) { const [x, z] = edge(i), r = 885 + (1790 - 885) * (j / M) ** 1.4; pos.push(x * r, -0.12 + 4.4 * (j / M) ** 3, z * r); if (j < M) { const a = j * N + i, b = j * N + (i + 1) % N; ix.push(a, b, a + N, b, b + N, a + N); } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(ix);
+      for (let j = 0; j <= M; j++) for (let i = 0; i < N; i++) { const [x, z] = edge(i), r = 885 + (1790 - 885) * (j / M) ** 1.4; pos.push(x * r, -0.12, z * r); if (j < M) { const a = j * N + i, b = j * N + (i + 1) % N; ix.push(a, b, a + N, b, b + N, a + N); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(ix);
       this.far = add(new THREE.Mesh(g, game.water.mesh.material), 0); this.far.layers.set(1); this.far.userData.layerDone = true; // (1: the water's own pass)
       this.far.onBeforeRender = () => { if (game.post && game.post.dof) game.post.dof.bokehScale = 0; }; // (from up there everything is far away, and sharp)
     }
@@ -130,6 +130,11 @@ export class WhaleSet {
     const m = this.shades[i]; m.visible = k > 0.01; if (!m.visible) return;
     const h = Math.max(0, P.pos.y), r = 1.0 + h * 0.022; m.position.set(P.pos.x, 0, P.pos.z); m.material.uniforms.uK.value = k * (0.62 - 0.3 * clamp(h / 34, 0, 1)); this.scale[i] = r; this.lay(m, r, 0.14);
   }
+  // How far down the sky reaches depends on which sky it is: the live one a degree and a bit below the level, the old dome not at all
+  horizon() {
+    const G = this.game, y = G.camera.position.y, live = G.skyClock && G.skyClock.on && G.skyfx && G.skyfx.ready && G.skyfx.live, h = Math.max(0, live ? y - 34 : y - 1.5); if (Math.abs(h - (this.lip ?? -9)) < 0.15) return;
+    this.lip = h; const p = this.far.geometry.attributes.position, n = 40, M = p.count / n - 1; for (let j = 0; j <= M; j++) for (let i = 0; i < n; i++) p.setY(j * n + i, -0.12 + h * (j / M) ** 1.6); p.needsUpdate = true;
+  }
   // lay a skin on the swell
   lay(m, r, up) {
     const g = m.geometry, p = g.attributes.position, uv = g.attributes.uv, t = this.game.time; for (let i = 0; i < p.count; i++) { const x = uv.getX(i) * r, z = uv.getY(i) * r; p.setXYZ(i, x, surfaceHeight(m.position.x + x, m.position.z + z, t) + up, z); } p.needsUpdate = true;
@@ -137,7 +142,7 @@ export class WhaleSet {
   update(dt) {
     this.t += dt; const G = this.game; this.lit.value.copy(G.particles.splash.lit);
     if (this.stones.visible) { this.hopT += dt; this.hopU.uHop.value = this.hopT; }
-    if (this.far.visible) { this.poolU.uT.value = this.t; this.pool.position.set(W.ring[0], 0, W.ring[1]); this.lay(this.pool, W.ringR, 0.1); const u = this.poolU.uPop; if (u.value > 0) u.value = u.value >= 1 ? 0 : Math.min(1, u.value + dt * 1.5); }
+    if (this.far.visible) { this.horizon(); this.poolU.uT.value = this.t; this.pool.position.set(W.ring[0], 0, W.ring[1]); this.lay(this.pool, W.ringR, 0.1); const u = this.poolU.uPop; if (u.value > 0) u.value = u.value >= 1 ? 0 : Math.min(1, u.value + dt * 1.5); }
     if (this.blowM.visible) {
       this.blowT += dt; const t = this.blowT, u = this.blowU, T = W.climb; u.uAge.value = t; const k = Math.min(1, t / T);
       u.uHigh.value = Math.max(0.5, this.high * (1 - (1 - k) ** W.rush) - 1.2 - Math.max(0, t - T - 0.25) * 11); u.uFade.value = Math.min(1, t * 8) * clamp(1 - (t - T - 0.1) / 1.5, 0, 1); if (t > T + 1.7) this.blowM.visible = false;

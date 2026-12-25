@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { groundHeight } from '../../world/terrain.js';
 import { surfaceHeight } from '../../world/water.js';
-import { clamp, damp, lerp, mulberry32, smoothstep, wrapAngle, TAU } from '../../core/util.js';
+import { clamp, damp, lerp, smoothstep, wrapAngle, TAU } from '../../core/util.js';
 import { dayKey, dayRandom } from '../../today/day.js';
 import { OldBody } from '../whale-body.js';
 import { WhaleSet } from '../whale-set.js';
@@ -78,7 +78,7 @@ export class OldWhale {
     // ---- his way along the edge: a long lazy S, worked out beforehand so that both windows have him in the same place
     let x = W.at[0], z = W.at[2], y = W.head; const ph = r() * TAU, sw = W.sway * (0.7 + 0.5 * r());
     for (let i = 0; i <= 1600; i++) { const t = i / 10; y = W.head + sw * (Math.sin(t * 0.13 + ph) - Math.sin(ph)); this.path.set([x, z, y], i * 3); x += Math.sin(y) * W.cruise * 0.1; z += Math.cos(y) * W.cruise * 0.1; }
-    body.show(true); body.lidWant = 0.34; body.stroke = 0.8; body.arch = 0; body.pitch = body.roll = 0; body.jump(); this.swimHim(0, -9); body.update(1 / 60); body.lidK = 0.34;
+    body.show(true); body.lidWant = 0.72; body.stroke = 0.8; body.arch = 0; body.pitch = body.roll = 0; body.jump(); this.swimHim(0, -9); body.update(1 / 60); body.lidK = 0.72;
     Object.assign(body.spot, { z: W.first, a: 0, zW: W.first, aW: 0, slide: 1, k: 0, want: 0 });
     this.set.strew(play.random(3), (k, out) => { const i = Math.round(k * 700) * 3; out.set(this.path[i], 0, this.path[i + 1]); });
     this.set.show('deep');
@@ -89,11 +89,11 @@ export class OldWhale {
     for (const s of this.local) {
       const P = play.turtle(s), h = this.hands[s], side = h.side ? -1 : 1;
       if (!P) continue;
-      _a.set(side * (0.75 + W.beside), 0.05, 2.3).applyMatrix4(body.group.matrixWorld); _b.set(0, 0.05, 2.6).applyMatrix4(body.group.matrixWorld);
+      _a.set(side * (0.75 + W.beside), 0.05, 2.9).applyMatrix4(body.group.matrixWorld); _b.set(0, 0.05, 3.0).applyMatrix4(body.group.matrixWorld);
       P.placeAt(_a, Math.atan2(_b.x - _a.x, _b.z - _a.z), 'swim'); P.aimPitch = P.pitch = 0; P.control = false; P.auto = this.none; P.canBreach = false; P.dashCD = 0; P.airHook = null; P.chomp = 0; P.slowT = 0; h.out = true;
     }
     this.duo = play.pair; // (who is on which side of the blowhole, also when one of them goes on the way up)
-    G.lookFree = true; if (play.P) G.rig.inside = body.keep;
+    G.lookFree = true; G.rig.inside = body.keep;
   }
   start() { this.game.lookFree = false; for (const s of this.local) { const P = this.play.turtle(s); if (P) P.control = true; } }
   stop() {
@@ -125,7 +125,7 @@ export class OldWhale {
     if (S.T0 && t > S.T0) { // ---- up he comes, with the two of them on him
       const k = clamp((t - S.T0) / W.hold, 0, 1), e = k * k * (3 - 2 * k), full = smoothstep(0.72, 1, k); p.y = lerp(p.y, W.holdY, e); pitch = 0.2 * Math.sin(Math.PI * Math.min(1, k * 1.15)); body.arch = damp(body.arch, 0.16 * full, 4, dt); body.stroke = lerp(1.25, 0.2, full); body.lidWant = lerp(0.3, 0.95, full);
       p.x += (Math.random() - 0.5) * 0.1 * full; p.y += (Math.random() - 0.5) * 0.12 * full;
-    } else { body.arch = damp(body.arch, 0.34 * env, 7, dt); body.stroke = damp(body.stroke, lerp(1, 0.25, env), 5, dt); body.lidWant = lerp(0.3, 0.9, env); }
+    } else { body.arch = damp(body.arch, 0.34 * env, 7, dt); body.stroke = damp(body.stroke, lerp(1, 0.25, env), 5, dt); if (t > 0) body.lidWant = lerp(0.3, 0.9, env); }
     roll += env * 0.3 * Math.sign(S.ga || 1) * Math.min(1, Math.abs(S.ga) + 0.2) + env * 0.05 * Math.sin(g * 21);
     body.speed = W.cruise; body.place(p, yaw, pitch, roll);
   }
@@ -136,13 +136,21 @@ export class OldWhale {
     if (this.cutT > 0) { this.cutT -= dt; G.atmos.grade.cut = 2; }
     if (!S.up && S.T0 && t >= S.Tb && play.phase !== 'end') this.blow(t);
     this.swimHim(dt, t); body.look([play.turtle(0), play.turtle(1)].map((P) => P && P.pos), dt); body.update(dt); set.update(dt); this.drawVeil(dt, t);
-    if (S.up) this.sky(dt, t); else if (S.T0 && t >= S.T0) this.holdOn(dt, t); else this.scratch(dt, t);
+    if (t < 0) this.meet(t); if (S.up) this.sky(dt, t); else if (S.T0 && t >= S.T0) this.holdOn(dt, t); else this.scratch(dt, t);
     this.bar(t);
     if (play.lead && play.phase === 'run') this.run(t);
   }
   bar(t) {
     const S = this.S, on = !S.T0, hot = (s) => S.up && !!S.land[s] && S.land[s][TOP];
     this.play.score({ v: `${this.tot[0]}`, hot: hot(0) }, this.solo ? null : { v: `${this.tot[1]}`, hot: hot(1) }, on && t > 0 ? `Itch ${Math.min(S.i + 1, W.asks.length)} of ${W.asks.length}` : '');
+  }
+
+  // before "go": eye to eye with him. he was asleep, more or less; it opens, finds her, and thinks about it
+  meet(t) {
+    const { play, body, ov: o, game: G } = this, R = G.rig, side = this.hands[play.me].side ? -1 : 1; body.lidWant = t < -4.4 ? 0.72 : t < -1.6 ? 0.12 : 0.3;
+    if (t > -1.7) { if (R.override === o) { R.override = null; G.rig.inside = body.keep; } return; }
+    const d = clamp((t + 5.2) / 3.5, 0, 1); G.rig.inside = null; o.pos.set(side * (2.5 + 0.35 * d), 0.12 + 0.05 * d, 6.1 + 0.35 * d).applyMatrix4(body.group.matrixWorld); o.look.set(side * 1.62, -0.08, 3.1).applyMatrix4(body.group.matrixWorld); o.fov = 46; o.lambda = 1000; o.follow = 1000;
+    if (R.override !== o) { R.override = o; R.blend = 1; R.pos.copy(o.pos); R.look.copy(o.look); R.fov = o.fov; this.cutT = 0.12; }
   }
 
   // ---------------------------------------------------------------- the itches
@@ -353,8 +361,8 @@ export class OldWhale {
     const { play, S, set, game: G } = this, k = t - S.Tb, me = play.P;
     for (let s = 0; s < 2; s++) { const P = play.turtle(s); if (!P || s && this.solo) { set.shades[s].visible = false; continue; } set.shade(s, P, P.mode === 'air' && k > W.climb * 0.5 ? 1 : 0); }
     const F = this.hands[play.me].F, down = F && F.down;
-    play.pin(0, !down && k > W.climb * 0.7 ? _a.set(W.ring[0], 0.6, W.ring[1]) : null, 'Land here', GOLD);
-    if (!down && k > W.climb) play.keyHint('<b>A</b> <b>D</b> steer &nbsp; <b>W</b> drop &nbsp; <b>S</b> float &nbsp; <b>Space</b> spin'); else play.keyHint('');
+    play.pin(0, !down && k > W.climb * 0.7 ? _a.set(W.ring[0], 0.6, W.ring[1]) : null, k < W.climb + W.still + 1.4 ? 'Land here' : '', GOLD);
+    if (!down && k > W.climb && k < W.climb + W.still + 1.4) play.keyHint('<b>A</b> <b>D</b> steer &nbsp; <b>W</b> drop &nbsp; <b>S</b> float &nbsp; <b>Space</b> spin'); else play.keyHint('');
     if (k > W.climb + 0.18 && !this.snapped) { this.snapped = true; play.snap(play.pair ? `Up on a whale's breath: ${play.name(0)} and ${play.name(1)}` : 'Up on a whale\'s breath'); }
     if (k > W.climb + W.still * 0.8 && !this.wind) { this.wind = true; this.sound('fall'); }
     if (k > 0.1 && k < W.climb + 0.5) { // spray all the way up, and a cloud of it falling back past them
@@ -408,7 +416,7 @@ export class OldWhale {
     }
     const w = res.win, name = (s) => play.name(s), top = res.land.findIndex((l) => l && l[TOP]);
     const sub = top >= 0 ? `${name(top)} came down on top of ${name(1 - top)}` : w >= 0 && res.itch[w] < res.itch[1 - w] ? `${name(1 - w)} had the touch, ${name(w)} had the aim` : res.find ? 'He had something of yours stuck to his back' : 'He feels much better';
-    return { title: w < 0 ? 'Nothing between you' : `${name(w)} wins`, sub, cells: [0, 1].map((s) => [res.tot[s], `${res.itch[s]} scratching, ${res.land[s] ? res.land[s][PTS] : 0} landing`, s]), find: res.find };
+    return { title: w < 0 ? 'Nothing between you' : `${name(w)} wins`, sub, cells: [0, 1].map((s) => [res.tot[s], `${res.land[s] ? res.land[s][PTS] : 0} for the landing`, s]), find: res.find };
   }
 
   // ---- the lead's word on the shared things, for a window that missed something
@@ -436,10 +444,10 @@ export class OldWhale {
     switch (k) {
       case 'touch': A.tone(t, 'sine', 150 + 60 * v, 52, 0.22, 0.35 + 0.35 * v); A.noiseHit(t, 0.24, 'bandpass', 900 + 900 * v, 300, 0.25 + 0.4 * v, 0.7); for (let i = 0; i < 4 + 6 * v; i++) A.bubble(t + 0.05 + i * 0.045, 0.1); break;
       case 'hum': this.moan(66, 84, 74, 1.1 + 0.4 * v, 0.3 + 0.12 * v, 330); break;
-      case 'bliss': this.moan(58 + 10 * v, 92 + 34 * v, 41, 1.9 + 1.5 * v, 0.34 + 0.3 * v, 420 + 420 * v); if (v > 0.5) { A.noiseHit(t + 0.1, 2.2, 'lowpass', 160, 40, 0.6 * v, 0.7); [57, 64, 69].forEach((n, i) => A.pluck(t + 0.25 + i * 0.12, N(n), 0.14)); } else [57, 61].forEach((n, i) => A.pluck(t + 0.2 + i * 0.14, N(n), 0.1)); break;
+      case 'bliss': this.moan(58 + 10 * v, 92 + 34 * v, 41, 1.9 + 1.5 * v, 0.33 + 0.18 * v, 420 + 420 * v); if (v > 0.5) { A.noiseHit(t + 0.1, 2.2, 'lowpass', 160, 40, 0.6 * v, 0.7); [57, 64, 69].forEach((n, i) => A.pluck(t + 0.25 + i * 0.12, N(n), 0.14)); } else [57, 61].forEach((n, i) => A.pluck(t + 0.2 + i * 0.14, N(n), 0.1)); break;
       case 'no': this.moan(82, 70, 56, 0.75, 0.32, 300); break;
       case 'build': this.moan(40, 52, 98, W.hold, 0.42, 500); this.swell(W.hold, 60, 420, 0.75, 'lowpass', 0.97); for (let i = 0; i < 22; i++) A.bubble(t + 0.4 + (1 - (1 - i / 22) ** 2) * (W.hold - 0.5), 0.07 + i * 0.006); break;
-      case 'blow': A.noiseHit(t, 1.9, 'lowpass', 5200, 320, 1.0, 0.4); A.noiseHit(t, 1.5, 'bandpass', 900, 2600, 0.75, 0.6); A.noiseHit(t + 0.1, 2.6, 'highpass', 5200, 3200, 0.16); A.tone(t, 'sine', 92, 28, 1.1, 0.9); A.splash(1); [62, 69, 74, 78, 81].forEach((n, i) => A.pluck(t + 0.35 + i * 0.17, N(n), 0.16)); break;
+      case 'blow': this.swell(2.3, 3400, 420, 0.6, 'lowpass', 0.1); A.noiseHit(t, 1.9, 'lowpass', 5200, 320, 1.0, 0.4); A.noiseHit(t, 1.5, 'bandpass', 900, 2600, 0.75, 0.6); A.noiseHit(t + 0.1, 2.6, 'highpass', 5200, 3200, 0.16); A.tone(t, 'sine', 92, 28, 1.1, 0.9); A.splash(1); [62, 69, 74, 78, 81].forEach((n, i) => A.pluck(t + 0.35 + i * 0.17, N(n), 0.16)); break;
       case 'fall': this.swell(3.2, 420, 1900, 0.34, 'bandpass', 0.92); break;
       case 'flip': A.noiseHit(t, 0.2, 'bandpass', 500, 1700, 0.3, 2.2); A.pluck(t, N(67 + v * 4), 0.24); A.pluck(t + 0.05, N(74 + v * 4), 0.15); break;
       case 'splash': A.splash(0.9); A.noiseHit(t, 0.4, 'lowpass', 900, 160, 0.4); break;
@@ -494,12 +502,14 @@ export class OldWhale {
     update(dt) {
       const { play, game: G } = this, P = G.player; if (play.cur && play.cur instanceof OldWhale) { this.on = false; return; }
       if ((this.look = (this.look || 0) - dt) < 0) { this.look = 0.5; const near = !play.on && G.today.inOuting && P.mode === 'swim' && P.pos.z < -600 && this.out(); if (near !== this.near) { this.near = near; if (!near) this.leave(); } }
-      if (!this.near) return;
+      // (he is made in the dark before the day begins, never while somebody is swimming)
+      if (!this.body && (G._oldWhale || G.frozen && G.fish && G.fish.kit && G.today.inOuting && this.out())) this.body = OldBody.of(G);
+      if (!this.near || !this.body) return;
       if (play.on) { this.near = false; this.leave(); return; }
       // a slow round along the edge, by the room's clock: he is in the same place in both windows
       const R = 56, a = ((G.net ? G.net.now() : Date.now()) / 1000 * 1.9 / R) % TAU, p = this.p.set(Math.sin(a) * R, -20 + 2 * Math.sin(a * 3), -802 + Math.cos(a) * R), d = p.distanceTo(P.pos);
       if (d > 170) { if (this.on) this.leave(); return; }
-      const B = this.body ||= OldBody.of(G); if (!this.on) { this.on = true; B.show(true); B.jump(); B.lidWant = 0.3; B.stroke = 1; }
+      const B = this.body; if (!this.on) { this.on = true; B.show(true); B.jump(); B.lidWant = 0.3; B.stroke = 1; }
       B.speed = 1.9; B.place(p, a + HALF, 0, 0.05 * Math.sin(a * 9)); B.look([P.pos, G.coop.partner && G.coop.partner.pos], dt); B.update(dt); B.eye(0, this.at); this.at.copy(P.pos).sub(p).setLength(Math.min(d, 9)).add(p);
       if (d < 40) { B.block(P, dt); if (!G.rig.inside) { G.rig.inside = B.keep; this.kept = true; } } else if (this.kept) this.free();
       // he hums to whoever comes by

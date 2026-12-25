@@ -87,7 +87,7 @@ function barnacle(R) {
   const n = 7, g = new THREE.LatheGeometry([[0.5, -0.12], [0.44, 0.12], [0.3, 0.42], [0.2, 0.46], [0.14, 0.34], [0, 0.3]].map(([x, y]) => new THREE.Vector2(x, y * (0.8 + 0.5 * R()))), n), p = g.attributes.position, col = new Float32Array(p.count * 3), shade = 0.8 + 0.3 * R();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z), rib = 1 + 0.12 * Math.sin(a * 5 + shade * 20); p.setXYZ(i, x * rib, y, z * rib);
-    const c = r < 0.17 && y > 0.1 ? [0.05, 0.05, 0.045] : [0.5 * shade, 0.475 * shade, 0.42 * shade], d = y < 0 ? 0.55 : 1; col.set(c.map((v) => v * d), i * 3);
+    const c = r < 0.17 && y > 0.1 ? [0.03, 0.03, 0.027] : [0.29 * shade, 0.275 * shade, 0.24 * shade], d = y < 0 ? 0.55 : 1; col.set(c.map((v) => v * d), i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
@@ -109,6 +109,8 @@ export class OldBody {
     const src = b.mesh.geometry, P = src.attributes.position, N = src.attributes.normal, UV = src.attributes.uv, D = src.attributes.aData;
     const near = (x, y, z) => { let j = 0, bd = 1e9; for (let i = 0; i < P.count; i++) { if (D.getZ(i) > 0.75) continue; const d = (P.getX(i) - x) ** 2 + (P.getY(i) - y) ** 2 + (P.getZ(i) - z) ** 2; if (d < bd) { bd = d; j = i; } } return j; };
     const rEye = D.getX(near(...EYE)); this.rEye = rEye;
+    // (the fin on his back stands out of the simple shape: where it is, for the lens and for whoever swims into it)
+    { let z0 = 9, z1 = -9, top = 0; const over = (i) => { const z = P.getZ(i); if (z > -1 || z < -4.6 || Math.abs(P.getX(i)) > 0.14) return 0; const s = shape(z); return P.getY(i) - s[1] - s[2]; }; for (let i = 0; i < P.count; i++) top = Math.max(top, over(i)); for (let i = 0; i < P.count; i++) if (over(i) > top * 0.3) { z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); } const zc = z1 > z0 ? (z0 + z1) / 2 : -2.8, s = shape(zc); this.fin = { z: zc, l: Math.max(0.2, (z1 - z0) / 2 + 0.08), y: s[1] + s[2], h: Math.max(0.1, top + 0.05) }; }
     // (the skin beside an eye, straight in from the side: how far out it lies there, and what is painted on it)
     const sx = src.index, sideAt = (s, y, z, out) => {
       for (let i = 0; i < sx.count; i += 3) {
@@ -142,7 +144,7 @@ export class OldBody {
     const em = std({ color: 0xffffff, vertexColors: true, roughness: 0.12, metalness: 0 }, { key: 'oldWhaleEye', caustics: 0, rim: 0.1, fragEmissive: '{ vec3 hv = normalize(normalize(cameraPosition - vWPos) + vec3(0.15, 1.05, 0.2)); float hl = smoothstep(0.972, 0.99, dot(normalize(vWNrm), hv)); totalEmissiveRadiance += vec3(0.7, 0.85, 0.92) * hl * (0.25 + 0.75 * uDay) + diffuseColor.rgb * 0.3 * uDay; }' });
     this.balls = [1, -1].map((s) => { const m = new THREE.Mesh(ball, em); m.position.set(s * EYE[0], EYE[1], EYE[2]); G.add(m); return m; });
     // ---- barnacles, in crowds: where the water breaks on him, round the blowhole, on the fin and along the tail
-    const R = mulberry32(77), crowds = [[0.2, 0.2, 5.5, 0.55, 26], [-0.45, -0.1, 4.9, 0.5, 20], [0.3, 0.6, 3.5, 0.45, 20], [-0.42, 0.6, 2.7, 0.5, 18], [0.7, -0.4, 4.0, 0.45, 18], [-0.72, 0.25, 0.9, 0.5, 14], [1.1, -0.85, 1.7, 0.5, 18], [-1.1, -0.85, 1.7, 0.5, 18], [0, 0.95, -2.7, 0.4, 16], [0.2, 0.35, -3.9, 0.5, 14], [-0.15, 0.4, -4.5, 0.4, 10], [0.9, 0, -5.5, 0.6, 14], [-0.9, 0, -5.6, 0.6, 14]], crust = [], up = new THREE.Vector3(0, 1, 0);
+    const R = mulberry32(77), crowds = [[0.2, 0.2, 5.5, 0.55, 26], [-0.45, -0.1, 4.9, 0.5, 20], [0.3, 0.6, 3.5, 0.45, 20], [-0.42, 0.6, 2.7, 0.5, 18], [0.7, -0.4, 4.0, 0.45, 18], [-0.72, 0.25, 0.9, 0.5, 14], [1.1, -0.85, 1.7, 0.5, 18], [-1.1, -0.85, 1.7, 0.5, 18], [0, 0.6, -2.3, 0.45, 16], [0.2, 0.35, -3.9, 0.5, 14], [-0.15, 0.4, -4.5, 0.4, 10], [0.9, 0, -5.5, 0.6, 14], [-0.9, 0, -5.6, 0.6, 14]], crust = [], up = new THREE.Vector3(0, 1, 0);
     const ix = src.index, tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], mids = []; for (let i = 0; i < ix.count; i += 3) { const m = [0, 0, 0]; let r = 0; for (let k = 0; k < 3; k++) { const j = ix.getX(i + k); m[0] += P.getX(j) / 3; m[1] += P.getY(j) / 3; m[2] += P.getZ(j) / 3; r = Math.max(r, D.getZ(j)); } mids.push(r > 0.75 ? null : m); }
     for (const [cx, cy, cz, cr, many] of crowds) {
       const near = []; mids.forEach((m, i) => { if (m && Math.hypot(m[0] - cx, m[1] - cy, m[2] - cz) < cr) near.push(i); }); if (!near.length) continue;
@@ -215,8 +217,9 @@ export class OldBody {
   hole(out, n = null) { return this.surf(W.holeZ, 0, out, n); }
   near(x, y, z) {
     const r = clamp((NOSE - z) / SPAN, 0, 1); y -= this.offY(r); x -= this.offX(r); const s = shape(z), dy = y - s[1], q = Math.hypot(x / s[0], dy / s[2]), d = Math.hypot(x, dy);
-    const g = q > 1e-3 ? d - d / q : -Math.min(s[0], s[2]), over = z > NOSE ? z - NOSE : z < -6 ? -6 - z : 0;
-    return over > 0 ? Math.hypot(Math.max(g, 0), over) : g;
+    const g = q > 1e-3 ? d - d / q : -Math.min(s[0], s[2]), over = z > NOSE ? z - NOSE : z < -6 ? -6 - z : 0, f = this.fin;
+    if (over > 0) return Math.hypot(Math.max(g, 0), over); if (Math.abs(z - f.z) > f.l + 1.2) return g;
+    const fy = y - f.y, fz = z - f.z, fq = Math.hypot(x / 0.09, fy / f.h, fz / f.l), fd = Math.hypot(x, fy, fz); return fq > 1e-3 ? Math.min(g, fd - fd / fq) : -0.09;
   }
   gap(p) { _c.copy(p).applyMatrix4(this.inv); return this.near(_c.x, _c.y, _c.z) * this.S; }
   normal(p, out) {

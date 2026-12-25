@@ -192,7 +192,7 @@ export const WHALE = {
   over: 0.95, along: 1.25, slideFor: 0.5, // the itch sits this far round from the top of his back (radians), slides this far along him as well (meters), in so many seconds
   sore: 1.9, reach: 2.7, // how big the glow is, and how near a turtle's middle has to come (units)
   slow: 3, fast: 14.5, // speed at the touch: at the first it is a polite hum, at the second pure bliss
-  small: [1, 3], big: [7, 10], // what a touch pays: this, and this much more at full speed. small: he sends you on. big: that was the spot
+  small: [1, 3], big: [8, 13], // what a touch pays: this, and this much more at full speed. small: he sends you on. big: that was the spot
   quick: 10, // alone: this many more for an instant answer, one less with every second
   bend: 5, see: 17, // a dash at the itch bends toward it this briskly, from this far off
   again: 0.35, pause: 2.1, // seconds until the itch can be hit where it slid to, and until the next one begins
