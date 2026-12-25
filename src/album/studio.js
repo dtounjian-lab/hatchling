@@ -266,7 +266,7 @@ export class Studio {
         const m = new THREE.Mesh(this.shore.geo[art[1]], plain(this.shore.mat, { key: 'shore' }));
         m.rotation.x = 0.35; // (tipped a little toward the lens, as one holds a shell to look at it)
         const g = new THREE.Group(); g.add(m);
-        s = { obj: g, view: 'shell', pad: 1.18 };
+        s = { obj: g, view: 'shell', pad: 0.98 };
       } else if (kind === 'tooth') {
         s = { obj: new THREE.Mesh(toothGeometry(art[1]), toothLook(art[1])), view: 'flat', pad: 1.3 };
       } else if (kind === 'ride') {

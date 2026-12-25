@@ -122,7 +122,7 @@ export class Seashells {
   }
   setTier(t) {
     // (the same shells on every tier, in the same places; the smaller machines leave some of the common ones out)
-    this.tier = t.id === 'low' ? { near: 210, gone: 9, part: 0.62 } : t.id === 'medium' ? { near: 130, gone: 6, part: 0.82 } : { near: 85, gone: 4, part: 1 };
+    this.tier = t.id === 'low' ? { near: 170, gone: 9, part: 0.62 } : t.id === 'medium' ? { near: 130, gone: 6, part: 0.82 } : { near: 85, gone: 4, part: 1 };
     this.lookT = 0;
   }
 
@@ -191,9 +191,12 @@ export class Seashells {
   // Put every one on the sand at the size the beach is drawn at (things on the sand are scaled to her).
   lay(scale) {
     this.scale = scale;
+    // (to a grown turtle they are specks at their true size: drawn larger for her, so the beach still has shells on it)
+    const k = lerp(1.15, 2.1, smoothstep(6, 2.2, scale));
     for (const it of this.items) {
+      if (it.air) continue;
       const s = BY[it.kind], L = LIE[FAMILY[it.kind]][it.lie], P = this.shape[it.kind].pts;
-      it.len = (s.cm / 100) * scale * 1.15 * it.grow;
+      it.len = (s.cm / 100) * scale * k * it.grow;
       if (it.q === undefined) {
         // how it lies, and from that how deep its lowest point is and how high it stands
         it.q = new THREE.Quaternion().setFromEuler(_e.set(0, it.yaw, 0)).multiply(_q2.setFromEuler(_e.set(L[1][0] + it.sway, L[1][1], L[1][2] + it.sway * 0.6, 'XYZ')));

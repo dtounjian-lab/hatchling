@@ -123,8 +123,8 @@ def sunray_venus():
         p, _ = v.at(U)
         n1, n2 = fbm(P * 5, 3, seed=103), fbm(P * 26, 3, seed=104)
         r1, r2 = rings(s, 15, 105, U), rings(s, 60, 106, U)
-        c = mix(hexc("#e3bf9a"), hexc("#d3a27e"), ss(-0.2, 0.25, n1 + 0.4 * r1))
-        c = mix(c, hexc("#ecd6bd"), 0.7 * ss(0.05, 0.32, r1 - 0.3 * n1))                    # pale zones where it stood still
+        c = mix(hexc("#e2ccb2"), hexc("#cfae93"), ss(-0.2, 0.25, n1 + 0.4 * r1))
+        c = mix(c, hexc("#f0e4d3"), 0.75 * ss(0.05, 0.32, r1 - 0.3 * n1))                    # pale zones where it stood still
         # broad rays in twos and threes, thin ones between
         a = U * 23.0
         i = np.floor(a)
@@ -136,9 +136,9 @@ def sunray_venus():
         fine = ss(0.22, 0.05, np.abs(a2 - np.floor(a2) - 0.5)) * (np.mod(np.sin(np.floor(a2) * 37.1) * 9543.1, 1.0) > 0.45)
         broken = 0.35 + 0.65 * ss(-0.2, 0.08, r1 + 0.35 * r2 + 0.25 * n2)                   # every pause in growth breaks them
         ray = np.maximum(ray, 0.55 * fine) * broken * ss(0.05, 0.22, s)
-        ink = mix(hexc("#87697c"), hexc("#7a4a3c"), ss(-0.2, 0.3, n1 + 0.4 * r1))           # gray violet into warm brown
+        ink = mix(hexc("#7a6480"), hexc("#75493f"), ss(-0.1, 0.35, n1 + 0.4 * r1))           # gray violet into warm brown
         c = mix(c, ink, np.clip(ray * 0.95, 0, 0.92))
-        c = mix(c, hexc("#a8707a"), 0.28 * ss(0.0, 0.3, r2) * ss(0.15, 0.4, s))
+        c = mix(c, hexc("#a47888"), 0.26 * ss(0.0, 0.3, r2) * ss(0.15, 0.4, s))
         c = mix(c, hexc("#efe2d2"), 0.75 * ss(0.16, 0.04, s))
         c = mix(c, hexc("#f0e0cc"), 0.35 * ss(0.985, 1.0, s))
         c = c * (1 + 0.06 * r2)[..., None]

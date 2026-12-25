@@ -246,7 +246,9 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .results-box { width: min(720px, 92vw); padding: 36px 40px; text-align: center; }
 .results-title { font-family: var(--display); font-weight: 400; font-size: 58px; margin: 10px 0 6px; color: #fff8e6; }
 .results-sub { color: var(--ink-dim); margin: 0 0 26px; font-size: 15px; }
-.results-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.results-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; } /* [shells] a shorter last row stands in the middle; --per: ui.js */
+.results-grid > .res { flex: 0 0 calc((100% - (var(--per, 4) - 1) * 12px) / var(--per, 4) - 0.1px); }
+@media (max-width: 640px) { .results-grid { --per: 3 !important; } }
 .res { padding: 14px 10px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); }
 .res .v { font-family: var(--display); font-size: 30px; color: var(--moon); }
 .res .k { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-faint); margin-top: 4px; }

@@ -243,10 +243,10 @@ def shark_eye():
         X = around(S, U, V, 1.0)
         n1, n2 = fbm(X * 4, 3, seed=42), fbm(X * 14, 3, seed=43)
         st = growth(th, g, 34, 44, V)
-        c = mix(hexc("#7f8da0"), hexc("#b49a86"), ss(0.08, 0.5, q + 0.08 * n1))             # blue gray over the shoulder, fawn on the belly
-        c = mix(c, hexc("#d8bd9c"), ss(0.42, 0.72, q + 0.06 * n1))
+        c = mix(hexc("#6f7f96"), hexc("#a08d80"), ss(0.08, 0.5, q + 0.08 * n1))             # blue gray over the shoulder, fawn on the belly
+        c = mix(c, hexc("#cdb79e"), ss(0.42, 0.72, q + 0.06 * n1))
         c = mix(c, hexc("#f1e6d6"), ss(0.68, 0.92, q))                                      # nearly white underneath
-        c = mix(c, hexc("#a56a3e"), 0.62 * ss(0.03, 0.075, q) * ss(0.17, 0.1, q) * ss(0.1, 0.35, g))  # the chestnut thread under the suture
+        c = mix(c, hexc("#8f5f45"), 0.6 * ss(0.03, 0.06, q) * ss(0.13, 0.08, q) * ss(0.1, 0.35, g))  # the chestnut thread under the suture
         eye = ss(0.42, 0.13, g + 0.02 * n2)
         c = mix(c, hexc("#54637f"), 0.85 * eye)
         c = mix(c, hexc("#1d2338"), 0.95 * ss(0.2, 0.075, g))                               # and the dark eye
