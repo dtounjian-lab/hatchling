@@ -58,7 +58,7 @@ import { Tracks } from './world/tracks.js';
 import { FishSchools } from './creatures/fish.js';
 import { Food } from './creatures/food.js'; // [drift]
 import { Jellies } from './creatures/jellies.js'; // [drift]
-import { Shark, Anglers } from './creatures/predators.js';
+import { Shark, Anglers, hiding } from './creatures/predators.js';
 import { Whale } from './creatures/whale.js';
 import { Dolphins } from './creatures/dolphins.js';
 import { BeachLife } from './creatures/beachLife.js';
@@ -832,7 +832,7 @@ class Game {
       s.hunting = hunts;
       if (hunts && this.state === 'play') {
         const who = this.coop.partner;
-        if (mine && active) { this.ui.toast(this.time - (this.sharkTold ?? -99) > 60 ? 'A shark has seen her. Down to the reef, or up into the weed' : 'A shark has seen her', 'bad'); this.sharkTold = this.time; this.audio.hurt(); }
+        if (mine && active) { this.ui.toast(this.time - (this.sharkTold ?? -99) > 60 ? (this.zone === 2 && this.player.pos.y > groundHeight(this.player.pos.x, this.player.pos.z) + 9 ? 'A shark has seen her. Up into the weed and stay there' : 'A shark has seen her. Go down and stay low') : 'A shark has seen her', 'bad'); this.sharkTold = this.time; this.audio.hurt(); }
         else if (!mine && who && who.visible) this.ui.toast(`A shark is after ${who.name}`, 'bad');
       } else if (!hunts && s.state === 'patrol' && mine && active) this.ui.toast('It has lost her', 'good');
     }
@@ -1368,7 +1368,7 @@ class Game {
       P.inCurrent = this.inCurrent;
     } else P.inCurrent = false;
     // predators
-    P.hidden = (zi === 2 && P.pos.y > -6) || (zi === 1 && P.pos.y < groundHeight(P.pos.x, P.pos.z) + 2.5);
+    P.hidden = hiding(P, zi);
     this.sharkEye = null; let beast = null, bd = 1.6;
     for (const s of this.sharks) {
       if (s.pos.distanceToSquared(P.pos) > 260 * 260 && this.state === 'play' && !this.world.near(s.pos, 260)) continue; // [world] (or near her partner)

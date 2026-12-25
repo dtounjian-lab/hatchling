@@ -70,8 +70,9 @@ export const TUNE = {
   },
   // Sharks: seen coming, and shaken off
   shark: {
-    warn: 1.9, // seconds between the warning and the rush, however near it is
-    lose: 1.1, // seconds out of its sight (low on the reef, or up in the weed) and it has lost her
+    warn: 2.6, // seconds between the warning and the rush, however near it is
+    lose: 1.1, // seconds out of its sight (low over the bed, behind a rock, or up in the weed) and it has lost her
+    slip: 0.4, // the same once it is already rushing at her
   },
   // The six pack ring, for two (play/sixpack.js)
   ring: {

@@ -16,7 +16,8 @@ import * as THREE from 'three';
 import { SPECIES } from '../species.js';
 import { clutch } from '../chapters/base.js';
 import { swashFront } from '../world/water.js';
-import { zoneIndexAt, groundHeight, WORLD } from '../world/terrain.js';
+import { hiding } from '../creatures/predators.js';
+import { zoneIndexAt, WORLD } from '../world/terrain.js';
 import { clamp, wrapAngle } from '../core/util.js';
 import { TODAY } from '../today/day.js';
 
@@ -516,7 +517,7 @@ export class World {
       if (busy ? s.prey === Q.slot : qOn && (!active || s.pos.distanceToSquared(Q.pos) < s.pos.distanceToSquared(P.pos))) {
         prey = Q; on = qOn;
         const zi = zoneIndexAt(Q.pos.z, Q.pos.y);
-        Q.hidden = (zi === 2 && Q.pos.y > -6) || (zi === 1 && Q.pos.y < groundHeight(Q.pos.x, Q.pos.z) + 2.5);
+        Q.hidden = hiding(Q, zi);
       }
     }
     s.prey = prey === P ? N.slot : Q.slot;

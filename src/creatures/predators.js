@@ -7,11 +7,15 @@ import { TUNE } from '../tuning.js';
 import * as THREE from 'three';
 import { groundHeight } from '../world/terrain.js';
 import { rand, clamp, lerp, smoothstep, mulberry32, wrapAngle, damp, dampAngle } from '../core/util.js';
+import { clearLine } from '../world/colliders.js';
 import { brinkZ } from '../world/deepGround.js';
 import { deepMaterial, sheet, join, quiet, GLSL_SOFT } from './deepKit.js';
 import { M, loadSeaKit, swimSolo, beatHz } from './sealife.js';
 
 const _cv = new THREE.Vector3();
+
+// Is she hidden? Low over the bed anywhere, or up under the weed in the waters that have it (zi: 1 the reef, 2 the weed, 3 the open Gulf)
+export const hiding = (P, zi) => (zi === 2 && P.pos.y > -6) || (zi >= 1 && zi <= 3 && P.pos.y < groundHeight(P.pos.x, P.pos.z) + 2.5);
 
 const SHARK_TYPES = {
   reef: { len: 5.5, speed: 5, detect: 20, threshold: 0.38, dmg: 28 },
@@ -89,6 +93,10 @@ export class Shark {
     const dist = toP.length();
     const vulnerable = active && player.growth < T.threshold && player.alive && !player.safe;
     const hidden = player.hidden ? 0.45 : 1;
+    // (while it is after her: a rock between the two of them hides her as well)
+    const cover = L && (this.state === 'stalk' || this.state === 'charge') && (player.hidden || clearLine(this.pos, player.pos, 0) < 0.94);
+    this.blind = cover ? (this.blind || 0) + dt : Math.max(0, (this.blind || 0) - dt);
+    const lost = () => { this.state = 'patrol'; this.stateT = 0; this.cool = 9; this.blind = 0; this.pickWaypoint(); };
     let desiredSpeed = T.speed * 0.45;
     let aim = this.target;
     if (this.state === 'circle') {
@@ -109,17 +117,23 @@ export class Shark {
       }
     } else if (this.state === 'stalk') {
       aim = player.pos;
-      // (it keeps its distance until the warning is over)
-      desiredSpeed = T.speed * (dist < T.len * 1.1 && this.stateT < TUNE.shark.warn ? 0.35 : 0.7);
+      // (it keeps its distance until the warning is over: too near, it swings round her instead of straight on)
+      if (this.stateT < TUNE.shark.warn && dist < T.len * 1.9) { const sd = Math.sin(this.yaw) * toP.z - Math.cos(this.yaw) * toP.x > 0 ? 1 : -1, k = T.len * 2 / Math.max(1, Math.hypot(toP.x, toP.z)); aim = _cv.set(player.pos.x - toP.x * k * 0.7 - sd * toP.z * k, player.pos.y + 1, player.pos.z - toP.z * k * 0.7 + sd * toP.x * k); }
+      desiredSpeed = T.speed * (cover ? 0.3 : dist < T.len * 1.1 && this.stateT < TUNE.shark.warn ? 0.35 : 0.7);
       if (!L) { /* told */ }
       else if (!vulnerable || dist > T.detect * 1.8) { this.state = 'patrol'; this.stateT = 0; }
       // (out of its sight for a moment, down on the reef or up in the weed, and it goes its way)
-      else if (player.hidden && (this.blind = (this.blind || 0) + dt) > TUNE.shark.lose && dist > T.len * 0.9) { this.state = 'patrol'; this.stateT = 0; this.cool = 9; this.blind = 0; this.pickWaypoint(); }
-      else if ((dist < T.len * 1.5 && this.stateT > TUNE.shark.warn) || this.stateT > 5) { this.state = 'charge'; this.stateT = 0; this.blind = 0; }
+      else if (this.blind > TUNE.shark.lose) lost();
+      // (it does not rush at what it cannot see. It used to: she went down as she was told, lay still between the rocks, and was bitten all the same)
+      else if (!cover && ((dist < T.len * 1.5 && this.stateT > TUNE.shark.warn) || this.stateT > 5)) { this.state = 'charge'; this.stateT = 0; this.blind = 0; }
     } else if (this.state === 'charge') {
-      aim = player.pos.clone().addScaledVector(player.vel, 0.35);
+      // (at where it last saw her)
+      if (!cover || !L || this.stateT < dt * 2) (this.last ||= new THREE.Vector3()).copy(player.pos).addScaledVector(player.vel, 0.35);
+      aim = this.last || player.pos;
       desiredSpeed = Math.max(T.speed * 1.25, player.maxSpeed * 1.08);
       if (!L) { /* told whether it bit */ }
+      // (gone to ground while it was coming: it sweeps past above her)
+      else if (this.blind > TUNE.shark.slip) lost();
       else if (dist < T.len * 0.38 + player.size * 0.4 && vulnerable) {
         hit = T.dmg;
         this.state = 'retreat'; this.stateT = 0; this.cool = 7;
