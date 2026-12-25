@@ -49,9 +49,9 @@ export class Outing extends Chapter {
     G.rig.snap(P);
     Object.assign(G.sys, { food: true, shells: false, sharks: false, currents: true });
     G.hud({ meters: true, growth: false, diet: false });
-    G.ui.setChapter(`Today  ·  ${dateLabel(day)}`);
+    G.ui.setChapter(`${F.night ? 'Tonight' : 'Today'}  ·  ${dateLabel(day)}`);
     G.ui.prompt(''); G.ui.hold(null); G.ui.compass(null); G.ui.harmony(null); G.ui.warn(0);
-    G.ui.tips('<b>Tab</b> the next thing to do<br><b>E</b> bite a strand, plant a cutting<br><b>T</b> play a game<br><b>P</b> the camera<br><b>Esc</b> pause, and the way back to the beach');
+    G.ui.tips(`${F.night ? '' : '<b>Tab</b> the next thing to do<br><b>E</b> bite a strand, plant a cutting<br>'}<b>T</b> play a game<br><b>P</b> the camera<br><b>Esc</b> pause, and the way back to the beach`);
     this.tipT = 22;
     this.foodT = 0;
     T.beginOuting();
@@ -70,6 +70,7 @@ export class Outing extends Chapter {
     super.update(dt);
     const G = this.game, P = G.player, T = G.today;
     if (!this.ready) return;
+    T.florida.update(dt);
     // nothing out here can end the day: a bump or a mouthful of plastic costs a moment, never a life
     if (P.health < P.maxHealth * 0.35) P.health = P.maxHealth * 0.35;
     if (!P.alive) { P.alive = true; P.control = true; }
@@ -96,7 +97,7 @@ export class Outing extends Chapter {
   exit() {
     const G = this.game, P = G.player;
     if (G.play) { G.play.leaving = true; G.play.leave(true); G.play.leaving = false; } // [play]
-    G.today.endOuting();
+    G.today.endOuting(); G.today.florida.leave();
     G.ui.compass(null); G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
     P.bounds = null; P.depthLimit = -1e9; P.entangled = null;
     G.crowd.clear();

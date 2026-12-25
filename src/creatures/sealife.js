@@ -203,9 +203,9 @@ const FRAG_EMISSIVE = /* glsl */ `
       totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y);
     }
     // (a reef fish carries its color through the haze: a little of the light it stands in comes back out of it)
-    if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * (0.14 + 0.86 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)));
+    if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * mix(0.25, 1.0, uDay) * (0.14 + 0.86 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition))); // (by night they are pale shapes, not lamps)
     // the school turns, and for a moment every flank the turn passes stands square to the sun: silver goes white, color goes bright
-    if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * mix(0.16, 1.0, smoothstep(3.0, 22.0, distance(vWPos, cameraPosition))) * downS * vLook.w * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
+    if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * mix(0.16, 1.0, smoothstep(3.0, 22.0, distance(vWPos, cameraPosition))) * downS * vLook.w * mix(0.25, 1.0, uDay) * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
     // light organs along the belly, and the eye shine of a deep-water shark
     if (vMark > 0.25 && vMark < 0.75) totalEmissiveRadiance += uGlow * vLook.z;
     if (vMark > 0.75) totalEmissiveRadiance += uEye;

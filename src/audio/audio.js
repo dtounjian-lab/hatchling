@@ -89,6 +89,7 @@ export class AudioEngine {
     this.surfHiss = this.loop(this.white, 'bandpass', 2400, 0, this.ambBus, 0.5);
     this.windGain = this.loop(this.white, 'bandpass', 700, 0, this.ambBus, 0.4);
     this.underGain = this.loop(this.brown, 'lowpass', 220, 0, this.ambBus);
+    this.rainGain = this.loop(this.white, 'bandpass', 5200, 0, this.ambBus, 0.4);
 
     // engine drone
     this.engGain = ctx.createGain(); this.engGain.gain.value = 0;
@@ -136,6 +137,7 @@ export class AudioEngine {
     return b;
   }
 
+  rain(k) { if (k !== this.rainK) { this.rainK = k; this.rainGain.gain.setTargetAtTime(k * 0.05, this.ctx.currentTime, 0.25); } }
   loop(buffer, ftype, freq, gain, dest, q = 0.7) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;

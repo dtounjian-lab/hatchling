@@ -75,6 +75,7 @@ export class Atmosphere {
     this.sunset = false;
     this.sunW = 0;
     this.moonVis = 1;
+    this.nightSea = false; // a swim by night in the day at sea (florida.js): eyes used to the dark, and starlight when there is no moon
     this.gloom = 0; // 0..1: how deep in the trench the camera is (the light there is nearly gone)
     // the water column behind everything: the same haze the fog fades things into, so nothing has a hard edge
     this.dome = new THREE.Mesh(
@@ -139,13 +140,16 @@ export class Atmosphere {
     if (moonUp > 0.05) night.set(this.moonDir.x, Math.max(this.moonDir.y, 0.12), this.moonDir.z).normalize();
     else night.set(sun.x, 0, sun.z).normalize().multiplyScalar(0.96).setY(0.26).normalize();
     this.nightK = Math.max(moonUp, glow * 0.55, 0.12); // how much key light the night has
+    // (no moon worth the name: the light of the whole sky, from nearly overhead. Black water is true, and nobody can swim in it)
+    const star = this.nightSea && moonUp < 0.35 ? 1 - moonUp / 0.35 : 0;
+    if (star > 0) { night.lerp(this.tmpStar || (this.tmpStar = new THREE.Vector3(-0.3, 0.92, -0.25).normalize()), star).normalize(); this.nightK = Math.max(this.nightK, 0.5 * star); }
     this.lightDir.copy(night).lerp(sun, this.sunW).normalize();
     U.uSunDir.value.copy(this.lightDir);
     {
       // how much of the key light enters the sea, from how high it stands (degrees): none on the horizon, most of it
       // by twenty degrees up
       const elKey = fx && fx.ready && fx.info && sky ? (fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : Math.asin(clamp(this.lightDir.y, -1, 1)) * 57.3;
-      U.uSunEnter.value = Math.pow(smoothstep(0.3, 28, elKey), 0.6);
+      U.uSunEnter.value = Math.max(Math.pow(smoothstep(0.3, 28, elKey), 0.6), 0.75 * star);
     }
     const warm = smoothstep(-0.07, 0.04, sun.y) * (1 - smoothstep(0.2, 0.5, sun.y)) * (this.warmScale ?? 1);
     U.uWarm.value = warm;
@@ -161,7 +165,7 @@ export class Atmosphere {
       // key light: the sun, or the moon once the sun is well down; nothing at all in the gap between
       const kI = fx.keyIrr, mag = Math.max(kI.r, kI.g, kI.b);
       this.sunE = mag;
-      if (mag > 1e-5) { U.uSunColor.value.copy(kI).multiplyScalar(1 / mag); this.lightDir.set(fx.keyW.x, Math.max(fx.keyW.y, 0.07), fx.keyW.z).normalize(); }
+      if (mag > 1e-5 && star < 0.5) { U.uSunColor.value.copy(kI).multiplyScalar(1 / mag); this.lightDir.set(fx.keyW.x, Math.max(fx.keyW.y, 0.07), fx.keyW.z).normalize(); }
       U.uSunDir.value.copy(this.lightDir);
       this.sunTrans.copy(fx.sunIrr);
       this.moonVis = fx.info.useMoon ? 1 : this.moonVis;
@@ -326,6 +330,8 @@ export class Atmosphere {
         // easy to make out (it was graded nearly black for a while, to look like low-light footage: nobody could play it)
         const deep = this.night * smoothstep(-8, -14, el);
         this.grade.exp *= 1 + 0.35 * deep;
+        // (out at sea there is no pale sand to see by: the water and the sky have to carry it)
+        if (this.nightSea) { this.grade.exp *= 1 + 0.9 * deep; this.hemi.color.r += 0.1 * deep; this.hemi.color.g += 0.16 * deep; this.hemi.color.b += 0.3 * deep; }
       }
     }
     // (photo mode: the photographer's own exposure compensation, in stops)

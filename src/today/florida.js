@@ -1,7 +1,9 @@
 // The real sky over Casey Key, for the day at sea: the hour it is there, the weather there is, and the moon that is up.
 // The worker asks for the weather (worker/index.js), for one fixed point in the Gulf and never for the player's. If there is no answer
 // the sea has a sky of its own, as it always had. Everything here is decided in the dark, before she is in the water.
+import * as THREE from 'three';
 import { skyAt } from '../world/ephemeris.js';
+import { U } from '../core/shared.js';
 
 const MIN = 60e3, HOUR = 60 * MIN, params = new URLSearchParams(location.search);
 // a test may say what it is: ?florida=2026-08-12T02:30Z,95,60,78 (when, weather code, cloud in percent, degrees), and ?night
@@ -25,8 +27,30 @@ export const moonIcon = (M) => {
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" class="dark"/><path d="M12 3A9 9 0 0 ${right} 12 21A${rx.toFixed(2)} 9 0 0 ${k > 0.5 ? right : 1 - right} 12 3Z" class="lit"/></svg>`;
 };
 
+// Rain, above the water only: short slanted streaks in a box that goes with the lens. All of it in the shader, one draw
+class Rain {
+  constructor(scene, n = 900) {
+    this.on = false; this.k = 0;
+    const g = new THREE.BufferGeometry(), p = new Float32Array(n * 6), e = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { const x = Math.random(), y = Math.random(), z = Math.random(); for (let j = 0; j < 2; j++) { p[i * 6 + j * 3] = x; p[i * 6 + j * 3 + 1] = y; p[i * 6 + j * 3 + 2] = z; e[i * 2 + j] = j; } }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1));
+    this.u = { uTime: U.uTime, uCam: { value: new THREE.Vector3() }, uA: { value: 0 }, uC: { value: new THREE.Color() } };
+    this.mesh = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, fog: false,
+      vertexShader: `uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA;
+        void main(){ vec3 B = vec3(26.0, 18.0, 26.0), v = vec3(1.3, -17.0, 2.2), q = position * B + v * uTime * (0.9 + 0.25 * position.x);
+          q = mod(q - uCam + B * 0.5, B) - B * 0.5 + uCam; q -= v * aEnd * 0.034; float d = distance(q, uCam); vA = (1.0 - aEnd * 0.7) * smoothstep(1.0, 3.0, d) * smoothstep(13.0, 8.0, d) * step(0.05, q.y);
+          gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0); }`,
+      fragmentShader: 'uniform float uA; uniform vec3 uC; varying float vA; void main(){ gl_FragColor = vec4(uC, vA * uA); }' }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.visible = false; this.mesh.name = 'rain'; scene.add(this.mesh);
+  }
+  update(dt, cam, under, atmos) {
+    const want = this.on && !under ? 0.4 * this.k : 0; this.u.uA.value += (want - this.u.uA.value) * Math.min(1, dt * 6); this.mesh.visible = this.u.uA.value > 0.01;
+    if (this.mesh.visible) { this.u.uCam.value.copy(cam.position); this.u.uC.value.copy(atmos.hemi.color).multiplyScalar(0.6).addScalar(0.22 * (0.2 + 0.8 * U.uDay.value)); }
+  }
+}
+
 export class Florida {
-  constructor(game) { this.game = game; this.w = null; this.asked = 0; this.night = params.has('night'); }
+  constructor(game) { this.game = game; this.w = null; this.asked = 0; this.night = params.has('night'); this.rain = new Rain(game.scene); }
   now() { return TEST[0] ? Date.parse(TEST[0]) || Date.now() : Date.now(); }
 
   // asked while the title is up, and again if that was long ago. Never waited for longer than two seconds
@@ -55,14 +79,15 @@ export class Florida {
   }
   // where the sky stands when she goes in: the real hour by day, the end of that afternoon once it is dark there
   day(ms = this.now()) { return skyAt(ms).sunEl >= DAY_FROM ? ms : this.sunset(ms) - BEFORE_SUNSET * MIN; }
-  // a swim by night: now, if it is night there with the moon up; otherwise the hour of the coming (or this) night when the moon stands
-  // well. Without a moon worth the name it is ten in the evening, under the stars
+  // a swim by night: now, if it is night there and the moon stands well; otherwise the hour of the coming (or this) night when it does.
+  // Without a moon worth the name it is ten in the evening, under the stars
   dark(ms = this.now()) {
-    const good = (t) => { const S = skyAt(t); return S.sunEl < NIGHT ? (S.moonEl > 4 ? 60 - Math.abs(S.moonEl - 38) : 0) : -1; };
-    if (good(ms) > 25) return ms;
+    // (best of all over the Gulf, not too high: that is where she looks, and it lays a path on the water)
+    const good = (t) => { const S = skyAt(t); return S.sunEl < NIGHT && S.moonEl > 7 ? 55 - Math.abs(S.moonEl - 24) - 45 * S.moon.z : 0; };
+    if (good(ms) > 50) return ms;
     let set = this.sunset(ms); if (ms < set - 11 * HOUR) set = this.sunset(ms - 12 * HOUR); // (after midnight it is still last night)
     let best = set + 2.2 * HOUR, g = 0;
-    for (let t = set + 1 * HOUR; t < set + 11 * HOUR; t += 12 * MIN) { const k = good(t); if (k > g + 0.5) { g = k; best = t; } }
+    for (let t = set + 1 * HOUR; t < set + 12 * HOUR; t += 10 * MIN) { const k = good(t); if (k > g + 0.5) { g = k; best = t; } }
     return best;
   }
   moon(ms = this.dark()) {
@@ -71,6 +96,20 @@ export class Florida {
     return { name: PHASES[i], lit: k, grows, up: S.moonEl > 4 };
   }
 
+  // every frame of an outing. The storm is only the brightness of the sky and a sound: never a light
+  update(dt) {
+    const G = this.game, A = G.audio, under = G.atmos.underwater;
+    this.rain.update(dt, G.camera, under, G.atmos);
+    if (A.ready && A.rain) A.rain(this.rain.on ? this.rain.k * (under ? 0.3 : 1) : 0);
+    if (!this.storm) return;
+    this.boltT -= dt; const S = this.bolt || (this.bolt = { t: 9, far: 1 });
+    if (this.boltT <= 0) { this.boltT = 16 + Math.random() * 26; S.t = 0; S.far = 1 + Math.random() * 4; }
+    S.t += dt;
+    const f = S.t < 0.5 ? Math.max(0, Math.sin(S.t * 38)) * Math.exp(-S.t * 7) : 0; if (f > 0.01) G.atmos.grade.exp *= 1 + 1.1 * f * (under ? 0.5 : 1);
+    if (S.t > S.far && S.t - dt <= S.far && A.ready) { A.noiseHit(A.now, 2.6, 'lowpass', 190, 45, 0.34 / S.far ** 0.5, 0.7); A.noiseHit(A.now + 0.5, 3.4, 'lowpass', 110, 35, 0.26 / S.far ** 0.5, 0.7); }
+  }
+  leave() { this.rain.on = false; this.storm = false; this.game.atmos.nightSea = false; this.rain.mesh.visible = false; if (this.game.audio.rain) this.game.audio.rain(0); }
+
   // ---------------------------------------------------------------- the sky, set out in the dark
   set(seed) {
     const G = this.game, ms = this.night ? this.dark() : this.day(), w = this.w;
@@ -78,7 +117,8 @@ export class Florida {
     G.setTime(ms); G.runTime(ms + 3 * HOUR, 1);
     // (by night heaped cloud reads as cotton wool: the high kinds only)
     if (w) { const k = skyFor(w); G.setSky(this.night ? (w.cloud >= 38 ? 'veil' : 'clear') : k); } else G.setSky(this.night ? 'veil' : 'day');
-    this.at = ms;
+    this.at = ms; G.atmos.nightSea = this.night;
+    this.rain.on = !!w && w.code >= 51 && w.code < 71 || !!w && w.code >= 80 && (w.code < 85 || w.code >= 95); this.rain.k = w ? (w.code >= 80 ? 1 : w.code >= 61 ? 0.8 : 0.45) : 0; this.storm = !!(w && w.code >= 95); this.boltT = 14;
   }
   // the line on the card as it begins
   line() {
