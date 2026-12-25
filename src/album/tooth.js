@@ -182,11 +182,11 @@ export function toothTint(n, out = _c) {
 // ---------------------------------------------------------------- material
 const VERT_HEAD = /* glsl */ `
   attribute vec4 aTooth; varying vec4 vTooth; varying float vSeed; uniform float uSeed;`;
-// (every tooth on the sand is its own: where it lies decides its minerals and how worn it is)
+// (every tooth on the sand is its own: its root and its wear go by its own color, so they stay with it as it moves)
 const VERT_BODY = /* glsl */ `
   vTooth = aTooth;
-  #ifdef USE_INSTANCING
-    vSeed = hash12(floor(instanceMatrix[3].xz * 8.0));
+  #ifdef USE_INSTANCING_COLOR
+    vSeed = fract(dot(instanceColor.rgb, vec3(371.0, 917.0, 533.0)));
   #else
     vSeed = uSeed;
   #endif`;
@@ -268,10 +268,10 @@ const OPTS = {
   fragRoughness: 'roughnessFactor = gRo;',
   fragNormal: 'if (uDetail > 0.5 && gK > 0.01) normal = toothBump(-vViewPosition, normal, gH * gK);',
   // (seen from a hatchling's height a glossy tooth would be all sky: a fossil must stay dark, with the sun's glint on it)
-  fragAO: 'reflectedLight.indirectSpecular *= mix(0.15, 0.5, gEn);',
+  fragAO: 'reflectedLight.indirectSpecular *= mix(0.15, 0.5, gEn) * (vWPos.y < -0.2 ? 0.55 : 1.0);',
 };
 // The color set on it (or per instance) is the enamel. `seed` picks root and wear for a tooth drawn on its own;
-// instanced teeth take theirs from where they lie.
+// instanced teeth with a color each take theirs from that color.
 export function toothMaterial(plain = false, seed = 0.12) {
   if (plain) return new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.05 });
   return std({ color: 0xffffff, roughness: 0.3, metalness: 0.04 }, { ...OPTS, uniforms: { uSeed: { value: seed } } });
