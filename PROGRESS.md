@@ -400,7 +400,7 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
-- **Group 3, "Trust me" (talents, without a menu for them): deployed 2026-12-25 about 07:15** (`src/play/games/slab.js`, `src/play/slab-hatch.js`, `SLAB` in tune.js, `tools/slab-test.mjs`). The iron hatch of the freighter lies on the sand at (-72, -205). One holds E and it stays up for 13 s, the other goes
+- **Group 3, "Trust me" (talents, without a menu for them): deployed 2026-12-25 about 06:50** (`src/play/games/slab.js`, `src/play/slab-hatch.js`, `SLAB` in tune.js, `tools/slab-test.mjs`). The iron hatch of the freighter lies on the sand at (-72, -205). One holds E and it stays up for 13 s, the other goes
   in for five heaps of coins (1 each) and one good thing at the back (3). What comes out counts for both. Letting go is allowed: whoever is under it sits behind bars and pushes (E, six times) while the gold flies out for whoever is quicker; with nobody under it the rest is the
   other one's. Four turns, by turns. It remembers how often each has ever let go and says so before you go in. Nobody let go: a rare find. Alone: a stone, a barrel, a sponge and a sea urchin hold it, none says how long. Six rounds of robots: 51 to 74 s; nobody let go 3 of 6
   (25 to 30 each), else close and low (11:13, 13:18, 23:24). High 60.0 fps, p99 16.8, longest 17. A guess: 13 s of strength, 6 pushes, whether two people let go too often. The T menu: games by number in rows of five, the bottle on B, the cove on C.
