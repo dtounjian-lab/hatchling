@@ -57,11 +57,16 @@ export class GoldenKelp {
     this.bulbs.frustumCulled = false; this.bulbs.visible = false;
     // a soft light round it, never smaller on the screen than a coin: how it is found from across the pool
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute((this.hp = new Float32Array(3)), 3).setUsage(THREE.DynamicDrawUsage));
-    this.hu = { uK: { value: 1 } };
+    this.aim = 0; this.seek = 0; // (a circle that closes round it: a dash from here would reach it. And brighter, while nobody has it)
+    this.hu = { uK: { value: 1 }, uAim: { value: 0 }, uSeek: { value: 0 } };
     this.halo = new THREE.Points(h, new THREE.ShaderMaterial({
       uniforms: this.hu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'varying float vD; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_PointSize = clamp(1600.0 / max(1.0, vD), 64.0, 190.0); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform float uK; varying float vD; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.4) * uK * mix(0.16, 0.85, smoothstep(9.0, 36.0, vD)); gl_FragColor = vec4(vec3(1.0, 0.66, 0.2) * a, a); }',
+      vertexShader: 'uniform float uSeek; varying float vD; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_PointSize = clamp(1600.0 / max(1.0, vD), 64.0 + 34.0 * uSeek, 190.0); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform float uK, uAim, uSeek; varying float vD; void main(){
+        vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0, a = pow(max(0.0, 1.0 - d), 2.4) * uK * mix(0.16 + 0.16 * uSeek, 0.85, smoothstep(9.0, 36.0, vD));
+        float r = mix(0.97, 0.74, uAim), w = 0.028 + fwidth(d), gap = smoothstep(0.2, 0.34, abs(sin(2.0 * atan(q.y, q.x))));
+        float ring = smoothstep(w, 0.0, abs(d - r)) * gap * uAim;
+        gl_FragColor = vec4(vec3(1.0, 0.66, 0.2) * a + vec3(1.0, 0.86, 0.5) * ring, a + ring * 0.6); }`,
     }));
     this.halo.frustumCulled = false; this.halo.visible = false; this.halo.renderOrder = 6;
     scene.add(this.mesh, this.bulbs, this.halo);
@@ -170,6 +175,6 @@ export class GoldenKelp {
     const m = 12; this.hp[0] = p[m]; this.hp[1] = p[m + 1]; this.hp[2] = p[m + 2];
     this.halo.geometry.attributes.position.needsUpdate = true;
     const g = this.glow * (0.92 + 0.08 * Math.sin(t * 3.1));
-    this.mat.emissiveIntensity = 0.22 + 0.5 * g; this.bulbMat.emissiveIntensity = 0.2 + 0.5 * g; this.hu.uK.value = Math.max(0, 0.35 + 0.65 * g) * (1 - this.crownK);
+    this.mat.emissiveIntensity = 0.22 + 0.5 * g; this.bulbMat.emissiveIntensity = 0.2 + 0.5 * g; this.hu.uK.value = Math.max(0, 0.35 + 0.65 * g) * (1 - this.crownK); this.hu.uAim.value = this.aim * (1 - this.crownK); this.hu.uSeek.value = this.seek;
   }
 }

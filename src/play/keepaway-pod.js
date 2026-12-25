@@ -64,7 +64,7 @@ export class KeepPod {
   }
 
   // ---------------------------------------------------------------- the lead's window, every frame
-  // S: { t, turtles: [], has: the dolphin with the kelp or -1, mark: who is being gone after (a turtle) or null, pace, turn, drop: Vector3, near(d): how far the nearest turtle is }
+  // S: { t, turtles: [], mid: what they circle when they have it, guarded: nobody can take it from them now, has: the dolphin with the kelp or -1, mark: who is being gone after (a turtle) or null, pace, turn, drop: Vector3, near(d): how far the nearest turtle is }
   drive(dt, S) {
     for (const d of this.list) {
       d.jobT += dt; d.nextLeap -= dt;
@@ -87,6 +87,9 @@ export class KeepPod {
       if (!T) continue;
       _v.copy(d.pos).sub(T.pos); const k = clamp(_v.dot(d.fwd), -2.6, 2.6); _v.addScaledVector(d.fwd, -k); const l = _v.length();
       if (l < 3.2) { const q = (1 - l / 3.2); _v.y += _v.y >= 0 ? 0.6 : -0.6; d.pos.addScaledVector(_v.normalize(), q * q * 14 * dt); }
+      // (nor through the water right behind her, where her lens is)
+      _w.set(Math.sin(T.yaw), 0, Math.cos(T.yaw)); _v.copy(d.pos).sub(T.pos); const b = clamp(-_v.dot(_w), 2, 10); _v.addScaledVector(_w, b); _v.y -= 0.15 * b; const m = _v.length();
+      if (m < 3.4) { const q = 1 - m / 3.4; _v.y += _v.y >= 0 ? 0.6 : -0.6; d.pos.addScaledVector(_v.normalize(), q * 7 * dt); }
     }
     for (const d of this.list) this.pose(d, dt);
   }
@@ -123,16 +126,16 @@ export class KeepPod {
       if (d.jobT > 0.9) { d.stage = ''; this.give(d, d.after || 'watch'); }
     }
   }
-  // they have it: three loops round the middle, tossing it across. The one who has just caught it is pleased with itself
+  // they have it: three loops round the place where the turtles are, tossing it across. The one who has just caught it is pleased with itself
   show(d, dt, S) {
-    const has = S.has === d.i, lazy = has && S.lazy, wary = has && !lazy && S.near(d) < 9;
-    const a = Math.atan2(d.pos.x - K.x, d.pos.z - K.z) + d.dir * (wary ? 0.9 : 0.75), R = wary ? 17 : 8.5 + d.i * 2.4;
+    const has = S.has === d.i, lazy = has && S.lazy, wary = has && !lazy && !S.guarded && S.near(d) < 9, X = S.mid ? S.mid.x : K.x, Z = S.mid ? S.mid.z : K.z;
+    const a = Math.atan2(d.pos.x - X, d.pos.z - Z) + d.dir * (wary ? 0.9 : 0.75), R = wary ? 17 : 8.5 + d.i * 2.4;
     const y = -6.3 + 2.2 * Math.sin(S.t * 0.6 + d.i * 2.1);
-    this.swim(d, K.x + Math.sin(a) * R, y, K.z + Math.cos(a) * R, lazy ? K.lazy : wary ? K.wary : 7, wary ? 1.9 : 1.6, dt, 0.5);
+    this.swim(d, X + Math.sin(a) * R, y, Z + Math.cos(a) * R, lazy ? K.lazy : wary ? K.wary : 7, wary ? 1.9 : 1.6, dt, 0.5);
   }
   trickOn(d, belly) { if (d.spin !== 0) return; d.spin = this.rnd() < 0.5 ? -1 : 1; d.spinT = 0; d.belly = belly; }
-  // the drop: to the middle with it
-  bring(d, dt, S) { this.swim(d, S.drop.x, S.drop.y, S.drop.z, 9, 2.0, dt); }
+  // the drop: in between the two of them with it (or before her nose)
+  bring(d, dt, S) { this.swim(d, S.drop.x, S.drop.y, S.drop.z, 11, 2.4, dt); }
   // it has had enough: it turns to her, clicking, and hangs there a moment
   call(d, dt, S) {
     if (!S.mark) { this.give(d, 'watch'); return; }
@@ -158,10 +161,11 @@ export class KeepPod {
   }
   // the end: round and round whoever won, over and under the surface. Written as a curve, so both windows see the same
   ring(d, dt, S) {
-    const e = S.end, w = 1.05, at = e.t * w - d.i * 0.5 + e.a, r = 6.4, wv = 2.25;
-    const ph = e.t * wv - d.i * 0.55 * wv / w + e.ph, sy = surfaceHeight(e.x, e.z, this.game.time);
-    d.pos.set(e.x + Math.sin(at) * r, sy - 0.35 + 2.7 * Math.sin(ph), e.z + Math.cos(at) * r);
-    const vy = 2.7 * wv * Math.cos(ph), vh = w * r;
+    // (u: seconds from the middle of its leap. That is right behind the winner, a second dolphin at the top as the picture is taken.
+    // The ring is wide enough that a leap begins and ends well inside the frame: near its edge the water smears what is under it)
+    const e = S.end, w = 0.7, r = 9.2, wv = 2.25, up = 3.1, u = e.t - e.top - (d.i - 1) * 0.48, at = e.a + u * w, ph = Math.PI / 2 + u * wv, sy = surfaceHeight(e.x, e.z, this.game.time);
+    d.pos.set(e.x + Math.sin(at) * r, sy - 0.35 + up * Math.sin(ph), e.z + Math.cos(at) * r);
+    const vy = up * wv * Math.cos(ph), vh = w * r;
     d.yaw = at + Math.PI / 2; d.pitch = Math.atan2(vy, vh); d.speed = Math.hypot(vy, vh); d.wr = w; d.trick = 0; d.spin = 0;
     const c = Math.cos(d.pitch); d.fwd.set(Math.sin(d.yaw) * c, Math.sin(d.pitch), Math.cos(d.yaw) * c); d.vel.copy(d.fwd).multiplyScalar(d.speed);
   }
@@ -187,7 +191,17 @@ export class KeepPod {
       if (far < 45) A.splash(clamp(0.6 - far / 80, 0.08, 0.5));
     }
   }
-  draw() { const D = this.game.dolphins; for (const d of this.list) D.draw(d.pos, d.fwd, d.roll, d.size, d.ph, d.amp, d.bend, d.arch, d.seed); }
+  draw() {
+    const D = this.game.dolphins, c = this.game.camera.position;
+    for (const d of this.list) {
+      // (one that brushes the lens would fill the whole picture: it is left out until it is past)
+      if (d.job !== 'ring') { _v.copy(c).sub(d.pos); const k = clamp(_v.dot(d.fwd), -2.4, 2.6); const l = _v.addScaledVector(d.fwd, -k).length(); d.hid = l < (d.hid ? 2.4 : 1.9); if (d.hid) continue; }
+      // (the end is seen from over the water. One that circles below, close by the lens, is only an outline that the water smears
+      // along the edge of the picture in bright streaks: it is not drawn until some part of it is out)
+      else if (d.pos.y + Math.abs(d.fwd.y) * 2.5 * d.size + 0.4 * d.size < surfaceHeight(d.pos.x, d.pos.z, this.game.time) + 0.3) continue;
+      D.draw(d.pos, d.fwd, d.roll, d.size, d.ph, d.amp, d.bend, d.arch, d.seed);
+    }
+  }
 
   // ---------------------------------------------------------------- the stream
   pack(o) {

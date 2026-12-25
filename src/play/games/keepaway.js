@@ -2,12 +2,15 @@
 //
 //   the duel     whoever has it cannot dash, only roll out of the way (half a second when nobody can touch her, then four to
 //                wait). Whoever wants it has the dash. A dash that meets a roll goes sailing past, head over heels
+//   the dash     the key only lights up when a dash from here would reach the kelp (`can`). It then bends up or down toward it
+//                (`steer`), and one that misses says why (`missed`)
+//   the clock    the last twenty seconds count double, and time does not run out on whoever is behind and has it
 //   a touch      is judged on the screen of the one who touches. The kelp is then stretched between the two for a moment (tug)
 //                before it goes over: a roll in that moment still saves it, and it hides the time the word takes to travel
 //   the word     the lead's window says who has it (`turn`, sent at once and repeated in the stream), and moves the dolphins
 //   own          0, 1: a turtle, by seat. 2, 3, 4: a dolphin. 5: loose. 6: in the water between two dolphins
-//   the pod      starts with it and shows off, comes for it when a turtle has had it too long, and drops it in the middle.
-//                Alone, the three of them hunt her in turns
+//   the pod      starts with it and shows off, comes for it when a turtle has had it too long, and brings it back at once to where
+//                the two of them are. Loose, it drifts toward them. Alone, the three of them hunt her in turns
 //
 // The strand itself is in ../keepaway-kelp.js, the dolphins in ../keepaway-pod.js, every number in ../tune.js.
 import * as THREE from 'three';
@@ -22,7 +25,7 @@ import { KeepPod } from '../keepaway-pod.js';
 const LOOSE = 5, AIR = 6, TAU = Math.PI * 2;
 const GOLD = '#ffcf5e';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _g = new THREE.Color(1, 0.72, 0.3);
-const hand = () => ({ roll: -9, side: 1, rest: 0, tumble: 0, tumbleT: 9, way: 1, dash: -9, wasDash: 0, burst: 0, wait: 0, shown: -9 });
+const hand = () => ({ roll: -9, side: 1, rest: 0, tumble: 0, tumbleT: 9, way: 1, dash: -9, wasDash: 0, burst: 0, wait: 0, shown: -9, try: null, hid: false });
 // how near a point is to an animal's long axis (back: behind its middle, front: before it)
 const toBody = (v, pos, fwd, back, front) => { const k = clamp(_c.copy(v).sub(pos).dot(fwd), -back, front); return _c.copy(pos).addScaledVector(fwd, k).distanceTo(v); };
 
@@ -31,8 +34,9 @@ export class KeepAway {
     id: 'keepaway', name: 'Keep-away', short: 'Golden kelp and a wild pod',
     line: 'Get the golden kelp. Hang on to it for 20 seconds',
     solo: 'Get the golden kelp. Keep it from the pod for 20 seconds',
-    keys: '<b>E</b> or click: dash at it. Once it is yours, roll out of the way',
-    icon: '', hold: 2.8, // (R only works once the card is up: nobody should have to wait for it)
+    keys: '<b>E</b> dashes at it, when the key lights up. Once it is yours, <b>E</b> rolls you out of the way',
+    soloKeys: '<b>E</b> dashes at it, when the key lights up. Once it is yours, <b>E</b> rolls you out of a dolphin’s way',
+    icon: '', hold: 2.4, // (R only works once the card is up: nobody should have to wait for it)
   };
 
   static K = K; // (for the tests, which try other numbers)
@@ -45,10 +49,10 @@ export class KeepAway {
     this.pod = new KeepPod(play.game);
     this.hands = [hand(), hand()];
     this.hold = [0, 0];
-    this.free = new THREE.Vector3(); this.freeV = new THREE.Vector3(); this.from = new THREE.Vector3(); this.at = new THREE.Vector3(); this.drop = new THREE.Vector3();
+    this.free = new THREE.Vector3(); this.freeV = new THREE.Vector3(); this.from = new THREE.Vector3(); this.at = new THREE.Vector3(); this.drop = new THREE.Vector3(); this.mid = new THREE.Vector3();
     this.crown = { pos: new THREE.Vector3(), up: new THREE.Vector3(), fwd: new THREE.Vector3(), r: 0.3 };
-    this.over3 = { x: 0, z: 0, a: 0, ph: 0, t: 0 };
-    this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 46, lambda: 60, follow: 60 };
+    this.over3 = { x: 0, z: 0, a: 0, top: 0, t: 0 };
+    this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, lambda: 60, follow: 60 };
     this.shell = { pos: null, fwd: new THREE.Vector3(), up: new THREE.Vector3(), rad: new THREE.Vector3() };
     this.none = { forward: false, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
     // what is this game's alone on the screen: where the danger is behind her, and a word on the dash bar
@@ -57,17 +61,27 @@ export class KeepAway {
       .keepaway-near svg { position: absolute; left: -210px; top: -210px; width: 420px; height: 420px; overflow: visible; filter: drop-shadow(0 0 10px var(--c)); }
       .keepaway-near path { fill: none; stroke: var(--c); stroke-linecap: round; }
       body[data-game=keepaway] #mDash span { font-size: 0; } body[data-game=keepaway] #mDash span::after { content: 'Dash'; font-size: 10px; } body[data-game=keepaway].keepaway-mine #mDash span::after { content: 'Roll'; }
-      body[data-game=keepaway].keepaway-mine #mDash i { background: linear-gradient(90deg, #ffb43c, #ffe6a6); } body.keepaway-over #mDash { visibility: hidden; }`;
+      body[data-game=keepaway].keepaway-mine #mDash i { background: linear-gradient(90deg, #ffb43c, #ffe6a6); } body.keepaway-over #mDash { visibility: hidden; }
+      body[data-game=keepaway].keepaway-lit .play-key { color: #ffe6a6; font-size: 21px; text-shadow: 0 0 16px rgba(255,180,60,0.55), 0 1px 10px rgba(0,0,0,0.7); } body[data-game=keepaway].keepaway-lit .play-key b { background: rgba(255,190,80,0.34); border-color: #ffd98a; }
+      body[data-game=keepaway].keepaway-lit #mDash i { background: linear-gradient(90deg, #ffb43c, #ffe6a6); }
+      .keepaway-last { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.3s; pointer-events: none; text-shadow: 0 3px 24px rgba(0,14,24,0.7); white-space: nowrap; }
+      .keepaway-last.on { opacity: 1; } .keepaway-last b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(48px, 5.4vw, 74px); line-height: 0.95; color: #fff; font-variant-numeric: tabular-nums; }
+      .keepaway-last small { display: block; margin-top: 3px; font-size: 14px; font-weight: 500; letter-spacing: 0.02em; color: #ffd98a; } .keepaway-last.hot b { color: #ffa48f; } .keepaway-last.words b { font-size: clamp(34px, 3.6vw, 50px); color: #ffd98a; }
+      .keepaway-last.tick b { animation: keepaway-tick 0.34s cubic-bezier(0.2, 1.7, 0.4, 1); } @keyframes keepaway-tick { from { transform: scale(1.38); } to { transform: scale(1); } }
+      body[data-game=keepaway].keepaway-late .play-call { top: calc(19vh + 34px); }`;
     document.head.appendChild(st);
     this.near = document.createElement('div'); this.near.className = 'keepaway-near';
     this.near.innerHTML = '<svg viewBox="-210 -210 420 420"><path d="M-62 -178 A188 188 0 0 1 62 -178" stroke-width="5"/><path d="M-30 -196 A198 198 0 0 1 30 -196" stroke-width="3" opacity=".6"/></svg>';
     (document.getElementById('hud') || document.body).appendChild(this.near);
     this.nearC = '';
+    this.lastEl = document.createElement('div'); this.lastEl.className = 'keepaway-last'; this.lastEl.innerHTML = '<b></b><small></small>';
+    (document.getElementById('hud') || document.body).appendChild(this.lastEl);
     this.sim = null; // (tests only: a second turtle played in this same window, { input })
   }
   get solo() { return !this.play.pair; }
   get local() { return this.sim ? [0, 1] : [this.play.me]; }
   inp(s) { return this.sim && s !== this.play.me ? this.sim.input : this.play.game.input; }
+  late20(t) { return !this.solo && t >= K.time - K.last; } // (seconds count double from here on)
   body(own) { return own < 2 ? this.play.turtle(own) : own < 5 ? this.pod.list[own - 2] : null; }
 
   // ---------------------------------------------------------------- a round
@@ -76,7 +90,7 @@ export class KeepAway {
     this.t = -9; this.own = 2; this.seq = 0; this.wild = 0; this.lock = 0; this.bar = -1; this.barT = 0; this.held = 0; this.tug = null; this.tugT = 0; this.tugBy = -1;
     this.hold[0] = this.hold[1] = 0; this.hands.forEach((h) => Object.assign(h, hand()));
     this.rnd = r; this.fromT = 9; this.end = null; this.beat = 0; this.warned = [false, false]; this.jobs = ['', '', '']; this.lines = [];
-    this.podT = K.careful - 1; this.podFor = K.first + this.podT; this.mode = 'show'; this.passT = -1.2; this.lazy = false; this.guarded = this.hurry = false; this.toss = null; this.gapT = K.solo.first; this.turnOf = 0; this.dt = 1 / 60; this.lensK = 1; this.wasReady = true; this.soloFrom = 0; this.partial = false;
+    this.podT = K.careful - 1; this.podFor = K.first + this.podT; this.mode = 'show'; this.passT = -1.2; this.lazy = false; this.guarded = this.hurry = false; this.toss = null; this.gapT = K.solo.first; this.turnOf = 0; this.dt = 1 / 60; this.lensK = 1; this.wasReady = true; this.soloFrom = 0; this.partial = false; this.ripe = false; this.litT = 0; this.lit = false; this.seekK = 0; this.lastN = null; this.lateSaid = false;
     this.n = { takes: [0, 0], miss: [0, 0], rolls: [0, 0], robbed: [0, 0], pod: 0, changes: 0, holds: [], met: 0, dashed: 0, asleep: 0, half: -1 };
     // the two of them on opposite sides of the ring, the pod between. (who gets which side is a toss-up, the same in both windows: the kelp starts nearer to one of them)
     const flip = !this.solo && r() < 0.5 ? 1 : 0;
@@ -90,6 +104,7 @@ export class KeepAway {
     this.free.copy(this.pod.list[0].snout); this.from.copy(this.free); this.at.copy(this.free);
     this.kelp.reset(this.at, _f.copy(this.pod.list[0].fwd));
     this.kelp.show(true); this.ring.show(1); this.ringK = 1; this.live = true;
+    this.mid.set(K.x, -6, K.z); this.kelp.aim = this.kelp.seek = 0;
     G.dolphins.lend(() => play.guard('late'));
     this.bots = [this.bot(), this.bot()];
     P.aimPitch = 0.02;
@@ -103,8 +118,8 @@ export class KeepAway {
     const { play } = this, G = play.game, P = play.P;
     if (!this.live) return;
     this.live = false; this.end = null;
-    this.kelp.show(false); this.ring.show(0); this.near.style.opacity = 0;
-    document.body.classList.remove('keepaway-mine', 'keepaway-over');
+    this.kelp.show(false); this.ring.show(0); this.near.style.opacity = 0; this.lastEl.className = 'keepaway-last';
+    document.body.classList.remove('keepaway-mine', 'keepaway-over', 'keepaway-lit', 'keepaway-late');
     G.lookFree = false; P.canBreach = true; P.auto = { ...this.none }; P.roll = 0;
     G.dolphins.lend(null, this.pod.list);
   }
@@ -129,7 +144,7 @@ export class KeepAway {
     if (this.end) { this.finale(dt); return; }
     if (run) for (const s of this.local) this.think(s, dt, t); else for (const s of this.local) this.still(s, dt);
     for (let s = 0; s < 2; s++) if (!this.local.includes(s)) { const h = this.hands[s]; h.tumble = Math.max(0, h.tumble - dt); h.tumbleT += dt; h.rest = Math.max(0, h.rest - dt); }
-    if (run && this.own < 2) { this.held += dt; if (this.lock <= 0) this.hold[this.own] = Math.min(K.goal, this.hold[this.own] + dt); } // (the second in which nobody can take it does not count)
+    if (run && this.own < 2) { this.held += dt; if (this.lock <= 0) this.hold[this.own] = Math.min(K.goal, this.hold[this.own] + dt * (this.late20(t) ? 2 : 1)); } // (the second in which nobody can take it does not count)
     if (play.lead) this.rule(dt, t, run); else this.pod.follow(dt, t, this.free);
     if (this.end) return; // (that was the last second)
     this.watchPod(dt, t);
@@ -146,12 +161,17 @@ export class KeepAway {
     this.ring.hold(P, dt, 3);
     // (a soft lid under the surface: the lens stays below with her)
     const over = P.pos.y + K.roof; if (over > -0.6) P.vel.y -= (over + 0.6) * 26 * dt;
+    // (and a soft floor over the sand. The lens hangs behind her and, when she looks up, below her: where there is no room for it she looks up only as far as there is)
+    const h = P.pos.y - groundHeight(P.pos.x, P.pos.z); if (h < K.floor) P.vel.y += (K.floor - h) * 24 * dt;
+    const most = Math.asin(clamp((h + 0.9) / (8.3 * this.lensK), 0.2, 1)); if (P.aimPitch > most) P.aimPitch = damp(P.aimPitch, most, 6, dt);
     // (close behind, in the other one's wake, the water carries a hunter along: she gains a little even between two dashes)
     const F = this.own === 1 - s && !this.solo ? play.turtle(this.own) : null;
     let tow = 0; if (F) { _a.copy(F.pos).sub(P.pos); const d = _a.length(); if (d < K.wakeFar && _a.dot(P.forward(_f)) > 0.6 * d) tow = 1; }
     P.mod = H.burst > 0 ? K.burstBy : damp(P.mod, tow ? K.wake + K.wakeMore * clamp((this.hold[1 - s] - this.hold[s]) / 8, 0, 1) : 1, 3, dt);
-    if (P.dashT > H.wasDash + 0.3) { H.dash = t; this.dashed(s); play.send('dash', { t }); }
+    if (P.dashT > H.wasDash + 0.3) { H.dash = t; this.dashed(s); play.send('dash', { t }); if (!mine) this.tried(s, t, P, H); }
     H.wasDash = P.dashT;
+    if (P.dashT > 0 && !mine && H.tumble <= 0) this.steer(s, P, dt);
+    if (H.try) this.missed(s, t, P, H);
     // head over heels: out of her hands, still flying
     if (H.tumble > 0) {
       H.tumble -= dt;
@@ -172,7 +192,54 @@ export class KeepAway {
     const r = t - H.roll;
     if (r < 0.3) { _u.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); P.ext.addScaledVector(_u, H.side * K.rollSide * 3); P.ext.y += H.way * K.rollUp * 3; }
     if (this.play.phase === 'run') this.touch(s, t, P, H);
-    if (me) P.turnMod = 1;
+    // (it is somewhere behind her: she comes about more quickly)
+    let back = 0; if (!mine && H.tumble <= 0) { _a.copy(this.at).sub(P.pos).setY(0); const l = _a.length(); P.forward(_f).setY(0).normalize(); if (l > 2) back = smoothstep(0.75, 0.1, _a.dot(_f) / l); }
+    P.turnMod = 1 + 0.6 * back;
+  }
+
+  // ---------------------------------------------------------------- the dash
+  // what is there to be caught, and how fast it is going
+  prey(v) { const Q = this.own < 2 ? this.play.turtle(this.own) : null; return Q ? v.copy(Q.pos) : v.copy(this.at); }
+  preyV(v) { const Q = this.body(this.own); return Q ? v.copy(Q.vel) : v.set(0, 0, 0); }
+  // Would a dash from here reach it? Where it will be, tenth by tenth of a second, against how far the dash has carried her by then
+  can(s) {
+    const P = this.play.turtle(s), H = this.hands[s], o = this.own;
+    if (!P || o === s || o === AIR || this.guarded || this.end || H.tumble > 0 || H.wait > 0 || this.tugBy >= 0 || (o > 1 && o < 5 && !this.ripe)) return false; // (a dolphin that is on its guard tosses it on before she is there)
+    const from = Math.max(this.lock, this.bar === s ? this.barT : 0);
+    this.prey(_a).sub(P.mouth); this.preyV(_b);
+    for (let k = 1; k <= 9; k++) {
+      const T = k * 0.1; if (T < from) continue;
+      _u.copy(_a).addScaledVector(_b, T); const d = _u.length();
+      if (d > K.dashPace * 0.97 * T + K.reachDash) continue;
+      return d < 1.6 || (Math.abs(wrapAngle(Math.atan2(_u.x, _u.z) - P.yaw)) < K.aimSide + 1.1 / d && Math.abs(Math.asin(clamp(_u.y / d, -1, 1)) - P.pitch) < K.aimUp);
+    }
+    return false;
+  }
+  // under way it bends toward the kelp: up or down as far as it takes, sideways only a little
+  steer(s, P, dt) {
+    const v = P.vel.length(); if (v > K.dashPace) P.vel.multiplyScalar(damp(v, K.dashPace, 12, dt) / v);
+    if (this.guarded || this.own === AIR) return;
+    this.prey(_a).sub(P.mouth); const l = _a.length(); if (l > 13 || l < 0.7) return;
+    _a.addScaledVector(this.preyV(_b), Math.min(0.6, l / K.dashPace)); const d = Math.max(0.1, _a.length());
+    const side = wrapAngle(Math.atan2(_a.x, _a.z) - P.yaw), up = Math.asin(clamp(_a.y / d, -1, 1)) - P.pitch;
+    if (Math.abs(side) > 0.75) return;
+    const a = clamp(side, -K.bendSide * dt, K.bendSide * dt), b = clamp(up, -K.bend * dt, K.bend * dt);
+    P.yaw += a; P.aimYaw += a; P.pitch = clamp(P.pitch + b, -1.3, 1.3); P.aimPitch = clamp(P.aimPitch + b * 0.75, -1.3, 1.3);
+    const w = P.vel.length(); P.vel.lerp(P.forward(_f).multiplyScalar(w), 1 - Math.exp(-11 * dt));
+  }
+  // every dash of hers is watched, and one that comes to nothing says why
+  tried(s, t, P, H) { this.prey(_a).sub(P.mouth); const d = _a.length(); H.try = d < 15 && _a.dot(P.forward(_f)) > 0.55 * d ? { at: t, q: this.seq, own: this.own, best: 1e9, up: 0, side: 0, ahead: 0 } : null; }
+  missed(s, t, P, H) {
+    const q = H.try, me = s === this.play.me;
+    if (this.tugBy === s || H.tumble > 0 || this.guarded || this.own === s) { H.try = null; return; }
+    if (this.seq !== q.q) { H.try = null; if (me && q.own > 1 && q.own < 5 && this.own === AIR && q.best < 7) this.play.say('They tossed it on', '', 900); return; }
+    this.prey(_a).sub(P.mouth); const d = _a.length();
+    if (d < q.best) { q.best = d; q.up = _a.y; q.ahead = _a.dot(P.forward(_f)); q.side = Math.sqrt(Math.max(0, d * d - q.up * q.up - q.ahead * q.ahead)); }
+    if (t - q.at < 0.8 && d < q.best + 2.2) return;
+    H.try = null; if (!me || q.best > 8) return;
+    // (hers for the taking, but not yet: or it was still ahead of her when the dash was spent)
+    const early = q.best < K.reachDash + 0.2 || q.ahead > Math.max(1.4, Math.abs(q.up), q.side);
+    this.play.say(early ? 'Too early' : Math.abs(q.up) > q.side ? (q.up > 0 ? 'Too low' : 'Too high') : 'Too wide', '', 1000); // (its height over her: positive, and she went under it)
   }
   roll(s, t, I, P, H) {
     const Q = this.threat(s);
@@ -217,7 +284,7 @@ export class KeepAway {
     } else if (this.own < 5) {
       const d = this.pod.list[this.own - 2];
       hit = Math.min(toBody(P.mouth, d.pos, d.fwd, 0.4, 2.6) - 0.5, this.kelp.near(P.mouth)) < reach;
-    } else hit = Math.min(this.kelp.near(P.mouth), this.at.distanceTo(P.pos) - 0.7) < reach + 0.35;
+    } else hit = Math.min(this.kelp.near(P.mouth), this.at.distanceTo(P.pos) - 0.7) < reach + 0.6;
     if (!hit) return;
     H.wait = 0.4;
     const c = { q: this.seq, s, t: Math.round(t * 1000) / 1000, dash };
@@ -286,12 +353,12 @@ export class KeepAway {
       this.toss = null; this.mode = 'watch'; this.gapT = lerp(K.solo.gap[0], K.solo.gap[1], this.hold[0] / K.goal) + 0.6;
       for (const d of L) { d.tries = 0; if (d.job !== 'past') this.pod.give(d, 'watch'); }
     } else if (o.how === 'pod') {
-      this.mode = 'show'; this.podT = 0; this.podFor = lerp(K.play[0], K.play[1], this.rnd()); this.passT = 0.9; this.lazy = false;
+      this.mode = 'show'; this.podT = 0; this.podFor = lerp(K.play[0], K.play[1], this.rnd()); this.passT = 1.1; this.lazy = false;
       for (const d of L) { d.tries = 0; this.pod.give(d, 'show'); }
     } else if (o.how === 'drop') {
       this.mode = 'loose'; this.podT = 0;
       for (const d of L) this.pod.give(d, 'watch');
-      if (was >= 2 && was < 5) { const d = L[was - 2]; d.nextLeap = 0.2; this.freeV.copy(d.vel).multiplyScalar(0.35); this.freeV.y += 1.5; } else this.freeV.set(0, 1, 0);
+      if (was >= 2 && was < 5) { const d = L[was - 2]; d.nextLeap = 0.2; this.freeV.copy(d.vel).multiplyScalar(0.25); this.freeV.y += 1.2; } else this.freeV.set(0, 1, 0);
       this.free.copy(this.at);
     }
   }
@@ -321,6 +388,8 @@ export class KeepAway {
     if (this.own === AIR && this.toss) this.fly(dt);
     else if (this.own === LOOSE) this.sink(dt);
     else if (this.own >= 2 && this.own < 5) { this.free.copy(this.at); this.showOff(dt, t, run); }
+    this.between(_u); this.mid.lerp(_u, 1 - Math.exp(-1.4 * dt)); W.mid = this.mid; W.guarded = this.guarded;
+    this.ripe = this.lazy || (this.mode === 'bring' && !this.guarded);
     if (run && this.own < 2) this.referee(dt);
     W.t = t; W.solo = this.solo; W.has = this.own >= 2 && this.own < 5 ? this.own - 2 : -1; W.lazy = this.lazy; W.drop = this.drop; W.quiet = false; W.turtles = play.pair ? this.both || (this.both = [null, null]) : this.both1 || (this.both1 = [null]); for (let s = 0; s < W.turtles.length; s++) W.turtles[s] = play.turtle(s); W.turn = this.solo ? K.solo.turn : K.comeTurn;
     W.mark = this.own < 2 ? play.turtle(this.own) : null;
@@ -334,7 +403,8 @@ export class KeepAway {
     const h = this.hold;
     if (this.n.half < 0 && Math.max(h[0], h[1]) >= K.goal / 2) this.n.half = h[0] > h[1] ? 0 : 1;
     if (this.solo) { if (h[0] >= K.goal || t > K.solo.most) this.stopAt(null, t); return; }
-    if (h[0] >= K.goal || h[1] >= K.goal || t >= K.time) this.stopAt(Math.abs(h[0] - h[1]) < 0.05 ? -1 : h[0] > h[1] ? 0 : 1, t);
+    const o = this.own, on = t >= K.time && t < K.time + K.more && o < 2 && h[o] < h[1 - o] + 0.1; // (whoever is behind and has it: as long as nobody takes it from her, it is not over)
+    if (h[0] >= K.goal || h[1] >= K.goal || (t >= K.time && !on)) this.stopAt(Math.abs(h[0] - h[1]) < 0.05 ? -1 : h[0] > h[1] ? 0 : 1, t);
   }
   stopAt(win, t) {
     if (this.own < 2 && this.held > 0.25) this.n.holds.push(Math.round(this.held * 100) / 100);
@@ -346,23 +416,28 @@ export class KeepAway {
   nearest(d) { let b = 1e9; for (let s = 0; s < (this.solo ? 1 : 2); s++) { const T = this.play.turtle(s); if (T) b = Math.min(b, T.pos.distanceTo(d.pos)); } return b; }
   pace(d) { return this.solo ? lerp(K.solo.pace[0], K.solo.pace[1], this.hold[0] / K.goal) : K.come + K.comeMore * d.tries; }
 
-  // they have it: a toss, a catch, a moment of showing off, another toss. Then they let go of it in the middle
+  // where it is wanted: between the two of them, a little nearer to whoever is behind. Alone: a few strokes before her nose
+  between(v) {
+    const A = this.play.turtle(0), B = this.solo ? null : this.play.turtle(1);
+    if (!A) return v.copy(this.at);
+    if (B) v.copy(A.pos).lerp(B.pos, 0.5 + K.help * clamp((this.hold[0] - this.hold[1]) / 8, -1, 1)); else { A.forward(_f).setY(0).normalize(); v.copy(A.pos).addScaledVector(_f, K.ahead); }
+    const x = v.x - K.x, z = v.z - K.z, r = Math.hypot(x, z); if (r > K.mid) { v.x = K.x + x * K.mid / r; v.z = K.z + z * K.mid / r; }
+    v.y = clamp(v.y, groundHeight(v.x, v.z) + 3.2, -3.4);
+    return v;
+  }
+  // they have it: a toss, a catch, a moment of showing off, another toss. Then one of them brings it
   showOff(dt, t, run) {
     const L = this.pod.list, d = L[this.own - 2];
     if (run) this.podT += dt;
     // (the first catch after they have taken it back is a careful one. After that they begin to enjoy themselves)
     this.passT += dt; this.lazy = !this.guarded && this.passT > 0.1 && this.passT < K.careless && this.podT > K.careful;
     if (this.mode === 'bring') {
-      if (d.pos.distanceTo(this.drop) < 4 || d.jobT > 3) this.change(LOOSE, 'drop');
+      this.between(this.drop);
+      if (d.pos.distanceTo(this.drop) < 4 || d.jobT > K.carry) this.change(LOOSE, 'drop');
       return;
     }
     if (run && this.podT > this.podFor) {
-      // (toward whoever is behind, by a little)
-      const T = this.solo ? null : this.play.turtle(this.hold[0] < this.hold[1] ? 0 : 1), k = Math.min(1, Math.abs(this.hold[0] - this.hold[1]) / 8);
-      this.drop.set(K.x, 0, K.z);
-      if (T) { _a.copy(T.pos).sub(this.drop).setY(0); this.drop.addScaledVector(_a.normalize(), K.help * k); }
-      this.drop.y = groundHeight(this.drop.x, this.drop.z) * 0.5;
-      this.mode = 'bring'; this.pod.give(d, 'bring');
+      this.between(this.drop); this.mode = 'bring'; this.pod.give(d, 'bring');
       return;
     }
     // (with a turtle right behind it, it does not wait)
@@ -380,13 +455,16 @@ export class KeepAway {
     this.free.lerpVectors(T.from, to, Math.min(1, e)); this.free.y += Math.sin(k * Math.PI) * 1.6;
     if (k >= 1) { const d = this.pod.list[T.to]; this.toss = null; this.change(2 + d.i, 'catch'); this.passT = 0; this.pod.trickOn(d, this.rnd() < 0.55); }
   }
-  // loose: it turns over in the water and sinks slowly
+  // loose: it turns over in the water, and drifts toward them (the nearer one draws it more), quicker and quicker
   sink(dt) {
-    this.freeV.multiplyScalar(Math.exp(-1.4 * dt)); this.freeV.y -= 0.7 * dt; this.free.addScaledVector(this.freeV, dt);
+    this.freeV.multiplyScalar(Math.exp(-1.4 * dt)); this.freeV.y -= 0.3 * dt; this.free.addScaledVector(this.freeV, dt);
+    let n = 0; _a.set(0, 0, 0);
+    for (let s = 0; s < (this.solo ? 1 : 2); s++) { const T = this.play.turtle(s); if (!T) continue; const w = 1 / (T.mouth.distanceToSquared(this.free) + 3); _a.addScaledVector(T.mouth, w); n += w; }
+    if (n > 0) { _a.multiplyScalar(1 / n).sub(this.free); const l = _a.length(); if (l > 0.3) this.free.addScaledVector(_a, Math.min(l, 1) * Math.min(K.drift[2], K.drift[0] + K.drift[1] * this.podT) * dt / l); }
     const lo = groundHeight(this.free.x, this.free.z) + 1.6; if (this.free.y < lo) this.free.y = damp(this.free.y, lo, 3, dt);
     if (this.free.y > -3) this.free.y = damp(this.free.y, -3, 3, dt);
     // (nobody wants it? They do)
-    if ((this.podT += dt) > 9) { let b = this.pod.list[0]; for (const d of this.pod.list) if (d.pos.distanceTo(this.free) < b.pos.distanceTo(this.free)) b = d; if (b.job !== 'leap') { this.change(2 + b.i, 'pod'); } }
+    if ((this.podT += dt) > 12) { let b = this.pod.list[0]; for (const d of this.pod.list) if (d.pos.distanceTo(this.free) < b.pos.distanceTo(this.free)) b = d; if (b.job !== 'leap') { this.change(2 + b.i, 'pod'); } }
   }
   // a turtle has it. Two of them: after a while one dolphin has had enough. Alone: they come in turns
   referee(dt) {
@@ -397,6 +475,7 @@ export class KeepAway {
       if (busy.job === 'come' && busy.jobT > 4.5) this.pod.give(busy, this.solo ? 'watch' : 'come');
       return;
     }
+    if (this.late20(this.t)) return; // (the last seconds are between the two of them)
     if (this.solo) { if ((this.gapT -= dt) > 0) return; this.gapT = lerp(K.solo.gap[0], K.solo.gap[1], this.hold[0] / K.goal); } else if (this.held < K.patience - clamp((this.hold[this.own] - this.hold[1 - this.own]) * K.pickOn, 0, K.pickMost)) return; // (they pick on whoever is ahead)
     // the next in turn (alone), or whoever is at a good distance
     const T = this.play.turtle(this.own); if (!T) return;
@@ -409,7 +488,7 @@ export class KeepAway {
 
   // ---------------------------------------------------------------- the stream
   pack() {
-    const r = Math.round, o = [this.seq, this.own, r(this.hold[0] * 100), r(this.hold[1] * 100), r(this.held * 100), r(this.t * 1000), r(this.free.x * 50), r(this.free.y * 50), r(this.free.z * 50)];
+    const r = Math.round, o = [this.seq, this.own, r(this.hold[0] * 100), r(this.hold[1] * 100), r(this.held * 100), r(this.t * 1000), this.ripe ? 1 : 0, r(this.free.x * 50), r(this.free.y * 50), r(this.free.z * 50)];
     this.pod.pack(o);
     return o;
   }
@@ -417,8 +496,8 @@ export class KeepAway {
     if (!this.live || this.end) return;
     if (d[0] > this.seq) this.turn({ q: d[0], own: d[1], how: 'word', from: this.own }); // (it missed the telling)
     for (let i = 0; i < 2; i++) { const v = d[2 + i] / 100; this.hold[i] = Math.abs(v - this.hold[i]) > 0.6 ? v : this.hold[i] + (v - this.hold[i]) * 0.15; }
-    this.held = d[4] / 100;
-    this.pod.take({ t: d[5] / 1000, k: d.slice(6, 9), d: d.slice(9) });
+    this.held = d[4] / 100; this.ripe = !!d[6];
+    this.pod.take({ t: d[5] / 1000, k: d.slice(7, 10), d: d.slice(10) });
   }
   on(k, d, from) {
     if (!this.live || !d) return;
@@ -467,7 +546,7 @@ export class KeepAway {
       if (d.job !== this.jobs[d.i]) {
         const was = this.jobs[d.i]; this.jobs[d.i] = d.job; d.line = 0;
         if (d.job === 'call') {
-          if (A.ready) { let q = A.now, gap = 0.14; for (let i = 0; i < 22; i++) { A.noiseHit(q, 0.012, 'highpass', 3200 + i * 130, 3000 + i * 120, 0.32); A.tone(q, 'sine', 900 + i * 70, 900 + i * 60, 0.02, 0.09); q += gap; gap = Math.max(0.024, gap * 0.86); } }
+          if (A.ready) { let q = A.now, gap = 0.15; for (let i = 0; i < 32; i++) { A.noiseHit(q, 0.012, 'highpass', 3200 + i * 130, 3000 + i * 120, 0.32); A.tone(q, 'sine', 900 + i * 70, 900 + i * 60, 0.02, 0.09); q += gap; gap = Math.max(0.026, gap * 0.89); } }
           if (!this.solo) this.play.say(this.own === this.play.me ? 'The pod wants it back' : 'The pod is after it', this.own === this.play.me ? 'bad' : '', 1300);
         } else if (d.job === 'past' && was === 'come' && this.solo === false) this.laugh(0.6);
       }
@@ -494,6 +573,8 @@ export class KeepAway {
         if (s === play.me) G.rig.roll = 0.42 * H.way * Math.sin(H.tumbleT * 6.2) * Math.exp(-H.tumbleT * 1.5);
       }
     }
+    // (whoever swims right into the lens is left out until she is past: a shell from edge to edge shows nobody anything)
+    if (!this.end) for (let s = 0; s < 2; s++) { const T = s === play.me ? null : play.turtle(s), H = this.hands[s]; if (!T || !T.model) continue; H.hid = G.camera.position.distanceTo(T.pos) < (H.hid ? 4.1 : 3.4); if (H.hid) T.model.group.visible = false; }
     // where its near end is
     this.fromT += dt;
     const o = this.body(this.own);
@@ -535,23 +616,45 @@ export class KeepAway {
     this.wasReady = ready === 1;
     if (this.own < 5 && Math.random() < dt * (3 + 5 * ready)) { this.kelp.node(8 + Math.floor(Math.random() * 12), _b); G.particles.glow.spawn(_b.x, _b.y, _b.z, 0, 0.15, 0, 1.1, 0.09, _g); }
     document.body.classList.toggle('keepaway-mine', mine);
-    play.keyHint(!run || H.tumble > 0 ? '' : mine ? (H.rest > 0 ? '' : '<b>E</b> Roll away') : P.dashCD > 0 ? '' : '<b>E</b> Dash');
+    // the key lights up only when a dash from here would reach it, and a circle closes round the kelp
+    this.litT = run && !mine && P.dashCD <= 0 && this.can(me) ? 0.2 : run && !mine && P.dashCD <= 0 ? this.litT - dt : 0;
+    const lit = this.litT > 0;
+    if (lit !== this.lit) { this.lit = lit; document.body.classList.toggle('keepaway-lit', lit); if (lit && G.audio.ready) G.audio.pluck(G.audio.now, 987.8, 0.07); }
+    this.kelp.aim = damp(this.kelp.aim, lit ? 1 : 0, lit ? 18 : 10, dt); this.kelp.seek = damp(this.kelp.seek, run && this.own > 1 ? 1 : 0, 4, dt);
+    play.keyHint(!run || H.tumble > 0 ? '' : mine ? (H.rest > 0 ? '' : '<b>E</b> Roll away') : lit ? '<b>E</b> Dash' : '');
     // the lens stands farther back behind the one who has it: she has to see who is after her
     this.lensK = damp(this.lensK, mine ? K.lens : K.lensHunt, 1.6, dt); G.rig.distScale = this.lensK;
-    this.danger(mine ? this.threat(me) : null, P, dt);
+    this.danger(mine ? this.threat(me) : null, P, dt, run && !mine && this.own !== AIR);
+    this.lastWords(t, run, mine);
     // the last seconds: a heart, faster and faster, and a word for the other one
     if (run && this.own < 2) {
       const k = this.hold[this.own] - (K.goal - K.near);
       if (k > 0) {
         if ((this.beat -= dt) <= 0) { this.beat = lerp(0.92, 0.42, k / K.near); G.audio.heartbeat(); if (mine) G.rig.shake(0.05); }
-        if (!this.warned[this.own]) { this.warned[this.own] = true; if (mine) play.say('Five more seconds', 'good', 1500); else play.say(`${play.name(this.own)} needs five more seconds`, 'bad', 1700); }
+        if (!this.warned[this.own]) { this.warned[this.own] = true; const two = this.late20(t); if (mine) play.say(two ? 'Almost there' : 'Five more seconds', 'good', 1500); else play.say(two ? `${play.name(this.own)} is almost there` : `${play.name(this.own)} needs five more seconds`, 'bad', 1700); }
       } else this.beat = 0;
     }
   }
-  // a stroke of light on the side the danger comes from, nearer and brighter
-  danger(Q, P, dt) {
+  // the last twenty seconds: a big number, and every second counts double
+  lastWords(t, run, mine) {
+    const on = run && this.late20(t), left = Math.ceil(K.time - t), n = !on ? null : left > 0 ? String(left) : mine ? 'Hold on' : 'Last chance', E = this.lastEl;
+    if (on && !this.lateSaid) { this.lateSaid = true; const A = this.play.game.audio; this.play.say('Every second counts double', 'good', 2200); if (A.ready) [659.3, 880, 1318.5].forEach((f, i) => A.pluck(A.now + i * 0.09, f, 0.16)); }
+    if (n === this.lastN) return;
+    this.lastN = n; document.body.classList.toggle('keepaway-late', on);
+    if (n === null) { E.className = 'keepaway-last'; return; }
+    E.firstChild.textContent = n; E.lastChild.textContent = left > 0 ? 'counts double' : mine ? 'until you are ahead' : 'take it';
+    E.className = `keepaway-last on${left <= 5 && left > 0 ? ' hot' : ''}${left <= 0 ? ' words' : ''}`;
+    if (left <= 5) { void E.offsetWidth; E.classList.add('tick'); if (left > 0) this.play.tick(left); }
+  }
+  // a stroke of light on the side the danger comes from, nearer and brighter. For whoever wants the kelp: where it is, while it is out of the picture
+  danger(Q, P, dt, seek = false) {
     const E = this.near; let k = 0;
-    if (Q) {
+    if (seek) {
+      const yaw = this.play.game.rig.look, c = this.play.game.camera.position, ang = wrapAngle(Math.atan2(yaw.x - c.x, yaw.z - c.z) - Math.atan2(this.at.x - P.pos.x, this.at.z - P.pos.z));
+      k = smoothstep(0.62, 0.95, Math.abs(ang));
+      const col = this.own < 2 ? this.play.tint(this.own) : GOLD; if (col !== this.nearC) { this.nearC = col; E.style.setProperty('--c', col); }
+      if (k > 0) E.style.transform = `rotate(${ang.toFixed(3)}rad) scale(0.86)`;
+    } else if (Q) {
       const d = Q.pos.distanceTo(P.pos), h = this.solo ? null : this.hands[1 - this.play.me], dash = Q.snout ? Q.job === 'come' : this.t - h.dash < 0.8;
       k = smoothstep(17, 5, d) * (dash ? 1 : 0.45);
       const yaw = this.play.game.rig.look, c = this.play.game.camera.position, ang = Math.atan2(yaw.x - c.x, yaw.z - c.z) - Math.atan2(Q.pos.x - P.pos.x, Q.pos.z - P.pos.z);
@@ -568,7 +671,7 @@ export class KeepAway {
     const { play } = this, w = res.win === 0 || res.win === 1 ? res.win : this.solo ? 0 : this.own < 2 ? this.own : 0;
     this.end = { t: 0, up: false, w, snapped: false, draw: res.win === -1 };
     this.tug = null; this.tugBy = -1; this.near.style.opacity = 0; this.nearK = 0;
-    document.body.classList.remove('keepaway-mine');
+    document.body.classList.remove('keepaway-mine', 'keepaway-lit', 'keepaway-late'); this.lastEl.classList.remove('on'); this.lastN = null; this.kelp.aim = this.kelp.seek = 0; this.lit = false;
     play.pin(0, null);
     for (const s of this.local) { const P = play.turtle(s); P.control = false; P.auto = this.none; P.mod = 1; }
     for (const h of this.hands) { h.tumble = 0; h.roll = h.shown = -9; } // (also the other window's turtle: she must not hang there mid-tumble)
@@ -585,7 +688,7 @@ export class KeepAway {
       // up to the light: the winner in the middle with the kelp for a crown, the other one beside, the pod round them both
       this.own = E.w; this.from.copy(this.at); this.fromT = 9;
       R.x = K.x; R.z = K.z; E.cam = 2.5; // (which side the lens is on)
-      const w = 1.05, wv = 2.25; R.a = E.cam + Math.PI - SNAP * w + 0.5; R.ph = Math.PI / 2 - SNAP * wv + 0.55 * wv / w;
+      R.a = E.cam + Math.PI - (this.solo ? 0 : 0.19); R.top = SNAP; // (behind the middle of the picture)
       for (const d of this.pod.list) { d.stage = ''; d.job = 'ring'; d.up = false; }
       this.ring.show(0);
     }
@@ -598,8 +701,10 @@ export class KeepAway {
       P.canBreach = false;
     }
     for (const d of this.pod.list) { this.pod.ring(d, dt, { end: R }); this.pod.pose(d, dt); }
-    const C = this.cam, sy = surfaceHeight(R.x, R.z, t) * 0.35, cr = 4.3 - 0.3 * smoothstep(0, SNAP, e);
+    const C = this.cam, sy = surfaceHeight(R.x, R.z, t) * 0.35, cr = 3.95 - 0.3 * smoothstep(0, SNAP, e);
     C.pos.set(R.x + Math.sin(E.cam) * cr, sy + 1.0, R.z + Math.cos(E.cam) * cr); C.look.set(R.x, sy + 0.85, R.z);
+    // (two of them: the middle of the picture is between them, and no flipper under water comes near its edge, where the water smears it)
+    if (!this.solo) { C.look.x += Math.cos(E.cam) * 0.5; C.look.z -= Math.sin(E.cam) * 0.5; }
     if (G.rig.override !== C) { G.rig.override = C; G.rig.blend = 1; G.rig.pos.copy(C.pos); G.rig.look.copy(C.look); G.rig.fov = C.fov; G.rig.roll = 0; }
     G.rig.blend = 1;
     if (!E.snapped && e >= SNAP) { E.snapped = true; const r = play.res || {}; play.snap(this.solo ? 'The golden kelp, kept from the pod' : r.win === -1 ? 'Dead even over the golden kelp' : `${play.name(E.w)} kept the golden kelp`); if (G.audio.ready) this.laugh(1); }
@@ -658,11 +763,11 @@ export class KeepAway {
       _a.copy(this.at); if (this.own < 2) _a.copy(Q.pos);
       const d = _a.distanceTo(P.pos), lead = Math.min(0.9, d / 15); _a.addScaledVector(v, lead).sub(P.pos);
       wx = _a.x; wy = _a.y; wz = _a.z;
-      P.forward(_f); const facing = _f.dot(_b.copy(_a).normalize());
-      // (the sly one waits until the roll is spent, or comes very close first)
+      P.forward(_f); const facing = _f.dot(_b.copy(_a).normalize()), can = this.can(s);
+      // (the key has lit up. The sly one waits until the roll is spent, or comes very close first)
       const spent = this.own < 2 && this.hands[this.own].rest > 0.5, at = this.own < 2 && !spent && B.sly > 0.6 ? 3.6 : B.dashAt;
       // (and far behind, a dash is how she closes in)
-      if (P.dashCD <= 0 && ((d < at + 1 && d > 1.8) || d > 12) && facing > 0.93 && this.lock <= 0.35 && !(this.bar === s && this.barT > 0.3)) { if ((B.think += dt) > B.react * 0.6) { B.think = 0; I.pressed.add('KeyE'); } } else B.think = 0;
+      if (P.dashCD <= 0 && ((can && d < at + 1) || (d > 13 && facing > 0.93))) { if ((B.think += dt) > B.react * 0.6) { B.think = 0; I.pressed.add('KeyE'); } } else B.think = 0;
     }
     const yaw = Math.atan2(wx, wz) + B.aim * Math.sin(t * 1.7 + B.ph), pit = clamp(Math.atan2(wy, Math.hypot(wx, wz)), -0.9, 0.9) + B.aim * 0.5 * Math.sin(t * 2.3 + B.ph);
     const e = clamp(wrapAngle(yaw - P.yaw), -1.1, 1.1);
