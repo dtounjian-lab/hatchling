@@ -172,21 +172,21 @@ def rose_petal_tellin():
         s = v.s0 + (1 - v.s0) * V
         n = fbm(P * 5, 3, seed=123)
         r1, r2 = rings(s, 11, 124, U * 0.4), rings(s, 42, 125, U)
-        c = mix(hexc("#d9486c"), hexc("#ee7f97"), ss(0.05, 0.45, s + 0.05 * n))             # a rose, darkest at the beak
-        c = mix(c, hexc("#f8b9c0"), ss(0.45, 0.98, s + 0.06 * r1 + 0.04 * n))
-        c = mix(c, hexc("#fde3e0"), 0.75 * ss(0.12, 0.42, r1) * ss(0.2, 0.5, s))            # paler rings
-        c = mix(c, hexc("#dd5a7c"), 0.42 * ss(0.12, 0.4, -r1) * ss(0.2, 0.5, s))
+        c = mix(hexc("#d9527f"), hexc("#ea86a4"), ss(0.05, 0.45, s + 0.05 * n))             # a rose, darkest at the beak
+        c = mix(c, hexc("#f3a9bf"), ss(0.45, 0.98, s + 0.06 * r1 + 0.04 * n))
+        c = mix(c, hexc("#fad3dd"), 0.8 * ss(0.10, 0.34, r1) * ss(0.2, 0.5, s))            # paler rings
+        c = mix(c, hexc("#d8597f"), 0.5 * ss(0.10, 0.34, -r1) * ss(0.2, 0.5, s))
         p, _ = v.at(U)
         ray = np.exp(-((U - 0.74) / 0.02) ** 2) + np.exp(-((U - 0.22) / 0.018) ** 2)
-        c = mix(c, hexc("#fff0ea"), 0.5 * np.clip(ray, 0, 1) * ss(0.1, 0.4, s))
+        c = mix(c, hexc("#feeeed"), 0.5 * np.clip(ray, 0, 1) * ss(0.1, 0.4, s))
         c = c * (1 + 0.05 * r2)[..., None]
         return {"color": c, "rough": 0.09}
 
     def inside(U, V, P, h):
         s = v.s0 + (1 - v.s0) * V
         n = fbm(P * 5, 3, seed=126)
-        c = mix(hexc("#d23f66"), hexc("#f08ba0"), ss(0.1, 0.8, s + 0.1 * n))
-        c = mix(c, hexc("#fad0d2"), ss(0.82, 1.0, s))
+        c = mix(hexc("#cd3b6b"), hexc("#ef89a6"), ss(0.1, 0.8, s + 0.1 * n))
+        c = mix(c, hexc("#f9ced5"), ss(0.82, 1.0, s))
         return {"color": c, "rough": 0.1}
 
     us = np.linspace(0, 1, 57)
@@ -355,7 +355,7 @@ def lions_paw():
     def orn(U, s):
         p, _ = v.at(U)
         t, disc, w, kn, x = shape(p, s)
-        return disc * np.power(np.clip(s, 0, 1), 1.1) * ss(0.05, 0.3, s) * (0.046 * (w - 0.4) + 0.062 * kn * np.power(w, 1.3) * ss(0.25, 0.4, s))
+        return disc * np.power(np.clip(s, 0, 1), 1.1) * ss(0.05, 0.3, s) * (0.046 * (w - 0.4) + 0.074 * kn * np.power(w, 1.3) * ss(0.25, 0.4, s))
 
     def R(a):  # a: the angle from straight down, the ears from the edge of the fan up to the hinge
         t = a / H
@@ -383,13 +383,13 @@ def lions_paw():
         t, disc, w, kn, x = shape(p, s)
         n1, n2 = fbm(P * 4, 4, seed=153), fbm(P * 15, 4, seed=154)
         r = rings(s, 11, 155, U * 0.5)
-        c = mix(hexc("#e2652a"), hexc("#c4361d"), ss(-0.2, 0.28, n1 + 0.5 * r))              # orange into red
-        c = mix(c, hexc("#7a1a1c"), 0.75 * ss(0.08, 0.34, n2 * 0.7 - 0.6 * r + 0.25 * n1))    # deep red in patches and bands
+        c = mix(hexc("#dd6530"), hexc("#b93020"), ss(-0.22, 0.12, n1 + 0.5 * r))              # orange into red
+        c = mix(c, hexc("#7a1a1c"), 0.85 * ss(0.0, 0.22, n2 * 0.7 - 0.6 * r + 0.25 * n1))    # deep red in patches and bands
         c = mix(c, hexc("#f2a568"), 0.62 * ss(0.12, 0.36, r * 0.8 - n2 * 0.5) * (0.5 + 0.5 * w))
-        c = mix(c, hexc("#f7d2a4"), 0.55 * ss(0.15, 0.4, n2 + 0.1 * r) * w)                   # flecks of cream along the ribs
+        c = mix(c, hexc("#f7dcb8"), 0.8 * ss(0.12, 0.32, n2 + 0.1 * r) * w)                   # flecks of cream along the ribs
         c = mix(c, hexc("#8d1f1b"), 0.5 * ss(0.6, 0.1, w) * disc)
         c = mix(c, hexc("#ee8246"), 0.6 * np.clip(kn, 0, 1) * w * ss(-0.1, 0.2, n1))
-        c = mix(c, hexc("#d98a5a"), 0.55 * (1 - disc))
+        c = mix(c, mix(hexc("#e8b48c"), hexc("#a8402c"), ss(-0.15, 0.2, n2 + 0.25 * np.cos(rib(p) * TAU * 1.7))), 0.75 * (1 - disc))
         fine = np.cos(x * TAU * 7)
         c = c * (1 + 0.10 * fine * disc + 0.05 * rings(s, 50, 156, U))[..., None]
         return {"color": c, "rough": 0.3 + 0.08 * n2, "ao": 1 - 0.22 * ss(0.5, 0.0, w) * disc * ss(0.1, 0.4, s)}

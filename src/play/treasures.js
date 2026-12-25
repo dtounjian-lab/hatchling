@@ -19,6 +19,7 @@ import { Assets } from '../core/assets.js';
 import { toothGeometry, toothLook } from '../album/tooth.js';
 import './teeth-kinds.js'; // (three more sharks)
 import { relic } from '../today/relics.js';
+import { SHORE, shoreKit } from '../world/shells.js'; // [shells]
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'assets/find/';
 export const TREASURES = [
@@ -31,6 +32,8 @@ export const TREASURES = [
   { id: 'sea_biscuit', name: 'Sea biscuit', kind: 'shell', file: 'shell_sea_biscuit' },
   { id: 'thorny_oyster', name: 'Thorny oyster', kind: 'shell', file: 'shell_thorny_oyster' },
   { id: 'junonia', name: 'Junonia', kind: 'shell', file: 'shell_junonia', rare: true },
+  // (given: these ten are only for whoever walks the tide line, one of a kind each life: world/shells.js) [shells]
+  ...SHORE.map((s) => ({ id: s.id, name: s.name, kind: 'shell', shore: true, given: true, rare: s.shore === 'rare' })),
   { id: 'glass_sea', name: 'Seafoam sea glass', kind: 'glass', color: '#7fd8bd' },
   { id: 'glass_amber', name: 'Amber sea glass', kind: 'glass', color: '#d98a2b' },
   { id: 'glass_cobalt', name: 'Cobalt sea glass', kind: 'glass', color: '#2f63d6' },
@@ -179,6 +182,7 @@ export class Treasures {
         const m = (this.toothMat[t.tooth] = toothLook(t.tooth));
         const g = toothGeometry(t.tooth).clone(); g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y, 0);
         this.shape[t.id] = [[g, m]];
+      } else if (t.shore) { const k = await shoreKit(); this.shape[t.id] = [[k.geo[t.id], k.mat]]; // [shells]
       } else if (t.kind === 'shell') { try { this.shape[t.id] = await this.shell(t.file); } catch (e) { console.warn('no shell', t.file); this.shape[t.id] = [[pebble('#e8dcc4', k++), toyMaterial()]]; } }
     }
     for (const t of TREASURES) this.bank.add(this.make(t.id));
