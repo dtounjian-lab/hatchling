@@ -330,7 +330,7 @@ class CoveWorld {
     // in her flippers, and in the other one's
     const hang = (id, x, z, rise, yaw, tint, t) => { const f = p.floorY(X + x, Z + z), up = C.hang * (0.55 + 0.45 * rise) + 0.05 * Math.sin(t * 2.1); D.spot(X + x, f, Z + z, 1.5, tint.r, tint.g, tint.b, 1.75); if (id && id !== 1) D.add(id, X + x, f + up, Z + z, yaw, 0.6 + 0.4 * rise, 0.1 * Math.sin(t * 1.7), 0.08 * Math.sin(t * 1.3), f); };
     if (H) hang(H.point ? null : H.id, H.x, H.z, H.rise, H.yaw + Math.PI, this.mineTint ||= new THREE.Color('#ffe9b8'), H.t);
-    const q = this.her; if (q) { q.t += dt; if (q.t > 1.6 || !this.partner) this.her = null; else { const f = 1 - Math.exp(-10 * dt); q.x += (q.tx - q.x) * f; q.z += (q.tz - q.z) * f; q.rise = Math.min(1, q.rise + dt * 3); hang(this.T.def(q.id) ? q.id : null, q.x, q.z, q.rise, Math.atan2(q.x, q.z) + Math.PI, this.herTint ||= new THREE.Color('#8ff0dc'), this.game.time); } }
+    const q = this.her; if (q) { q.t += dt; if (q.t > 1.6 || !this.partner) this.her = null; else { const f = 1 - Math.exp(-10 * dt); q.x += (q.tx - q.x) * f; q.z += (q.tz - q.z) * f; q.rise = Math.min(1, q.rise + dt * 3); hang(this.T.def(q.id) ? q.id : null, q.x, q.z, q.rise, Math.atan2(q.x, q.z) + Math.PI, (this.herTint ||= new THREE.Color()).set(this.play.tint(1 - this.play.me)), this.game.time); } }
     // on the crab's back
     if (B.placed && M.st !== 'gone') {
       const f = p.floorY(M.pos.x, M.pos.z); D.spot(M.pos.x, f, M.pos.z, 1.25, 0.01, 0.03, 0.05, 0.42 * (1 - 0.4 * B.hide));

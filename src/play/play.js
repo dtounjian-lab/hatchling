@@ -75,7 +75,7 @@ Object.assign(ICONS, {
 });
 for (const g of ALL) g.meta.icon = ICONS[g.meta.id] || '';
 const KEY = 'hatchling.play';
-export const TINT = ['#ffd98a', '#8ff0dc']; // the two of them, by seat: the same in both windows
+export const TINT = ['#ffd23f', '#ff5cc8']; // the two of them, by seat: the same in both windows. (sun yellow and orchid: the two that are still two colors, and neither the water's, at 25 units)
 const RATE = 1 / 15, GRACE = 7, WAIT = 14;
 const _v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
