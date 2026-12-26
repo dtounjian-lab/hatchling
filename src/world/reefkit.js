@@ -173,6 +173,11 @@ const VERT_NORMAL_FIX = /* glsl */ `
   #ifdef USE_INSTANCING
   { mat3 im = mat3(instanceMatrix); vec3 nn = objectNormal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])); vWNrm = normalize(mat3(modelMatrix) * (im * nn)); }
   #endif
+  // (while it hands over to its picture a blended thing lies in front of it, half a unit nearer in depth, and fades out over it:
+  // a curved fan and a flat picture of it that cut through each other showed as two wedges)
+  #if defined(REEF_KIT) && defined(REEF_BLEND)
+  if (vCut > 0.0 && vCut < 1.0) { float vz = mvPosition.z + 0.6 * smoothstep(0.0, 0.3, vCut); if (vz < -1.0) gl_Position.z = (projectionMatrix[2][2] * vz + projectionMatrix[3][2]) * gl_Position.w / -vz; }
+  #endif
   #ifdef REEF_CARD
   { float tl = floor(aInst.b / 4.0) * 3.0 + aTile; vMapUv = (vec2(mod(tl, uGrid.x), floor(tl / uGrid.x)) + 0.02 + uv * 0.96) / uGrid; }
   #endif
@@ -193,14 +198,29 @@ vec3 reefGlow(vec3 c, vec3 p){
 varying vec3 vKit;
 uniform float uTexSize; uniform float uMute;
 #endif
-// a screen pattern with no visible structure, steady from frame to frame
+// a screen pattern with no visible structure, steady from frame to frame (only for what the lens itself brushes past: spread
+// over a whole fan or along the edge of a meadow it is a cloud of dots, on Low most of all)
 float reefIGN(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-// the lens passes through whatever it touches instead of being walled in by it
-// (and one detail level dissolves into the next)
+// how much of a thing is there while two detail levels trade places (1 all of it, for what is blended: see blended below)
+float gThere = 1.0;
+// the lens passes through whatever it touches instead of being walled in by it, and one detail level hands over to the next:
+// first the far one comes up softly round the near one, then the near one goes. Never by dots
 void reefLens(float reach){
-  float cdn = length(cameraPosition - vWPos), ign = reefIGN(gl_FragCoord.xy);
-  bool far = vCut > 2.0;
-  if ((far ? vCut - 4.0 > 1.0 - ign : vCut > ign) || (cdn < reach && ign > (cdn - 0.25 * reach) / (0.75 * reach))) discard;
+  float cdn = length(cameraPosition - vWPos);
+  if (cdn < reach && reefIGN(gl_FragCoord.xy) > (cdn - 0.25 * reach) / (0.75 * reach)) discard;
+  bool far = vCut > 2.0; float t = far ? 5.0 - vCut : vCut;
+  if (far ? t > 1.0 : t < 0.0) return;
+  #ifdef REEF_BLEND
+    gThere = clamp(far ? 5.0 * t - 1.5 : 3.5 - 5.0 * t, 0.0, 1.0); // (quickly: the two cut through each other while both are there)
+  #else
+    // what is not blended goes patch by patch, by a pattern that lies on the thing itself (of two rocks each takes what the other leaves)
+    float at = 0.02 + 0.96 * clamp(0.7 * vnoise(vWPos.xz * 1.7 + vWPos.y * 1.3) + 0.3 * vObj.y, 0.0, 1.0);
+    #ifdef REEF_ROCK
+      if (far ? t < at : t >= at) discard;
+    #else
+      if (t > 0.5 + 0.5 * at) discard;
+    #endif
+  #endif
 }
 `;
 
@@ -217,29 +237,38 @@ const REEF_TRUE = /* glsl */ `
     totalEmissiveRadiance += diffuseColor.rgb * (1.0 - 0.7 * smoothstep(0.55, 1.2, min(pale, diffuseColor.g + 0.35))) * vec3(0.52, 0.18, 0.15) * exp(min(tD, 16.0 + 24.0 * aF) * uFogExt.rgb * 0.75) * uTrue * (1.0 - smoothstep(9.0 + 31.0 * aF, 34.0 + 61.0 * aF, tD)) * (0.62 + 0.38 * normalize(vWNrm).y);
   }`;
 
-// Cutouts (sea fan lattice, plume feathers, blades) thin out and sparkle under a plain alpha test once
-// their holes shrink below a pixel. Near, the test is the usual one; far, the averaged alpha becomes
-// coverage through a fixed screen pattern, so a distant fan is an even veil instead of crawling dots.
+// Cutouts (sea fan lattice, plume feathers, blades) thin out and sparkle under a plain alpha test once their holes shrink
+// below a pixel. So they are blended: near, the edge of the picture is one pixel wide; far, the averaged alpha is how much of
+// the water behind shows through, and a distant fan is an even veil.
 const FRAG_CUTOUT = /* glsl */ `
-  float kitA = diffuseColor.a, kitCut = 0.5;
-  float kitN = reefIGN(gl_FragCoord.xy);
+  float kitA = diffuseColor.a;
   #ifdef USE_MAP
   {
     vec2 tx = vMapUv * uTexSize;
     float lod = 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))) + 1e-8);
-    kitCut = mix(0.5, 0.14 + 0.72 * kitN, smoothstep(0.7, 2.2, lod));
+    kitA = mix(clamp((kitA - 0.5) / max(fwidth(kitA), 0.02) + 0.5, 0.0, 1.0), clamp((kitA - 0.14) / 0.72, 0.0, 1.0), smoothstep(0.7, 2.2, lod));
   }
   #endif
   if (vKit.y < 0.99) {
     // glassy walls (sea squirts): thicker and more visible where the wall turns edge on
     vec3 Vq = normalize(cameraPosition - vWPos);
     float fres = pow(1.0 - abs(dot(normalize(vWNrm), Vq)), 2.0);
-    kitA = clamp(kitA + fres * (0.22 + 0.45 * vKit.y) + 0.18, 0.0, 1.0);
-    kitCut = 0.08 + 0.84 * kitN;
+    kitA = clamp((clamp(diffuseColor.a + fres * (0.22 + 0.45 * vKit.y) + 0.18, 0.0, 1.0) - 0.08) / 0.84, 0.0, 1.0);
   }
-  if (kitA < kitCut) discard;
-  diffuseColor.a = 1.0;
+  kitA *= gThere;
+  if (kitA < 0.1) discard;
+  diffuseColor.a = kitA;
 `;
+
+// Soft edges without dots. Drawn with the world, after everything solid (a decal, for ScenePass and the water), and still
+// writing depth: what stands behind a soft edge is the sand, a rock or the water, and those are all there by then.
+// order: the skins on the sand, the far pictures, then the models that take over from them: the wide veils of the fans before the
+// plumes and whips that stand in front of them, or a rim of bare water runs round every feather.
+function blended(m, order) {
+  m.transparent = true; m.forceSinglePass = true;
+  Object.assign(m.userData, { decal: true, solid: true, order });
+  return m;
+}
 
 function kitMaps(src, tier) {
   const p = { color: 0xffffff, metalness: 0, roughness: src.roughnessMap ? 1 : (src.roughness ?? 0.8) };
@@ -256,9 +285,9 @@ export const fanLod = (tier) => (tier.id === 'high' ? 24 : tier.id === 'medium' 
 // Sponges, whips, fans, plumes, worms, anemones and sea squirts: one material for the whole soft atlas.
 export function softMaterial(src, tier, size = 2048) {
   const low = tier.id === 'low';
-  return std({ ...kitMaps(src, tier), side: THREE.DoubleSide }, {
+  return blended(std({ ...kitMaps(src, tier), side: THREE.DoubleSide }, {
     key: 'reef_soft', caustics: 0.75, rim: 0.0, translucency: low ? 0 : 0.28,
-    defines: defs(tier, { REEF_KIT: 1 }),
+    defines: defs(tier, { REEF_KIT: 1, REEF_BLEND: 1 }),
     uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uTexSize: { value: size }, uMute: { value: 0.46 } },
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
@@ -275,16 +304,16 @@ export function softMaterial(src, tier, size = 2048) {
     // the azure vase is the one thing down here that fluoresces, and only faintly
     // (only where its own blue was left to it: a rose or an orange vase glowed blue as well)
     fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += vec3(0.015, 0.07, 0.12) * vKit.x * (0.4 + 0.6 * uDay) * smoothstep(1.4, 1.9, vSat) + reefGlow(diffuseColor.rgb, vWPos) * (0.35 + 0.65 * vKit.x);`,
-  });
+  }), -2);
 }
 
 // The grown sea fans (reef-fans.js). Their picture holds the form of the branches, not a color: each is lit as the round rod it is,
 // dark and deep in color at the stem, paler and dusted with polyps where it is thin, and no two colonies quite the same shade.
 export function fanMaterial(map, tier, size) {
   const low = tier.id === 'low';
-  return std({ map, color: 0xffffff, metalness: 0, roughness: 0.82, side: THREE.DoubleSide }, {
+  return blended(std({ map, color: 0xffffff, metalness: 0, roughness: 0.82, side: THREE.DoubleSide }, {
     key: 'reef_fan', caustics: 0.7, rim: 0.0, translucency: low ? 0 : 0.34,
-    defines: { REEF_KIT: 1, REEF_FAN: 1 },
+    defines: { REEF_KIT: 1, REEF_FAN: 1, REEF_BLEND: 1 },
     uniforms: { ...REEF_U, uLodD: { value: fanLod(tier) }, uTexSize: { value: size }, uMute: { value: 0.46 } },
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: `${FRAG_HEAD}\nvec3 fanN = vec3(0.0, 0.0, 1.0);`,
@@ -319,15 +348,15 @@ export function fanMaterial(map, tier, size) {
         normal = normalize((viewMatrix * vec4(fT * fanN.x + fB * fanN.y + fN * (sd * max(fanN.z, 0.12)), 0.0)).xyz);
       }`,
     fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.35;`,
-  });
+  }), -2.6);
 }
 
 // Seagrass and algae: thin blades lit from both sides, glowing a little against the sun.
 export function greensMaterial(src, tier) {
   const low = tier.id === 'low';
-  return std({ ...kitMaps(src, tier), side: THREE.DoubleSide }, {
+  return blended(std({ ...kitMaps(src, tier), side: THREE.DoubleSide }, {
     key: 'reef_greens', caustics: 0.8, translucency: low ? 0 : 0.5,
-    defines: { REEF_KIT: 1 },
+    defines: { REEF_KIT: 1, REEF_BLEND: 1 },
     uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uTexSize: { value: 1024 }, uMute: { value: 0.78 } },
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
@@ -347,7 +376,7 @@ export function greensMaterial(src, tier) {
         nWd = normalize(mix(nWd, vec3(0.0, 1.0, 0.0), 0.62));
         normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz);
       }`,
-  });
+  }), -2.4);
 }
 
 // Bottom animals: crabs, conchs, urchins, lobsters and the rest of the animals atlas.
@@ -400,7 +429,7 @@ export function coralMaterial(src, tier) {
 // how near a low rock is drawn in full (see slabFar in reef.js)
 export const rockLod = (tier) => (tier.id === 'high' ? 20 : tier.id === 'medium' ? 14 : 10);
 export function rockMaterial(pbr, tier, pave = false) {
-  return std({ color: 0xffffff, roughness: 0.95, metalness: 0, ...(pave ? { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3 } : {}) }, {
+  const m = std({ color: 0xffffff, roughness: 0.95, metalness: 0, ...(pave ? { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3, depthWrite: false } : {}) }, {
     key: pave ? 'reef_pave' : 'reef_rock', caustics: 1.0,
     defines: pave ? { REEF_ROCK: 1, REEF_PAVE: 1 } : { REEF_ROCK: 1 },
     uniforms: {
@@ -436,7 +465,8 @@ export function rockMaterial(pbr, tier, pave = false) {
           // of its own would lay a flat patch over the ripples)
           float pn = vnoise(vWPos.xz * 0.9) * 0.5 + vnoise(vWPos.xz * 3.7 + 5.0) * 0.32 + vnoise(vWPos.xz * 13.0) * 0.18;
           float edge = pn * 0.85 + 0.1;
-          if (vRk.y < edge + 0.3 * reefIGN(gl_FragCoord.xy)) discard;
+          diffuseColor.a = smoothstep(edge, edge + 0.3, vRk.y);
+          if (diffuseColor.a < 0.01) discard;
           sandK = 0.55 * (1.0 - smoothstep(edge, edge + 0.35, vRk.y));
         }
         #endif
@@ -490,17 +520,16 @@ export function rockMaterial(pbr, tier, pave = false) {
     fragAO: /* glsl */ `
       { float ao = mix(1.0, gRkAO, 0.75) * mix(0.55, 1.0, vRk.x); reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1.0, ao, 0.45); }`,
   });
+  return pave ? blended(m, -5) : m;
 }
 
 // The understory of a seagrass meadow: short shoots, drift and shade, drawn as a skin on the sand so the
 // meadow reads as a dark bed from above and from far away, where the tufts thin out.
 export function carpetMaterial(mask, rect) {
-  const m = std({ color: 0xffffff, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3 }, {
+  return blended(std({ color: 0xffffff, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3, depthWrite: false }, {
     key: 'reef_carpet', caustics: 0.85,
     uniforms: { uMeadow: { value: mask }, uMeadowRect: { value: rect } },
-    fragHead: /* glsl */ `
-      uniform sampler2D uMeadow; uniform vec4 uMeadowRect;
-      float reefIGN(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`,
+    fragHead: 'uniform sampler2D uMeadow; uniform vec4 uMeadowRect;',
     fragDiffuse: /* glsl */ `
       {
         float mk = texture2D(uMeadow, (vWPos.xz - uMeadowRect.xy) / uMeadowRect.zw).r;
@@ -508,15 +537,15 @@ export function carpetMaterial(mask, rect) {
         float n = vnoise(vWPos.xz * 1.1) * 0.4 + vnoise(vWPos.xz * 6.1 + 4.0) * 0.35 + vnoise(vWPos.xz * 27.0) * 0.25;
         // up close the sand shows between the shoots; from a distance the bed closes over
         float cover = smoothstep(0.1, 0.6, mk) * mix(0.8, 1.15, smoothstep(3.0, 30.0, camD)) * (0.62 + 0.9 * n);
-        if (cover < 0.04 + 0.96 * reefIGN(gl_FragCoord.xy)) discard;
+        diffuseColor.a = clamp((cover - 0.04) / 0.96, 0.0, 1.0);
+        if (diffuseColor.a < 0.01) discard;
         // blades combed by the surge: streaks along the current
         float streak = vnoise(vec2(vWPos.x * 1.1 + vWPos.z * 0.3, vWPos.z * 9.0 - vWPos.x * 2.2));
         vec3 g = mix(vec3(0.085, 0.12, 0.05), vec3(0.19, 0.25, 0.1), streak);
         g = mix(g, vec3(0.24, 0.21, 0.12), smoothstep(0.62, 0.8, vnoise(vWPos.xz * 0.6 + 31.0)) * 0.5);
         diffuseColor.rgb = g * (0.8 + 0.4 * vnoise(vWPos.xz * 0.13));
       }`,
-  });
-  return m;
+  }), -4);
 }
 
 // ---------------------------------------------------------------- geometry helpers
@@ -823,6 +852,7 @@ export class Stream {
     mesh.count = 0;
     mesh.visible = false;
     mesh.frustumCulled = false;
+    mesh.renderOrder = this.mat.userData.order || 0;
     mesh.matrixAutoUpdate = false;
     // the sun shadow pass asks these two flags (see sunshadow.js): 2 = cast on High only
     mesh.userData.shadowDone = true; mesh.userData.shadowCast = this.cast;
@@ -956,20 +986,18 @@ export function bakeCards(renderer, items, tile = 160) {
   return { texture: rt.texture, target: rt, boxes, cols, rows };
 }
 export function cardMaterial(atlas, tier) {
-  return std({ map: atlas.texture, color: 0xffffff, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }, {
+  return blended(std({ map: atlas.texture, color: 0xffffff, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }, {
     key: 'reef_card', caustics: 0.75,
-    defines: { REEF_CARD: 1 },
+    defines: { REEF_CARD: 1, REEF_BLEND: 1 },
     uniforms: { ...REEF_U, uLodD: { value: lodOf(tier) }, uLodF: { value: fanLod(tier) }, uGrid: { value: new THREE.Vector2(atlas.cols, atlas.rows) }, uClear: { value: CARD_CLEAR } },
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: `${FRAG_HEAD}\nvarying float vCls; varying float vPic; uniform vec3 uClear;`,
     fragDiffuse: /* glsl */ `
       reefLens(0.5);
       {
-        // (a picture on its way in or out, and its partner takes exactly the pixels it leaves)
-        float pn = reefIGN(gl_FragCoord.xy + 37.0);
-        if (vPic < 1.5 ? pn > vPic : vPic > 2.5 && pn < 4.0 - vPic) discard;
-        float a = diffuseColor.a;
-        if (a < 0.16 + 0.68 * reefIGN(gl_FragCoord.xy)) discard;
+        // (a picture on its way in or out: half way both are there, so the thing never thins)
+        float a = diffuseColor.a, seen = clamp((a - 0.16) / 0.68, 0.0, 1.0) * gThere * clamp(vPic < 1.5 ? 2.0 * vPic : vPic > 2.5 ? 2.0 * (vPic - 3.0) : 1.0, 0.0, 1.0);
+        if (seen < 0.06) discard;
         // the picture was taken over a flat ground color: take that back out of its soft edges
         vec3 c = max((diffuseColor.rgb - (1.0 - a) * uClear) / max(a, 0.1), 0.0);
         float l = dot(c, vec3(0.3, 0.55, 0.15));
@@ -977,7 +1005,7 @@ export function cardMaterial(atlas, tier) {
         if (vCls < 0.5) c = mix(vec3(l), c, 0.46 * vSat) * vTint;
         else if (vCls < 1.5) c = vTint * (0.35 + 0.95 * smoothstep(0.08, 0.75, l)) * (0.42 + 0.72 * smoothstep(0.0, 0.8, vObj.y)) * (1.0 - 1.1 * vObj.x * vObj.x - 1.1 * vObj.z * vObj.z); // (a head is round: dark at its foot and at its sides)
         else c = mix(vec3(l), c, 0.78) * vTint;
-        diffuseColor = vec4(c, 1.0);
+        diffuseColor = vec4(c, seen);
       }`,
     fragEmissive: `${REEF_TRUE} totalEmissiveRadiance += reefGlow(diffuseColor.rgb, vWPos) * 0.6;`,
     fragNormal: /* glsl */ `
@@ -986,7 +1014,7 @@ export function cardMaterial(atlas, tier) {
         nWd = normalize(mix(nWd, vec3(0.0, 1.0, 0.0), 0.6));
         normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz);
       }`,
-  });
+  }), -3);
 }
 
 // ---------------------------------------------------------------- the kit

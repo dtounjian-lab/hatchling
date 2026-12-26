@@ -799,7 +799,7 @@ export function createReef(scene) {
       g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array([tint[0], tint[1], tint[2], 990]), 4));
       const mesh = new THREE.InstancedMesh(g, kit.mat.pave, 1);
       mesh.setMatrixAt(0, _m.identity());
-      mesh.name = 'reef:skin';
+      mesh.name = 'reef:skin'; mesh.renderOrder = kit.mat.pave.userData.order;
       mesh.matrixAutoUpdate = false;
       mesh.userData.shadowDone = true; mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
@@ -1028,7 +1028,7 @@ export function createReef(scene) {
       g.setIndex(idx);
       g.computeVertexNormals(); g.computeBoundingSphere();
       carpet = new THREE.Mesh(g, carpetMaterial(mask, new THREE.Vector4(x0, z0, w, h)));
-      carpet.name = 'reef:carpet';
+      carpet.name = 'reef:carpet'; carpet.renderOrder = carpet.material.userData.order;
       carpet.matrixAutoUpdate = false;
       carpet.userData.shadowDone = true; carpet.receiveShadow = true;
       group.add(carpet);
