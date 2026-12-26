@@ -85,7 +85,7 @@ const KIT = () => {
       // (the row of an inline flex box is not a wrapped sentence)
       const s = getComputedStyle(b), flow = !/flex|grid/.test(s.display), last = lines[lines.length - 1], wide = Math.max(...lines.map((x) => x.r - x.l));
       if (flow && lines.length > 1 && words.length > 3 && last.n === 1 && last.r - last.l < wide * 0.42 && !b.querySelector('br')) issues.push(['a word alone', label(b)]);
-      if (flow && lines.length > 1 && !b.closest('.play-end') && b.closest('button, .label, .eyebrow, .chip, kbd, .play-key, .pb-mid, .pp-t b, h2') && !b.querySelector('br, small')) issues.push(['wraps', label(b)]);
+      if (flow && lines.length > 1 && (!b.closest('.play-end') || b.closest('.pe-cells b')) && b.closest('.pe-cells b, button, .label, .eyebrow, .chip, kbd, .play-key, .pb-mid, .pp-t b, h2') && !b.querySelector('br, small')) issues.push(['wraps', label(b)]);
       for (const x of lines) {
         if (x.l < -0.5 || x.r > W + 0.5 || x.t < -1 || x.b > H + 1) { let sc = b, ok = false; while ((sc = sc.parentElement)) if (/auto|scroll/.test(getComputedStyle(sc).overflowY)) ok = true; if (!ok) { issues.push(['past the edge', `${label(b)} (${Math.round(x.l)}, ${Math.round(x.t)} to ${Math.round(x.r)}, ${Math.round(x.b)})`]); break; } }
       }
