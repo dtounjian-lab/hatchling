@@ -5,7 +5,7 @@ import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
 import { Quality, SCALES } from './core/quality.js';
 import { Pacer } from './core/pacer.js';
-import { prewarm, warmNew, sendTextures, build } from './core/prewarm.js';
+import { prewarm, warmNew, sendTextures, build, buildNew, firstLook } from './core/prewarm.js';
 import { classifyLayers } from './core/scenepass.js';
 import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
 const _flick = new THREE.Vector3();
@@ -281,6 +281,7 @@ class Game {
     this.guide = new Guide(this); // the next step, for whoever has lost the thread
     this.begins = new Beginning(this); // how her life begins: the hour and the weather
     this.bindUI();
+    try { await firstLook(this); } catch (e) { console.warn('the first picture is built as it is drawn', e); }
     requestAnimationFrame((t) => this.loop(t));
     await wait(200);
     await this.tryTitle();
@@ -595,6 +596,7 @@ class Game {
     ];
     for (const [name, fn] of steps) {
       try { await fn(); } catch (e) { console.warn(`the sea: ${name} did not load`, e); }
+      buildNew(this); // (its shaders are built while the next part is on its way)
       await nextFrame();
     }
     classifyLayers(S, this.water.mesh);
