@@ -16,12 +16,13 @@ await p.evaluate(async () => {
   const f = () => {
     requestAnimationFrame(f); if (!T.on || game.time === T.last) return; T.last = game.time; P.growth = T.g; P.invuln = 9; P.breath = 1; P.health = P.maxHealth; P.entangled = null;
     const c = game.camera.position, d = c.distanceTo(P.pos) / P.size;
-    T.rows.push([game.time, d, T.C.clearLine(P.pos, c, 0) < 0.97 ? 1 : 0, game.rig.tight ? 1 : 0, c.x, c.y, c.z, 0, game.rig.clip ?? 1]);
+    T.rows.push([game.time, d, T.C.clearLine(P.pos, c, 0) < 0.97 ? 1 : 0, game.rig.tight ? 1 : 0, c.x, c.y, c.z, 0, game.rig.clip ?? 1, game.rig.among ? 1 : 0, game.rig.full / P.size, P.vel.length(), game.rig.spot, Math.round(Math.max(...game.rig.score) * 100) / 100, game.rig.pos.distanceTo(game.rig.desired) / P.size]);
     if (T.goal) { const g = T.goal, dx = g.x - P.pos.x, dz = g.z - P.pos.z, w = Math.atan2(dx, dz), e = Math.atan2(Math.sin(w - P.aimYaw), Math.cos(w - P.aimYaw)); P.aimYaw += Math.max(-0.035, Math.min(0.035, e)); const gy = Math.atan2(g.y - P.pos.y, Math.hypot(dx, dz)); P.aimPitch += Math.max(-0.02, Math.min(0.02, Math.max(-0.6, Math.min(0.6, gy)) - P.aimPitch)); }
   }; requestAnimationFrame(f);
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tell = (name, r) => {
+  if (args.dump) fs.writeFileSync(`${args.dump}-${name.replace(/[^a-z0-9.]+/g, '-')}.json`, JSON.stringify(r.map((x) => x.map((v) => +(+v).toFixed(3)))));
   const t = r[r.length - 1][0] - r[0][0], d = r.map((x) => x[1]), mean = d.reduce((a, x) => a + x, 0) / d.length;
   let sw = 0, dir = 0, hi = d[0], lo = d[0]; const amp = 0.45;
   let seg = null; for (let i = 0; i < d.length; i++) { const x = d[i]; if (r[i][7] !== seg) { seg = r[i][7]; dir = 0; hi = lo = x; } if (dir >= 0) { hi = Math.max(hi, x); if (x < hi - amp) { if (dir > 0) sw++; dir = -1; lo = x; } } if (dir <= 0) { lo = Math.min(lo, x); if (x > lo + amp) { if (dir < 0) sw++; dir = 1; hi = x; } } }
@@ -45,7 +46,7 @@ for (const g of String(args.g || '0.12,0.8').split(',').map(Number)) {
     for (const i of pick) {
       const ok = await p.evaluate(({ i, g }) => { const P = game.player, R = game.wreck.rooms[i]; if (Math.min(R.size.x, R.size.z) < 2.2) return false; T.g = P.growth = g; T.c = R.center.clone(); P.placeAt(R.center.clone(), i, 'swim'); game.rig.snap(P); T.goal = null; T.on = true; T.rows.length = 0; T.i = i; T.wob = setInterval(() => { P.aimYaw += 0.02 * (Math.sin(game.time * 0.5 + i) > -0.3 ? 1 : -1); P.aimPitch = Math.sin(game.time * 0.7) * 0.25; if (P.pos.distanceTo(T.c) > 7) { const d = T.c.clone().sub(P.pos), w = Math.atan2(d.x, d.z), e = Math.atan2(Math.sin(w - P.aimYaw), Math.cos(w - P.aimYaw)); P.aimYaw += Math.max(-0.05, Math.min(0.05, e)); } }, 16); return R.name; }, { i, g });
       if (!ok) continue; await wait(600); await p.evaluate(() => { T.rows.length = 0; }); await p.keyboard.down('KeyW'); await wait(5200); if (shots && i % 3 === 0) await p.screenshot({ path: `${shots}/wreck-${g}-${String(i).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 80 }); await wait(1300); await p.keyboard.up('KeyW');
-      const r = await p.evaluate(() => { clearInterval(T.wob); return T.rows.splice(0); }), t0 = all.length ? all[all.length - 1][0] + 0.02 : 0; for (const x of r) all.push([x[0] - r[0][0] + t0, ...x.slice(1, 7), i, x[8]]);
+      const r = await p.evaluate(() => { clearInterval(T.wob); return T.rows.splice(0); }), t0 = all.length ? all[all.length - 1][0] + 0.02 : 0; for (const x of r) all.push([x[0] - r[0][0] + t0, ...x.slice(1, 7), i, x[8], ...x.slice(9)]);
     }
     tell(`wreck, grown ${g}`, all);
   }

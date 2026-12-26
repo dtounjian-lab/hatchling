@@ -47,14 +47,17 @@ export class UI {
   // below 0.7: from there the right one scrolls)
   fitTitle() {
     if (!this.el.title.classList.contains('show')) return;
-    const H = window.innerHeight, gap = 20;
+    // (what is under them, a bottle's line or a note and the doors, keeps its height: they have what is left over it)
+    const T = this.el.title, c = getComputedStyle(T), z = T.offsetHeight ? T.getBoundingClientRect().height / T.offsetHeight : 1, top = parseFloat(c.paddingTop) * z;
+    const under = [...T.querySelectorAll(':scope > .bottle-strip, :scope > .title-note, :scope > .title-dock')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+    const column = c.display !== 'grid', H = column || !under.length ? window.innerHeight - 40 : Math.min(...under.map((r) => r.top)) - parseFloat(c.rowGap) * z - top;
     for (const el of this.halves()) {
       const was = el.style.zoom, left = el.classList.contains('title-left');
       el.style.maxHeight = 'none'; el.style.zoom = 1;
-      const h = el.offsetHeight, k = Math.max(0.7, Math.min(1, Math.floor(((H - gap * 2) / h) * 50) / 50));
+      const h = el.getBoundingClientRect().height, k = column ? 1 : Math.max(0.7, Math.min(1, Math.floor((H / h) * 50) / 50));
       el.style.zoom = k;
-      if (left) el.style.transform = `translateY(${-Math.max(0, Math.min(H * 0.04, (H - h * k) / 2 - gap)) / k}px)`;
-      else if (h * k > H - gap) el.style.maxHeight = `${(H - gap) / k}px`;
+      if (left) el.style.transform = `translateY(${-Math.max(0, Math.min(window.innerHeight * 0.04, (H - h * k) / 2)) / k}px)`;
+      else if (h * k > H + 1 && !column) el.style.maxHeight = `${H / k}px`;
       if (was !== el.style.zoom) el.style.setProperty('--fit', k);
     }
   }
@@ -209,7 +212,7 @@ export class UI {
     return wait(ms);
   }
   // one line at the foot of the title screen, for something she ought to know about this computer
-  note(text) { const d = document.createElement('div'); d.className = 'title-note'; d.textContent = text; this.el.title.appendChild(d); }
+  note(text) { const d = document.createElement('div'); d.className = 'title-note'; d.textContent = text; this.el.title.appendChild(d); this.fitTitle(); }
   // the screen is dark while something is got ready. A moment of that is a cut; longer than a second or so and it looks broken: then there
   // is moonlight from above, a small turtle rowing against it, and a word. (Drawn by the page, in movements the browser makes by itself:
   // they go on while the game is too busy to draw)

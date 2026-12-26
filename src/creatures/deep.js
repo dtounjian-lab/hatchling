@@ -42,6 +42,8 @@ export const DEEP = {
   hushDeep: 0.96, showHush: 0.55, signHush: 0.35, // how far music and water sink: in the silence, in a reveal, in a sign
   invite: { from: -962, to: -1062, x: 200 }, // the invitation: between these two z, once a life
   line: 'Something is glowing down there. Go and see, if you dare',
+  // a good look around: so many reveals, or so long down there. Then the way up is shown (she may stay as long as she likes)
+  look: { shows: 2, for: 125, most: 170, again: 50 }, up_: 'The light is waiting above. Swim up whenever you like',
 };
 
 // ---------------------------------------------------------------- ways: keys of [t, right, up, forward] seen from her
@@ -55,7 +57,7 @@ const WAY = {
 const SNAP = 13.4, GULP = 9.0; // when the jaws shoot out; when the hood opens
 const bump = (t, a, b, c, d) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t)); // up from a to b, down again from c to d
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), _near = { s: 0, d: 0 };
+const _up = new THREE.Color(0.7, 0.95, 1), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), _near = { s: 0, d: 0 };
 
 export class Deep {
   constructor(game) {
@@ -99,7 +101,24 @@ export class Deep {
     if (lead) this.think(time);
     this.run(dt, time);
     if (this.find.update(dt, time)) this.took();
-    this.tell(dt);
+    this.tell(dt); this.showUp(dt, time);
+  }
+  // After a good look around: one line, spoken once, the way up on the compass and in the goal line (chapters), and now and
+  // then a string of small lights that rises past her toward it. Never while something is showing itself
+  showUp(dt, time) {
+    if (!this.isDown) { this.downT = 0; this.enough = false; return; }
+    this.downT = (this.downT || 0) + dt; const L = DEEP.look, b = this.beat, n = this.dive ? this.dive.shown.length : 0, calm = !b || b.k === 'calm' || b.k === 'wait' || b.k === 'end';
+    if (!this.enough) { if (calm && ((n >= L.shows && b.k === 'calm') || this.downT > L.for) || this.downT > L.most) { this.enough = true; this.upSaid = this.downT; this.riseT = 7; this.speak(DEEP.up_, 300); } return; }
+    if (this.downT > this.upSaid + L.again && calm) { this.upSaid = this.downT; this.riseT = 7; }
+    if (this.riseT > 0) {
+      this.riseT -= dt; this.riseN = (this.riseN || 0) + dt * 16; const P = this.game.player.pos;
+      for (; this.riseN > 1; this.riseN--) { const u = Math.random(); this.game.particles.glow.spawn(P.x + (Math.random() - 0.5) * 1.6, P.y + 1.5 + u * 13, P.z + 1 + u * 7 + (Math.random() - 0.5) * 1.6, 0, 1.6, 0.8, 1.7, 0.09 + 0.05 * u, _up); }
+    }
+  }
+  // one line in the middle of the water
+  speak(text, wait = 900) {
+    const e = document.createElement('div'); e.className = 'shell-name'; e.style.cssText = 'left:50%;top:27%;transition:opacity 1.6s,transform 1.6s'; e.innerHTML = '<b style="font-size:22px"></b>'; e.firstChild.textContent = text;
+    (document.getElementById('hud') || document.body).appendChild(e); setTimeout(() => e.classList.add('show'), wait); setTimeout(() => e.classList.remove('show'), wait + 6700); setTimeout(() => e.remove(), wait + 8700);
   }
   newLife(seed) {
     this.seed = seed; const L = this.place, n = this.notes;
@@ -124,9 +143,7 @@ export class Deep {
     const n = this.notes, L = this.place; n.x = Math.round(clamp(x, -150, 150) * 10) / 10; n.y = Math.round(clamp(y - 4, -66, -16)); n.leg = 0.42;
     L.lead(n.x, n.y); L.trailWant = 1; L.legWant = n.leg;
     if (!say) return; this.sound.invite();
-    // one line, spoken once, in the middle of the water
-    const e = document.createElement('div'); e.className = 'shell-name'; e.style.cssText = 'left:50%;top:27%;transition:opacity 1.6s,transform 1.6s'; e.innerHTML = '<b style="font-size:22px"></b>'; e.firstChild.textContent = DEEP.line;
-    (document.getElementById('hud') || document.body).appendChild(e); setTimeout(() => e.classList.add('show'), 900); setTimeout(() => e.classList.remove('show'), 7600); setTimeout(() => e.remove(), 9600);
+    this.speak(DEEP.line);
   }
   leg(k) { const n = this.notes; if (n.x === null) return; if (k > (n.leg || 0)) { n.leg = k; this.place.legWant = k; if (k >= 1) this.place.litWant = 1; } }
 

@@ -357,7 +357,7 @@ export class Today {
     if (this.track === 3) return this.garden.cuttings > 0 ? 'Plant a cutting in the reef garden. Each stamp brings one' : 'The reef garden is planted for today';
     const m = this.missions[this.track];
     if (!m) return '';
-    if (this.missions.every((q) => q.done)) return 'The day is stamped. The sea is yours';
+    if (this.missions.every((q) => q.done)) return 'The day is stamped. Swim on, or Esc to go back to the beach';
     return m.line();
   }
   // Tab: the compass turns to the next thing still to do
@@ -541,7 +541,7 @@ export class Today {
   // ---------------------------------------------------------------- the room (coop.js hands these on)
   onWelcome() {
     const N = this.game.net;
-    this.partnerIn = false;
+    if (!(N.back && this.game.coop.partner)) this.partnerIn = false; // (not after a drop of a few seconds: she is held in her place)
     N.event('td', { k: 'ask' });
     this.publishDay();
     if (this.inOuting) { N.event('td', { k: 'in', d: this.outingDay }); for (const m of this.missions) this.takeShared(m, N.shared['td' + m.i]); }

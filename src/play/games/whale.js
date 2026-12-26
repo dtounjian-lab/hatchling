@@ -157,7 +157,7 @@ export class OldWhale {
   scratch(dt, t) {
     const { play, body, S, game: G } = this, I = body.spot, open = t > -1.6 && t >= S.at - 0.5 && !S.T0 && play.phase !== 'end'; I.want = open ? 1 : 0;
     const p = I.p; if (this.env > 0.02) G.rig.shake(0.075 * this.env);
-    play.pin(0, open ? _a.copy(p).addScaledVector(I.n, 0.9) : null, '', GOLD);
+    play.pin(0, open ? _a.copy(p).addScaledVector(I.n, 0.9) : null, '', GOLD); if (play.phase === 'run' && !S.T0) play.whereIs(1);
     // ---- the flukes push water, and whoever is over them is lifted by it
     const f = body.offY(1) * W.size, fv = dt > 0 ? clamp((f - this.fluke) / dt, -8, 8) : 0; this.fluke = f;
     let hint = '';

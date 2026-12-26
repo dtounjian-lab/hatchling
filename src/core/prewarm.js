@@ -60,6 +60,46 @@ export async function build(G) {
   try { await p; } catch (e) { /* as above */ }
 }
 
+// Only these things, all at once: for the first picture (built one after another, as a first draw does it, a small laptop stood at the
+// loading screen for twelve of its seventeen seconds), and for each part of the sea as it arrives.
+const asked = new WeakSet(), drawn = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
+function compileThese(G, list) {
+  if (!list.length) return Promise.resolve();
+  const R = G.renderer, prev = R.getRenderTarget(), mask = G.camera.layers.mask, bag = { traverse: (f) => list.forEach(f), traverseVisible() {} };
+  G.camera.layers.enableAll(); R.setRenderTarget(G.post.composer.inputBuffer);
+  let p = null; try { p = R.compileAsync(bag, G.camera, G.scene); } catch (e) { /* the first draw builds them, one by one */ }
+  R.setRenderTarget(prev); G.camera.layers.mask = mask;
+  return Promise.resolve(p).catch(() => {});
+}
+export function buildNew(G) {
+  const list = []; G.scene.traverse((o) => { if (drawn(o) && !asked.has(o)) { asked.add(o); list.push(o); } });
+  return compileThese(G, list);
+}
+export async function firstLook(G) {
+  const cam = G.camera, R = G.renderer, list = [], jobs = [], F = new THREE.Frustum();
+  G.renderPrepare(R, 1 / 60); // (the light of the surroundings first: it is part of every shader)
+  G.scene.updateMatrixWorld(); cam.updateMatrixWorld(); F.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  G.scene.traverseVisible((o) => { if (drawn(o)) { let on = true; try { on = !o.frustumCulled || o.isSprite || F.intersectsObject(o); } catch (e) { /* taken along */ } if (on) { asked.add(o); list.push(o); } } });
+  jobs.push(compileThese(G, list));
+  // and what is laid over the picture: every pass, and the passes inside it
+  const seenP = new Set(), T = G.post.composer.passes, last = T[T.length - 1], prev = R.getRenderTarget();
+  const pass = (p, end) => {
+    if (!p || typeof p !== 'object' || seenP.has(p) || seenP.size > 400) return; seenP.add(p);
+    if (p.isMaterial || p.isTexture || p.isObject3D || p.isRenderTarget || p.isWebGLRenderer || ArrayBuffer.isView(p)) return;
+    const mats = Object.values(p).filter((m) => m && m.isShaderMaterial);
+    if (p.scene && p.scene !== G.scene && p.camera && p.fullscreenMaterial && p.enabled !== false) {
+      const own = p.fullscreenMaterial; R.setRenderTarget(end ? null : G.post.composer.inputBuffer);
+      for (const m of new Set([own, ...mats])) { try { p.fullscreenMaterial = m; jobs.push(R.compileAsync(p.scene, p.camera)); } catch (e) { /* later, then */ } }
+      p.fullscreenMaterial = own;
+    }
+    if (p.enabled === false) return;
+    for (const v of Object.values(p)) if (v && typeof v === 'object') { if (Array.isArray(v) || v instanceof Set || v instanceof Map) for (const q of v.values()) pass(q, false); else if (v.fullscreenMaterial || v.blendMode) pass(v, false); }
+  };
+  try { for (const p of T) pass(p, p === last); } catch (e) { console.warn('the passes will be built as they are drawn', e); }
+  R.setRenderTarget(prev);
+  await Promise.all(jobs.map((j) => Promise.resolve(j).catch(() => {})));
+}
+
 export async function sendTextures(G, root = G.scene) {
   let n = 0;
   for (const t of texturesOf(root)) { G.renderer.initTexture(t); if (++n % 12 === 0) await beat(); }

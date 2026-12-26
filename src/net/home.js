@@ -38,14 +38,15 @@ export class Home {
   take(k, got) { this.do([['take', k]], { got }); }
   fetch(k, got) {
     if (!this.inRoom) { got(this.mine[k] ?? null); return; }
-    const n = ++this.n; this.waiting.set(n, (m) => got(m.v ?? null)); this.game.net.sendJSON({ t: 'h', get: k, n });
+    const n = ++this.n; this.waiting.set(n, (m) => got(m.v ?? null)); this.word({ t: 'h', get: k, n });
   }
 
+  // (kept and said again after a dropped line, or as soon as the room is open: net.js. An id makes it count once)
+  word(msg) { const N = this.game.net; if (N.joined) N.say(msg); else this.owed.push(msg); }
   do(ops, { id = null, got = null } = {}) {
     if (this.inRoom) {
       const n = ++this.n, msg = { t: 'h', ops, id, n };
-      // (said again after a dropped line; an id makes it count once)
-      if (!this.game.net.sendJSON(msg)) { this.owed.push(msg); }
+      this.word(msg);
       if (got) this.waiting.set(n, (m) => got(m.got ?? null));
       return;
     }
@@ -62,7 +63,7 @@ export class Home {
 
   // ---- the room's side (net.js hands these on)
   onMessage(m) {
-    if (m.all) { this.room = m.d || {}; const o = this.owed; this.owed = []; for (const x of o) this.game.net.sendJSON(x); this.tell('*', null, false); return; }
+    if (m.all) { this.room = m.d || {}; const o = this.owed; this.owed = []; for (const x of o) this.word(x); this.tell('*', null, false); return; }
     const w = m.n && m.from === this.game.net.slot && this.waiting.get(m.n);
     if (w) { this.waiting.delete(m.n); w(m); }
     if (!m.d) return;

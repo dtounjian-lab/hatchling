@@ -117,12 +117,12 @@ export class WreckHunt {
     const G = this.game, N = G.net;
     let n = 0;
     try { n = parseInt(localStorage.getItem('hatchling.hunts') || '0', 10) || 0; } catch (e) { /* storage unavailable */ }
-    if (N.active && N.seed !== null) return (N.seed ^ ((N.shared.huntN || 0) * 7919)) >>> 0;
+    if (N.joined && N.seed !== null) return (N.seed ^ ((N.shared.huntN || 0) * 7919)) >>> 0;
     return (G.worldSeed ^ (n * 2654435761) ^ ((G.heritage ? G.heritage.gen : 0) * 40503)) >>> 0;
   }
 
   begin() {
-    const W = this.wreck, r = mulberry32(this.seed());
+    const W = this.wreck, r = mulberry32(this.seed()); this.huntN = this.game.net.shared.huntN || 0;
     const pool = W.treasure.filter((t) => t.id !== 'captains_desk' && CLUES[t.id]);
     const sh = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     // two from the stern half, two from the bow half, one from anywhere: the hunt covers the whole ship
@@ -179,7 +179,7 @@ export class WreckHunt {
   found1(i) {
     const N = this.game.net;
     this.take(i);
-    if (N.active) { N.event('hunt', { i }); N.setShared({ huntFound: [...this.found] }); }
+    if (N.joined) { N.event('hunt', { i }); N.addShared('huntFound', i); }
   }
 
   // ------------------------------------------------------------------ the song
@@ -259,7 +259,7 @@ export class WreckHunt {
     if (!quiet) {
       G.audio.chime();
       G.ui.banner('The Captain\'s Cabin', 'The door swings open for the first time in a hundred years');
-      if (G.net.active) G.net.setShared({ huntDoor: 1 });
+      if (G.net.joined) G.net.setShared({ huntDoor: 1 });
     }
     // the last thing: on the captain's desk
     const desk = this.wreck.treasure.find((t) => t.id === 'captains_desk');
@@ -284,7 +284,7 @@ export class WreckHunt {
       G.player.growth = Math.min(1, G.player.growth + 0.04);
       G.stats.hunts = (G.stats.hunts || 0) + 1;
       try { localStorage.setItem('hatchling.hunts', String((parseInt(localStorage.getItem('hatchling.hunts') || '0', 10) || 0) + 1)); } catch (e) { /* storage unavailable */ }
-      if (G.net.active) G.net.setShared({ huntDone: 1, huntN: (G.net.shared.huntN || 0) });
+      if (G.net.joined) G.net.setShared({ huntDone: 1, huntN: (G.net.shared.huntN || 0) });
     }
     this.refreshHUD();
   }
@@ -301,7 +301,7 @@ export class WreckHunt {
   }
   onShared(patch) {
     // (a new life in the same room: a new hunt)
-    if (patch.huntN !== undefined && this.state !== 'idle' && Array.isArray(patch.huntFound) && !patch.huntFound.length) { this.reset(); return; }
+    if (patch.huntN !== undefined && patch.huntN !== this.huntN && this.state !== 'idle' && Array.isArray(patch.huntFound) && !patch.huntFound.length) { this.reset(); return; }
     if (patch.huntFound && this.state !== 'idle') for (const k of patch.huntFound) this.take(k, true);
     if (patch.huntDoor && this.state === 'song') this.openDoor(true);
     if (patch.huntDone && this.state === 'open') this.finish(true);
@@ -377,6 +377,11 @@ export class WreckHunt {
         if (Math.random() < dt * 2) G.particles.glow.spawn(this.prize.position.x, this.prize.position.y + 0.2, this.prize.position.z, 0, 0.3, 0, 1.4, 0.12, _c.set('#ffe59a'));
         if (this.prize.position.distanceTo(P.pos) < P.size * 0.6 + 1.2) this.finish();
       }
+    }
+    // (the door is open and she does not find it: golden lights lead to the captain's cabin)
+    if (this.state === 'open' && this.prize && this.prize.visible) {
+      this.openT = (this.openT || 0) + dt;
+      if (this.openT > 25 && (this.hintT -= dt) <= 0) { this.hintT = 0.5; const p = W.pathTo ? W.pathTo(P.pos, this.prize.position) : null; this.trail(p && p.path ? p.path : [P.pos.clone(), this.prize.position.clone()], '#ffe59a'); if (!this.openSaid) { this.openSaid = true; G.ui.toast("The golden lights lead to the captain's cabin", 'meh'); } }
     }
     this.updateAir(dt);
     if (this.mapOpen) this.drawMap();

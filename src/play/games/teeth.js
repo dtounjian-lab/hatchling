@@ -34,7 +34,7 @@ export class ToothGame {
     id: 'teeth', name: 'The tooth beds', tab: 'Teeth', short: 'The biggest shark tooth wins',
     line: 'The biggest tooth wins. Bump into each other and you swap',
     solo: 'One minute. Find the biggest tooth you can',
-    keys: 'Hold <b>E</b> at a glint to dig. <b>Shift</b> into the other one to swap. <b>Q</b> one look at theirs',
+    keys: 'Hold <b>E</b> at a glint to dig<br><b>Shift</b> into the other one to swap. <b>Q</b> one look at theirs',
     soloKeys: 'Hold <b>E</b> at a glint to dig. A bigger tooth takes longer',
     icon: '', hold: K.hold,
   };
@@ -235,7 +235,7 @@ export class ToothGame {
   }
 
   // ---------------------------------------------------------------- what is written
-  got(o, line, kind) { const E = this.gotEl; E.firstChild.textContent = o ? `${KINDS[o.k].name}, ${inches(o.inch)} in` : 'Nothing'; E.lastChild.textContent = line; E.className = `teeth-got ${kind}`; void E.offsetWidth; E.classList.add('on'); this.gotT = kind === 'theirs' ? K.look : 1.7; }
+  got(o, line, kind) { const E = this.gotEl; E.firstChild.textContent = o ? `${KINDS[o.k].name}, ${inches(o.inch)} in` : 'Nothing'; E.lastChild.textContent = line; E.className = `teeth-got ${kind}`; if (kind === 'theirs') E.style.setProperty('--c', this.play.tint(1 - this.play.me)); else E.style.removeProperty('--c'); void E.offsetWidth; E.classList.add('on'); this.gotT = kind === 'theirs' ? K.look : 1.7; }
   hud(dt = 0) {
     const { play, B, my } = this, me = play.me, t = this.t, run = play.phase === 'run', quiet = run && B.quiet(t), left = Math.max(0, Math.ceil(this.T - Math.max(0, t))), Q = play.other, foe = play.pair ? play.name(1 - me) : '';
     if (this.gotT > 0 && (this.gotT -= dt) <= 0) this.gotEl.classList.remove('on'); this.seen = Math.max(0, this.seen - dt);
@@ -332,7 +332,7 @@ const CSS = `
 .teeth-last.tick b { animation: teeth-tick 0.34s cubic-bezier(0.2, 1.7, 0.4, 1); } @keyframes teeth-tick { from { transform: scale(1.38); } to { transform: scale(1); } }
 body[data-game=teeth].teeth-late .play-call { top: calc(19vh + 34px); }
 .teeth-got { position: absolute; left: 50%; top: 27vh; transform: translate(-50%, 0); text-align: center; white-space: nowrap; opacity: 0; transition: opacity 0.25s; pointer-events: none; color: #fff; text-shadow: 0 2px 20px rgba(0,14,24,0.75), 0 1px 4px rgba(0,14,24,0.6); --c: #fff; }
-.teeth-got.good { --c: #ffe6a6; } .teeth-got.bad { --c: #ffb3a1; } .teeth-got.theirs { --c: #bff3ea; } .teeth-got.on { opacity: 1; animation: teeth-got 0.32s cubic-bezier(0.2, 1.7, 0.4, 1); }
+.teeth-got.good { --c: #ffe6a6; } .teeth-got.bad { --c: #ffb3a1; } .teeth-got.on { opacity: 1; animation: teeth-got 0.32s cubic-bezier(0.2, 1.7, 0.4, 1); }
 @keyframes teeth-got { from { transform: translate(-50%, 14px) scale(0.7); } to { transform: translate(-50%, 0) scale(1); } }
 .teeth-got b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(30px, 3.3vw, 44px); line-height: 1.1; color: var(--c); } .teeth-got span { display: block; margin-top: 2px; font-size: 16px; font-weight: 500; }
 .teeth-dig { position: absolute; left: 50%; bottom: 122px; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.2s; pointer-events: none; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }

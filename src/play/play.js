@@ -75,7 +75,7 @@ Object.assign(ICONS, {
 });
 for (const g of ALL) g.meta.icon = ICONS[g.meta.id] || '';
 const KEY = 'hatchling.play';
-export const TINT = ['#ffd98a', '#8ff0dc']; // the two of them, by seat: the same in both windows
+export const TINT = ['#ffd23f', '#ff5cc8']; // the two of them, by seat: the same in both windows. (sun yellow and orchid: the two that are still two colors, and neither the water's, at 25 units)
 const RATE = 1 / 15, GRACE = 7, WAIT = 14;
 const _v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -101,9 +101,11 @@ export class Play {
   // ---------------------------------------------------------------- who is who
   get on() { return this.phase !== 'off'; }
   get me() { return this.pair ? this.game.net.slot : 0; }
-  get lead() { return !this.pair || this.game.net.isHost; }
+  get lead() { const N = this.game.net; return !this.pair || (N.active ? N.isHost : this.led); } // (with the line down, as it was)
   get P() { return this.game.player; }
   get other() { return this.pair ? this.game.coop.partner : null; } // (null for a moment if the line drops)
+  // is the other one's window there right now? (her turtle is kept in her place while a line is down: net/coop.js)
+  get here() { return this.pair && this.game.coop.here; }
   turtle(slot) { return slot === this.me ? this.P : this.other; }
   name(slot) { return slot === this.me ? this.game.turtleName || 'You' : (this.other && this.other.name) || this.foe || 'Your partner'; }
   tint(slot) { return TINT[slot] || TINT[0]; }
@@ -257,18 +259,26 @@ export class Play {
   pin(i, pos, label = '', color = '#fff') {
     let p = this.pins[i];
     if (!p) { p = this.pins[i] = { el: el('play-pin', '<i></i><span></span>'), pos: new THREE.Vector3(), on: false }; this.pinBox.appendChild(p.el); }
-    p.on = !!pos;
+    p.on = !!pos; p.asked = null;
     if (!pos) { p.el.style.opacity = 0; return; }
     p.pos.copy(pos);
     if (p.label !== label) { p.label = label; p.el.lastChild.textContent = label; }
     if (p.color !== color) { p.color = color; p.el.style.setProperty('--c', color); }
   }
+  // where the other one is, by name, once she is too far off to be known by her shell. (i: a pin the game has free. Asked for every
+  // frame of the round: when nobody asks, it goes)
+  whereIs(i, far = 12) {
+    const o = this.pair ? this.other : null, on = o && o.pos.distanceToSquared(this.P.pos) > far * far;
+    this.pin(i, on ? _v.copy(o.pos).setY(o.pos.y + 1.4 * (o.size || 1)) : null, on ? this.name(1 - this.me) : '', this.tint(1 - this.me)); if (this.pins[i]) this.pins[i].asked = this.game.time;
+  }
   drawPins() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     this.pinBox.style.opacity = this.intro.classList.contains('show') ? 0 : 1; // (they would lie across the words that say what to do)
-    const laid = this.laid || (this.laid = []), keys = !!this.keyText, calls = this.call.classList.contains('show'); laid.length = 0;
+    const laid = this.laid || (this.laid = []), keys = !!this.keyText, calls = this.call.classList.contains('show'), bar = (this.pair ? 1140 : 660) / w; laid.length = 0; // (bar: how far to the sides the score reaches)
+    if (this.shyX != null) { laid.push(this.shyX, this.shyY); this.shyX = null; } // (something said in the picture this frame: no name lies across it)
     for (const p of this.pins) {
       if (!p || !p.on) continue;
+      if (p.asked != null && this.game.time - p.asked > 0.3) { p.on = false; p.asked = null; p.el.style.opacity = 0; continue; }
       const d = _v.copy(p.pos).sub(cam.position).length();
       _v.copy(p.pos).project(cam);
       const behind = _v.z > 1;
@@ -276,16 +286,16 @@ export class Play {
       // (behind her: at the side she has to turn to, half way down. Anywhere else it pointed up or down at nothing)
       if (behind) { x = x > 0 ? -2 : 2; y = -0.2; }
       // (clear of the score above and of the dash bar below)
-      const m = Math.max(Math.abs(x) / 0.94, y > 0 ? y / (Math.abs(x) < 0.42 ? 0.66 : 0.8) : -y / 0.72), out = behind || m > 1;
+      const m = Math.max(Math.abs(x) / 0.94, y > 0 ? y / (Math.abs(x) < bar ? Math.min(0.66, 1 - 256 / h) : Math.min(0.8, 1 - 140 / h)) : -y / 0.72), out = behind || m > 1;
       if (out) { const k = 1 / Math.max(m, 1e-3); x *= k; y *= k; }
-      let py = ((1 - y) / 2) * h; const px = ((x + 1) / 2) * w; if (keys && Math.abs(px - w / 2) < 330) py = Math.min(py, h - 150);
+      let py = ((1 - y) / 2) * h; const px = ((x + 1) / 2) * w; if (keys && Math.abs(px - w / 2) < 360) py = Math.min(py, h - 168);
       // (one under the other, never on top of each other)
-      if (p.label) { for (let i = 0, k = 0; i < laid.length && k < 6; i += 2) if (Math.abs(laid[i] - px) < 120 && Math.abs(laid[i + 1] - py) < 34) { py = laid[i + 1] + (y > -0.3 ? 36 : -36); i = -2; k++; } laid.push(px, py); }
-      const half = p.label.length * 3.6 + 12, sx = Math.round(Math.min(w - half, Math.max(half, px)) - px);
+      if (p.label) { for (let i = 0, k = 0; i < laid.length && k < 6; i += 2) if (Math.abs(laid[i] - px) < 150 && Math.abs(laid[i + 1] - py) < 42) { py = laid[i + 1] + (y > -0.3 ? 44 : -44); i = -2; k++; } laid.push(px, py); }
+      const half = p.label.length * 4.8 + 14, sx = Math.round(Math.min(w - half, Math.max(half, px)) - px);
       p.el.style.transform = `translate(${px}px, ${py}px)`;
       if (p.sx !== sx) { p.sx = sx; p.el.lastChild.style.marginLeft = `${sx}px`; } // (the words never run off the side)
-      const under = calls && !out && Math.abs(x) < 0.45 && y > 0.35 && y < 0.8; // (not through a word that is being said)
-      p.el.style.opacity = out ? 1 : under ? 0 : Math.max(0, Math.min(0.9, (d - 5) / 8));
+      const under = calls && Math.abs(px - w / 2) < 360 && py > 0.19 * h - 24 && py - (out ? 14 : 62) < 0.19 * h + 62; // (not through a word that is being said)
+      p.el.style.opacity = under ? 0 : out ? 1 : Math.max(0, Math.min(0.9, (d - 5) / 8));
       p.el.classList.toggle('out', out);
       if (out) p.el.style.setProperty('--a', `${Math.atan2(x, y)}rad`);
     }
@@ -298,11 +308,11 @@ export class Play {
     const C = ALL.find((g) => g.meta.id === id), R = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0, by: this.game.turtleName, x };
     if (this.going && this.going.id === id) return;
     // (she was left in the middle of a round and is still finishing it: nobody is pulled out of a game unasked)
-    const H = this.hers; if (H && !C.meta.own && this.game.today.pair && performance.now() - H.at < 240e3 && !(performance.now() - (H.asked || -1e9) < 9000)) {
+    const two = this.game.today.pair && this.game.coop.here, H = this.hers; if (H && !C.meta.own && two && performance.now() - H.at < 240e3 && !(performance.now() - (H.asked || -1e9) < 9000)) {
       H.asked = performance.now(); this.showPick(false); this.game.ui.toast(`${this.game.coop.partner.name || 'Your partner'} is still finishing the last round. Pick it again to start anyway`, 'good', true); return; }
     this.hers = null;
     if (this.on && C.meta.own && this.pair) { this.game.net.event('pl', { k: 'bye', n: this.n, mid: this.phase !== 'end' }); }
-    if (this.game.today.pair && !C.meta.own) this.game.net.event('pl', { k: 'go', ...R });
+    if (two && !C.meta.own) this.game.net.event('pl', { k: 'go', ...R });
     this.go(R);
   }
   async go(R) {
@@ -325,9 +335,9 @@ export class Play {
     if (first) this.light(); // (a game is always in good light)
     const o = G.coop.partner, own = (ALL.find((g) => g.meta.id === R.id) || ALL[0]).meta.own;
     this.doorHint(null); this.x = R.x ?? null; this.again_ = true;
-    this.pair = !!(!own && G.today.inRoom && o && (G.today.partnerIn || R.wait));
+    this.pair = !!(!own && G.today.inRoom && o && G.coop.here && (G.today.partnerIn || R.wait));
     this.foe = o ? o.name : ''; this.goneT = 0;
-    this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false; this.otherGone = false;
+    this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false; this.otherGone = false; this.held = null;
     if (this.readyFor !== `${R.n}|${R.seed}`) { this.ready = [false, false]; this.readyFor = `${R.n}|${R.seed}`; }
     if (first) { this.sys = { ...G.sys }; G.today.quietly(true); G.ui.hush = true; }
     Object.assign(G.sys, { food: false, shells: false, sharks: false, currents: false });
@@ -346,7 +356,7 @@ export class Play {
     this.bar.classList.remove('hidden');
     this.intro.children[0].textContent = m.name;
     this.intro.children[1].textContent = this.pair ? m.line : m.solo;
-    this.intro.children[3].textContent = R.by && R.by !== G.turtleName ? `${R.by} is calling you` : '';
+    this.intro.children[3].textContent = R.by && R.by !== G.turtleName ? `${R.by} is calling you` : ''; this.intro.children[3].style.color = this.tint(1 - this.me);
     this.intro.children[2].innerHTML = (!this.pair && m.soloKeys) || m.keys || '';
     this.intro.classList.add('show');
     this.ready[this.me] = true;
@@ -366,13 +376,17 @@ export class Play {
     P.breath = 1; P.health = P.maxHealth;
     if (this.pair) for (let s = 0; s < 2; s++) { const o = this.turtle(s); if (o && o.model && o.model.setMark) o.model.setMark(this.tint(s)); } // (which one is which)
     // ---- the other one: still there?
-    if (this.pair && !G.coop.partner) { this.goneT += dt; if (this.goneT > GRACE) this.goAlone(); } else this.goneT = 0;
+    if (this.pair && G.net.active) this.led = G.net.isHost;
+    if (this.pair && !this.here) { this.goneT += dt; if (this.goneT > GRACE) this.goAlone(); } else this.goneT = 0;
+    // (decided while the line was down: said as soon as it is back, unless the room has heard of it already)
+    if (this.held && this.phase === 'run' && (!this.pair || G.net.active)) { const r = this.held; this.held = null; this.onShared(G.net.shared); if (this.phase === 'run') this.finish(r); }
     if (this.phase === 'wait') {
       this.waitT += dt;
       if (this.pair && !this.ready[1 - this.me]) {
         this.count.textContent = this.waitT > 1.2 ? `Waiting for ${this.name(1 - this.me)}` : '';
         this.count.className = 'play-count words show';
-        if (this.waitT > WAIT) this.goAlone();
+        // (only when she is really not coming: a slow laptop that is still setting the game up is waited for)
+        if (this.waitT > (this.here && this.other.stale < 3 ? WAIT * 3 : WAIT)) this.goAlone();
       } else if (this.lead) {
         // (time to read one line, a little less when they have just played it)
         const t0 = this.now() + (this.again === this.cur ? 3300 : 5200);
@@ -435,6 +449,7 @@ export class Play {
   // The lead's window says how it ended. res: { win: 0 | 1 | -1 (a draw) | null (alone), ... whatever the game's card needs }
   finish(res) {
     if (this.phase !== 'run' || !this.lead) return;
+    if (this.pair && !this.game.net.active) { this.held = this.held || res; return; }
     if (this.pair) {
       const who = [this.name(0), this.name(1)], id = this.cur.constructor.meta.id, all = { ...(this.game.net.shared.pt || {}) }, T = { ...(all[id] || {}) };
       if (res.win === 0 || res.win === 1) { const k = who[0] === who[1] ? `${who[res.win]} ${res.win + 1}` : who[res.win]; T[k] = (T[k] || 0) + 1; }
@@ -467,7 +482,8 @@ export class Play {
     const T = this.pair && (this.game.net.shared.pt || {})[m.id], names = [this.name(0), this.name(1)];
     const key = (i) => (names[0] === names[1] ? `${names[i]} ${i + 1}` : names[i]);
     const all = [0, 1].map((i) => Object.values(this.game.net.shared.pt || {}).reduce((n, g) => n + ((g && g[key(i)]) || 0), 0)), ever = T ? [T[key(0)] || 0, T[key(1)] || 0] : null;
-    q('.pe-tally').textContent = T ? `${m.name}: ${names[0]} ${ever[0]}  ·  ${names[1]} ${ever[1]}${all[0] + all[1] > ever[0] + ever[1] ? `\nAll games: ${names[0]} ${all[0]}  ·  ${names[1]} ${all[1]}` : ''}` : c.foot || '';
+    const tally = (n) => [0, 1].map((i) => `${names[i]} ${n[i]}`.replace(/ /g, '\u00a0')).join('\u00a0 · '); // (a name and its number stay on one line)
+    q('.pe-tally').textContent = T ? `${m.name}${/\?$/.test(m.name) ? '' : ':'} ${tally(ever)}${all[0] + all[1] > ever[0] + ever[1] ? `\nAll games: ${tally(all)}` : ''}` : c.foot || '';
     // what the sea gives them for it, the same in both windows and counted once
     const F = this.game.treasures, find = c.find !== undefined ? c.find : F.roll(this.random(77)()), box = q('.pe-find');
     box.classList.toggle('has', !!find);
@@ -560,6 +576,12 @@ export class Play {
       else { this.ready = [false, false]; this.ready[from] = true; this.readyFor = `${m.n}|${m.seed}`; } // (she is ahead: this window is still loading)
       return;
     }
+    // (one of them was gone for longer than the other one knew: a round is played by both or finished by each alone)
+    if (m.k === 'still') {
+      const same = this.on && this.phase !== 'end' && m.n === this.n && m.seed === this.seed;
+      if (same && this.pair && !m.two) this.goAlone(); else if (m.two && !(same && this.pair) && !m.re) G.net.event('pl', { k: 'still', n: m.n, seed: m.seed, two: 0, re: 1 });
+      return;
+    }
     if (!this.on || m.n !== this.n) return;
     if (m.k === 'menu') { this.say(`${this.name(1 - this.me)} ${m.v ? 'opened the menu' : 'is back'}`, '', 2200); return; }
     if (m.k === 'w') { if (!this.lead) this.guard('apply', m.d); } else if (m.k === 'g') this.guard('on', m.g, m.d, from);
@@ -570,6 +592,11 @@ export class Play {
     if (p.pl && p.pl.n === this.n && p.pl.seed === this.seed && this.phase === 'wait') this.setStart(p.pl.t0);
     if (p.pr && p.pr.n === this.n && p.pr.seed === this.seed && this.phase !== 'end') this.ended(p.pr.res);
   }
-  // (back after a dropped line: whatever the room decided meanwhile)
-  onWelcome() { this.onShared(this.game.net.shared || {}); }
+  // (back after a dropped line: whatever the room decided meanwhile, and whether they are still in the same round)
+  onWelcome() {
+    this.onShared(this.game.net.shared || {});
+    if (this.on && this.phase !== 'end' && this.game.today.inRoom) this.game.net.event('pl', { k: 'still', n: this.n, seed: this.seed, two: this.pair ? 1 : 0 });
+  }
+  // (held long enough: she is not coming back for this one)
+  onPeers() { if (this.on && this.pair && !this.game.coop.partner) this.goAlone(); }
 }

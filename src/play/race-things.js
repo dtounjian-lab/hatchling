@@ -6,7 +6,7 @@ import { TurtleModel } from '../player/turtleModel.js';
 import { RACE as T } from './tune.js';
 import { mulberry32, clamp, lerp } from '../core/util.js';
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 
 // ---------------------------------------------------------------- the wake
 // Loose threads of small bubbles in a cone that opens behind her along the way she came: the place to be, for the other one
@@ -211,10 +211,10 @@ export class Ink {
 export class Ghost {
   constructor(scene, species) {
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false,
+      uniforms: { uK: { value: 0 }, uC: { value: new THREE.Vector4(0.62, 0.90, 0.94, 1) } }, transparent: true, depthWrite: false,
       vertexShader: 'varying vec3 vN, vE; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; vD = length(vE); gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform float uK; varying vec3 vN, vE; varying float vD;
-        void main(){ vec3 n = normalize(vN), e = normalize(vE); float f = 1.0 - abs(dot(n, e)); float a = (0.26 + 0.55 * f * f + 0.16 * max(n.y, 0.0)) * uK * smoothstep(1.5, 4.5, vD) * smoothstep(110.0, 50.0, vD); gl_FragColor = vec4(mix(vec3(0.62, 0.90, 0.94), vec3(1.0), 0.35 + 0.65 * f), a); }`, // (white over the water, not added to it: light on bright water is nothing at all)
+      fragmentShader: `uniform float uK; uniform vec4 uC; varying vec3 vN, vE; varying float vD;
+        void main(){ vec3 n = normalize(vN), e = normalize(vE); float f = 1.0 - abs(dot(n, e)); float a = (0.26 + 0.55 * f * f + 0.16 * max(n.y, 0.0)) * uK * smoothstep(1.5, 4.5, vD) * smoothstep(110.0, 50.0, vD); gl_FragColor = vec4(mix(uC.rgb, vec3(1.0), (0.35 + 0.65 * f) * uC.w), a); }`, // (white over the water, not added to it: light on bright water is nothing at all)
     });
     this.model = new TurtleModel(species);
     this.pos = new THREE.Vector3(); this.k = 0; this.stroke = 0;
@@ -228,6 +228,8 @@ export class Ghost {
     m.group.traverse((o) => { if (o.isMesh) { o.material = this.mat; o.renderOrder = 6; o.userData.shadowDone = true; o.castShadow = o.receiveShadow = false; o.layers.set(2); o.userData.layerDone = true; } });
     m.eyeL.visible = m.eyeR.visible = false;
   }
+  // (glass of her own color, for a real turtle that has to be seen through: plain white she could be anybody)
+  glass(hex) { if (hex === this.hex) return; this.hex = hex; const c = _c.set(hex || '#000'); if (hex) this.mat.uniforms.uC.value.set(c.r, c.g, c.b, 0.3); else this.mat.uniforms.uC.value.set(0.62, 0.90, 0.94, 1); }
   show(k) { this.k = k; this.mat.uniforms.uK.value = k; this.model.group.visible = k > 0.01; }
   put(dt, pos, yaw, pitch, roll, size) {
     this.pos.copy(pos); this.stroke += dt * 0.95;
