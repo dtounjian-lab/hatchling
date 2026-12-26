@@ -34,7 +34,7 @@ export class ToothGame {
     id: 'teeth', name: 'The tooth beds', tab: 'Teeth', short: 'The biggest shark tooth wins',
     line: 'The biggest tooth wins. Bump into each other and you swap',
     solo: 'One minute. Find the biggest tooth you can',
-    keys: 'Hold <b>E</b> at a glint to dig. <b>Shift</b> into the other one to swap. <b>Q</b> one look at theirs',
+    keys: 'Hold <b>E</b> at a glint to dig<br><b>Shift</b> into the other one to swap. <b>Q</b> one look at theirs',
     soloKeys: 'Hold <b>E</b> at a glint to dig. A bigger tooth takes longer',
     icon: '', hold: K.hold,
   };

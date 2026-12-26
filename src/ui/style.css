@@ -611,7 +611,7 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 .play-bar { transition: opacity 0.3s; } .play-bar.away { opacity: 0; }
 .pb-side { --c: #fff; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .pb-side.a { justify-content: flex-end; }
-.pb-side.off { display: none; }
+.pb-side.off, .pb-side em:empty, .play-bar.one .pb-mid:empty { display: none; }
 .pb-side b { flex: none; font-weight: 500; font-size: 19px; white-space: nowrap; color: var(--c); text-shadow: 0 0 3px rgba(0,16,24,0.7), 0 1px 8px rgba(0,16,24,0.75); }
 .pb-side em { flex: none; min-width: 46px; text-align: center; white-space: nowrap; font-family: var(--display); font-style: normal; font-size: 38px; line-height: 1; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,0.55); font-variant-numeric: tabular-nums; }
 .pb-side i { flex: 0 1 auto; width: 120px; min-width: 44px; height: 9px; border-radius: 5px; background: rgba(2,18,26,0.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.26); overflow: hidden; }
@@ -627,7 +627,7 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 .play-intro small { display: block; margin-top: 14px; font-size: 19px; line-height: 46px; text-wrap: balance; color: #fff; } .play-intro small:empty, .play-intro em:empty { display: none; }
 /* (a key looks like a key: large, pale, with a foot) */
 .play-intro small b { display: inline-block; min-width: 40px; height: 38px; padding: 0 12px; margin: 0 7px 0 20px; border-radius: 9px; font-weight: 600; font-size: 18px; line-height: 35px; text-align: center; color: #0a2832; background: linear-gradient(#ffffff, #e3ece9); box-shadow: inset 0 -3px 0 #a9bdbb, 0 2px 6px rgba(0,0,0,0.35); }
-.play-intro small b:first-child { margin-left: 0; } .play-intro small b + b { margin-left: 4px; }
+.play-intro small b:first-child, .play-intro small br + b { margin-left: 0; } .play-intro small b + b { margin-left: 4px; }
 .play-key b { display: inline-block; padding: 1px 9px; margin: 0 5px 0 12px; border-radius: 6px; font-weight: 500; color: #fff; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22); }
 .play-count { position: absolute; left: 50%; top: 72vh; transform: translate(-50%, -50%); font-family: var(--display); font-size: clamp(88px, 16vh, 128px); line-height: 1; color: #fff; opacity: 0; pointer-events: none; text-shadow: 0 6px 40px rgba(0,20,30,0.7); }
 .play-count.show { opacity: 1; animation: play-pop 0.34s cubic-bezier(0.2, 1.6, 0.4, 1); }

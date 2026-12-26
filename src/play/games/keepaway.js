@@ -34,8 +34,8 @@ export class KeepAway {
     id: 'keepaway', name: 'Keep-away', short: 'Golden kelp and a wild pod',
     line: 'Get the golden kelp. Hang on to it for 20 seconds',
     solo: 'Get the golden kelp. Keep it from the pod for 20 seconds',
-    keys: '<b>E</b> dashes at it, when the key lights up. Once it is yours, <b>E</b> rolls you out of the way',
-    soloKeys: '<b>E</b> dashes at it, when the key lights up. Once it is yours, <b>E</b> rolls you out of a dolphin’s way',
+    keys: '<b>E</b> dashes at it, when the key lights up<br>Once it is yours, <b>E</b> rolls you out of the way',
+    soloKeys: '<b>E</b> dashes at it, when the key lights up<br>Once it is yours, <b>E</b> rolls you out of a dolphin’s way',
     icon: '', hold: 2.4, // (R only works once the card is up: nobody should have to wait for it)
   };
 
