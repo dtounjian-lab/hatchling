@@ -272,10 +272,14 @@ export class Growing extends Chapter {
     const Z = (this.waters = Math.max(this.waters || 1, Math.min(3, inside)));
     const cap = CAPS[Z], H = G.hunt;
     // (a compass knows no depth: right over a thing it read nought, and there was nothing to see. There it says how far down)
-    const point = (x, z, label, y = null) => {
+    const point = (x, z, label, y = null, by = null) => { // (by: the way there leads past this place)
       const flat = Math.hypot(x - P.pos.x, z - P.pos.z), dy = y === null ? 0 : y - P.pos.y, steep = Math.abs(dy) > 3 + P.size && Math.abs(dy) > flat * 1.3;
-      G.ui.compass(-wrapAngle(Math.atan2(x - P.pos.x, z - P.pos.z) - P.yaw), steep ? `${label}  ·  ${Math.round(Math.abs(dy) * 0.9)} m ${dy < 0 ? 'below' : 'above'} her` : `${label}  ·  ${Math.round(flat * 0.9)} m`);
+      G.ui.compass(-wrapAngle((by ? Math.atan2(by.x - P.pos.x, by.z - P.pos.z) : Math.atan2(x - P.pos.x, z - P.pos.z)) - P.yaw), steep ? `${label}  ·  ${Math.round(Math.abs(dy) * 0.9)} m ${dy < 0 ? 'below' : 'above'} her` : `${label}  ·  ${Math.round(flat * 0.9)} m`);
     };
+    // The arch full of fish stands on her way out, and she used to pass beside it. Three meals lie on a line through its opening, and
+    // while she is on the shore side of it and not far off, the compass leads that way. She may as well go round it, or eat elsewhere
+    const A = G.reef && G.reef.places && G.reef.places.window, toArch = A ? Math.hypot(A.x - P.pos.x, A.z - P.pos.z) : 1e9, before = A && P.pos.z > A.z + 5 && P.pos.z < A.z + 110 && Math.abs(P.pos.x - A.x) < 60;
+    if (before && !this.archLaid && toArch > 46) { this.archLaid = true; G.food.layWay([[A.x + 0.4, A.floor + 1.9, A.z + 11.5, G.reef.surface(A.x + 0.4, A.z + 11.5)], [A.x - 0.3, A.floor + 1.7, A.z - 0.5, G.reef.surface(A.x - 0.3, A.z - 0.5)], [A.x + 0.8, A.floor + 2.1, A.z - 14, G.reef.surface(A.x + 0.8, A.z - 14)]], dietGuide(G.species, g).full, P.pos); }
     const trenchOn = H && H.wreck && H.wreck.ready && H.state === 'idle' && g >= 0.28 && g < 0.999 && zi === 2;
     if (!this.trenchSeen && (G.atmos.gloom || 0) > 0.35) { this.trenchSeen = true; G.ui.banner('The Jellyfish Trench', 'A river of light runs down into the dark'); }
     let goal = this.goal || 'eat';
@@ -307,7 +311,7 @@ export class Growing extends Chapter {
     else if (goal === 'on') {
       const next = Math.min(3, Z + 1);
       obj = `She has outgrown these waters. Swim on to ${ZONES[next].name}`;
-      point(P.pos.x, ZONE_START[next] - 25, ZONES[next].name);
+      point(P.pos.x, ZONE_START[next] - 25, ZONES[next].name, null, before ? A : null);
     } else {
       const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
       const meals = Math.max(1, Math.ceil((to - g) / perMeal));
@@ -315,7 +319,13 @@ export class Growing extends Chapter {
       const to_ = to < stageT ? '' : stageT >= 1 ? ' to fully grown' : ` to ${STAGES[Math.round(stageT * 4)]}`;
       obj = `Eat and grow  ·  ${meals} ${to_ ? '' : 'more '}${meals === 1 ? 'meal' : 'meals'}${to_}`;
       this.foodT = (this.foodT || 0) - dt;
-      if (this.foodT <= 0 || (this.meal && !this.meal.alive)) { this.foodT = 1.5; const m = G.food.nearestOfTypes(P.pos, dietGuide(G.species, g).full, 90, ZONE_START[Z] + 6, P.bounds.minZ + 4); if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 2.5) this.meal = m; }
+      if (this.foodT <= 0 || (this.meal && !this.meal.alive)) {
+        this.foodT = 1.5; const full = dietGuide(G.species, g).full, m = G.food.nearestOfTypes(P.pos, full, 90, ZONE_START[Z] + 6, P.bounds.minZ + 4);
+        // (the next one of those through the arch, unless there is something right beside her)
+        let w = null; if (A && Math.abs(P.pos.x - A.x) < 60 && toArch < 75) for (const it of G.food.items) if (it.way && it.alive && full.includes(it.type) && it.pos.z < P.pos.z + 3 && (!w || it.way < w.way)) w = it;
+        if (w && !(m && !m.way && m.pos.distanceTo(P.pos) < 9)) this.meal = w;
+        else if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 2.5) this.meal = m;
+      }
       if (this.meal) point(this.meal.pos.x, this.meal.pos.z, 'Food', this.meal.pos.y); else G.ui.compass(null);
     }
     G.ui.setObjective(obj);
