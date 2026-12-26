@@ -258,7 +258,7 @@ export class OldWhale {
   say(text, sec) { const e = this.says; e.textContent = text; e.style.setProperty('--d', `${sec}s`); e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); this.said = text; }
   popup(s, pts, at, why = '') {
     const e = this.pops[s], c = this.game.camera; _v.copy(at).project(c); if (_v.z > 1) _v.set(0, 0.1, 0); e.style.setProperty('--c', this.play.tint(s)); e.firstChild.textContent = why ? `+${pts}  ·  ${why}` : `+${pts}`;
-    e.style.transform = `translate(${((clamp(_v.x, -0.8, 0.8) + 1) / 2) * innerWidth}px, ${((1 - clamp(_v.y, -0.6, 0.6)) / 2) * innerHeight}px)`; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show');
+    e.style.transform = `translate(${((clamp(_v.x, -0.8, 0.8) + 1) / 2) * innerWidth}px, ${((1 - clamp(_v.y, -0.2, 0.6)) / 2) * innerHeight}px)`; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show');
   }
   // the whole sea feels it: sand lifts off the slope
   shiver(k) {

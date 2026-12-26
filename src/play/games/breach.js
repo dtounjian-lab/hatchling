@@ -75,7 +75,7 @@ export function judge(L, vote, { call = null, seen = false, pair = true } = {}) 
 const css = `
 body[data-game="breach"] #mDash { display: none; }
 body[data-game="breach"] .play-call { text-shadow: 0 1px 3px rgba(0,22,36,0.55), 0 2px 22px rgba(0,22,36,0.7); }
-body.breach-show .play-call { top: 8.6vh; }
+body.breach-show .play-call { top: max(8.6vh, 68px); }
 .breach-ui { position: absolute; inset: 0; pointer-events: none; }
 .breach-hint { padding: 7px 16px; border-radius: 22px; background: rgba(5,24,34,0.42); }
 .breach-hint.now { padding: 9px 20px; font-size: 1.22em; color: #12304a; background: rgba(244,230,189,0.95); } .breach-hint.now b { color: #12304a; border-color: rgba(18,48,74,0.4); }
