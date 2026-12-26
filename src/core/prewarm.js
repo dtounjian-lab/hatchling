@@ -22,6 +22,7 @@ function texturesOf(root) {
 // Draw one frame with everything in `scene` shown (or only what has not been drawn before), whatever is hidden,
 // behind the camera or switched off for now.
 function drawAll(G, onlyNew) {
+  G.sunShadow.classify(G.scene); // (a school that has come since: without this its shadow was built in the middle of a race)
   const put = [];
   let any = false;
   G.scene.traverse((o) => {

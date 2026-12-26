@@ -824,6 +824,10 @@ body.line-down .toasts { top: 152px; } /* (it takes the first place in their col
 .net-line.on { opacity: 1; transform: none; }
 .net-line i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: net-breathe 1.8s ease-in-out infinite; }
 .net-line.ok { color: #b9f3e3; border-color: rgba(143,227,207,0.45); } .net-line.ok i { animation: none; }
+/* (under the list of the day, and in a game down on the left, where neither the rules nor the scores are) */
+body:not(.playing):has(.today-list:not(.hidden)) .net-line { top: 222px; }
+body.line-down:not(.playing) #hud:has(.today-list:not(.hidden)) .toasts { top: 270px; }
+body.playing .net-line { top: auto; bottom: 28px; right: auto; left: 30px; max-width: calc(50vw - 160px); } body.playing.line-down .toasts { top: 108px; }
 @keyframes net-breathe { 50% { opacity: 0.25; } }
 
 /* a next step, when she has not got on for a while (chapters/guide.js) */
