@@ -198,7 +198,7 @@ export class TrustMe {
       if ((this.bubT -= dt) < 0) { this.bubT = lerp(0.5, 0.06, u); G.particles.bubbles.spawn(P.headPos.x, P.headPos.y + 0.1, P.headPos.z, (Math.random() - 0.5) * 0.6, 0.9, (Math.random() - 0.5) * 0.6, 1.6, 0.05 + 0.06 * Math.random()); }
     } else { const see = S.how === 'let' && (S.st === 'fall' || (S.shut && e < K.see)); P.control = true; if (!see && (S.st === 'after' || S.how !== 'done') && G.rig.override === C) G.rig.override = null; // (whoever let go sees it come down on somebody) 
       H.keep(P, 'me', dt); hint = S.st === 'after' && S.c.includes(LOOSE) ? 'Quick, take what flew out' : ''; }
-    play.keyHint(hint); play.pin(0, S.st === 'rest' ? H.handle(this.side || 1, _a) : null, 'Take hold', '#ffd98a');
+    play.keyHint(hint); play.pin(0, S.st === 'rest' ? H.handle(this.side || 1, _a) : null, 'Take hold', '#fff4d8');
   }
   fetching(dt, P, e) {
     const { play } = this, G = play.game, I = G.input, S = this.S, H = this.H; let hint = '';
@@ -222,9 +222,9 @@ export class TrustMe {
     if (S.st === 'rest') {
       if (this.solo) { const near = H.handle(this.ring(P), _a).distanceTo(P.pos) < K.handle; hint = near ? `<b>E</b> wedge it open with ${WITH[S.turn % 4]}` : ''; if (near && I.tap('KeyE', 'Mouse0')) this.ask('hold'); } else hint = S.how === 'down' ? `${play.name(this.holder)} put it down for a moment` : `You go in for the gold  ·  ${this.past(play.name(this.holder))}`;
     }
-    if (S.st === 'up' && !inn && !S.c.includes(HAD) && e < 6) { hint = this.solo ? 'Swim over the gold, and out with it' : 'What you bring out counts for both of you'; play.pin(0, H.toWorld(0, K.rim + 0.8, K.deep / 2 + 0.6, _a), 'In here', '#ffd98a'); }
-    else if (S.st === 'up' && inn) { hint = S.c.includes(HAD) ? 'It counts once you are out' : S.c.includes(IN) ? 'Touch the gold to take it' : ''; play.pin(0, S.c.includes(HAD) ? H.toWorld(0, K.rim + 0.8, K.deep / 2 + 0.6, _a) : null, 'Out', '#ffd98a'); }
-    else play.pin(0, this.solo && S.st === 'rest' ? H.handle(this.ring(P), _a) : null, 'Here', '#ffd98a');
+    if (S.st === 'up' && !inn && !S.c.includes(HAD) && e < 6) { hint = this.solo ? 'Swim over the gold, and out with it' : 'What you bring out counts for both of you'; play.pin(0, H.toWorld(0, K.rim + 0.8, K.deep / 2 + 0.6, _a), 'In here', '#fff4d8'); }
+    else if (S.st === 'up' && inn) { hint = S.c.includes(HAD) ? 'It counts once you are out' : S.c.includes(IN) ? 'Touch the gold to take it' : ''; play.pin(0, S.c.includes(HAD) ? H.toWorld(0, K.rim + 0.8, K.deep / 2 + 0.6, _a) : null, 'Out', '#fff4d8'); }
+    else play.pin(0, this.solo && S.st === 'rest' ? H.handle(this.ring(P), _a) : null, 'Here', '#fff4d8');
     play.keyHint(hint);
   }
   // under the bars the lens looks down through them, still from behind her: down at the frame it saw nothing but steel
@@ -260,7 +260,7 @@ export class TrustMe {
     const { play } = this, S = this.S, h = this.holder, n = S.c.filter((c) => c === HAD).length;
     const side = (s) => ({ v: String(S.pts[s]), k: s === h && S.st === 'up' ? 1 - tire : null, hot: s === h && tire > 0.65 });
     play.score(side(0), this.solo ? null : side(1), `${S.turn + 1} of ${K.turns}`);
-    const o = this.solo ? null : play.turtle(1 - play.me); play.pin(1, o && S.st !== 'up' && !S.shut ? _a.copy(o.pos).setY(o.pos.y + 1.7) : null, o ? play.name(1 - play.me) : '', play.tint(1 - play.me));
+    const o = this.solo ? null : play.turtle(1 - play.me); if (o && S.st !== 'up' && !S.shut) play.pin(1, _a.copy(o.pos).setY(o.pos.y + 1.7), play.name(1 - play.me), play.tint(1 - play.me)); else play.whereIs(1);
     this.warnT = (this.warnT || 0); if (!this.solo && tire > 0.72 && play.t > this.warnT) { this.warnT = play.t + lerp(0.8, 0.35, tire); this.sound('groan', 0.5 + 0.5 * tire); }
     void e; void n;
   }

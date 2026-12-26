@@ -608,6 +608,7 @@ export class KeepAway {
     const name = this.own < 2 ? (this.own === me ? 'You' : play.name(this.own)) : this.own < 5 ? 'The pod' : this.own === LOOSE ? 'Golden kelp' : '';
     _a.copy(this.at); _a.y += this.own === me ? 1.1 : 0.9;
     play.pin(0, _a, name, this.own < 2 ? play.tint(this.own) : GOLD);
+    if (run && this.own !== 1 - me) play.whereIs(1); // (she has it: that mark is hers already)
     // the kelp is bright while its holder can still roll, and dull while she cannot: both of them can read it
     let ready = 1;
     if (this.own < 2) { const h = this.hands[this.own]; ready = h.rest > 0 ? 0.1 + 0.25 * (1 - h.rest / K.rollRest) : 1; }

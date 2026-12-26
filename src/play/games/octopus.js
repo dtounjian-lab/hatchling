@@ -304,7 +304,7 @@ export class OctopusHat {
     // him, for whoever has something for him; else the nearest hat, by name; and the one who has the other
     play.pin(0, mine && d > 11 ? this.A.crownAt(_a, 0.9) : null, 'Show him', '#ffb08a');
     const h = !mine && !this.watch && G.rig.override !== this.cam && this.close; play.pin(1, h ? _a.set(h.x, h.y + 1.6, h.z) : null, h ? h.d.name : '', '#fff');
-    const o = 1 - play.me, q = this.solo ? null : this.held(o), T = q && play.turtle(o); play.pin(2, T ? _a.copy(T.pos).setY(T.pos.y + 1.9) : null, q ? q.d.name : '', play.tint(o));
+    const o = 1 - play.me, q = this.solo ? null : this.held(o), T = q && play.turtle(o); if (T) play.pin(2, _a.copy(T.pos).setY(T.pos.y + 1.9), q.d.name, play.tint(o)); else play.whereIs(2);
     // where bubbles rise, there is a hat
     if ((this.bubT -= dt) < 0) { this.bubT = 0.07; const k = this.H[Math.floor(Math.random() * 10)]; if (k.st === 'sand' && !k.fly) G.particles.bubbles.spawn(k.x + (Math.random() - 0.5) * 0.5, k.y + 0.7, k.z + (Math.random() - 0.5) * 0.5, 0, 0.9 + Math.random() * 0.5, 0, 3.2, 0.06 + Math.random() * 0.09); }
   }
