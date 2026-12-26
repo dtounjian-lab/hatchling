@@ -601,7 +601,7 @@ class Game {
     this.paused = true; this.play && this.play.menu && this.play.menu(true);
     document.body.classList.toggle('outing', this.chapterIndex === TODAY);
     this.ui.pause(true);
-    this.audio.ctx && this.audio.ctx.suspend();
+    this.audio.rest();
   }
   resume() {
     if (!params.has('nolock')) this.input.lock();

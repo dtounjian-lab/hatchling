@@ -49,19 +49,31 @@ export class AudioEngine {
     this.chordIdx = 0;
     this.lastThud = 0;
     this.muted = false;
+    // Notes are written down this many seconds ahead. The sound is made in slices of about 10 ms on a thread of its own: a note
+    // that starts "now" often reaches it late on a busy laptop, half way up its first swell, and that is a click
+    this.ahead = 0.015;
+    this.bells = []; // when the last notes ring (pluck)
+    this.recent = {}; // when each sound was last heard (crowd)
   }
 
-  init() {
+  init(given = null) { // (given: tools/sound.mjs hands in a context that renders to a file, in silence)
     if (this.muted) return; // automated test runs stay silent
     if (this.ready) { this.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const ctx = (this.ctx = new AC());
+    if (!AC && !given) return;
+    const ctx = (this.ctx = given || new AC({ latencyHint: 'balanced' })); // (a little more in hand than for a game of reflexes: a busy laptop crackles otherwise)
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 3.5; comp.attack.value = 0.01; comp.release.value = 0.3;
-    this.master.connect(comp).connect(ctx.destination);
+    // Behind it a ceiling, which nothing in ordinary play reaches: it catches ten things at once, slowly enough not to pump, and
+    // the last bend rounds off what is left, so it can never clip, also with the volume all the way up
+    const lim = ctx.createDynamicsCompressor(), trim = ctx.createGain(), round = ctx.createWaveShaper(), end = (this.out = ctx.createGain());
+    lim.threshold.value = -5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.35;
+    trim.gain.value = 0.7203 / 1.4; // (it turns everything up by itself, as every compressor in a browser does: back down again. And the bend reads from -1 to 1)
+    const bend = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 1.4, a = Math.abs(x); bend[i] = a < 0.8 ? x : Math.sign(x) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); }
+    round.curve = bend;
+    this.master.connect(comp).connect(lim).connect(trim).connect(round).connect(end).connect(ctx.destination);
 
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.makeIR(3.2, 2.2);
@@ -83,8 +95,8 @@ export class AudioEngine {
     this.ambBus = ctx.createGain(); this.ambBus.gain.value = 0.7;
     this.ambBus.connect(this.ambFilter).connect(this.master);
 
-    this.white = this.makeNoise(2, 'white');
-    this.brown = this.makeNoise(4, 'brown');
+    this.white = this.makeNoise(4.3, 'white');
+    this.brown = this.makeNoise(9.7, 'brown'); // (long enough that nobody hears it come round)
 
     // ambience layers
     this.surfGain = this.loop(this.brown, 'lowpass', 650, 0, this.ambBus);
@@ -117,18 +129,31 @@ export class AudioEngine {
     this.ready = true;
   }
 
-  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+  resume() {
+    if (!this.ctx) return;
+    clearTimeout(this.restT); if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.resting) { this.resting = false; this.out.gain.cancelScheduledValues(0); this.out.gain.setTargetAtTime(1, this.ctx.currentTime, 0.04); }
+  }
+  // (the pause: down in a moment, and only then still. Stopped in the middle of a wave it clicks)
+  rest() {
+    if (!this.ctx || this.resting) return;
+    this.resting = true; this.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.025); clearTimeout(this.restT);
+    this.restT = setTimeout(() => { if (this.resting) this.ctx.suspend(); }, 160);
+  }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1); }
 
+  // noise that can go round for ever: it is made a little too long, and what is too much is laid over the beginning, so
+  // the last moment flows into the first
   makeNoise(sec, kind) {
-    const ctx = this.ctx;
-    const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * sec), ctx.sampleRate);
-    const d = b.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < d.length; i++) {
+    const ctx = this.ctx, n = Math.floor(ctx.sampleRate * sec), over = Math.floor(ctx.sampleRate * 0.3);
+    const raw = new Float32Array(n + over), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+    let last = 0, sum = 0;
+    for (let i = 0; i < raw.length; i++) {
       const w = Math.random() * 2 - 1;
-      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; raw[i] = last * 3.5; } else raw[i] = w;
     }
+    for (let i = 0; i < n; i++) { const k = i / over; d[i] = k < 1 ? raw[i] * Math.sqrt(k) + raw[n + i] * Math.sqrt(1 - k) : raw[i]; sum += d[i]; }
+    for (let i = 0; i < n; i++) d[i] -= sum / n;
     return b;
   }
 
@@ -160,14 +185,15 @@ export class AudioEngine {
   update(dt, s) {
     if (!this.ready) return;
     const ctx = this.ctx, t = ctx.currentTime;
-    const set = (param, v, tc = 0.25) => param.setTargetAtTime(v, t, tc);
+    // (what has not changed is not sent again)
+    const set = (param, v, tc = 0.25) => { const was = param.told; if (was !== undefined && Math.abs(v - was) <= Math.abs(v) * 0.012 + 1e-5) return; param.told = v; param.setTargetAtTime(v, t, tc); };
     const under = s.under ? 1 : 0, calm = 1 - (this.hush || 0); // [deep] (the silence before something shows itself: world/deep*.js)
     set(this.ambFilter.frequency, under ? 420 : 14000, 0.15);
     set(this.sfxFilter.frequency, under ? 2600 : 18000, 0.15);
     set(this.surfGain.gain, (1 - under) * s.surf * 0.9 + under * s.surf * 0.25);
     set(this.surfHiss.gain, (1 - under) * s.surf * 0.12);
     set(this.windGain.gain, (1 - under) * s.wind * 0.18);
-    set(this.underGain.gain, under * (0.45 + Math.min(0.4, s.depth * 0.004)) * calm);
+    set(this.underGain.gain, under * (0.45 + Math.min(0.24, s.depth * 0.004)) * calm); // (no more of it below 60 m: down there it drowned the music)
     const v = s.rush || 0, r = clamp01((v - 0.45) / 0.55) + 0.9 * clamp01((v - 1) / 0.9);
     set(this.rushGain.gain, r * TUNE.swim.rush * calm, 0.18); set(this.rushGain.filt.frequency, 300 + 420 * Math.min(1.9, v), 0.2);
     set(this.bankGain.gain, (s.bank || 0) * TUNE.swim.turn * calm, 0.12);
@@ -176,9 +202,9 @@ export class AudioEngine {
     set(this.engO2.frequency, 81 + s.engine * 32 + s.enginePitch * 8, 0.2);
     set(this.musicBus.gain, (0.32 + this.intensity * 0.3) * calm, this.hush > 0.5 ? 0.7 : 1.5);
 
-    if (s.mood && s.mood !== this.mood) { this.mood = s.mood; this.nextChord = Math.min(this.nextChord, t + 1.2); }
+    if (s.mood && s.mood !== this.mood) { this.mood = s.mood; this.turned = true; this.nextChord = Math.min(this.nextChord, Math.max(t + 1.2, (this.chordAt || 0) + 4)); }
     this.intensity += ((s.intensity ?? 0.4) - this.intensity) * Math.min(1, dt * 0.8);
-    if (t > this.nextChord - 0.05) this.playChord(this.nextChord);
+    if (t > this.nextChord - 0.05) this.playChord(Math.max(this.nextChord, t + 0.05)); // (after a long wait it is in the past: then from here on, or all of it falls in at once)
   }
 
   // ------------------------------------------------------------ music
@@ -188,6 +214,10 @@ export class AudioEngine {
     this.chordIdx++;
     const len = M.len * (this.intensity > 0.7 ? 0.85 : 1);
     const ctx = this.ctx;
+    // (every chord has a door of its own: when the mood turns, the old one is let out early, or four of them pile up)
+    if (this.turned && this.chord) { this.chord.gain.setValueAtTime(1, t0); this.chord.gain.linearRampToValueAtTime(0, t0 + 2.6); }
+    this.turned = false; this.chordAt = t0;
+    const door = (this.chord = ctx.createGain()); door.connect(this.musicBus);
     const bright = M.bright * (0.6 + this.intensity * 0.8);
     // pad
     for (const [i, n] of chord.entries()) {
@@ -200,7 +230,7 @@ export class AudioEngine {
         g.gain.linearRampToValueAtTime(peak, t0 + 2.4);
         g.gain.setValueAtTime(peak, t0 + len);
         g.gain.linearRampToValueAtTime(0, t0 + len + 3.5);
-        o.connect(f).connect(g).connect(this.musicBus);
+        o.connect(f).connect(g).connect(door);
         o.start(t0); o.stop(t0 + len + 3.6);
       }
     }
@@ -210,7 +240,7 @@ export class AudioEngine {
       const g = ctx.createGain(); g.gain.value = 0;
       g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.09, t0 + 1.5);
       g.gain.setValueAtTime(0.09, t0 + len); g.gain.linearRampToValueAtTime(0, t0 + len + 2.5);
-      o.connect(g).connect(this.musicBus); o.start(t0); o.stop(t0 + len + 2.6);
+      o.connect(g).connect(door); o.start(t0); o.stop(t0 + len + 2.6);
     }
     // swelling strings when intensity is high
     if (this.intensity > 0.55) {
@@ -221,7 +251,7 @@ export class AudioEngine {
           const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(400, t0); f.frequency.linearRampToValueAtTime(1800 + 2000 * k, t0 + len * 0.7);
           const g = ctx.createGain(); g.gain.setValueAtTime(0, t0);
           g.gain.linearRampToValueAtTime(0.018 * k, t0 + len * 0.6); g.gain.linearRampToValueAtTime(0, t0 + len + 2);
-          o.connect(f).connect(g).connect(this.musicBus); o.start(t0); o.stop(t0 + len + 2.1);
+          o.connect(f).connect(g).connect(door); o.start(t0); o.stop(t0 + len + 2.1);
         }
       }
     }
@@ -237,9 +267,12 @@ export class AudioEngine {
 
   pluck(t, f, v) {
     const ctx = this.ctx;
+    if (v > 0.12) v = 0.12 + (v - 0.12) * 0.5; // (the games ring louder than anything in the life did: half of what is over goes)
+    const near = this.bells = this.bells.filter((b) => b > this.ctx.currentTime - 1), n = near.reduce((k, b) => k + (Math.abs(b - t) < 0.35), 1); near.push(t);
+    if (n > 6) v *= Math.sqrt(6 / n); // (a finish, a win and a find in the same half second)
     for (const [mul, gv, type] of [[1, 1, 'sine'], [2, 0.3, 'triangle'], [3.01, 0.12, 'sine']]) {
       const o = ctx.createOscillator(); o.type = type; o.frequency.value = f * mul;
-      const g = ctx.createGain(); g.gain.setValueAtTime(0, t);
+      const g = ctx.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(v * gv, t + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2 / mul);
       o.connect(g).connect(this.musicBus); o.start(t); o.stop(t + 2.3);
@@ -247,38 +280,49 @@ export class AudioEngine {
   }
 
   // ------------------------------------------------------------ sfx helpers
+  // (closed until its moment comes: open for the one sample before it, a door let a spike of noise through. And it goes round,
+  // because a hit longer than the noise is broke off in the middle)
   noiseHit(t, dur, ftype, f0, f1, vol, q = 1, dest = this.sfxBus) {
     const ctx = this.ctx;
-    const src = ctx.createBufferSource(); src.buffer = this.white;
-    const f = ctx.createBiquadFilter(); f.type = ftype; f.Q.value = q;
+    const src = ctx.createBufferSource(); src.buffer = this.white; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = ftype; f.Q.value = q; f.frequency.automationRate = 'k-rate';
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0, t);
+    const g = ctx.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.2));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(dest);
-    src.start(t, Math.random()); src.stop(t + dur + 0.05);
+    src.start(t, Math.random() * src.buffer.duration); src.stop(t + dur + 0.05);
   }
   tone(t, type, f0, f1, dur, vol, dest = this.sfxBus) {
     const ctx = this.ctx;
     const o = ctx.createOscillator(); o.type = type;
     o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0, t);
+    const g = ctx.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.05);
   }
-  get now() { return this.ctx ? this.ctx.currentTime : 0; }
+  // The same sound many times in one moment is one sound: the second and the third are softer, and more are not played.
+  // Gives how loud it may be, 0 for not at all
+  crowd(what, most = 3, span = 0.3) {
+    const t = this.ctx.currentTime, h = (this.recent[what] ||= []); while (h.length && t - h[0] > span) h.shift();
+    if (h.length >= most) return 0; h.push(t); return [1, 0.6, 0.45, 0.35][h.length - 1] || 0.3;
+  }
+  get now() { return this.ctx ? this.ctx.currentTime + this.ahead : 0; }
 
   // ------------------------------------------------------------ sfx
   thud(v = 1) {
     if (!this.ready) return;
+    v *= this.crowd('thud'); if (!v) return;
     const t = this.now;
-    this.tone(t, 'sine', 72, 30, 0.45, 0.9 * v);
+    this.tone(t, 'sine', 72, 30, 0.45, 0.8 * v);
     this.tone(t, 'triangle', 110, 40, 0.18, 0.35 * v);
+    this.tone(t, 'triangle', 230, 95, 0.12, 0.1 * v); // (a laptop has nothing under 150 or so: this is what it can say of it)
     this.noiseHit(t, 0.25, 'lowpass', 400, 80, 0.5 * v);
   }
   gull(v = 0.5) {
     if (!this.ready) return;
+    v *= this.crowd('gull', 3, 0.5); if (!v) return;
     const t = this.now;
     for (let i = 0; i < 3; i++) {
       const tt = t + i * 0.22 + Math.random() * 0.05;
@@ -299,26 +343,27 @@ export class AudioEngine {
       o.type = 'sawtooth'; o.frequency.setValueAtTime(a, tt); o.frequency.exponentialRampToValueAtTime(b, tt + d * 0.4); o.frequency.exponentialRampToValueAtTime(c, tt + d);
       w.type = 'square'; w.frequency.value = 38; wg.gain.value = 90; w.connect(wg).connect(o.frequency);
       f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 2.2;
-      g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(v * 0.34, tt + 0.025); g.gain.setValueAtTime(v * 0.3, tt + d * 0.6); g.gain.exponentialRampToValueAtTime(0.001, tt + d);
+      g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(v * 0.34, tt + 0.025); g.gain.linearRampToValueAtTime(v * 0.3, tt + d * 0.6); g.gain.exponentialRampToValueAtTime(0.001, tt + d);
       o.connect(f).connect(g).connect(this.sfxBus); o.start(tt); w.start(tt); o.stop(tt + d + 0.05); w.stop(tt + d + 0.05);
     });
   }
   // something falling out of the sky at you
   whistle(v = 0.5, long = 0.8) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 1900, 620, long, 0.07 * v); this.noiseHit(t, long, 'bandpass', 600, 2600, 0.16 * v, 1.4); }
   // face first into the beach
-  flump(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 150, 42, 0.22, 0.55 * v); this.noiseHit(t, 0.38, 'bandpass', 1500, 380, 0.5 * v, 0.6); this.noiseHit(t + 0.1, 0.5, 'highpass', 3600, 2600, 0.09 * v); }
+  flump(v = 1) { if (!this.ready) return; v *= this.crowd('flump'); if (!v) return; const t = this.now; this.tone(t, 'sine', 150, 42, 0.22, 0.55 * v); this.noiseHit(t, 0.38, 'bandpass', 1500, 380, 0.5 * v, 0.6); this.noiseHit(t + 0.1, 0.5, 'highpass', 3600, 2600, 0.09 * v); }
   // a cork coming out, and a little slide up after it (k: how far through the wriggle she is)
-  pop(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 260, 1150, 0.085, 0.6 * v); this.noiseHit(t, 0.05, 'highpass', 1800, 1200, 0.2 * v); [74, 81, 86].forEach((n, i) => this.pluck(t + 0.09 + i * 0.07, mtof(n), 0.1 * v)); }
+  pop(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 260, 1150, 0.085, 0.45 * v); this.noiseHit(t, 0.05, 'highpass', 1800, 1200, 0.2 * v); [74, 81, 86].forEach((n, i) => this.pluck(t + 0.09 + i * 0.07, mtof(n), 0.1 * v)); }
   wriggle(k = 0) { if (!this.ready) return; const t = this.now; this.tone(t, 'triangle', 420 + k * 260, 760 + k * 420, 0.1, 0.22); this.tone(t + 0.09, 'triangle', 700 + k * 380, 480 + k * 260, 0.09, 0.16); this.noiseHit(t, 0.16, 'bandpass', 1200, 700, 0.22, 0.8); }
   // shell on its back, legs in the air: a hollow knock and a rattle that runs down
   topple(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t + 0.32, 'triangle', 520, 300, 0.09, 0.4 * v); this.tone(t + 0.44, 'triangle', 430, 260, 0.08, 0.22 * v); for (let i = 0; i < 11; i++) this.noiseHit(t + 0.5 + i * 0.09 + i * i * 0.004, 0.025, 'highpass', 3300, 2800, 0.16 * v); }
   crab() {
     if (!this.ready) return;
-    const t = this.now;
-    for (let i = 0; i < 6; i++) this.noiseHit(t + i * 0.05, 0.03, 'highpass', 3500, 3000, 0.25);
+    const t = this.now, v = this.crowd('crab'); if (!v) return;
+    for (let i = 0; i < 6; i++) this.noiseHit(t + i * 0.05, 0.03, 'bandpass', 3400, 2900, 0.42 * v, 0.6); // (a rattle of dry legs. It had two thirds of itself above 8 kHz, where it only hissed)
   }
   splash(v = 1) {
     if (!this.ready) return;
+    v *= this.crowd('splash'); if (!v) return;
     const t = this.now;
     this.noiseHit(t, 0.9, 'bandpass', 2500, 300, 0.7 * v, 0.8);
     this.noiseHit(t, 0.4, 'lowpass', 900, 100, 0.5 * v);
@@ -330,17 +375,17 @@ export class AudioEngine {
   }
   chomp(quality) {
     if (!this.ready) return;
-    const t = this.now;
-    this.noiseHit(t, 0.08, 'bandpass', 1400, 600, 0.45, 2);
-    this.tone(t, 'sine', 180, 90, 0.1, 0.35);
-    if (quality > 0.7) { this.tone(t + 0.06, 'sine', 988, 990, 0.35, 0.12); this.tone(t + 0.12, 'sine', 1480, 1482, 0.4, 0.1); }
-    else if (quality > 0.2) this.tone(t + 0.06, 'sine', 740, 742, 0.3, 0.08);
-    else this.tone(t + 0.06, 'square', 140, 110, 0.35, 0.08);
+    const t = this.now, v = this.crowd('chomp'); if (!v) return;
+    this.noiseHit(t, 0.08, 'bandpass', 1400, 600, 0.45 * v, 2);
+    this.tone(t, 'sine', 180, 90, 0.1, 0.35 * v);
+    if (quality > 0.7) { this.tone(t + 0.06, 'sine', 988, 990, 0.35, 0.12 * v); this.tone(t + 0.12, 'sine', 1480, 1482, 0.4, 0.1 * v); }
+    else if (quality > 0.2) this.tone(t + 0.06, 'sine', 740, 742, 0.3, 0.08 * v);
+    else this.tone(t + 0.06, 'square', 140, 110, 0.35, 0.08 * v);
   }
   pickup() {
     if (!this.ready) return;
-    const t = this.now;
-    [74, 78, 81, 86].forEach((n, i) => this.pluck(t + i * 0.08, mtof(n), 0.12));
+    const t = this.now, v = this.crowd('pickup'); if (!v) return;
+    [74, 78, 81, 86].forEach((n, i) => this.pluck(t + i * 0.08, mtof(n), 0.12 * v));
   }
   hurt() {
     if (!this.ready) return;
@@ -350,13 +395,13 @@ export class AudioEngine {
   }
   stroke(v = 0.5) {
     if (!this.ready) return;
-    this.noiseHit(this.now, 0.35, 'bandpass', 260, 700, 0.07 * v, 0.9);
+    this.noiseHit(this.now, 0.35, 'bandpass', 260, 700, 0.16 * v, 0.9); // (it was 30 dB under the water around her: nobody can have heard it)
   }
   dash() {
     if (!this.ready) return;
-    const t = this.now;
-    this.noiseHit(t, 0.5, 'bandpass', 300, 2200, 0.5, 1.2);
-    this.tone(t, 'sine', 92, 38, 0.24, 0.3);
+    const t = this.now, v = this.crowd('dash', 2); if (!v) return;
+    this.noiseHit(t, 0.5, 'bandpass', 300, 2200, 0.5 * v, 1.2);
+    this.tone(t, 'sine', 92, 38, 0.24, 0.3 * v);
     for (let i = 0; i < 4; i++) this.bubble(t + 0.05 + i * 0.06, 0.12);
   }
   // the next dash is ready: the smallest of ticks
@@ -375,7 +420,7 @@ export class AudioEngine {
   }
   dig() {
     if (!this.ready) return;
-    this.noiseHit(this.now, 0.35, 'bandpass', 900, 500, 0.35, 0.8);
+    const v = this.crowd('dig', 3, 0.2); if (v) this.noiseHit(this.now, 0.35, 'bandpass', 900, 500, 0.35 * v, 0.8);
   }
   egg() {
     if (!this.ready) return;
@@ -421,6 +466,13 @@ export class AudioEngine {
     const t = this.now;
     this.tone(t, 'sine', 60, 40, 0.15, 0.5);
     this.tone(t + 0.22, 'sine', 55, 38, 0.15, 0.35);
+    this.knock(t, 0.5); this.knock(t + 0.22, 0.35);
+  }
+  // the part of a heartbeat that a laptop can say: its speakers have next to nothing under 150 or so, and the warning that
+  // her air is running out was not to be heard on one at all. Soft enough that headphones only make it rounder
+  knock(t, v) {
+    this.tone(t, 'triangle', 190, 105, 0.1, 0.34 * v);
+    this.noiseHit(t, 0.07, 'lowpass', 620, 240, 0.3 * v, 0.7);
   }
   // one note of the wreck's five-note scale (0 lowest): a small bell with a long soft tail.
   // Everything that rings down there uses this, so any order of notes is in tune.
