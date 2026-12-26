@@ -12,7 +12,7 @@ import { mulberry32, fbm2, noise2, ridged2, smoothstep, clamp, lerp } from '../c
 import { FANS } from './reef-fans.js';
 import { FRY, fryGeometry, fryMaterial } from './reef-fry.js';
 import { placeRocks, placeLife, REPLACED, LANE, fansAt } from './reef-places.js';
-import { ROUND, M, REEF_U, loadReefKit, lodOf, fanLod, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
+import { ROUND, LUMP, M, REEF_U, loadReefKit, lodOf, fanLod, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _e = new THREE.Euler(), _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -402,7 +402,9 @@ export function createReef(scene) {
       if (bb && bb.max.y * sy > 0.45) { const key = Math.floor(x / 3) * 4096 + Math.floor(z / 3), c = grown.get(key) || (grown.set(key, []), grown.get(key)); c.push(x, z, Math.max(bb.max.x * sx, bb.max.z * sz) * 0.75); }
       put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? (FANS.includes(kind) ? FL : LOD * (near ? 0.5 : 1)) + 3 : fade, 0, 0, nrm);
       const c = kit.card[kind];
-      if (c) put(S[ROUND[kind] || 'card'], x, y, z, yaw, c.box.w * sx, c.box.h * sy, c.box.d * sz, [tint[0] + 4 * (near + 2 * sat), tint[1] + 4 * c.sway, tint[2] + 4 * c.id], fade, 0, 0, nrm);
+      // (on the side of the pinnacle they stand out sideways, and flat pictures cut by the rock were scraps of colored paper: there every sponge is round)
+      const lump = nrm && nrm.y < 0.93 && LUMP[kind], w = lump ? lump[1] : 1;
+      if (c) put(S[lump ? lump[0] : ROUND[kind] || 'card'], x, y, z, yaw, c.box.w * sx * w, c.box.h * sy * (lump ? lump[2] : 1), c.box.d * sz * w, [tint[0] + 4 * (near + 2 * sat), tint[1] + 4 * c.sway, tint[2] + 4 * c.id], fade, 0, 0, nrm);
     };
 
     // ------------------------------------------------------------ rock

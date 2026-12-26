@@ -91,7 +91,7 @@ const VERT_BODY = /* glsl */ `
         mat3 im = mat3(instanceMatrix); float lx = length(im[0]), lz = length(im[2]);
         vec3 tc = cameraPosition - iPos; float el = abs(tc.y) / max(length(tc), 0.01); tc.y = 0.0; tc = normalize(tc + vec3(1e-4, 0.0, 0.0));
         float a = dot(tc, im[0]) / lx, b = dot(tc, im[2]) / lz, f = smoothstep(-0.1, 0.1, abs(b) - abs(a));
-        if (aTile > 3.5) vPic = 2.0; // (a barrel: it is round already)
+        if (aTile > 3.5) vPic = 2.4; // (a barrel: it is round already)
         else if (aTile < 1.5) {
           bool front = aTile < 0.5;
           vec3 ax = vec3(tc.z, 0.0, -tc.x); if ((front ? dot(ax, im[0]) : dot(ax, im[2])) < 0.0) ax = -ax;
@@ -943,7 +943,7 @@ export function cardGeometry() {
 // The big round things, coral heads and barrel sponges, need more than flat pictures: three crossed ones were a drum with a hat, and the
 // barrels on the pinnacle were boxes. The same pictures, laid over a small round body: some forty triangles more each.
 // form: [radius, height] from the foot up, in the box the pictures frame; the last ring closes in the middle
-export const HEAD_FORM = [[0.4, 0], [0.48, 0.2], [0.5, 0.42], [0.45, 0.66], [0.33, 0.86], [0.16, 0.97]], BARREL_FORM = [[0.34, 0], [0.42, 0.22], [0.48, 0.55], [0.47, 0.84], [0.41, 0.99], [0.3, 0.9], [0.2, 0.62]];
+export const HEAD_FORM = [[0.4, 0], [0.48, 0.2], [0.5, 0.42], [0.45, 0.66], [0.33, 0.86], [0.16, 0.97]], BARREL_FORM = [[0.27, 0], [0.39, 0.2], [0.49, 0.5], [0.465, 0.78], [0.36, 1], [0.27, 0.92], [0.17, 0.62]];
 export function roundGeometry(form, N = 11) {
   const P = [], Nn = [], U = [], T = [], q = (j, i) => { const a = ((i + (j % 2) * 0.5) / N) * Math.PI * 2, w = 1 + 0.05 * Math.sin(a * 3 + j); return [Math.cos(a) * form[j][0] * w, form[j][1], Math.sin(a) * form[j][0] * w]; };
   const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
@@ -968,6 +968,8 @@ export function roundGeometry(form, N = 11) {
   return g;
 }
 export const ROUND = { coral_brain: 'cardHead', coral_brain_b: 'cardHead', coral_maze: 'cardHead', coral_star: 'cardHead', sponge_barrel: 'cardBarrel' };
+// (which round body, how wide and how high in the box of its picture)
+export const LUMP = { sponge_tube_yellow: ['cardBarrel', 0.62, 0.9], sponge_vase_azure: ['cardBarrel', 0.85, 0.95], sponge_encrusting_orange: ['cardHead', 0.8, 1.5], sponge_rope_red: ['cardBarrel', 0.4, 1] };
 // items: [{ geo, map, cut (has holes), double }] in sprite order. Returns the atlas and, per item, the box its
 // pictures frame (full width, height and depth in meters), which is the size to draw its card at.
 export function bakeCards(renderer, items, tile = 160) {
@@ -1026,9 +1028,13 @@ export function cardMaterial(atlas, tier) {
       {
         // (a picture on its way in or out: half way both are there, so the thing never thins)
         float a = diffuseColor.a, seen = clamp((a - 0.16) / 0.68, 0.0, 1.0) * gThere * clamp(vPic < 1.5 ? 2.0 * vPic : vPic > 2.5 ? 2.0 * (vPic - 3.0) : 1.0, 0.0, 1.0);
+        // (a round one is a body: where its picture has a gap, it has a plain skin)
+        float skin = abs(vPic - 2.4) < 0.05 ? 1.0 - smoothstep(0.45, 0.85, a) : 0.0; if (skin > 0.0) seen = max(seen, gThere);
         if (seen < 0.06) discard;
         // the picture was taken over a flat ground color: take that back out of its soft edges
         vec3 c = max((diffuseColor.rgb - (1.0 - a) * uClear) / max(a, 0.1), 0.0);
+        c = mix(c, vec3(0.3 + 0.2 * vObj.y), skin);
+        if (abs(vPic - 2.4) < 0.05) c *= 0.5 + 0.6 * abs(dot(normalize(vNormal), normalize(vViewPosition))); // (and darker where it turns away)
         float l = dot(c, vec3(0.3, 0.55, 0.15));
         // the same treatment the modeled thing gets: soft life, stony coral, greens
         if (vCls < 0.5) c = mix(vec3(l), c, 0.46 * vSat) * vTint;
