@@ -20,6 +20,8 @@ const launch = async () => { const b = await puppeteer.launch({
 }); open_.push(b); return b; };
 const open = async (br, url) => { const p = await br.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 220))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errs.push(m.text().slice(0, 220)); }); await p.goto(url); return { p, errs }; };
 const phase = (q, ph, ms = 90000) => q.p.waitForFunction((x) => window.game && game.play && game.play.phase === x, { timeout: ms }, ph).then(() => true, () => false);
+// (the card with the result: some games show something first, the tooth beds lay both teeth on a slate)
+const carded = async (q) => { await wait(4500); await q.p.waitForFunction(() => document.querySelector('.play-end.show h2')?.textContent, { timeout: 25000 }).then(() => wait(600), () => 0); };
 const st = (q) => q.p.evaluate(() => { const L = game.play; return { phase: L.phase, n: L.n, seed: L.seed, t: L.t, t0: L.t0, pair: L.pair, lead: L.lead, me: L.me, id: L.cur && L.cur.constructor.meta.id, res: L.res, card: document.querySelector('.play-end.show h2')?.textContent || '', tally: document.querySelector('.pe-tally')?.textContent || '' }; });
 const shot = (q, n) => q.p.screenshot({ path: `${shots}/${n}.jpg`, type: 'jpeg', quality: 82 });
 const robot = (q) => q.p.evaluate(() => { if (window.__r) return; let was = performance.now(); window.__r = setInterval(() => { const now = performance.now(), L = game.play; if (L.cur && L.cur.robot && (L.phase === 'run' || L.phase === 'count')) L.cur.robot((now - was) / 1000); was = now; }, 50); });
@@ -30,7 +32,7 @@ if (part !== 'pair') {
   await robot(a);
   check('alone: go', await phase(a, 'run', 20000));
   for (let i = 1; i <= 3; i++) { await wait(6000); if ((await st(a)).phase === 'run') await shot(a, `solo-${i}`); }
-  const done = await phase(a, "end", 240000); await wait(4500); await shot(a, 'solo-9-end');
+  const done = await phase(a, "end", 240000); await carded(a); await shot(a, 'solo-9-end');
   let s = await st(a); check('alone: it ends, with a card', done && !!s.card, s.card);
   await a.p.keyboard.press('KeyR');
   check('alone: R plays again', await phase(a, 'run', 20000)); s = await st(a); check('alone: a new round', s.n === 2, s.n);
@@ -53,7 +55,7 @@ if (part !== 'solo') {
   const [ta, tb] = await Promise.all([a.p.evaluate(() => game.play.now() - game.play.t0 - game.play.t * 1000), b.p.evaluate(() => game.play.now() - game.play.t0 - game.play.t * 1000)]);
   check('both on the round\'s clock', Math.abs(ta) < 120 && Math.abs(tb) < 120, `${Math.round(ta)} ms, ${Math.round(tb)} ms`);
   for (let i = 1; i <= 4; i++) { await wait(6500); if ((await st(a)).phase === 'run') { await shot(a, `pair-${i}-a`); await shot(b, `pair-${i}-b`); } }
-  const e = await Promise.all([phase(a, 'end', 300000), phase(b, "end", 300000)]); await wait(4500);
+  const e = await Promise.all([phase(a, 'end', 300000), phase(b, "end", 300000)]); await Promise.all([carded(a), carded(b)]);
   sa = await st(a); sb = await st(b); await shot(a, 'pair-9-a'); await shot(b, 'pair-9-b');
   check('it ends in both, the same way', e[0] && e[1] && JSON.stringify(sa.res) === JSON.stringify(sb.res) && !!sa.card && !!sb.card, `${sa.card} / ${sb.card}`);
   check('the tally is the room\'s', !!sa.tally && sa.tally.length === sb.tally.length, sa.tally);
@@ -67,7 +69,7 @@ if (part !== 'solo') {
   await wait(1500); await b.p.evaluate(() => game.play.quit()); await wait(900); sa = await st(a);
   check('one leaves, the other plays on alone', sa.phase === 'run' && !sa.pair && sa.lead, sa.phase);
   await wait(2500); await shot(a, 'left-a');
-  const fin = await phase(a, "end", 240000); await wait(4500); sa = await st(a); check('and finishes', fin && !!sa.card, sa.card);
+  const fin = await phase(a, "end", 240000); await carded(a); sa = await st(a); check('and finishes', fin && !!sa.card, sa.card);
   // she comes back in from the free sea with T
   await b.p.keyboard.press('KeyT'); await wait(500); await shot(b, 'pick'); await b.p.evaluate((x) => document.querySelector(`.pp-t[data-id="${x}"] kbd`).textContent, id).then((n) => b.p.keyboard.press(/\d/.test(n) ? `Digit${n}` : `Key${n}`));
   await Promise.all([phase(a, 'run', 30000), phase(b, 'run', 30000)]); sa = await st(a); sb = await st(b);
