@@ -278,8 +278,9 @@ const FRAG = /* glsl */ `
     }
     // what is mirrored there cannot be seen, because she is in front of it: it is the same sand as to her left and right.
     // (plain water color instead was a square patch standing over her)
-    // (only in by the beach, where it IS the same sand. Out at sea there is sky and island to her left and right: she lay on gray boxes there)
-    hid.z *= smoothstep(-30.0, -12.0, wp.z);
+    // (seen from below, that is: there the water mirrors the sea floor. From above only in by the beach. Out at sea there is sky and island to
+    // her left and right, and she lay on gray boxes there)
+    if (dir.y > 0.0) hid.z *= smoothstep(-30.0, -12.0, wp.z);
     if (hid.z > 0.0) {
       vec2 l = vec2(max(hid.x - 0.24, 0.01), hid.y), r = vec2(min(hid.x + 0.24, 0.99), hid.y);
       return vec4(mix(texture(uOpaque, l).rgb, texture(uOpaque, r).rgb, smoothstep(0.35, 0.65, hid.x)), hid.z);

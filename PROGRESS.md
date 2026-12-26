@@ -161,6 +161,19 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 - *Gathering tower.* Far heads and barrels are round forms with baked light (`roundGeometry` in `reefkit.js`), not cards.
 - *Titles* stand low in a corner; for two on the sand, on the side where nobody is. *Her shell* turns clear before the lens is inside it (`TUNE.lens`), no blinking. *Reef life* is blended in, no dots.
 - *Nesting night*: 124 minutes after sunset, a golden moon over the dunes (`setSky('moonrise')`), sparks of gold over the nest sites. *Sunrise*: rose with gold along her edges, the strongest reds held back (`exposure.js`).
+- *Sky over the nest* (`nestInterior.js`, `LID_FRAG`): the sky of her hour (stars, dawn, noon, sunset, rain), not blue with dots. *Deep water at daybreak* has a color of its own (`water.js`, `twi`).
+- *The surface.* `drawnSurface` (water.js) is where the water is DRAWN at a spot; `surfaceHeight` is what gameplay swims by. The two are up to a hand apart, and for a frame or two the sea was gone when
+  the lens passed through. The atmosphere now asks the first, and the lens never rests within 5 cm of it.
+- *The sea floor.* It is drawn on a 4 unit grid: on 10 to 17 percent of it the drawn sand stood over 30 cm above `groundHeight`, a hatchling's whole body. `bedY` (terrain.js) is the higher of the two; she, the lens
+  and everything she eats ask for that. New things on the bed should too.
+- *For two:* the last wave hatches when both nests are closed (`Nesting` stage `closed`, `world.nestOpen`, event `w:nest`, 90 s at the most). Before, whoever was first ended the other one's life half way up the beach.
+- *Other things the two fresh players saw, repaired:* gulls stuck in the sand up to the shoulders looked headless; eggs hung over the hole; gray boxes under turtles at the surface on High (from this round's own patch in `trace`);
+  orange weed; the diet panel under a title; a crab under the sand that could not be eaten.
+- *Loading, and how to compare it.* macOS keeps finished shaders of a build that has been played for days, not those of one made this morning: a new version looks 0.3 to 0.6 s slower than an old one and is not.
+  Compare with `node tools/weak.mjs --base <url> life --cold --sec 2`, the two versions in turn, three times each. (`--trace`: where the dark goes, shader by shader; `--profile egg`: by function.) `checkShaderErrors` is off in a
+  finished build; `?check` turns it on, `tools/looks.mjs --extra "&check"` goes through every chapter with it. Cold, new against 47f0eda: title 13.2 s against 13.0, into the egg 15.3 against 15.2, dark 12.3 against 12.5.
+- *Still weak:* a breaking wave now and then ends in a hard edge; Low water is a deeper blue than High in the open Gulf, and its clouds are not the same clouds; dots where things touch the lens; the log on the straight way
+  up the nesting beach; who reaches the reef first waits there for some seconds with nothing said.
 
 ## How to run and capture
 

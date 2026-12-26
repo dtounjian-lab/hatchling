@@ -28,6 +28,7 @@ for (const q of (A.q || 'low,high').split(',')) for (const ch of chapters) {
     defaultViewport: { width: W, height: Hh, deviceScaleFactor: +(A.dpr || (q === 'low' ? 1 : 2)) } });
   const p = await b.newPage(); const errs = [];
   p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
+  p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push(m.text().slice(0, 300)); }); // (with `--extra '&check'` a shader that does not build says so)
   await p.evaluateOnNewDocument(() => { let s = 12345; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
   await p.goto(`${base}/?ch=${ch}&nolock&mute&fresh&q=${q}&begin=${A.begin || 'moon'}${A.extra || ''}`, { waitUntil: 'load' });
   await p.waitForFunction(() => window.game && game.state === 'play' && game.chapter && !game.frozen && game.warmed, { timeout: 240000, polling: 100 });
