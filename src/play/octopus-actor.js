@@ -269,7 +269,7 @@ export class OctopusActor {
     else if (kind === 'huff') { A.noiseHit(t, 0.26, 'lowpass', 1500, 260, 0.36 * v, 0.8); hum(t + 0.02, 130, 92, 0.2, 0.2); }
     else if (kind === 'closer') { hum(t, 140, 176, 0.22, 0.3); hum(t + 0.26, 176, 196, 0.26, 0.28); }
     else if (kind === 'oh') { hum(t, 176, 250, 0.5, 0.3); }
-    else if (kind === 'sigh') { hum(t, 262, 124, 1.5, 0.3); hum(t + 0.06, 330, 156, 1.4, 0.16); A.noiseHit(t, 1.5, 'lowpass', 1700, 240, 0.2 * v, 0.7); for (let i = 0; i < 6; i++) A.bubble(t + 0.25 + i * 0.17, 0.3 * v); }
+    else if (kind === 'sigh') { hum(t, 262, 124, 1.5, 0.21); hum(t + 0.06, 330, 156, 1.4, 0.11); A.noiseHit(t, 1.5, 'lowpass', 1700, 240, 0.2 * v, 0.7); for (let i = 0; i < 6; i++) A.bubble(t + 0.25 + i * 0.17, 0.2 * v); }
     else if (kind === 'eek') { hum(t, 240, 420, 0.16, 0.3); }
     else if (kind === 'slap') { A.noiseHit(t, 0.07, 'lowpass', 1900, 400, 0.4 * v, 0.9); A.tone(t, 'sine', 170, 80, 0.09, 0.4 * v); }
     else if (kind === 'whip') { A.noiseHit(t, 0.3, 'bandpass', 500, 2600, 0.42 * v, 1.4); A.tone(t + 0.05, 'sine', 220, 720, 0.18, 0.16 * v); }

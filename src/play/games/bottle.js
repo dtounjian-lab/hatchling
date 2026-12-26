@@ -375,7 +375,7 @@ export class Bottle {
     if (!this.res) this.settle();
     this.tip(b); b.cork.visible = true; c.on = true; c.thing = b; c.y = 0.98; c.v.set((Math.random() - 0.5) * 0.9, 9.5, (Math.random() - 0.5) * 0.9); c.p.set(0, 0.98, 0); c.t = 0;
     const s = b.group.scale.y / LENGTH; G.particles.bubbles.burst(this.neck, Math.round(34 * s) + 8, 2.4 * s + 0.6, 1.5, 0.13 * s + 0.04, FOAM, 2.2); G.particles.glow.burst(this.neck, Math.round(16 * s) + 4, 1.8, 1, 0.12, GOLD, 0.8); G.rig.shake(0.09 * s);
-    if (A.ready) { const t = A.now, k = 1 + high * 0.6; A.tone(t, 'sine', 260 * k, 1150 * k, 0.085, 0.6 * s); A.noiseHit(t, 0.05, 'highpass', 1800, 1200, 0.4 * s); for (let j = 0; j < 5; j++) A.bubble(t + 0.09 + j * 0.06, 0.16); }
+    if (A.ready) { const t = A.now, k = 1 + high * 0.6; A.tone(t, 'sine', 260 * k, 1150 * k, 0.085, 0.45 * s); A.noiseHit(t, 0.05, 'highpass', 1800, 1200, 0.4 * s); for (let j = 0; j < 5; j++) A.bubble(t + 0.09 + j * 0.06, 0.16); }
     P.vel.addScaledVector(_v.set(-Math.sin(this.face), 0.25, -Math.cos(this.face)), 3.4 * s); P.chomp = 0.6;
     if (this.nest >= 0 && this.nest < 2) { this.nest++; const n = this.things[this.nest]; n.reset(0.2); this.lens.look.lerp(_w.copy(this.neck), 0.4); this.lens.pos.lerp(this.neck, 0.15); this.lens.follow = 1.8; this.ph = 'nest'; } else this.ph = 'paper';
     this.u = 0;

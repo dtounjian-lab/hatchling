@@ -762,15 +762,15 @@ export class BreachContest {
       case 'ring': [72, 79, 84].forEach((n, i) => A.pluck(t + i * 0.06, N(n), 0.2)); A.noiseHit(t, 0.5, 'bandpass', 500, 1900, 0.18, 1.2); for (let i = 0; i < 5; i++) A.bubble(t + i * 0.05, 0.12); break;
       case 'now': A.pluck(t, N(86), 0.13); break;
       case 'again': [71, 67].forEach((n, i) => A.pluck(t + i * 0.1, N(n), 0.18)); A.noiseHit(t, 0.35, 'bandpass', 900, 300, 0.14, 1.2); break;
-      case 'up': A.noiseHit(t, 0.75, 'bandpass', 700, 3000, 0.4, 0.9); A.noiseHit(t + 0.05, 1.7, 'highpass', 5200, 3600, 0.07); A.splash(clamp(v / 14, 0.4, 1)); break;
+      case 'up': A.noiseHit(t, 0.75, 'bandpass', 700, 2600, 0.36, 0.9); A.noiseHit(t + 0.05, 1.4, 'highpass', 4400, 3200, 0.03); A.splash(clamp(v / 14, 0.4, 1)); break;
       case 'flip': A.noiseHit(t, 0.2, 'bandpass', 500, 1700, 0.3, 2.2); A.pluck(t, N(67 + v * 4), 0.26); A.pluck(t + 0.05, N(74 + v * 4), 0.16); break;
-      case 'plip': A.tone(t, 'sine', 480, 1300, 0.08, 0.3); A.noiseHit(t, 0.35, 'highpass', 4200, 2600, 0.1); A.bubble(t + 0.12, 0.16); A.pluck(t + 0.12, N(88), 0.12); break;
+      case 'plip': A.tone(t, 'sine', 480, 1300, 0.08, 0.3); A.noiseHit(t, 0.35, 'bandpass', 3600, 2400, 0.12); A.bubble(t + 0.12, 0.16); A.pluck(t + 0.12, N(88), 0.12); break;
       case 'splash': A.splash(clamp(0.45 + v * 0.5, 0.4, 1)); break;
-      case 'slap': A.noiseHit(t, 0.1, 'bandpass', 2300, 700, 1.0, 0.5); A.tone(t, 'sine', 190, 48, 0.24, 0.6); A.splash(1); A.noiseHit(t + 0.12, 0.8, 'lowpass', 900, 160, 0.4); break;
+      case 'slap': A.noiseHit(t, 0.1, 'bandpass', 2000, 600, 0.6, 0.5); A.tone(t, 'sine', 190, 48, 0.24, 0.42); A.splash(0.8); A.noiseHit(t + 0.12, 0.8, 'lowpass', 900, 160, 0.4); break;
       case 'soak': A.noiseHit(t + 0.08, 0.7, 'bandpass', 1200, 260, 0.6, 0.6); for (let i = 0; i < 9; i++) A.bubble(t + 0.35 + i * 0.09, 0.11); break;
       case 'call': [76, 71].forEach((n, i) => A.pluck(t + i * 0.09, N(n), 0.22)); break;
       case 'vote': A.noiseHit(t, 0.05, 'bandpass', 1300, 800, 0.4, 3); A.pluck(t, N(55 + v * 2), 0.18); break;
-      case 'board': A.noiseHit(t, 0.06, 'bandpass', 900, 520, 0.7, 2.4); A.tone(t, 'triangle', 240, 150, 0.07, 0.3); A.pluck(t + 0.02, N(55 + [0, 0, 2, 4, 5, 7, 9, 11, 12, 14, 16][v]), 0.24); break;
+      case 'board': A.noiseHit(t, 0.06, 'bandpass', 900, 520, 0.55, 2.4); A.tone(t, 'triangle', 240, 150, 0.07, 0.3); A.pluck(t + 0.02, N(55 + [0, 0, 2, 4, 5, 7, 9, 11, 12, 14, 16][v]), 0.24); break;
       case 'total': [60, 64, 67].forEach((n) => A.pluck(t, N(n + (v >= 24 ? 5 : 0)), 0.18)); break;
       case 'cheer': for (let i = 0; i < 9; i++) { A.noiseHit(t + i * 0.14 + (i % 3) * 0.03, 0.11, 'lowpass', 760, 240, 0.42, 0.8); } for (let i = 0; i < 12; i++) A.noiseHit(t + 0.1 + i * 0.09, 0.022, 'bandpass', 2100, 1500, 0.24, 4); break;
       // (a pelican has next to no voice: a hoarse groan, three of them, and all that bill)
@@ -778,10 +778,10 @@ export class BreachContest {
       case 'laugh': for (let i = 0; i < 7; i++) { A.tone(t + i * 0.13, 'triangle', 330 - i * 14, 230 - i * 10, 0.09, 0.2); A.noiseHit(t + i * 0.13, 0.03, 'bandpass', 1900, 1300, 0.26, 4); } break;
       case 'snore': for (let i = 0; i < 2; i++) { A.noiseHit(t + i * 1.05, 0.7, 'bandpass', 170, 330, 0.5, 3); A.tone(t + i * 1.05 + 0.72, 'sine', 620, 380, 0.28, 0.07); } break;
       case 'mullet': A.tone(t, 'sine', 240, 940, 0.16, 0.34); A.splash(0.35); A.whistle(0.3, 0.6); break;
-      case 'smack': A.noiseHit(t, 0.07, 'bandpass', 2600, 900, 0.9, 0.8); A.tone(t, 'triangle', 520, 130, 0.2, 0.5); A.tone(t + 0.1, 'sine', 300, 720, 0.13, 0.25); break;
-      case 'bonk': A.tone(t, 'sine', 320, 120, 0.16, 0.6); A.noiseHit(t, 0.09, 'bandpass', 1500, 500, 0.7, 0.9); for (let i = 0; i < 7; i++) A.noiseHit(t + 0.16 + i * 0.075, 0.035, 'bandpass', 1300, 800, 0.32, 2); break;
+      case 'smack': A.noiseHit(t, 0.07, 'bandpass', 2200, 800, 0.55, 0.8); A.tone(t, 'triangle', 520, 130, 0.2, 0.34); A.tone(t + 0.1, 'sine', 300, 720, 0.13, 0.25); break;
+      case 'bonk': A.tone(t, 'sine', 320, 120, 0.16, 0.42); A.noiseHit(t, 0.09, 'bandpass', 1500, 500, 0.5, 0.9); for (let i = 0; i < 7; i++) A.noiseHit(t + 0.16 + i * 0.075, 0.035, 'bandpass', 1300, 800, 0.32, 2); break;
       case 'gulp': A.tone(t, 'sine', 340, 95, 0.2, 0.5); A.tone(t + 0.24, 'sine', 170, 300, 0.1, 0.25); break;
-      case 'snap': A.noiseHit(t, 0.03, 'highpass', 5200, 4200, 0.3); A.noiseHit(t + 0.07, 0.04, 'highpass', 3600, 3000, 0.26); break;
+      case 'snap': A.noiseHit(t, 0.03, 'bandpass', 3400, 2800, 0.45, 0.8); A.noiseHit(t + 0.07, 0.04, 'bandpass', 2500, 2100, 0.36, 0.8); break;
       default:
     }
   }

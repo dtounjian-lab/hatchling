@@ -445,7 +445,7 @@ export function createBeach(scene) {
         }
         im.count = k;
         im.castShadow = false; im.receiveShadow = true; im.userData.shadowDone = true;
-        im.frustumCulled = false;
+        im.frustumCulled = false; im.userData.inland = true; // (from the water, with her back to the shore, not drawn: sight.js)
         group.add(im);
       }
       grapes.visible = false; grass.visible = false;

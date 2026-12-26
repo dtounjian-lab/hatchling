@@ -173,7 +173,7 @@ export class ToothGame {
       this.known = [now[0], now[1]]; const mine = now[me] >= 0 ? this.items[now[me]] : null, old = had[me] >= 0 ? this.items[had[me]] : null, dv = (mine ? mine.inch : 0) - (old ? old.inch : 0);
       if (Q) { this.knock(Q, s === me ? 0.4 : 1); this.spin = s === me ? 0.25 : K.spin * 0.6; P.spinT = s === me ? 0.45 : K.spin; } G.rig.shake(s === me ? 0.16 : 0.3); if (Q) { _a.copy(P.pos).add(Q.pos).multiplyScalar(0.5); G.particles.bubbles.burst(_a, 22, 3, 1.1, 0.11, _c.set(0xffffff), 1.5); G.particles.glow.burst(_a, 14, 2.6, 0.8, 0.12, _gold, 0.4); }
       if (mine) this.got(mine, dv > 0.8 ? 'Hello. This one is yours now' : dv > 0 ? 'A better one' : dv > -0.5 ? 'A little worse' : 'Oh no. This is yours now', dv > 0 ? 'good' : 'bad'); else this.got(null, `${play.name(1 - me)} has yours. You have nothing`, 'bad');
-      if (A.ready) { A.flump(0.9); A.pop(0.7); const n = A.now + 0.16; (dv > 0 ? [64, 67, 72] : [60, 57, 51]).forEach((k, i) => A.pluck(n + i * 0.09, 440 * 2 ** ((k - 69) / 12), 0.26)); if (dv <= 0) A.squawk(0.5); }
+      if (A.ready) { A.flump(0.6); A.pop(0.55); const n = A.now + 0.16; (dv > 0 ? [64, 67, 72] : [60, 57, 51]).forEach((k, i) => A.pluck(n + i * 0.09, 440 * 2 ** ((k - 69) / 12), 0.26)); if (dv <= 0) A.squawk(0.3); }
     } else if (kind === 'knock') {
       this.letGo(false); const Q = play.other; if (Q) this.knock(Q, s === me ? 0.4 : 1); if (s !== me) { P.spinT = 0.5; this.spin = 0.4; } play.say(s === me ? 'Off that hole' : `${play.name(s)} pushed you off`, s === me ? 'good' : 'bad', 1200); G.rig.shake(0.2); if (A.ready) A.flump(0.8);
     } else if (kind === 'look') {
@@ -290,7 +290,7 @@ export class ToothGame {
   }
   showSound(k, v, at) {
     const A = this.game.audio, r = clamp(v / 3, 0.12, 1.6), E = this.end; if (k === 'land') { this.silt.puff(at.x, at.y, at.z, 3 + Math.round(r * 5), 0.25 + 0.35 * r); if (v > 3) this.game.rig.shake(0.3); }
-    if (!A.ready) return; if (k === 'turn') { A.tone(A.now, 'sine', 420, 760, 0.7, 0.07); if (E.list.length > 1 && v === E.list[1].inch) for (let i = 0; i < 9; i++) A.noiseHit(A.now + i * 0.115, 0.07, 'bandpass', 240, 180, 0.13 + i * 0.014, 1.2); } else if (k === 'none') { A.tone(A.now, 'triangle', 300, 170, 0.4, 0.22); } else { A.tone(A.now, 'triangle', 900 - 480 * Math.min(1, r), 300, 0.07, 0.3); A.thud(0.25 + r * 0.7); const big = !E.list[1] || v === E.list[1].inch; if (big) [60, 64, 67, 72].forEach((n, i) => A.pluck(A.now + 0.15 + i * 0.07, 440 * 2 ** ((n - 69) / 12), 0.25)); }
+    if (!A.ready) return; if (k === 'turn') { A.tone(A.now, 'sine', 420, 760, 0.7, 0.07); if (E.list.length > 1 && v === E.list[1].inch) for (let i = 0; i < 9; i++) A.noiseHit(A.now + i * 0.115, 0.07, 'bandpass', 240, 180, 0.13 + i * 0.014, 1.2); } else if (k === 'none') { A.tone(A.now, 'triangle', 300, 170, 0.4, 0.22); } else { A.tone(A.now, 'triangle', 900 - 480 * Math.min(1, r), 300, 0.07, 0.3); A.thud(0.2 + r * 0.45); const big = !E.list[1] || v === E.list[1].inch; if (big) [60, 64, 67, 72].forEach((n, i) => A.pluck(A.now + 0.15 + i * 0.07, 440 * 2 ** ((n - 69) / 12), 0.25)); }
   }
   card(res) {
     const { play, game: G } = this, F = G.treasures, side = res.win === 0 || res.win === 1 ? res.win : 0, c = res.c[side], find = c && F.def('tooth_' + KINDS[c[0]].id) ? 'tooth_' + KINDS[c[0]].id : c ? undefined : null, sz = (x) => (x ? `${inches(x[1])} in` : 'None'), b = this.best || [], best = (s) => (b[s] ? `${inches(b[s].v)} in` : 'None');

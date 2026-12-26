@@ -124,7 +124,7 @@ export class Manta {
     const G = this.game, o = G.coop && G.coop.partner; this.side = L.x < 0 ? -1 : 1; this.hang = 0.001; this.offT = 0; this.sway = 0; this.along = false;
     if (o && o.visible) { const l = this.local(o.pos, _v); if (Math.sign(l.x) === this.side && Math.abs(l.x - SLOT.x * this.side) < 2.4 && Math.abs(l.y - SLOT.y) < 2 && l.z > -6 && l.z < 2) this.side = -this.side; }
     if (!R.r && T < WAITS - 1) this.M.tell({ r: Math.round(T * 1000 + 700) }); // (the first one under it: off they go)
-    if (G.audio.ready) G.audio.noiseHit(G.audio.now, 2.4, 'lowpass', 240, 90, 0.16, 0.6);
+    if (G.audio.ready) G.audio.noiseHit(G.audio.now, 2.6, 'lowpass', 380, 130, 0.3, 0.6);
   }
   carry(dt, s, yawWas) {
     const G = this.game, P = G.player, A = this.at, o = G.coop && G.coop.partner;

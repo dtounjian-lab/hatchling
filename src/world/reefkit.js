@@ -11,6 +11,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { FANS, makeFans } from './reef-fans.js';
+import { simplifierReady } from '../core/simplify.js';
 
 export const M = 2.1; // world units per real meter for sea life (the adult turtle is about 2 units long)
 
@@ -24,6 +25,9 @@ export const REEF_U = {
   uGlow: { value: new THREE.Vector4(0, 1e4, 15, 0) },
   // how much of the color that the water swallowed is given back to what is near her (see REEF_TRUE)
   uTrue: { value: 1 },
+  // the two landmarks she steers by, the arch and the pinnacle in the open Gulf (x, z, how far around it): what lives on them
+  // keeps its color from much further off (set in reef-places.js)
+  uAfar: { value: [new THREE.Vector3(0, 1e5, 1), new THREE.Vector3(0, 1e5, 1)] },
 };
 
 // ---------------------------------------------------------------- shader pieces
@@ -176,7 +180,7 @@ const VERT_NORMAL_FIX = /* glsl */ `
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vTint; varying float vLayer; varying float vCut; varying float vSat;
-uniform vec4 uGlow; uniform float uTrue;
+uniform vec4 uGlow; uniform float uTrue; uniform vec3 uAfar[2];
 // living color that gives back its own light: every colony breathes a little, each in its own time
 vec3 reefGlow(vec3 c, vec3 p){
   if (uGlow.w < 0.003) return vec3(0.0);
@@ -205,9 +209,12 @@ void reefLens(float reach){
 // is near her gets its reds back, less and less with distance, and the haze keeps what is far.
 const REEF_TRUE = /* glsl */ `
   {
-    float tD = distance(cameraPosition, vWPos), pale = max(diffuseColor.r, diffuseColor.g);
+    float tD = distance(cameraPosition, vWPos), aF = max(0.7 - 0.7 * smoothstep(uAfar[0].z, uAfar[0].z + 5.0, distance(vWPos.xz, uAfar[0].xy)), 1.0 - smoothstep(uAfar[1].z, uAfar[1].z + 5.0, distance(vWPos.xz, uAfar[1].xy))), pale = max(diffuseColor.r, diffuseColor.g);
+    #ifdef REEF_ROCK
+      aF *= 0.4; // (the blots on bare rock hold back: from far off it is the big sponges and the fans that make the shape)
+    #endif
     // (a cream one is bright enough by itself: it burned out close up)
-    totalEmissiveRadiance += diffuseColor.rgb * (1.0 - 0.7 * smoothstep(0.55, 1.2, min(pale, diffuseColor.g + 0.35))) * vec3(0.52, 0.18, 0.15) * exp(min(tD, 16.0) * uFogExt.rgb * 0.75) * uTrue * (1.0 - smoothstep(9.0, 34.0, tD)) * (0.62 + 0.38 * normalize(vWNrm).y);
+    totalEmissiveRadiance += diffuseColor.rgb * (1.0 - 0.7 * smoothstep(0.55, 1.2, min(pale, diffuseColor.g + 0.35))) * vec3(0.52, 0.18, 0.15) * exp(min(tD, 16.0 + 24.0 * aF) * uFogExt.rgb * 0.75) * uTrue * (1.0 - smoothstep(9.0 + 31.0 * aF, 34.0 + 61.0 * aF, tD)) * (0.62 + 0.38 * normalize(vWNrm).y);
   }`;
 
 // Cutouts (sea fan lattice, plume feathers, blades) thin out and sparkle under a plain alpha test once
@@ -1047,6 +1054,7 @@ export async function loadReefKit(tier, renderer) {
     Assets.meshes('reef_plants'), Assets.meshes('reef_animals'),
     Assets.pbrArray(['rock_reef', 'rock_coast'], low ? 512 : 1024, tier.aniso ?? 8),
     Promise.all(ROCKS.map(scanGeometry)), Promise.all(CORALS.map(scanGeometry)),
+    simplifierReady, // (the shells between the reefs are made from the kit's own: reef-floor.js)
   ]);
   const kit = { geo: {}, mat: {}, top: {}, size: {}, card: {}, sway: {} };
   const softSrc = plants.sea_fan_purple.material, greenSrc = plants.seagrass_turtle_a.material, animalSrc = animals.lobster_spiny.material;

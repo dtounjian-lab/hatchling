@@ -6,50 +6,69 @@
 // other thing in the sea moved when it came.
 import * as THREE from 'three';
 import { mulberry32, lerp, smoothstep } from '../core/util.js';
-import { M, clusterLOD } from './reefkit.js';
+import { M } from './reefkit.js';
+import { simplified } from '../core/simplify.js';
 import * as L from './reef-places.js';
+import { FRY } from './reef-fry.js';
 
-// a stretch of drift: open valves, a worn whelk, a sand dollar, sticks of dead coral. About three hundred triangles for two meters.
-function litterGeometry(kit) {
+// a stretch of drift: open valves, a worn whelk, a sand dollar, sticks of dead coral, twice: the shape she has right beside her (fine:
+// rounded, with ribs and tapered ends, for the few within a few lengths of the lens) and the plain one of about three hundred triangles
+// beyond. Every piece lies in the same spot in both, so that one can take over from the other.
+function litterGeometry(kit, fine) {
   const r = mulberry32(411), P = [], N = [], U = [], I = [];
-  // the palest and the darkest spot that a shell has in the picture the animals share: what is only one color is painted from there
+  // from the palest to the darkest spot that a shell has in the picture the animals share: what is only one color is painted from there
   let px = null; const Z = 256;
   try { const c = document.createElement('canvas'); c.width = c.height = Z; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(kit.mat.animals.map.image, 0, 0, Z, Z); px = x.getImageData(0, 0, Z, Z).data; } catch (e) { /* a picture that cannot be read: any spot will do */ }
-  const spotOf = (g, sign) => {
-    const uv = g.attributes.uv; let k = 0, b = -1e9;
-    for (let i = 0; px && i < uv.count; i++) { const o = (Math.min(Z - 1, Math.floor((((uv.getY(i) % 1) + 1) % 1) * Z)) * Z + Math.min(Z - 1, Math.floor((((uv.getX(i) % 1) + 1) % 1) * Z))) * 4, l = sign * (px[o] + px[o + 1] + px[o + 2]); if (l > b) { b = l; k = i; } }
+  const spotOf = (g, share) => { // (share: 0 the palest, 1 the darkest)
+    const uv = g.attributes.uv, l = [];
+    for (let i = 0; px && i < uv.count; i++) { const o = (Math.min(Z - 1, Math.floor((((uv.getY(i) % 1) + 1) % 1) * Z)) * Z + Math.min(Z - 1, Math.floor((((uv.getX(i) % 1) + 1) % 1) * Z))) * 4; l.push([px[o] + px[o + 1] + px[o + 2], i]); }
+    l.sort((a, b) => b[0] - a[0]); const k = l.length ? l[Math.floor(share * (l.length - 1))][1] : 0;
     return [uv.getX(k), uv.getY(k)];
   };
-  const shell = spotOf(kit.geo.scallop_bay, 1), chalk = spotOf(kit.geo.conch_queen, 1), old = spotOf(kit.geo.scallop_bay, -1);
-  const add = (pos, nor, uv, ix) => { const o = P.length / 3; for (const v of pos) P.push(v); for (const v of nor) N.push(v); for (const v of uv) U.push(v); for (const i of ix) I.push(i + o); };
+  const shell = spotOf(kit.geo.scallop_bay, 0), chalk = spotOf(kit.geo.conch_queen, 0), band = spotOf(kit.geo.scallop_bay, 0.25), dark = spotOf(kit.geo.conch_queen, 0.45);
   // (stretched out along x: a drift is a line, not a heap)
   const spot = () => { const a = r() * 6.283, d = Math.sqrt(r()); return [Math.cos(a) * d * 0.62, Math.sin(a) * d * 0.24]; };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
   const place = (g, x, y, z, rx, ry, rz, k, uv) => {
     m.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), s.set(k, k, k)); nm.getNormalMatrix(m);
-    const a = g.attributes, pos = [], nor = [], u = [];
-    for (let i = 0; i < a.position.count; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); u.push(uv ? uv[0] : a.uv.getX(i), uv ? uv[1] : a.uv.getY(i)); }
-    add(pos, nor, u, g.index ? Array.from(g.index.array) : pos.map((_, i) => i).slice(0, a.position.count));
+    const a = g.attributes, at = new Map(); // (only the points that are used)
+    for (const i of g.index.array) {
+      let o = at.get(i);
+      if (o === undefined) { at.set(i, (o = P.length / 3)); v.fromBufferAttribute(a.position, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); U.push(uv ? uv[0] : a.uv.getX(i), uv ? uv[1] : a.uv.getY(i)); }
+      I.push(o);
+    }
   };
-  // one valve: a ribbed fan with a little depth
-  const valve = (() => {
-    const R = 7, pos = [0, 0.004, -0.5], uv = [], ix = [];
-    for (const [k, h] of [[0.55, 0.2], [1, 0.0]]) for (let i = 0; i < R; i++) { const a = lerp(-1.25, 1.25, i / (R - 1)), l = k * (1 - 0.1 * a * a) * (i % 2 ? 1.05 : 0.97); pos.push(Math.sin(a) * l * 0.62, h * (1 - 0.22 * a * a), -0.5 + Math.cos(a) * l); }
-    for (let i = 0; i < R - 1; i++) ix.push(0, 1 + i, 2 + i, 1 + i, 1 + R + i, 2 + R + i, 1 + i, 2 + R + i, 2 + i);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
-  })();
-  for (let i = 0; i < 8; i++) { const [x, z] = spot(), k = lerp(0.035, 0.085, r() * r()); place(valve, x, 0.003, z, (r() - 0.5) * 0.5, r() * 6.283, (r() - 0.5) * 0.4, k, shell); }
+  const mesh = (pos, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
+  // one valve, hinge at the back: a scallop's fan with its ribs, or the smooth oval of a clam. In two parts, so that the lines of its
+  // growth can have a color of their own
+  const valve = (ribs) => {
+    const R = fine ? 17 : 7, rows = fine ? [0.2, 0.45, 0.6, 0.86, 1] : [0.55, 1], pos = [0, 0.03, -0.5], ix = [], lines = [], wide = ribs ? 1.25 : 1.5;
+    for (const k of rows) for (let i = 0; i < R; i++) {
+      const t = i / (R - 1) * 2 - 1, a = t * wide, rib = ribs ? (i % 2 ? -1 : 1) : 0, l = k * (ribs ? 1 - 0.16 * t * t + 0.02 * rib * k : 1 - 0.3 * t * t), arch = (1 - k * k) * 0.3 + 0.02;
+      pos.push(Math.sin(a) * l * (ribs ? 0.62 : 0.74), arch * (1 - 0.3 * t * t) + (fine ? 0.022 * rib * (0.3 + 0.7 * k) : 0), -0.5 + (ribs ? 1 : 0.86) * Math.cos(a) * l);
+    }
+    for (let i = 0; i < R - 1; i++) { ix.push(0, 1 + i, 2 + i); for (let j = 0; j < rows.length - 1; j++) { const o = 1 + j * R + i; (fine && j % 2 ? lines : ix).push(o, o + R, o + R + 1, o, o + R + 1, o + 1); } }
+    const g = mesh(pos, [...ix, ...lines]), h = g.clone(); g.setIndex(ix); h.setIndex(lines); return [g, h];
+  };
+  const fan = valve(true), clam = valve(false);
+  for (let i = 0; i < 8; i++) { const [x, z] = spot(), k = lerp(0.035, 0.085, r() * r()), rx = (r() - 0.5) * 0.34, ry = r() * 6.283, rz = (r() - 0.5) * 0.3; (i % 3 === 2 ? clam : fan).forEach((g, n) => { if (g.index.count) place(g, x, 0.001, z, rx, ry, rz, k, n && i % 4 !== 3 ? band : i % 4 === 3 ? chalk : shell); }); }
   // a sand dollar and a half
-  const disc = new THREE.SphereGeometry(0.5, 11, 3, 0, 6.2832, 0, Math.PI / 2); disc.scale(1, 0.2, 1);
+  const disc = new THREE.SphereGeometry(0.5, fine ? 20 : 9, fine ? 4 : 2, 0, 6.2832, 0, Math.PI / 2); disc.scale(1, 0.2, 1);
   for (const [k, sink] of [[0.085, 0], [0.07, 0.35]]) { const [x, z] = spot(); place(disc, x, 0.001 - sink * 0.03, z, sink * 0.6, r() * 6.283, 0.05, k, chalk); }
-  // one worn whelk
-  if (kit.geo.whelk_lightning) { const g = clusterLOD(kit.geo.whelk_lightning, 5, true), [x, z] = spot(); place(g, x, -0.004, z, 0, r() * 6.283, 0, 0.62); }
-  // finger coral, broken off long ago
-  const stick = new THREE.CylinderGeometry(0.5, 0.36, 1, 5, 2, true); { const a = stick.attributes.position; for (let i = 0; i < a.count; i++) if (Math.abs(a.getY(i)) < 0.1) a.setX(i, a.getX(i) + 0.55); stick.computeVertexNormals(); }
-  for (let i = 0; i < 6; i++) { const [x, z] = spot(), L = lerp(0.03, 0.09, r()); const g = stick.clone(); g.scale(0.014, L, 0.014); place(g, x, 0.004, z, Math.PI / 2 + (r() - 0.5) * 0.25, r() * 6.283, 0, 1, chalk); }
+  // one whelk in its stripes
+  if (kit.geo.whelk_lightning) { const w = kit.geo.whelk_lightning, g = simplified(w, (fine ? 620 : 96) / (w.index.count / 3), fine ? 0.02 : 0.2), [x, z] = spot(); place(g, x, -0.004, z, 0, r() * 6.283, 0, 0.42); }
+  // finger coral, broken off long ago: a little bent, thicker at the knuckles, worn round at both ends
+  const stick = (() => {
+    const R = fine ? 6 : 4, rows = fine ? [[-0.5, 0.45], [-0.46, 0.88], [-0.26, 1.05], [-0.04, 0.86], [0.2, 1.06], [0.46, 0.66], [0.5, 0.35]] : [[-0.5, 0.8], [0, 1], [0.5, 0.6]], pos = [], ix = [];
+    for (const [y, w] of rows) for (let i = 0; i < R; i++) { const a = i / R * 6.2832; pos.push(Math.cos(a) * 0.5 * w + 0.6 * (1 - 4 * y * y), y, Math.sin(a) * 0.5 * w); }
+    for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < R; i++) { const a = j * R + i, b = j * R + (i + 1) % R; ix.push(a, a + R, b, b, a + R, b + R); }
+    if (fine) for (const [o, d] of [[0, 1], [(rows.length - 1) * R, -1]]) for (let i = 1; i < R - 1; i++) ix.push(o, o + (d > 0 ? i : i + 1), o + (d > 0 ? i + 1 : i));
+    return mesh(pos, ix);
+  })();
+  for (let i = 0; i < 6; i++) { const [x, z] = spot(), L = lerp(0.035, 0.1, r()), g = stick.clone(), w = 0.0075 + 0.004 * (i % 3) / 2; g.scale(w, L, w); g.computeVertexNormals(); place(g, x, 0.004, z, Math.PI / 2 + (r() - 0.5) * 0.25, r() * 6.283, 0, 1, chalk); }
   // and grit
-  const chip = new THREE.OctahedronGeometry(0.5, 0); chip.scale(1, 0.4, 0.7);
-  for (let i = 0; i < 9; i++) { const [x, z] = spot(); place(chip, x * 1.15, 0.002, z * 1.3, r(), r() * 6.283, r() * 0.5, lerp(0.012, 0.03, r()), i % 3 ? shell : old); }
+  const chip = (() => { const g = fine ? new THREE.IcosahedronGeometry(0.5, 0) : new THREE.OctahedronGeometry(0.5, 0), a = g.attributes.position, on = new Map(), pos = [], ix = []; for (let i = 0; i < a.count; i++) { const k = [a.getX(i), a.getY(i), a.getZ(i)].map((c) => c.toFixed(3)).join(); if (!on.has(k)) { on.set(k, pos.length / 3); pos.push(a.getX(i), a.getY(i) * 0.4, a.getZ(i) * 0.7); } ix.push(on.get(k)); } return mesh(pos, ix); })();
+  for (let i = 0; i < 9; i++) { const [x, z] = spot(), a = r(), b = r() * 6.283, c = r() * 0.5, k = lerp(0.012, 0.03, r()); if (fine || i % 2 === 0) place(chip, x * 1.15, 0.002, z * 1.3, a, b, c, k, i % 3 ? shell : dark); }
   return finish(P, N, U, I, null, 0.12);
 }
 
@@ -74,16 +93,20 @@ function finish(P, N, U, I, W, h, down = 0) {
   return g;
 }
 
-const SHELL = [[1.3, 1.2, 1.05], [1.35, 1.05, 0.85], [1.15, 1.1, 1.1]], EEL = [[1.1, 1.0, 0.72], [0.95, 0.9, 0.7], [1.2, 1.05, 0.8]], DUST = [[0.95, 0.86, 0.7], [0.8, 0.76, 0.66]];
+const SHELL = [[1.3, 1.2, 1.05], [1.35, 1.05, 0.85], [1.15, 1.1, 1.1]], EEL = [[1.1, 1.0, 0.72], [0.95, 0.9, 0.7], [1.2, 1.05, 0.8]], DUST = [[0.95, 0.86, 0.7], [0.8, 0.76, 0.66]], STAR = [[1.4, 0.62, 0.3], [1.35, 0.85, 0.35]];
 // wayX, busy, spotAt, riverAt: where she goes, and what has to stay as it is (reef-places.js)
 export function placeFloor(K) {
   const { S, put, surf, rockY, seed, kit, rangeK, frac, animal, green, rubble, stream, PAL, meadowAt } = K, low = frac < 0.5;
   const r = mulberry32(seed * 31 + 907);
-  stream('litter', litterGeometry(kit), kit.mat.animals, { range: 24 * rangeK });
+  // (which of the two shapes of a drift she sees: they share a few steps, so that the plain one is gone while the fine one still covers it)
+  const NEAR = low ? 4 : 5;
+  stream('litterFine', litterGeometry(kit, true), kit.mat.animals, { range: NEAR, mode: 'hi' });
+  stream('litter', litterGeometry(kit, false), kit.mat.animals, { range: 24 * rangeK, from: NEAR - 1.5 });
   stream('eel', eelGeometry(kit), kit.mat.soft, { range: 28 * rangeK });
-  const open = (x, z, g) => { const y = surf(x, z); if (y > -1.0) return false; for (const [a, b] of [[0, 0], [g, 0], [-g, 0], [0, g], [0, -g]]) if (rockY(x + a, z + b) > y + 0.04) return false; return true; };
+  let top = -1.0; // (how near under the surface it may lie)
+  const open = (x, z, g) => { const y = surf(x, z); if (y > top) return false; for (const [a, b] of [[0, 0], [g, 0], [-g, 0], [0, g], [0, -g]]) if (rockY(x + a, z + b) > y + 0.04) return false; return true; };
   const tint = (l) => { const t = l[Math.floor(r() * l.length)], k = 0.85 + 0.3 * r(); return [t[0] * k, t[1] * k, t[2] * k]; };
-  const litter = (x, z, yaw, s) => { const u = r(), t = tint(SHELL); if (u < Math.max(frac, 0.5)) put(S.litter, x, surf(x, z) + 0.004, z, yaw, s * M, s * M, s * M, t, 24 * rangeK); };
+  const litter = (x, z, yaw, s, lit = 1) => { const u = r(), t = tint(SHELL).map((v) => v * lit); if (u < Math.max(frac, 0.5)) { put(S.litterFine, x, surf(x, z) + 0.004, z, yaw, s * M, s * M, s * M, t, NEAR); put(S.litter, x, surf(x, z) + 0.004, z, yaw, s * M, s * M, s * M, t, 24 * rangeK); } };
   // what goes with it, all lying the way the drift lies
   const kinds = {
     shells(x, z, a, c, s) {
@@ -128,5 +151,19 @@ export function placeFloor(K) {
     was = kind; made.push([kind, +x.toFixed(1), +z.toFixed(1)]);
     kinds[kind](x, z, a, c, s);
   }
+  // Her first strokes, from the wash to the first grass: here the sand was bare. What the sea brings in lies close by her way, most of
+  // it in the two hollows on either side of the bar: drifts of small shells, sprigs of torn weed as the swell left them, a star now and
+  // then, and over it clouds of small fish. (After the rest, so that nothing else moved)
+  top = -0.12;
+  const lie = new THREE.Vector3(), weed = (x, z) => { const a = r() * 6.283; if (!open(x, z, 0.1)) return; lie.set(Math.cos(a), 0.42, Math.sin(a)).normalize(); green(r, r() < 0.6 ? 'algae_sand' : 'seagrass_manatee', x, surf(x, z) + 0.02, z, lerp(0.3, 0.55, r()) * M, r() < 0.5 ? PAL.algaRed : PAL.grass, 22 + 4 * r(), lie); };
+  const drift = (x, z, a, few = 0) => { const n = Math.max(1, 2 + Math.floor(r() * 2.2) - few); for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.15 + (r() - 0.5) * 0.5, v = (r() - 0.5) * 0.7, px = x + Math.cos(a) * u - Math.sin(a) * v, pz = z + Math.sin(a) * u + Math.cos(a) * v; if (open(px, pz, 0.3)) litter(px, pz, -a + (r() - 0.5) * 0.7, lerp(0.5, 0.85, r()), 0.82); } };
+  for (let z = -3.6, i = 0; z > -39; z -= 1.9 + r(), i++) {
+    const side = i & 1 ? 1 : -1, crest = Math.exp(-(((z + 29) / 3) ** 2)), x = lerp(0.3, channelX(z), smoothstep(-24, -34, z)) + side * (0.75 + 0.9 * r());
+    drift(x, z, (r() - 0.5) * 0.7, crest > 0.5 ? 1 : 0);
+    if (r() < 0.6 - 0.4 * crest) drift(-x - side * (1 + 2.4 * r()), z - 1 + r(), (r() - 0.5) * 0.7);
+    for (let k = 0; k < 2; k++) weed(x - side * (1.4 + 3 * r()), z + (r() - 0.5) * 2.4);
+    if (z < -8 && i % 3 === 0) { const X = -side * (0.8 + 1.2 * r()), Z = z - 0.8; if (open(X, Z, 0.3)) animal(r, 'sea_star_cushion', X, surf(X, Z) - 0.01, Z, r() * 6.283, lerp(0.42, 0.62, r()) * M, STAR); }
+  }
+  for (const [x, z, s, k] of [[2.1, -17.5, 0.34, 'sergeant'], [-2.4, -21, 0.42, 'chromis'], [2.9, -24.5, 0.46, 'sergeant'], [-1.9, -27.5, 0.38, 'bluehead'], [2.2, -32, 0.44, 'chromis'], [-3.0, -35, 0.55, 'sergeant'], [2.7, -38, 0.6, 'chromis']]) put(S.fry, x, surf(x, z) - 0.02, z, r() * 6.283, s, s, s, FRY[k], (30 + 6 * r()) * rangeK);
   return made;
 }

@@ -539,7 +539,7 @@ export class Food {
       it.size = rand(0.28, 0.45) * Z.sizeK * (it.type === 'jelly' ? 1.4 : 1) * (it.type === 'seagrass' ? 1.5 : 1);
       it.onFloor = cfg.place === 'floor' && y === g;
       it.float = zoneId === 'kelp' && y > -4.5 && it.type === 'algae';
-      it.alive = true; it.respawn = 0;
+      it.alive = true; it.respawn = 0; it.way = 0;
     };
     const far = (it) => !it.alive || it.pos.distanceToSquared(pp) > 130 * 130;
     let need = want - near;
@@ -547,6 +547,19 @@ export class Food {
       if (need <= 0) break;
       if (types.includes(it.type) && far(it) && !(zoneId === 'open' && it.type === 'conch')) { place(it); need--; } // (a conch does not swim: none in the blue)
     }
+  }
+
+  // A few meals on a line she may follow (Growing Up, through the arch): of those that nobody is near, so that none is seen to jump.
+  // at: [x, y in the water, z, the sand there]. Each gets a place on the line (it.way), for whoever points her to them
+  layWay(at, types, from) {
+    const free = this.items.filter((it) => types.includes(it.type) && it.pos.distanceToSquared(from) > 70 * 70).sort((a, b) => b.pos.distanceToSquared(from) - a.pos.distanceToSquared(from));
+    at.forEach(([x, y, z, sand], i) => {
+      const it = free[i]; if (!it) return;
+      const cfg = this.types[it.type]; it.onFloor = cfg.place === 'floor'; it.float = false;
+      it.home.set(x, it.onFloor ? sand : y, z); it.pos.copy(it.home); it.zone = 'reef';
+      it.size = 0.4 * (it.type === 'jelly' ? 1.4 : 1) * (it.type === 'seagrass' ? 1.5 : 1);
+      it.alive = true; it.respawn = 0; it.way = i + 1;
+    });
   }
 
   nearestOfTypes(pos, types, maxD = 60, shoreward = 1e9, seaward = -1e9) {

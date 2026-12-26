@@ -8,7 +8,7 @@
 //   wall    a pinnacle in the open Gulf, its side toward the gathering grown over with sponges
 import * as THREE from 'three';
 import { mulberry32, fbm2, noise2, smoothstep, lerp } from '../core/util.js';
-import { M } from './reefkit.js';
+import { M, REEF_U } from './reefkit.js';
 import { FRY } from './reef-fry.js';
 import { HIDE } from '../play/tune.js'; // (only numbers: where a game needs clear sand)
 import { MAIN } from '../play/race-course.js'; // (and where the river of the race runs)
@@ -84,17 +84,22 @@ function wallR(a, k, seed) {
   // the crown rounds off
   return r * Math.sqrt(1 - Math.pow(smoothstep(0.86, 1.02, k), 2) * 0.86);
 }
+// Its crown is no table: a horn of old reef stands up on the side she comes from, a lower one opposite, a saddle between them, so
+// that from far off it is a shape against the light. How high the side stands at k, and which k is at a height
+const HORNS = [[2.72, 0.62, 7.0], [5.95, 0.66, 3.6], [4.35, 0.7, -2.4]];
+const wallY = (a, k) => { let h = 0; for (const [at, w, up] of HORNS) { const d = Math.atan2(Math.sin(a - at), Math.cos(a - at)); h += up * Math.exp(-((d / w) ** 2)); } return lerp(WALL.y0, WALL.y1, k) + h * smoothstep(0.88, 1, k); };
+const wallK = (a, y) => { let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (wallY(a, m) < y) lo = m; else hi = m; } return (lo + hi) / 2; };
 function wallGeo(seed) {
   const N = WALL.seg, R = WALL.rings, pos = [], rk = [], idx = [];
   for (let j = 0; j <= R; j++) {
-    const k = Math.pow(j / R, 0.82), y = lerp(WALL.y0, WALL.y1, k);
+    const k = Math.pow(j / R, 0.82);
     for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2, r = wallR(a, k, seed), above = wallR(a, Math.min(1, k + 0.035), seed);
+      const a = (i / N) * Math.PI * 2, y = wallY(a, k), r = wallR(a, k, seed), above = wallR(a, Math.min(1, k + 0.035), seed);
       pos.push(Math.cos(a) * r, y + (j === R ? 0.9 * fbm2(Math.cos(a) * 2, Math.sin(a) * 2, 2) : 0), Math.sin(a) * r);
       rk.push(1 - 0.4 * smoothstep(0.1, 1.6, above - r), 0); // (dark under a lip)
     }
   }
-  pos.push(0, WALL.y1 + 0.7, 0); rk.push(1, 0.25);
+  pos.push(0, WALL.y1 + 0.2, 0); rk.push(1, 0.25);
   const top = pos.length / 3 - 1;
   for (let j = 0; j < R; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + ((i + 1) % N), c = a + N, d = b + N; idx.push(a, c, b, b, c, d); }
   for (let i = 0; i < N; i++) idx.push(R * N + i, top, R * N + ((i + 1) % N));
@@ -153,6 +158,7 @@ export function placeRocks(K) {
     }
     reef.places.window = { x: P.x, y: y + 3.0, z: P.z, floor: y + 0.35, top: y + A.H * sy, half: A.a * sx, r: P.r };
     f.arch = { x: P.x, y, z: P.z, sx, sy, sz, point: A.point };
+    REEF_U.uAfar.value[0].set(P.x, P.z, 11);
     for (const [x, z, L, H] of [[-8.5, 8.5, 7, 1.2], [8.2, 8.5, 6.5, 1.0], [-6.6, -8, 6, 1.1], [7.4, -9, 7, 1.1]]) { const yaw = r() * 3.1, hx = Math.cos(yaw), hz = Math.sin(yaw); slabAt(f, 1, P.x + x, P.z + z, hx, hz, hz, -hx, L, L * 0.74, H, tint(r, 3), 'reef', 1.9); }
     for (const [x, z, s] of [[-8.6, 3.6, 2.8], [9.2, -4.6, 3.2]]) boulder(f, r, P.x + x, P.z + z, s, tint(r, 3), 'reef', { any: true, squash: 0.85, sink: 0.3 });
   }
@@ -207,10 +213,12 @@ export function placeRocks(K) {
     f.r = 14; f.seed = s7;
     reef.places.wall = { x: P.x, y: -30, z: P.z, r: P.r, crown: WALL.y1,
       // a point on its side, by direction and height, and the way out from there: [x, y, z, nx, nz]
-      face: (a, y) => { const R = wallR(a, (y - WALL.y0) / (WALL.y1 - WALL.y0), s7); return [P.x + Math.cos(a) * R, y, P.z + Math.sin(a) * R, Math.cos(a), Math.sin(a)]; } };
+      face: (a, y) => { const R = wallR(a, wallK(a, y), s7); return [P.x + Math.cos(a) * R, y, P.z + Math.sin(a) * R, Math.cos(a), Math.sin(a)]; } };
     // (one fat ball every few meters down to where nobody goes)
     for (let y = -26.5; y > -92; y -= 7) solid(P.x, y, P.z, lerp(12.4, 9.4, smoothstep(-60, -22, y)), 'wall');
     solid(P.x, WALL.y1 - 5.6, P.z, 7.2, 'wall');
+    for (const [a, , up] of HORNS) if (up > 0) { const k = 0.97, R = wallR(a, k, s7) - 2.4; solid(P.x + Math.cos(a) * R, wallY(a, 1) - 3.0, P.z + Math.sin(a) * R, 2.7, 'wall'); }
+    REEF_U.uAfar.value[1].set(P.x, P.z, 17);
     // the reef's cells count themselves as lying on the seabed: here they hang on the wall
     K.grid.lift(P.x - 16, P.z - 16, P.x + 16, P.z + 16, -35);
   }
@@ -230,7 +238,7 @@ export function placeLife(K, F) {
     const u = r(), yaw = o.yaw ?? r() * 6.283, t = o.tint || pick(r, o.pal || LIVE[kind]), k = bright * (o.k ?? 1) * (0.84 + 0.3 * r()), tall = 0.9 + 0.22 * r(), jit = 0.86 + 0.14 * r();
     if (!o.first && u >= (o.keep ? Math.max(frac, 0.72) : frac)) return false; // (first: what a small rock is there for stays on every computer)
     const co = kind.startsWith('coral_'), sc = co ? (s * M) / Math.max(kit.size[kind].x, kit.size[kind].z, kit.size[kind].y * 0.8) : s * M, tint = [Math.min(3.9, t[0] * k), Math.min(3.9, t[1] * k), Math.min(3.9, t[2] * k)];
-    const fade = (co ? 80 : FADE[kind]) * rangeK * jit, dy = co ? kit.size[kind].y * sc * SINK[kind] : 0.03 * sc;
+    const fade = (o.fade || (co ? 80 : FADE[kind])) * rangeK * jit, dy = co ? kit.size[kind].y * sc * SINK[kind] : 0.03 * sc;
     const px = x - nrm.x * dy, py = y - nrm.y * dy, pz = z - nrm.z * dy;
     if (kit.card[kind]) putTwin(kind, px, py, pz, yaw, sc, sc * (co ? 1 : tall), sc, tint, fade, nrm, co ? 0 : t[3], o.hero ? 0 : 1);
     else put(S[kind], px, py, pz, yaw, sc, sc * tall, sc, [tint[0], tint[1] + 4 * (co ? 0 : t[3]), tint[2]], fade, 0, 0, nrm);
@@ -378,7 +386,7 @@ export function placeLife(K, F) {
   if (F.wall) {
     bright = 2.5;
     const f = F.wall, r = mulberry32(seed * 29 + 71), P = PLACES.wall, e = 0.02;
-    const at = (a, k, out) => { const R = wallR(a, k, f.seed); return out.set(Math.cos(a) * R, lerp(WALL.y0, WALL.y1, k), Math.sin(a) * R); }, p = new THREE.Vector3(), pa = new THREE.Vector3(), pk = new THREE.Vector3();
+    const at = (a, k, out) => { const R = wallR(a, k, f.seed); return out.set(Math.cos(a) * R, wallY(a, k), Math.sin(a) * R); }, p = new THREE.Vector3(), pa = new THREE.Vector3(), pk = new THREE.Vector3();
     for (let i = 0; i < 520; i++) {
       // most of it on the side she sees, and near the top, where there is light
       const a = Math.PI * 0.86 + (r() + r() - 1) * 2.4, k = 1 - Math.pow(r(), 1.5) * 0.62, pickK = r();
@@ -388,9 +396,9 @@ export function placeLife(K, F) {
         ? pick(r, ['sea_fan_purple', 'sea_plume', 'sponge_barrel', 'sea_whip_a', 'coral_star', 'sponge_tube_yellow'])
         : bands > 0.12 ? pick(r, ['sponge_tube_yellow', 'sponge_tube_yellow', 'sponge_barrel', 'sponge_encrusting_orange']) : bands > -0.12 ? pick(r, ['sponge_rope_red', 'sponge_rope_red', 'sponge_vase_azure', 'sea_whip_a']) : pick(r, ['sea_fan_purple', 'sponge_vase_azure', 'sponge_encrusting_orange', 'sea_plume', 'sponge_encrusting_orange']);
       // (tubes and barrels turn up toward the light, ropes hang out and down)
-      up.copy(n).lerp(UP, kind === 'sponge_encrusting_orange' ? 0 : kind === 'sponge_rope_red' ? -0.25 : kind === 'sponge_barrel' ? 0.62 : 0.42).normalize();
+      up.copy(n).lerp(UP, kind === 'sponge_encrusting_orange' ? 0 : kind === 'sponge_rope_red' ? -0.25 : kind === 'sponge_barrel' ? 0.86 : 0.42).normalize();
       const s = kind === 'sponge_barrel' ? lerp(1.2, 2.6, pickK) : kind === 'sponge_encrusting_orange' ? lerp(2.4, 5.5, pickK * pickK) : /fan|plume/.test(kind) ? lerp(2.2, 4.6, pickK) : lerp(1.8, 3.8, pickK);
-      grow(r, kind, P.x + p.x, p.y, P.z + p.z, up, s, { yaw: kind === 'sea_fan_purple' ? Math.atan2(Math.cos(a), Math.sin(a)) + (r() - 0.5) : undefined, k: 1.12 });
+      grow(r, kind, P.x + p.x, p.y, P.z + p.z, up, s, { yaw: kind === 'sea_fan_purple' ? Math.atan2(Math.cos(a), Math.sin(a)) + (r() - 0.5) : undefined, k: 1.12, fade: 104 });
     }
     // clouds of small ones along its shoulder and before the face she sees
     for (let i = 0; i < 12; i++) { const a = Math.PI * 0.86 + (r() + r() - 1) * 1.9, k = i % 3 ? 0.97 : 0.8 - 0.3 * r(), s = 1.8 + 0.8 * r(); at(a, k, p); put(S.fry, P.x + p.x * (k > 0.9 ? 0.9 : 1.04), p.y - 0.2, P.z + p.z * (k > 0.9 ? 0.9 : 1.04), r() * 6.283, s, s, s, SHOALS[i % SHOALS.length], 42 * rangeK); }
