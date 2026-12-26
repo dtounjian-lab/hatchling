@@ -148,6 +148,9 @@ class Game {
     if (why) { this.ui.fatal(why); return; }
     const canvas = document.getElementById('gl');
     const R = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance' }));
+    // (three.js asks the driver for the error log of every shader and waits for it: 300 answers, more than a second of the dark before the egg
+    // on a weak laptop. That is for whoever works on the game: `?check` asks for it in a finished build)
+    R.debug.checkShaderErrors = import.meta.env.DEV || /[?&]check\b/.test(location.search);
     R.setPixelRatio(this.pixelRatio);
     R.setSize(window.innerWidth, window.innerHeight);
     R.outputColorSpace = THREE.SRGBColorSpace;

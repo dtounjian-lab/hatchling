@@ -29,8 +29,12 @@ const PRETEND = (chip, link) => {
     P.getProgramParameter = function (p, k) {
       const t = ready.get(p) || 0;
       if (k === 0x91B1) return performance.now() >= t && gpp.call(this, p, k); // is it done? (asked without waiting)
+      // (the real driver first, then what is left of the pretended wait: they run side by side. One after the other they made a version that asks
+      // for no error log two seconds slower than one that does)
+      const t1 = performance.now(), r = gpp.call(this, p, k), d = performance.now() - t1; // (and what the real driver took to answer)
+      if (d > 12) { const q = this.getAttachedShaders(p), v = this.getShaderSource(q[0]) || '', f = this.getShaderSource(q[1]) || ''; (window.__real ||= []).push([Math.round(t1), Math.round(d), ((v + f).match(/SHADER_NAME (\w+)/) || [])[1] || '?', f.length, [...f.matchAll(/uniform \w+ (u[A-Z]\w+)/g)].map((m) => m[1]).slice(-6).join(',')]); }
       if (k === this.LINK_STATUS || k === this.ACTIVE_UNIFORMS || k === this.ACTIVE_ATTRIBUTES) { const t0 = performance.now(); if (t0 < t) { while (performance.now() < t) { /* waited for */ } const src = this.getAttachedShaders(p).map((q) => (this.getShaderSource(q).match(/SHADER_NAME (\w+)/) || [])[1]).find(Boolean); (window.__waits ||= []).push([Math.round(t0), Math.round(t - t0), src || '?', (this.getShaderSource(this.getAttachedShaders(p)[1]) || '').length]); } }
-      return gpp.call(this, p, k);
+      return r;
     };
   }
 };
@@ -74,6 +78,12 @@ const open = async (url) => {
   p.on('dialog', (d) => d.accept().catch(() => {})); // ("Leave site?")
   p.on('pageerror', (e) => errs.push(String(e).slice(0, 200))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   await p.evaluateOnNewDocument(PRETEND, CHIP, LINK); if (GPU) await p.evaluateOnNewDocument(TAX, GPU); await p.evaluateOnNewDocument(WATCH);
+  // (--cold: a number of this run's own in every shader, so the driver of this Mac cannot remember them from an earlier run. It keeps the shaders
+  // of a version that has been played for days and not those of one built this morning: two versions can only be compared like this)
+  if (argv.includes('--cold')) await p.evaluateOnNewDocument((salt) => {
+    const P = WebGL2RenderingContext.prototype, ss = P.shaderSource; let n = 0;
+    P.shaderSource = function (o, src) { if (this.getShaderParameter(o, this.SHADER_TYPE) === this.FRAGMENT_SHADER) src = src.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => { n++; return `${m} if (gl_FragCoord.x < -${salt}) discard; `; }); window.__salted = n; return ss.call(this, o, src); };
+  }, (1000 + Math.random() * 90000).toFixed(3));
   if (CPU > 1) { const c = await p.createCDPSession(); await c.send('Emulation.setCPUThrottlingRate', { rate: CPU }); }
   if (argv.includes('--profile')) { const c = (p.prof = await p.createCDPSession()); await c.send('Profiler.enable'); await c.send('Profiler.setSamplingInterval', { interval: 2000 }); await c.send('Profiler.start'); }
   await p.goto(base + url, { waitUntil: 'load' });
@@ -85,20 +95,24 @@ try {
     const p = await open('/?mute&fresh'), t0 = Date.now();
     await p.waitForFunction(() => window.game && game.state === 'title' && !document.getElementById('loading').classList.contains('show'), { timeout: 400000 });
     say(`title after ${((Date.now() - t0) / 1000).toFixed(1)} s, ${await p.evaluate(() => `${game.tier.id} x${game.quality.scale}, tried ${JSON.stringify(game.tried || [])}, chip ${game.quality.gpu.ms && game.quality.gpu.ms.toFixed(2)} ms, ${window.__links || 0} shaders`)}`);
-    if (argv.includes('--waits')) { say((await p.evaluate(() => window.__waits)).map((x) => x.join(' ')).join('\n')); process.exit(0); }
-    if (p.prof) { // what the processor did until the title was up: by function, with and without what it called
+    if (argv.includes('--waits')) { say((await p.evaluate(() => window.__waits)).map((x) => x.join(' ')).join('\n')); say((await p.evaluate(() => window.__real || [])).map((x) => 'the driver took ' + x.join(' ')).join('\n')); process.exit(0); }
+    // what the processor did until the title was up (or, with `--profile egg`, from Begin to the egg): by function, with and without what it called
+    const told = async () => {
       const { profile: F } = await p.prof.send('Profiler.stop'), N = new Map(F.nodes.map((n) => [n.id, n])), self = new Map(), tot = new Map(), par = new Map(); for (const n of F.nodes) for (const c of n.children || []) par.set(c, n.id);
       const name = (n) => `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}:${n.callFrame.columnNumber}`;
       F.samples.forEach((id, i) => { const d = (F.timeDeltas[i] || 0) / 1000, seen = new Set(); let n = N.get(id); self.set(name(n), (self.get(name(n)) || 0) + d); while (n) { const k = name(n); if (!seen.has(k)) { seen.add(k); tot.set(k, (tot.get(k) || 0) + d); } n = N.get(par.get(n.id)); } });
       const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k).map((x) => `      ${Math.round(x[1])} ms  ${x[0]}`).join('\n'); say('    self\n' + top(self, 30)); say('    with what it called\n' + top(tot, 60)); process.exit(0);
-    }
+    };
+    const late = p.prof && opt('profile', '') === 'egg'; if (p.prof && !late) await told(); if (late) { await p.prof.send('Profiler.stop'); }
     if (argv.includes('--trace')) await p.evaluate(() => { // where the time in the dark goes
       const L = (window.__tr = []), wrap = (o, k, n) => { const f = o[k]; o[k] = function (...x) { const t = performance.now(), r = f.apply(this, x), end = () => { const d = performance.now() - t; if (d > 60) L.push([Math.round(t), n, Math.round(d), game.frozen ? 'dark' : '', window.__links || 0]); }; if (r && r.then) r.then(end, end); else end(); return r; }; };
-      const G = game; for (const k of ['goto', 'settle', 'gather', 'trySea', 'rebuild', 'updateWorld', 'applyScale']) wrap(G, k, k); wrap(G.renderer, 'compileAsync', 'compile'); wrap(G.renderer, 'initTexture', 'texture'); wrap(G.post, 'render', 'render'); wrap(G.renderer.shadowMap, 'render', 'shadow');
+      const G = game; for (const k of ['goto', 'settle', 'gather', 'trySea', 'rebuild', 'updateWorld', 'applyScale']) wrap(G, k, k); wrap(G.renderer, 'compileAsync', 'compile'); wrap(G.renderer, 'initTexture', 'texture'); wrap(G.post, 'render', 'render'); wrap(G.renderer.shadowMap, 'render', 'shadow'); { const f = G.ui.setLoading; G.ui.setLoading = function (v) { L.push([Math.round(performance.now()), 'bar at', Math.round(v * 100), game.frozen ? 'dark' : '', window.__links || 0]); return f.call(this, v); }; }
     });
     if (argv.includes('--linger')) await new Promise((r) => setTimeout(r, 1000 * argv[argv.indexOf('--linger') + 1])); // (as somebody who picks a name first)
+    if (late) await p.prof.send('Profiler.start');
     const t1 = Date.now(); await p.click('#beginBtn'); await p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); });
     await p.waitForFunction(() => game.chapterIndex === 0 && !game.frozen, { timeout: 600000 });
+    if (late) await told();
     say(`in the egg after ${((Date.now() - t1) / 1000).toFixed(1)} s more, ${await p.evaluate(() => `${game.tier.id} x${game.quality.scale}, tried ${JSON.stringify(game.tried || [])}, warm-up ${game.warmMs} ms, ${window.__links || 0} shaders`)}`);
     // a hand: tap, push, climb; crawl to the sea; swim out
     const until = Date.now() + +opt('sec', 240) * 1000; let held = null;
@@ -121,6 +135,8 @@ try {
     for (const d of out) say(`  dark ${((d.to - d.from) / 1000).toFixed(1)} s going from chapter ${d.ch + 1} to ${d.ch2 + 1}, longest without a word ${(d.mute / 1000).toFixed(1)} s`);
     for (let ch = 0; ch < 4; ch++) { const r = w.filter((x) => x.ch === ch && x.state === 'play' && !x.dark); if (!r.length) continue; const lo = r[0].t + 1500, hi = r[r.length - 1].t, g = gaps.filter((x) => x[0] > lo && x[0] < hi).map((x) => x[1]).sort((x, y) => x - y); if (g.length) say(`  chapter ${ch + 1}: ${(1000 * g.length / g.reduce((x, y) => x + y, 0)).toFixed(0)} fps, median ${g[g.length >> 1].toFixed(0)} ms, p99 ${g[Math.floor(g.length * 0.99)].toFixed(0)} ms, ${r[r.length - 1].q} (${r[r.length - 1].w} px wide)`); }
     if (argv.includes('--trace')) for (const r of await p.evaluate(() => window.__tr)) say('   ', ...r);
+    if (argv.includes('--trace')) for (const r of await p.evaluate(() => window.__waits || [])) say('    waited for', r.join(' ')); // (a frame that needed a shader before it was ready)
+    if (argv.includes('--trace')) for (const r of await p.evaluate(() => window.__real || [])) say('    the driver took', r.join(' '));
     say('  at the end: ' + await p.evaluate(() => `chapter ${game.chapterIndex + 1}, z ${game.player.pos.z.toFixed(0)}, ${game.tier.id} x${game.quality.scale}`));
   }
   if (what === 'keys') {

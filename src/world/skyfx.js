@@ -286,6 +286,9 @@ export class SkyFX {
     this.skyMat = mkSky();
     // below the horizon the sky draws the planet: the strip past the far plane reads as distant sea
     this.skyMat.groundAlbedo.setRGB(0.03, 0.07, 0.09);
+    // (SkyMaterial notices this color when it is first drawn and becomes another program then: the one built ahead was never used, and the real one
+    // was built on the spot, up to a second of the dark before the egg)
+    this.skyMat.defines.GROUND_ALBEDO = '1';
     // (with the sun low that strip is nearly black, and one pixel row of it showed past the far edge of the sea as
     // a ruled dark line under the sky. A ray that dips just under the horizon is lifted back onto it, so the last
     // of the sea meets air of the horizon's own color)

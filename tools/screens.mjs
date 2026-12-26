@@ -292,7 +292,7 @@ if (what.includes('intros') || what.includes('solo')) {
     }
     if (what.includes('solo') && wanted(`solo-${id}`)) {
       await page.evaluate(() => { game.paused = true; const L = game.play, u = (L.bot = () => { const L2 = game.play; if (L2.cur && L2.cur.robot && (L2.phase === 'run' || L2.phase === 'count')) L2.cur.robot(0.05); }); S.on = (sec) => { const n = Math.round(sec * 20); for (let i = 0; i < n && game.play.phase !== 'end'; i++) { u(); game.step(0.05); } if (game.play.t > 1) game.play.count.classList.remove('show'); }; });
-      for (const [i, sec] of [[1, 14], [2, 22]]) { await page.evaluate((x) => S.on(x), sec); if (await page.evaluate(() => game.play.phase) !== 'run') break; await look(page, 'games', `solo-${id}-${i}`, ['#hud'], { each: () => game.play.drawPins() }); }
+      for (const [i, sec] of [[1, 14], [2, 22]]) { await page.evaluate((x) => S.on(x), sec); if (await page.evaluate(() => game.play.phase) !== 'run') break; await look(page, 'games', `solo-${id}-${i}`, ['#hud'], { each: () => { const P = game.play, g = P.on; if (g && g.bub && g.C) g.bub(0, g.C[P.me]); P.drawPins(); } }); } // (what he says is laid out for this size as well, as in every frame of the game)
       for (let i = 0; i < 14 && await page.evaluate(() => { S.on(12); return game.play.phase; }) !== 'end'; i++);
       await page.evaluate(() => { game.paused = false; }); await page.waitForFunction(() => game.play.cardUp, { timeout: 25000 }).catch(() => console.log('no card', id)); await wait(1500);
       await look(page, 'games', `solo-${id}-card`, ['.play-end', '.play-key', '.play-esc']);
@@ -323,15 +323,22 @@ if (what.includes('pair')) {
 }
 // The titles as they come: the chapter is really entered and played on (nobody touches a key), a picture is taken in the middle of it
 if (what.includes('titles') || what.includes('titles2')) {
-  const ch = (arg('ch', '0,1,2,3,4,5,6,7,8')).split(',').map(Number), q = arg('q', 'low'), two = what.includes('titles2'), room = 'ttl' + Math.random().toString(36).slice(2, 8), P = [page];
+  // (for two: chapters II to VIII. They wake in the egg together before the first look, and the outing has a way in of its own. And a new room for every
+  // pair of sizes: nobody is ever taken back to a chapter she has left behind)
+  const q = arg('q', 'low'), two = what.includes('titles2'), ch = arg('ch', two ? '1,2,3,4,5,6,7' : '0,1,2,3,4,5,6,7,8').split(',').map(Number), P = [page];
   if (two) { const b2 = await launch(); P.push(await b2.newPage()); }
-  for (const [i, p] of P.entries()) { await p.setViewport({ width: SIZES[i][0], height: SIZES[i][1] }); await boot(p, `/?nolock&mute&fresh&q=${q}&g=0.8${two ? `&room=${room}&pid=t${i}` : '&ch=' + ch[0]}`); }
-  if (two) {
-    for (const [i, p] of P.entries()) { await p.waitForFunction(() => game.state === 'title' && game.net.status === 'open', { timeout: 120000 }); await p.evaluate((n) => { S.type(n); game.coop.rename(); }, ['Maximiliana Wave', 'Bartholomew Blue'][i]); }
-    for (const p of P) { await p.evaluate(() => { game.begins.given = null; document.getElementById('beginBtn').click(); }); await wait(500); await p.evaluate(() => document.getElementById('bgGo').click()); await p.waitForFunction(() => game.state === 'play' && game.chapter && !game.frozen, { timeout: 120000 }); }
-  }
-  await wait(5500);
+  const begin = async () => {
+    const room = 'ttl' + Math.random().toString(36).slice(2, 8);
+    for (const [i, p] of P.entries()) { await p.setViewport({ width: SIZES[i][0], height: SIZES[i][1] }); await boot(p, `/?nolock&mute&fresh&q=${q}&g=0.8${two ? `&room=${room}&pid=t${i}` : '&ch=' + ch[0]}`); }
+    if (two) {
+      for (const [i, p] of P.entries()) { await p.waitForFunction(() => game.state === 'title' && game.net.status === 'open', { timeout: 120000 }); await p.evaluate((n) => { S.type(n); game.coop.rename(); }, ['Maximiliana Wave', 'Bartholomew Blue'][i]); }
+      for (const p of P) { await p.evaluate(() => { game.begins.given = null; document.getElementById('beginBtn').click(); }); await wait(500); await p.evaluate(() => document.getElementById('bgGo').click()); await p.waitForFunction(() => game.state === 'play' && game.chapter && !game.frozen, { timeout: 120000 }); }
+    }
+    await wait(5500);
+  };
+  if (!two) await begin();
   for (let s = 0; s < SIZES.length; s += P.length) for (const c of ch) {
+    if (two && c === ch[0]) await begin();
     for (const [i, p] of P.entries()) { const z = SIZES[(s + i) % SIZES.length]; await p.setViewport({ width: z[0], height: z[1] }); }
     if (c === 8) for (const p of P) await p.evaluate(() => { game.today.outingDay = game.today.day; });
     // (a chapter that is on already is gone into afresh)
