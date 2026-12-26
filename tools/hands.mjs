@@ -46,6 +46,9 @@ await wait(2500);
 for (const w of wins) await w.p.evaluate(() => { game.net.now = () => Date.now(); });
 let held = 0, since = Date.now(), n = 0;
 await Promise.all(wins.map((w) => w.p.evaluate((t) => __clock.hold(t), since)));
+// (while time stands still the line is kept alive, or the room would take every pause for thinking as a line that went dead)
+let still = true;
+if (two) setInterval(() => { if (still) for (const w of wins) w.p.evaluate(() => { const s = game.net.ws; if (s && s.readyState === 1) s.send('ping'); }).catch(() => {}); }, 2000);
 const key = (k) => ({ SHIFT: 'ShiftLeft', SPACE: 'Space', CTRL: 'ControlLeft', ENTER: 'Enter', ESC: 'Escape', TAB: 'Tab', UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight' }[k.toUpperCase()] || (/^[a-z]$/i.test(k) ? `Key${k.toUpperCase()}` : /^\d$/.test(k) ? `Digit${k}` : k));
 async function act(w, line) {
   const { p } = w;
@@ -63,7 +66,7 @@ const srv = http.createServer((q, s) => { let d = ''; q.on('data', (c) => (d += 
   try {
     const lines = {}; for (const part of d.split('|')) { const m = /^\s*([ab])\s*:(.*)$/s.exec(part); lines[m ? m[1] : 'a'] = m ? m[2] : part; }
     n++; const tag = String(n).padStart(3, '0'), files = [];
-    held += Date.now() - since;
+    held += Date.now() - since; still = false;
     await Promise.all(wins.map((w) => w.p.evaluate((o) => __clock.go(o), held)));
     const t0 = Date.now(); let on = true;
     const film = wins.map(async (w) => { for (let i = 0; on && i < 24; i++) { const f = `${out}/${tag}-${String(i).padStart(2, '0')}-${w.id}.jpg`; await w.p.screenshot({ path: f, type: 'jpeg', quality: 70 }).catch(() => {}); files.push(f); for (let k = 0; on && k < 12; k++) await wait(50); } });
@@ -71,7 +74,7 @@ const srv = http.createServer((q, s) => { let d = ''; q.on('data', (c) => (d += 
     on = false; await Promise.all(film);
     since = Date.now();
     await Promise.all(wins.map((w) => w.p.evaluate((t) => __clock.hold(t), since)));
-    await wait(120);
+    still = true; await wait(120);
     const last = []; for (const w of wins) { const f = `${out}/${tag}-now-${w.id}.jpg`; await w.p.screenshot({ path: f, type: 'jpeg', quality: 85 }); last.push(path.resolve(f)); }
     // the film: a strip of small pictures, left to right in time, one row a window
     const strip = path.resolve(`${out}/${tag}-film.jpg`);
