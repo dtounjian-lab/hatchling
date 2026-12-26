@@ -639,7 +639,7 @@ body.held .hud-hold { bottom: auto; top: 27vh; }
 .play-call.good { color: var(--moon); } .play-call.gold { color: #ffd66b; font-size: clamp(34px, 4.2vw, 58px); } .play-call.bad { color: #ffa48f; }
 @keyframes play-call { from { transform: translate(-50%, 12px) scale(0.7); } to { transform: translate(-50%, 0) scale(1); } }
 .play-key { position: absolute; left: 50%; bottom: 82px; padding: 5px 18px 6px; border-radius: 999px; background: rgba(5,25,35,0.58); transform: translateX(-50%); font-size: 20px; color: #fff; opacity: 0; transition: opacity 0.2s; white-space: nowrap; text-shadow: 0 0 3px rgba(0,16,24,0.9), 0 1px 9px rgba(0,16,24,0.85), 0 0 20px rgba(0,16,24,0.55); }
-.play-key.show { opacity: 1; } .play-key b { margin-left: 0; }
+.play-key.show { opacity: 1; } .play-key:empty { visibility: hidden; } /* (its dark strip goes with the words, not after them) */ .play-key b { margin-left: 0; }
 #hud:has(.play-intro.show) .toasts { opacity: 0; } /* (first what to do, then the news) */
 body.playing .hunt, body.playing .hunt-map { display: none; } /* (the freighter's list, when a game goes past the wreck) */
 .play-pins { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
