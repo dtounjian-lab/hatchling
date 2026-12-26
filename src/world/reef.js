@@ -820,7 +820,7 @@ export function createReef(scene) {
     for (const name of ['algae_rock', 'algae_sand']) stream(name, kit.geo[name], kit.mat.greens, { range: 22 * rangeK });
     const ANIMALS = ['lobster_spiny', 'sea_urchin_long_spined', 'crab_stone', 'crab_spider_decorator', 'sea_cucumber', 'octopus_common', 'conch_queen', 'conch_fighting', 'whelk_lightning', 'sea_star_cushion', 'scallop_bay'];
     for (const name of ANIMALS) if (kit.geo[name]) stream(name, kit.geo[name], kit.mat.animals, { range: 30 * rangeK });
-    if (cards) stream('card', kit.geo.card, kit.mat.card, { range: 90 * rangeK, mode: 'lo' });
+    if (cards) stream('card', kit.geo.card, kit.mat.card, { range: 104 * rangeK, mode: 'lo' }); // (that far only on the pinnacle in the Gulf, the rest is gone long before)
 
     const pick = (r, list) => list[Math.floor(r() * list.length)];
     const weighted = (r, w) => { let t = 0; for (const k in w) t += w[k]; let u = r() * t; for (const k in w) { u -= w[k]; if (u <= 0) return k; } return Object.keys(w)[0]; };
