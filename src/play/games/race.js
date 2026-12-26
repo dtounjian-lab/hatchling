@@ -537,7 +537,7 @@ export class RiverRace {
     this.near = damp(this.near, in_ ? 1 : 0, in_ ? 14 : 7, dt);
     if (this.near > 0.02) ghost.glass(play.tint(1 - play.me)), ghost.put(dt, foe.pos, other.yaw, other.pitch, other.roll, sz);
     ghost.show(this.near > 0.02 ? Math.min(1, this.near * 1.8) * 0.5 : 0);
-    if (this.near > 0.55) other.model.group.visible = false; // (made visible afresh every frame by whoever draws her)
+    other.seeThrough = this.near > 0.55; // (asked by whoever draws her: hidden here she was back before the frame was drawn, a turtle and her glass twin with eight flippers)
   }
 
   // ---------------------------------------------------------------- the picture

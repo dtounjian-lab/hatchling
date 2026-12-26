@@ -607,7 +607,7 @@ export class KeepAway {
     // whoever has it, wherever they are
     const name = this.own < 2 ? (this.own === me ? 'You' : play.name(this.own)) : this.own < 5 ? 'The pod' : this.own === LOOSE ? 'Golden kelp' : '';
     _a.copy(this.at); _a.y += this.own === me ? 1.1 : 0.9;
-    play.pin(0, _a, name, this.own < 2 ? play.tint(this.own) : GOLD);
+    play.pin(0, _a, name, this.own < 2 ? play.tint(this.own) : '#fff'); // (white: gold was as good as the yellow of one of them)
     if (run && this.own !== 1 - me) play.whereIs(1); // (she has it: that mark is hers already)
     // the kelp is bright while its holder can still roll, and dull while she cannot: both of them can read it
     let ready = 1;
@@ -727,7 +727,7 @@ export class KeepAway {
     }
     const m = res.miss, a = play.name(0), b = play.name(1), top = m[0] === m[1] ? -1 : m[0] > m[1] ? 0 : 1;
     const times = (k) => (k === 1 ? 'once' : k === 2 ? 'twice' : `${k} times`);
-    const fun = top >= 0 ? `${play.name(top)} sailed right past ${times(m[top])}` : m[0] ? `Each of you sailed right past ${times(m[0])}` : 'Not one dash went wide';
+    const fun = top >= 0 ? `${play.name(top)} sailed right past ${times(m[top])}` : m[0] ? `Each of you sailed right past ${times(m[0])}` : 'Not one dash was dodged';
     const award = (i) => (m[i] > 2 ? 'Head over heels' : res.takes[i] > res.takes[1 - i] ? 'Stickiest beak' : res.robbed[1 - i] > res.robbed[i] ? 'Slipperiest shell' : 'Best sport');
     return { title: res.win === -1 ? 'Dead even' : `${play.name(res.win)} keeps it`, sub: fun, cells: [[res.hold[0].toFixed(1), a, 0], [res.hold[1].toFixed(1), b, 1], [n(res.takes[0] + res.takes[1]), 'times it was taken']], award: [award(0), award(1)] };
   }

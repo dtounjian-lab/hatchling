@@ -315,7 +315,10 @@ export class HideSeek {
     const { play, game } = this, P = play.P, D = this.D[0], I = game.input, t = play.t;
     if (!D.on) {
       const i = this.nearestThing(H.become);
-      play.keyHint(i != null ? `<b>E</b> Become ${an(this.plant.recipes[this.list[i].v].name)}` : 'Swim up to something');
+      play.keyHint(i != null ? `<b>E</b> Become ${an(this.plant.recipes[this.list[i].v].name)}` : 'Swim up to something on the sand');
+      // (what grows on the big rocks belongs to the reef, and nobody can be that: whoever looks there is shown the nearest thing she can be)
+      this.lostT = i != null ? 0 : (this.lostT || 0) + dt; const n = this.lostT > 3 ? this.nearestThing(99) : null, o = n != null ? this.list[n] : null;
+      play.pin(0, o ? _a.set(o.x, this.plant.y(o.x, o.z) + this.plant.recipes[o.v].h + 0.3, o.z) : null, o ? this.plant.recipes[o.v].name : '', '#f4e6bd');
       if (i != null && I.tap('KeyE', 'Mouse0')) this.become(i);
       else if (this.now > this.hideFor - 0.25 && this.ph === HIDING) this.become(i ?? this.nearestThing(99), true);
       return;
@@ -546,7 +549,7 @@ export class HideSeek {
     if (this.ph === SHOW || this.solo) return;
     const { play, game } = this, D = this.D[0], h = this.hider, P = play.P;
     this.hid[h] = found ? clamp(at - this.t0, 0, H.seek) : H.seek; this.caught[h] = found; this.was[h] = D.v; this.out = out;
-    this.ph = SHOW; this.t0 = at; this.target = null; play.keyHint(''); this.mark(null); this.watch.classList.remove('on'); this.beat.style.opacity = 0; this.dizzy = 0; P.mod = P.turnMod = 1; game.renderer.domElement.classList.remove('hide-dizzy');
+    this.ph = SHOW; this.t0 = at; this.target = null; play.keyHint(''); this.mark(null); this.noDare(); this.watch.classList.remove('on'); this.beat.style.opacity = 0; this.dizzy = 0; P.mod = P.turnMod = 1; game.renderer.domElement.classList.remove('hide-dizzy');
     if (this.shutEyes) this.eyesShut(false);
     D.wob = 0; D.shiver = 0;
     if (D.on) D.setMode('off');

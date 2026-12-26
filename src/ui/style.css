@@ -650,6 +650,7 @@ body.playing .hunt, body.playing .hunt-map { display: none; } /* (the freighter'
 .play-pin.out span { top: 16px; }
 .play-end { --c: #fff; position: fixed; z-index: 14; left: 50%; bottom: 5vh; transform: translate(-50%, 24px); display: flex; align-items: center; gap: 30px; max-width: 92vw; padding: 22px 34px; border-radius: 22px; background: rgba(5,18,26,0.86); border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity 0.35s, transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .play-end.show { opacity: 1; transform: translate(-50%, 0); } /* (low: what it is about stands in the middle of the picture) */
+body:has(.play-end.show) #mDash { visibility: hidden; } /* (it shone through under the card) */
 .play-end.won { border-color: rgba(244,230,189,0.55); }
 .pe-print { display: none; flex: none; width: min(420px, 34vw); aspect-ratio: 16 / 10; border: 9px solid #fbf6e9; border-bottom-width: 30px; background: #0a2a36 center / cover; box-shadow: 0 14px 40px rgba(0,0,0,0.5); transform: rotate(-3deg); }
 .pe-print.has { display: block; }

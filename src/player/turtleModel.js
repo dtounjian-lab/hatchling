@@ -367,9 +367,9 @@ function shellMaterial(id, instanced, wet) {
     }
   );
   if (!instanced) {
-    // (pink and violet paint is meant: the picture's correction of rosy skies would turn it orange. A low alpha says so, see exposure.js)
+    // (pink and violet paint is meant, and the pink band of the second player: the picture's correction of rosy skies would turn it orange. A low alpha says so, see exposure.js)
     const patch = m.onBeforeCompile;
-    m.onBeforeCompile = (sh, r) => { patch(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - 0.78 * max(gPaint, dot(gShine, vec3(0.33))) * (1.0 - gSandy);'); };
+    m.onBeforeCompile = (sh, r) => { patch(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - 0.78 * max(min(1.0, gMark), max(gPaint, dot(gShine, vec3(0.33)))) * (1.0 - gSandy);'); };
   }
   tx.mats.push(m);
   return m;

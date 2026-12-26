@@ -290,7 +290,7 @@ export class Play {
       if (out) { const k = 1 / Math.max(m, 1e-3); x *= k; y *= k; }
       let py = ((1 - y) / 2) * h; const px = ((x + 1) / 2) * w; if (keys && Math.abs(px - w / 2) < 360) py = Math.min(py, h - 168);
       // (one under the other, never on top of each other)
-      if (p.label) { for (let i = 0, k = 0; i < laid.length && k < 6; i += 2) if (Math.abs(laid[i] - px) < 150 && Math.abs(laid[i + 1] - py) < 42) { py = laid[i + 1] + (y > -0.3 ? 44 : -44); i = -2; k++; } laid.push(px, py); }
+      if (p.label) { for (let i = 0, k = 0; i < laid.length && k < 6; i += 2) if (Math.abs(laid[i] - px) < 150 && Math.abs(laid[i + 1] - py) < (out ? 56 : 42)) { py = laid[i + 1] + (y > -0.3 ? 1 : -1) * (out ? 58 : 44); i = -2; k++; } laid.push(px, py); }
       const half = p.label.length * 4.8 + 14, sx = Math.round(Math.min(w - half, Math.max(half, px)) - px);
       p.el.style.transform = `translate(${px}px, ${py}px)`;
       if (p.sx !== sx) { p.sx = sx; p.el.lastChild.style.marginLeft = `${sx}px`; } // (the words never run off the side)
@@ -514,7 +514,7 @@ export class Play {
   putAway() {
     this.guard('stop');
     const P = this.game.player, o = this.game.coop.partner;
-    for (const q of [P, o]) if (q && q.model && q.model.setMark) q.model.setMark(null);
+    for (const q of [P, o]) if (q) { q.seeThrough = false; if (q.model && q.model.setMark) q.model.setMark(null); }
     P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.noKick = P.dashed = false; P.fair = false; P.airHook = null; P.visible = true; P.control = true;
     this.game.rig.override = null; this.game.rig.distScale = 1; this.game.rig.wide = 0;
     this.lens.clear(); this.keyHint(''); this.intro.classList.remove('show'); this.count.classList.remove('show'); this.call.classList.remove('show');

@@ -21,9 +21,9 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // time in the page, which can be held
 const CLOCK = () => {
-  const RD = Date.now.bind(Date), RP = performance.now.bind(performance), RF = window.requestAnimationFrame.bind(window), RT = window.setTimeout.bind(window), C = (window.__clock = { held: false, off: +(sessionStorage.getItem('__off') || 0) /* (a page loaded anew goes on where the old one was: back at 0 its clock jumped back by every pause so far) */, at: 0, pat: 0, frames: [], late: [] });
+  const RD = Date.now.bind(Date), RP = performance.now.bind(performance), RF = window.requestAnimationFrame.bind(window), RT = window.setTimeout.bind(window), C = (window.__clock = { held: false, off: +(sessionStorage.getItem('__off') || 0) /* (a page loaded anew goes on where the old one was: back at 0 its clock jumped back by every pause so far) */, own: +(sessionStorage.getItem('__off') || 0) /* (the pauses before this page was loaded: its own clock began at 0, and minus those it stood below it, for as long as all of them together) */, at: 0, pat: 0, frames: [], late: [] });
   Date.now = () => (C.held ? C.at : RD()) - C.off;
-  performance.now = () => (C.held ? C.pat : RP()) - C.off;
+  performance.now = () => (C.held ? C.pat : RP()) - (C.off - C.own);
   window.requestAnimationFrame = (f) => { if (C.held) { C.frames.push(f); return 0; } return RF(() => (C.held ? C.frames.push(f) : f(performance.now()))); };
   window.setTimeout = (f, ms, ...a) => RT(() => (C.held && typeof f === 'function' ? C.late.push(() => f(...a)) : f(...a)), ms);
   C.hold = (at) => { if (C.held) return; C.pat = RP() + (at - RD()); C.at = at; C.held = true; C.anim = document.getAnimations().filter((x) => x.playState === 'running'); C.anim.forEach((x) => x.pause()); };

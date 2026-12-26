@@ -433,7 +433,7 @@ export class Player {
     const m = this.model;
     const size = this.size;
     // (a wall has pushed the lens right into her: nothing of her is drawn. Two flippers and a throat alone in the picture were no turtle)
-    m.group.visible = this.visible && !(this.mode === 'swim' && this === this.game.player && this.game.rig && this.game.rig.tight && this.game.rig.view !== 'first');
+    m.group.visible = this.visible && !this.seeThrough && !(this.mode === 'swim' && this === this.game.player && this.game.rig && this.game.rig.tight && this.game.rig.view !== 'first');
     m.group.position.copy(this.pos);
     m.group.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
     m.group.scale.setScalar(size * (this.displayScale || 1));

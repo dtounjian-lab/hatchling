@@ -78,6 +78,7 @@ body[data-game="breach"] .play-call { text-shadow: 0 1px 3px rgba(0,22,36,0.55),
 body.breach-show .play-call { top: max(8.6vh, 68px); }
 .breach-ui { position: absolute; inset: 0; pointer-events: none; }
 .breach-hint { padding: 7px 16px; border-radius: 22px; background: rgba(5,24,34,0.42); }
+.play-key:has(.breach-hint) { padding: 0; background: none; } .play-key .breach-hint:not(.now) { display: block; background: rgba(5,25,35,0.58); } /* (one pill, not one inside the other) */
 .breach-hint.now { padding: 9px 20px; font-size: 1.22em; color: #12304a; background: rgba(244,230,189,0.95); } .breach-hint.now b { color: #12304a; border-color: rgba(18,48,74,0.4); }
 .breach-chip { position: absolute; left: 50%; top: 66px; transform: translateX(-50%); padding: 5px 15px; border-radius: 20px; font-size: 14.5px; color: #fff; background: rgba(5,24,34,0.5); white-space: nowrap; opacity: 0; transition: opacity 0.25s; }
 .breach-chip.show { opacity: 1; } .breach-chip b { font-weight: 500; color: var(--moon); }
