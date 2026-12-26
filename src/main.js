@@ -259,7 +259,8 @@ class Game {
     // what there is to do in the ship (treasure hunt, the song, air), and a lens that respects her plates
     this.hunt = new WreckHunt(this);
     this.sixpack = new SixPack(this); // the six pack ring, for two
-    this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out);
+    this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out, 0.2);
+    this.rig.ship = (p) => !!this.wreck.ready && this.wreck.inside(p);
     // (it starts once the title is up, so the beach is on screen as early as it can be)
     const seaNow = parseInt(params.get('ch') || '0', 10) >= 2 || params.has('sea');
     this.seaReady = new Promise((done) => { this.startSea = () => { this.startSea = () => {}; this.loadSea().then(done); }; });

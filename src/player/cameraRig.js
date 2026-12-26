@@ -9,6 +9,9 @@ import { TUNE } from '../tuning.js';
 
 const _d = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _l = new THREE.Vector3(), _p2 = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
+// where the lens may ride inside the ship: so much higher than straight behind her, so much to one side (radians)
+const SPOTS = [[0, 0], [0.38, 0], [0.75, 0], [1.05, 0], [-0.32, 0], [0.25, 0.55], [0.25, -0.55], [0.6, 0.5], [0.6, -0.5]];
+
 export class CameraRig {
   constructor(camera) {
     this.cam = camera;
@@ -26,6 +29,8 @@ export class CameraRig {
     this.tight = false;
     this.beast = null; // { pos, yaw, pitch, speed, len, at }: a shark near the lens, and whether it is going for her (0..1)
     this.shove = new THREE.Vector3(); this.beastK = 0;
+    this.ship = null; // (point) => is it inside the wreck: there the lens rides nearer, sees wider and looks for the roomiest place behind her
+    this.ring = new Float32Array(8).fill(1); this.ringI = 0; this.among = false; this.openT = 0; this.shipK = 0; this.lift = this.side = 0; this.spot = 0; this.spotT = 0; this.score = new Float32Array(SPOTS.length);
     this.solid = null; // (from, to, out) => the farthest point from `from` toward `to` that is clear of solids
     this.wide = 0; // [play] degrees a game adds to how wide the lens is (speed)
     this.wary = 0; this.waryK = 0; // something on the beach is after her: the lens draws back and up, to show the sand around her
@@ -38,7 +43,7 @@ export class CameraRig {
 
   snap(player) {
     this.sideT = 9; this.chooseSide(0, player, this.time || 0);
-    this.clip = undefined; this.holdT = 0; this.crowd = 0; this.easeT = 0; this.sp = player.vel.length(); this.shove.set(0, 0, 0); this.beastK = 0;
+    this.clip = undefined; this.holdT = 0; this.crowd = 0; this.among = false; this.ring.fill(1); this.score.fill(0); this.shipK = this.ship && player.mode === 'swim' && this.ship(player.pos) ? 1 : 0; this.lift = this.side = 0; this.spot = 0; this.easeT = 0; this.sp = player.vel.length(); this.shove.set(0, 0, 0); this.beastK = 0;
     this.compute(player, 1 / 60);
     this.pos.copy(this.desired);
     this.look.copy(this.desiredLook);
@@ -97,8 +102,13 @@ export class CameraRig {
       this.beastK = damp(this.beastK, near, near > this.beastK ? 4 : 0.9, dt); if (B) this.beastLen = B.len;
       if (this.beastK > 0.002) dist = lerp(dist, Math.max(dist, this.beastLen * TUNE.lens.back), this.beastK);
       _t.copy(player.pos);
+      // inside the wreck: nearer, so that walls seldom come between them, and wider, so that the room is still there to see
+      const aboard = !!this.ship && player.mode === 'swim' && this.ship(player.pos), L_ = TUNE.lens;
+      this.shipK = damp(this.shipK, aboard ? 1 : 0, 1.8, dt); if (this.shipK < 0.002) this.shipK = 0;
+      if (this.shipK) dist = lerp(dist, size * L_.ship + 0.3, this.shipK);
       des.copy(_t).addScaledVector(dir, -dist);
-      des.y += size * 0.75 + 0.2;
+      des.y += lerp(size * 0.75 + 0.2, size * 0.45 + 0.1, this.shipK);
+      if (this.shipK) this.roomiest(_t, des, size, dt, aboard);
       dl.copy(_t).addScaledVector(dir, size * 2.6);
       // floating at the surface: lift the lens above the waterline to show sky and sea
       const sY = surfaceHeight(_t.x, _t.z, this.time || 0);
@@ -111,8 +121,8 @@ export class CameraRig {
       }
       // (a hatchling's frenzy is many body lengths a second: the lens keeps up with her, or she shrinks to a dot)
       if (player.mode === 'swim' && this.lensUnder) des.y = Math.min(des.y, surfaceHeight(des.x, des.z, this.time || 0) - 0.4);
-      this.lambda = lerp(10.5, 5.5, grown);
-      this.baseFov = 60 + clamp(sp / player.maxSpeed, 0, 1.5) * 5 + (player.inCurrent ? 9 : 0) + clamp(-player.vel.y / player.maxSpeed, 0, 1) * 6;
+      this.lambda = lerp(10.5, 5.5, grown) + 5 * Math.max(this.nearK || 0, this.shipK) * grown; // (that near, it may not fall behind either)
+      this.baseFov = 60 + L_.shipWide * this.shipK + clamp(sp / player.maxSpeed, 0, 1.5) * 5 * (1 - this.shipK) + (this.nearK = damp(this.nearK || 0, this.among ? 1 : 0, 0.9, dt)) * 5 + (player.inCurrent ? 9 : 0) + clamp(-player.vel.y / player.maxSpeed, 0, 1) * 6;
     }
     // terrain: pull in if the line to the camera dips into the ground
     const land = player.mode === 'land' || player.mode === 'locked';
@@ -136,10 +146,20 @@ export class CameraRig {
         _b.set(_a.x + ox * c + oz * s, _a.y + des.y - tgt.y, _a.z + oz * c - ox * s);
         soon = Math.min(clip, this.free(_a, _b, false, size));
       }
+      // Among rocks: one steady distance, nearer to her, until she is in open water again. Drawing back whenever the way was clear for a
+      // moment, and coming in at the next rock, was the pumping. One look a frame, eight ways round her in turn, says whether there is rock about
+      if (!this.noClip && player.mode === 'swim' && !this.shipK) {
+        const i = (this.ringI = (this.ringI + 1) & 7), a = i * Math.PI / 4, R = this.full * L.about; _b.set(tgt.x + Math.sin(a) * R, tgt.y + Math.max(0.2, des.y - tgt.y) * 0.5, tgt.z + Math.cos(a) * R);
+        this.ring[i] = this.free(tgt, _b, false, size);
+        let room = soon; for (const q of this.ring) room = Math.min(room, q);
+        if (!this.among && soon < 0.9) { this.among = true; this.openT = 0; this.level = L.close; }
+        // (two such distances: one past a single rock, a nearer one where it is really narrow. From the second there is no way back to the first)
+        if (this.among) { this.openT = room > 0.97 ? this.openT + dt : 0; if (soon < L.close * 0.72) this.level = L.closer; if (this.openT > L.open) this.among = false; soon = Math.min(Math.max(soon, L.least), this.level); }
+      } else this.among = false;
       // (the crowd: how often something has come between them lately. Among many rocks it stays close, instead of trying again and again)
       this.crowd = Math.max(0, (this.crowd || 0) - dt / 9);
       if (soon < was - 0.06 && this.holdT <= 0) this.crowd = Math.min(1, this.crowd + 0.45);
-      if (soon < was + 0.04) this.holdT = L.hold + L.crowd * this.crowd; else this.holdT = Math.max(0, (this.holdT || 0) - dt);
+      if (soon < was + 0.04) this.holdT = L.hold + L.crowd * this.crowd + (this.among || this.shipK ? L.stay : 0); else this.holdT = Math.max(0, (this.holdT || 0) - dt);
       if (soon < was) { this.clip = damp(was, soon, clip < was - 0.02 ? 6.5 : 3, dt); this.easeT = 0; }
       else if (this.holdT <= 0) { this.easeT = Math.min(1, (this.easeT || 0) + dt / 0.8); this.clip = was + Math.min((soon - was) * (1 - Math.exp(-1.6 * dt)), L.out * (1 - 0.5 * this.crowd) * this.easeT * dt); }
       else this.clip = was;
@@ -163,6 +183,21 @@ export class CameraRig {
     }
   }
 
+  // Inside the ship: of a few places behind her, a little higher or to one side, the one with the most room. One is tried each frame,
+  // and she keeps the one she has until another is clearly better
+  roomiest(tgt, des, size, dt, aboard) {
+    const place = (lift, side, out) => { const x = des.x - tgt.x, y = des.y - tgt.y, z = des.z - tgt.z, h = Math.hypot(x, z) || 1e-4, R = Math.hypot(h, y), e = clamp(Math.atan2(y, h) + lift, -1.15, 1.2), w = Math.atan2(x, z) + side; return out.set(tgt.x + Math.sin(w) * Math.cos(e) * R, tgt.y + Math.sin(e) * R, tgt.z + Math.cos(w) * Math.cos(e) * R); };
+    if (aboard && this.solid) {
+      const i = (this.spotI = ((this.spotI || 0) + 1) % SPOTS.length); place(SPOTS[i][0], SPOTS[i][1], _a); this.solid(tgt, _a, _b);
+      this.score[i] = damp(this.score[i], _b.distanceTo(tgt) / Math.max(0.1, _a.distanceTo(tgt)) - (i ? 0.06 : 0), 18, dt * 6);
+      this.spotT += dt; let best = this.spot; for (let k = 0; k < SPOTS.length; k++) if (this.score[k] > this.score[best]) best = k;
+      const poor = this.score[this.spot] < 0.45; // (squeezed: then sooner)
+      if (best !== this.spot && this.spotT > TUNE.lens.spot * (poor ? 0.3 : 1) && this.score[best] > this.score[this.spot] + (poor ? 0.07 : 0.14)) { this.spot = best; this.spotT = 0; }
+    } else this.spot = 0;
+    this.lift = damp(this.lift, SPOTS[this.spot][0], 2.2, dt); this.side = damp(this.side, SPOTS[this.spot][1], 2.2, dt);
+    if (Math.abs(this.lift) + Math.abs(this.side) > 0.002) { place(this.lift * this.shipK, this.side * this.shipK, _a); des.copy(_a); }
+  }
+
   // How much of the line from her to the lens is clear of the sea bed, rocks and the ship's plates (0..1, never nearer than a quarter)
   free(tgt, des, land, size) {
     let clip = 1, before = 1;
@@ -175,7 +210,7 @@ export class CameraRig {
     }
     if (land) return clip;
     clip = Math.min(clip, Math.max(0.25, clearLine(tgt, des, 0.25 + size * 0.08)));
-    if (this.solid) { this.solid(tgt, des, _p); clip = Math.min(clip, Math.max(0.22, size * 2.1 / Math.max(1e-3, this.full), _p.distanceTo(tgt) / Math.max(1e-3, des.distanceTo(tgt)))); } // (nearer than that only while a wall really holds it there)
+    if (this.solid) { this.solid(tgt, des, _p); clip = Math.min(clip, Math.max(0.22, size * (this.shipK > 0.5 ? 1.05 : 2.1) / Math.max(1e-3, this.full), _p.distanceTo(tgt) / Math.max(1e-3, des.distanceTo(tgt)))); } // (nearer than that only while a wall really holds it there)
     return clip;
   }
 
@@ -234,7 +269,7 @@ export class CameraRig {
       this.solid(player.pos, this.pos, this.pos);
       pulled = _p.distanceToSquared(this.pos) > 1e-4;
       // (a wall has stopped it short: that is how near it stays for a while. It used to spring back at once, and be stopped again)
-      if (pulled && this.full > 0.1) { const f = Math.max(this.pos.distanceTo(player.pos), player.size * 2.1) / this.full; // (never held so near that she is not to be seen)
+      if (pulled && this.full > 0.1) { const f = Math.max(this.pos.distanceTo(player.pos), player.size * (this.shipK > 0.5 ? 1.05 : 2.1)) / this.full; // (never held so near that she is not to be seen)
         if (f < this.clip) { this.clip = Math.max(0.2, f); this.holdT = TUNE.lens.hold + TUNE.lens.crowd * this.crowd; this.crowd = Math.min(1, this.crowd + dt); this.easeT = 0; } }
     }
     // (squeezed against her by a wall, the lens would sit inside her shell: tell her to hide her own body, as in
