@@ -4,6 +4,9 @@
 // --what   title    the title and all that lies over it          life    the eight chapters, the day at sea, cards, pause, results
 //          intros   the rules before a round, for one and for two    solo    a round alone, stepped by hand to its end card
 //          pair     whole rounds in two windows, by robots
+//          titles   the name of every chapter while the chapter begins, in real time, at every size: it touches no other words, no turtle and not
+//                   the middle of the picture (what is found in one look only does not count: something may swim through)
+//          titles2  the same in two windows of different sizes (needs the room server)
 // What is measured, on every line of words and every plate that can be seen: words over words, words over the edge of a plate they do not
 // belong to, anything past the edge of the window or cut off by its box, one word alone on a last line, tiles in uneven or crooked rows.
 // The words are the longest there are (names of sixteen letters). Contact sheets: <out>/sheet-<what>-<size>.jpg. Exit code 1 if anything is wrong.
@@ -120,6 +123,41 @@ const KIT = () => {
     } }
     return [...new Map(issues.map((x) => [x.join(), x])).values()];
   };
+  // ---------------------------------------------------------------- the name of a chapter over the picture
+  // where every turtle that is played is seen: points of her skin, in pixels (boxes round her flippers were twice as wide as she is)
+  S.turtles = () => {
+    const out = [], c = game.camera, v = c.position.clone(), z = v.clone();
+    game.players.forEach((P, who) => {
+      if (!P || !P.model || !P.visible || !P.model.group.visible) return; const pts = [];
+      P.model.group.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return; for (let q = o; q; q = q.parent) if (!q.visible) return;
+        const A = o.geometry.attributes.position, st = Math.max(1, Math.floor(A.count / 260));
+        for (let i = 0; i < A.count; i += st) { v.fromBufferAttribute(A, i).applyMatrix4(o.matrixWorld); z.copy(v).applyMatrix4(c.matrixWorldInverse); if (z.z > -c.near) continue; v.project(c); pts.push([(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]); }
+      });
+      if (pts.length) out.push({ who: who ? 'the other turtle' : 'her', pts });
+    });
+    return out;
+  };
+  // looks ten times a second for as long as the title is up. Whatever is found in two looks or more is told
+  S.title = () => new Promise((done) => {
+    const C = document.getElementById('card'), seen = new Map(), t0 = performance.now(); let up = 0, n = 0, box = null, her = null;
+    const word = /card-|#card/, look = () => {
+      const on = C.classList.contains('show'); if (on && !up) up = performance.now(); if ((up && !on) || performance.now() - t0 > 60000) { done({ issues: [...seen].filter(([, k]) => k > 1).map(([k, c]) => [k.split('|')[0], `${k.split('|')[1]} in ${c} of ${n} looks`]), ms: Math.round(performance.now() - up), n, box, her }); return; }
+      if (on && !game.frozen && (game.ui.fadeValue || 0) < 1) {
+        n++; const W = innerWidth, H = innerHeight, tell = (k, t) => seen.set(`${k}|${t}`, (seen.get(`${k}|${t}`) || 0) + 1);
+        for (const [k, t] of S.measure(['#card', '#hud', '.mate-tag', '.fin-tag', '.net-line', '.coop-pop', '.today-tag', '.ringtag', '.hunt'])) if (word.test(t)) tell(k, t);
+        // (the letters themselves, not the empty box beside a short line)
+        const R = document.createRange(), L = []; for (const e of C.children) { if (!e.textContent) continue; R.selectNodeContents(e); for (const r of R.getClientRects()) if (r.width > 1) L.push({ l: r.left, r: r.right, t: r.top + r.height * 0.12, b: r.bottom - r.height * 0.12 }); }
+        if (!L.length) { requestAnimationFrame(() => setTimeout(look, 100)); return; }
+        box = [Math.min(...L.map((q) => q.l)), Math.min(...L.map((q) => q.t)), Math.max(...L.map((q) => q.r)), Math.max(...L.map((q) => q.b))].map(Math.round);
+        const hit = (q) => L.some((x) => x.l < q.r && q.l < x.r && x.t < q.b && q.t < x.b), T = S.turtles();
+        for (const q of T) if (q.pts.some(([x, y]) => hit({ l: x - 6, r: x + 6, t: y - 6, b: y + 6 }))) tell('the title over a turtle', q.who);
+        if (hit({ l: W * (C.classList.contains('right') ? 0.22 : 0.36), r: W * (C.classList.contains('right') ? 0.64 : 0.78), t: H * 0.1, b: H * 0.9 })) tell('the title in the middle of the picture', 'text');
+        const me = T.find((q) => q.who === 'her'); if (me) { const X = me.pts.map((q) => q[0]), Y = me.pts.map((q) => q[1]); her = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)].map(Math.round); }
+      }
+      setTimeout(look, 100);
+    }; look();
+  });
 };
 
 // ------------------------------------------------------------------ looking
@@ -281,6 +319,27 @@ if (what.includes('pair')) {
     for (let i = 1; i <= 4; i++) { if (await page.evaluate(() => game.play.phase) !== 'run') break; await look(page, 'pair', `pair-${id}-${i}`, ['#hud'], { settle: 160 }); await b.screenshot({ path: `${out}/${id}-other-${i}.jpg`, type: 'jpeg', quality: 80 }); await wait(5000); }
     await phase(page, 'end', 200000); await page.waitForFunction(() => game.play.cardUp, { timeout: 30000 }).catch(() => 0); await wait(1200);
     await look(page, 'pair', `pair-${id}-card`, ['.play-end', '.play-key', '.play-esc']); await b.screenshot({ path: `${out}/${id}-other-card.jpg`, type: 'jpeg', quality: 80 });
+  }
+}
+// The titles as they come: the chapter is really entered and played on (nobody touches a key), a picture is taken in the middle of it
+if (what.includes('titles') || what.includes('titles2')) {
+  const ch = (arg('ch', '0,1,2,3,4,5,6,7,8')).split(',').map(Number), q = arg('q', 'low'), two = what.includes('titles2'), room = 'ttl' + Math.random().toString(36).slice(2, 8), P = [page];
+  if (two) { const b2 = await launch(); P.push(await b2.newPage()); }
+  for (const [i, p] of P.entries()) { await p.setViewport({ width: SIZES[i][0], height: SIZES[i][1] }); await boot(p, `/?nolock&mute&fresh&q=${q}&g=0.8${two ? `&room=${room}&pid=t${i}` : '&ch=' + ch[0]}`); }
+  if (two) {
+    for (const [i, p] of P.entries()) { await p.waitForFunction(() => game.state === 'title' && game.net.status === 'open', { timeout: 120000 }); await p.evaluate((n) => { S.type(n); game.coop.rename(); }, ['Maximiliana Wave', 'Bartholomew Blue'][i]); }
+    for (const p of P) { await p.evaluate(() => { game.begins.given = null; document.getElementById('beginBtn').click(); }); await wait(500); await p.evaluate(() => document.getElementById('bgGo').click()); await p.waitForFunction(() => game.state === 'play' && game.chapter && !game.frozen, { timeout: 120000 }); }
+  }
+  await wait(5500);
+  for (let s = 0; s < SIZES.length; s += P.length) for (const c of ch) {
+    for (const [i, p] of P.entries()) { const z = SIZES[(s + i) % SIZES.length]; await p.setViewport({ width: z[0], height: z[1] }); }
+    if (c === 8) for (const p of P) await p.evaluate(() => { game.today.outingDay = game.today.day; });
+    // (a chapter that is on already is gone into afresh)
+    const watch = P.map((p) => p.evaluate(() => { document.getElementById('card').classList.remove('show'); return S.title(); })); await page.evaluate((x) => game.goto(x), c);
+    await Promise.all(P.map((p) => p.waitForFunction((x) => game.chapterIndex === x && !game.frozen && document.getElementById('card').classList.contains('show'), { timeout: 60000 }, c).catch(() => console.log('no title', c)))); await wait(arg('at', 1500) * 1);
+    for (const [i, p] of P.entries()) { const z = SIZES[(s + i) % SIZES.length], size = `${z[0]}x${z[1]}`, name = `title-${c + 1}${two ? '-two' : ''}`, file = `${out}/${size}/${name}.jpg`; fs.mkdirSync(`${out}/${size}`, { recursive: true }); await p.screenshot({ path: file, type: 'jpeg', quality: 86 }); (pics[`titles-${size}`] ||= []).push([file, name, 0]); }
+    for (const [i, w] of watch.entries()) { const z = SIZES[(s + i) % SIZES.length], size = `${z[0]}x${z[1]}`, r = await w; if (process.argv.includes('--tell')) console.log(size, 'chapter', c + 1, 'up', r.ms, 'ms,', r.n, 'looks, title', r.box, 'her', r.her); if (!r.n) all.push({ group: 'titles', name: `title-${c + 1}`, size, k: 'no title', t: 'was seen' }); for (const [k, t] of r.issues) all.push({ group: 'titles', name: `title-${c + 1}`, size, k, t }); }
+    await wait(700);
   }
 }
 await sheets(br);

@@ -186,7 +186,8 @@ export class UI {
   lowAir(v) { this.el.lowair.style.opacity = v; }
 
   // ---------------------------------------------------------- cards and fades
-  async card(num, title, sub, ms = 3600) {
+  async card(num, title, sub, right = false, ms = 3600) {
+    this.el.card.classList.toggle('right', right);
     $('cardNum').textContent = num;
     $('cardTitle').textContent = title;
     $('cardSub').textContent = sub;
