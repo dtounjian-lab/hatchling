@@ -121,7 +121,7 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 *2. No dead ends* (`chapters/guide.js`): each chapter names its next step (`next()`). Whoever makes no progress for a while, drifts or strays gets the goal line pulsing, one plain tip and the compass; it goes away with the first progress. In the deep both are invited up after two good
   looks or about 100 s (`DEEP.look`), again every 50 s. `node tools/nextstep.mjs` idles and strays through every chapter.
 
-*3 and 4. Screens and words for two* (`ui/style.css`, `play/play.js`): `node tools/screens.mjs --what title,life,intros,solo,pair` opens everything at 1280 x 600, 1366 x 650, 1536 x 730 and 1000 x 650 and measures words over words, words cut off, crooked rows. Colors by seat:
+*3 and 4. Screens and words for two* (`ui/style.css`, `play/play.js`): `node tools/screens.mjs --what title,life,intros,solo` (and `--what pair --games race,hide,...` against a room server: without `--games` it looks at the title only) opens everything at 1280 x 600, 1366 x 650, 1536 x 730 and 1000 x 650 and measures words over words, words cut off, crooked rows. Colors by seat:
   sun yellow and orchid (coral is grey after 25 units of water). Step 2 of `docs/design/evening.md` is done.
 
 *5. Sound, measured only* (`node tools/sound.mjs`, table and the list for human ears in `tools/notes/sound.md`): 0 clicks in 234 (22 of 99 before), nothing clips, notes are written 15 ms ahead for a busy laptop, quick changes of mood use 63 voices (142 before).
@@ -148,7 +148,7 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
   Seen and left: the night beach reads like a darkened day; corals fade in in dots near the net; a tester with a mouse steers better than these did
 
 *Numbers*: M5 Max, High, 1728 x 1000 at pixel ratio 2, `tools/pace.mjs` 25 s a chapter: chapters I to VIII, the day at sea and 40 s of the river race all 60.0 fps, p99 16.8 ms, longest frame 17 ms, none late.
-  The pretended weak laptop (`weak.mjs life`): chapters 1 to 4 at 60 fps, p99 17 ms, low; title after 10.9 s, the dark before the egg 7.8 s if Begin is pressed at once, the others 0.5 to 0.8 s
+  The pretended weak laptop (`weak.mjs life`): chapters 1 to 4 at 60 fps, p99 17 ms, low; title after 10.9 and 11.4 s in two runs, the dark before the egg 7.8 s if Begin is pressed at once, the others 0.5 to 0.8 s
 
 ## How to run and capture
 
