@@ -769,6 +769,7 @@ export class Mate extends Chapter {
   }
 
   choose(pick) {
+    this.game.ui.setObjective(''); // (she has chosen: the goal has nothing more to say)
     const G = this.game;
     G.stats.sire = pick;
     if (pick === 'strong') {

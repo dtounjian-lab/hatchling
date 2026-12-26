@@ -1,7 +1,7 @@
 // I Hatching, II The Run to the Sea, VIII Nesting.
 import * as THREE from 'three';
 import { Chapter, updateRunner, spawnSibling } from './base.js';
-import { groundHeight, WORLD } from '../world/terrain.js';
+import { groundHeight, beachY, WORLD } from '../world/terrain.js';
 import { SITES, clutchOf } from '../lineage.js';
 import { surfaceHeight, swashFront } from '../world/water.js';
 import { rand, clamp, lerp, smoothstep, damp, dampAngle, wrapAngle, mulberry32, TAU } from '../core/util.js';
@@ -638,6 +638,7 @@ export class Nesting extends Chapter {
     this.site = null;
     this.siteTip = 0;
     G.showCard(Nesting.meta);
+    G.eggs.mesh.material.color.setHex(0xfff6e4); // (fresh laid, white and wet: in the color they have down in the nest they were bubbles of moonlit sand)
   }
 
   next() {
@@ -657,6 +658,9 @@ export class Nesting extends Chapter {
     if (this.shimmer2) this.shimmer2.visible = this.stage === 'crawl';
     if (this.stage === 'crawl') this.nameSites(); else if (this.tags && this.tags.length) this.unname();
     if (this.stage === 'crawl') {
+      // (two of them, one place: she goes round the other one, not through her while she lays)
+      const Q = G.coop && G.coop.partner;
+      if (Q && Q.visible && P.mode === 'land') { const dx = P.pos.x - Q.pos.x, dz = P.pos.z - Q.pos.z, l = Math.hypot(dx, dz) || 1, m = P.size * 1.15; if (l < m) { const k = ((m - l) / l) * Math.min(1, dt * 7); P.pos.x += dx * k; P.pos.z += dz * k; } }
       // once she is up the beach, say what the two shimmers mean
       if (!this.siteTip && P.pos.z > 20) {
         this.siteTip = 1;
@@ -715,8 +719,10 @@ export class Nesting extends Chapter {
           while (this.eggCount < target) {
             this.eggCount++;
             if (this.eggCount % 3 === 0) {
-              const p = behind.clone().add(new THREE.Vector3(rand(-0.4, 0.4), 0.1 + rand(0, 0.2), rand(-0.4, 0.4)));
-              G.eggs.add(p, 0.1);
+              // (they lie in the hole as they fall: a round of them, more on top of those. Strewn about over it they hung in the air)
+              const k = this.eggCount / 3 - 1, lay = k < 19 ? 0 : k < 31 ? 1 : 2, j = k - [0, 19, 31][lay], ring = j < 1 ? 0 : j < 7 ? 1 : 2, a = ring === 2 ? ((j - 7) / 12) * TAU * (lay ? 2.4 : 1) : (j / 6) * TAU + lay * 0.5;
+              const q = ring * 0.185 * (1 - 0.12 * lay), x = behind.x + Math.cos(a) * q + rand(-0.02, 0.02), z = behind.z + Math.sin(a) * q + rand(-0.02, 0.02);
+              G.eggs.add(new THREE.Vector3(x, beachY(behind.x, behind.z) + 0.03 + lay * 0.145 + rand(-0.015, 0.015), z), 0.1);
             }
             if (this.eggCount % 4 === 0) G.audio.egg();
           }
@@ -818,7 +824,7 @@ export class Nesting extends Chapter {
 
   exit() {
     const G = this.game;
-    G.player.bounds = null;
+    G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
     this.unname();
     if (this.shimmer2) { G.scene.remove(this.shimmer2); this.shimmer2 = null; }
     if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.position.set(0, 0, 0);

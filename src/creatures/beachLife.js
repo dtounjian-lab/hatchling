@@ -265,6 +265,7 @@ class Actor {
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 // what a hunter can be doing, in the order the two windows number them
+const FACE = 0.44; // (how high it hangs with its bill in the sand. Any lower and the whole head was under: from behind it was a gull without one)
 const GULL = ['away', 'loaf', 'flush', 'patrol', 'hover', 'balk', 'dive', 'hold', 'rise', 'plant', 'skim'];
 const CRAB = ['hidden', 'peek', 'threat', 'charge', 'hold', 'drag', 'retreat', 'tumble', 'huff'];
 // the same hatchling, whichever list of targets the object came from
@@ -678,8 +679,8 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         // exactly what it thinks; and walks off as if it had meant to
         const t = g.t, gy = beachY(g.pos.x, g.pos.z);
         g.fix.set(0, 0, 0);
-        if (t < 1.15) { clip = t < 0.12 ? 'dive' : 'hover'; speed = 2.4; g.pos.y = gy + 0.16 + Math.abs(Math.sin(t * 15)) * 0.03; g.pitch = damp(g.pitch, 1.62 + Math.sin(t * 19) * 0.13, 20, dt); g.roll = Math.sin(t * 25) * 0.2; g.yaw += Math.sin(t * 9) * dt * 1.2; }
-        else if (t < 1.45) { clip = 'hover'; speed = 2; const k = (t - 1.15) / 0.3; g.pos.y = gy + 0.16 * (1 - k) + Math.sin(k * Math.PI) * 0.5; g.pitch = lerp(1.6, 0, smoothstep(0, 1, k)); g.roll = 0; }
+        if (t < 1.15) { clip = t < 0.12 ? 'dive' : 'hover'; speed = 2.4; g.pos.y = gy + FACE + Math.abs(Math.sin(t * 15)) * 0.04; g.pitch = damp(g.pitch, 1.62 + Math.sin(t * 19) * 0.13, 20, dt); g.roll = Math.sin(t * 25) * 0.2; g.yaw += Math.sin(t * 9) * dt * 1.2; }
+        else if (t < 1.45) { clip = 'hover'; speed = 2; const k = (t - 1.15) / 0.3; g.pos.y = gy + FACE * (1 - k) + Math.sin(k * Math.PI) * 0.5; g.pitch = lerp(1.6, 0, smoothstep(0, 1, k)); g.roll = 0; }
         else if (t < 2.7) { clip = 'stand'; g.pos.y = gy; g.pitch = 0; g.yaw += Math.sin(t * 34) * dt * 9 * (1 - smoothstep(2.0, 2.3, t)); g.roll = Math.sin(t * 34) * 0.1 * (1 - smoothstep(2.0, 2.3, t)); }
         else { clip = 'walk'; speed = 1.5; g.pos.y = gy; g.pos.x += Math.sin(g.yaw) * dt * 0.9; g.pos.z += Math.cos(g.yaw) * dt * 0.9; g.roll = Math.sin(t * 12) * 0.08; }
         if (t >= 1.5 && t - dt < 1.5) ev.onScene && ev.onScene('squawk', g.pos, g);
