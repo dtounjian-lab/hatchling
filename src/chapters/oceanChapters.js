@@ -54,6 +54,7 @@ export class Surf extends Chapter {
   enter() {
     const G = this.game, P = G.player;
     G.begins.sky('surf'); // (on from the sky she left the beach by)
+    G.atmos.firstSwim = true;
     P.mode = 'swim';
     P.control = true;
     P.visible = true;
@@ -184,6 +185,7 @@ export class Surf extends Chapter {
     G.player.control = true;
     for (const a of G.crowd.agents) a.active = false;
     beachInSight(G, true);
+    G.atmos.firstSwim = false;
   }
 }
 

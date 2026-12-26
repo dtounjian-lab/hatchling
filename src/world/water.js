@@ -194,7 +194,7 @@ const FRAG = /* glsl */ `
   uniform mat4 uProj; uniform mat4 uInvProj; uniform mat4 uInvViewProj; uniform vec2 uInvRes;
   uniform samplerCube uSky; uniform float uSkyLod;
   uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio; uniform vec3 uWB;
-  uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1;
+  uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
   uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSunEnter;
@@ -333,7 +333,7 @@ const FRAG = /* glsl */ `
     float depthHere = vW.y - groundAt(q);
 
     // ---- foam: breaking surf, swash, the shoreline, and whitecaps where the sea folds
-    float foam = 0.0, glowFoam = 0.0, faceK = 0.0;
+    float foam = 0.0, glowFoam = 0.0, faceK = 0.0, boil = 0.5, whiteK = 0.0;
     // two scales of bubble cells drifting past each other; G is the distance to a cell wall
     // (a slow, large copy of the same cells bends the lookups, so the lace never reads as a grid)
     vec2 fw = texture(uFoam, q * 0.027 + vec2(0.0, -uTime * 0.008)).rg - vec2(0.35, 0.2);
@@ -373,13 +373,22 @@ const FRAG = /* glsl */ `
       float shoreLine = smoothstep(0.16, 0.0, dp) * 0.75;
       vec3 sf = swashFront(q.x, uTime);
       float dF = sf.x - q.y;
-      float swFront = smoothstep(0.7, 0.05, dF) * smoothstep(-0.12, 0.04, dF);
+      // (its edge is a thin lip of bubbles, here a finger wide and there a hand, with threads of foam drawn out behind it)
+      float lipN = vnoise(vec2(q.x * 1.7, uTime * 0.12)) * 0.6 + vnoise(q * vec2(6.0, 9.0)) * 0.4;
+      float swFront = smoothstep(0.1 + 0.36 * lipN, 0.02, dF) * smoothstep(-0.1, 0.05, dF);
+      float drag = smoothstep(1.7, 0.1, dF) * smoothstep(-0.1, 0.05, dF);
       // (behind its foamy front the sheet is mostly clear water, with streaks of foam riding on it)
       float sheet = smoothstep(3.4, 0.4, dF) * step(0.0, dF) * (0.16 + 0.4 * sf.z);
       float inSwash = smoothstep(-6.0, -1.0, q.y) * (1.0 - smoothstep(11.0, 13.0, q.y));
+      // (white water is torn: its rim is ragged and soft, and it boils inside. Noise only where there is any)
       float white = max(face, cap);
-      float amt = max(max(trail * 0.72, residual), max(shoreLine * (1.0 - vSheet), sheet * inSwash));
-      foam = white + LACE(amt) * smoothstep(0.0, 0.08, amt) + swFront * inSwash * (0.7 + 0.3 * LACE(0.8));
+      if (white > 0.002) {
+        boil = vnoise(q * vec2(1.3, 2.6) + vec2(uTime * 0.15, -uTime * 0.9)) * 0.45 + vnoise(q * vec2(3.7, 6.1) + vec2(-uTime * 0.3, -uTime * 1.3)) * 0.33 + vnoise(q * vec2(11.0, 15.0) - vec2(0.0, uTime * 1.7)) * 0.22;
+        white = smoothstep(0.08, 0.92, white * 1.3 + (boil - 0.55) * 1.1 * (1.0 - white * 0.6));
+        whiteK = white;
+      }
+      float amt = max(max(trail * 0.72, residual), max(shoreLine * (1.0 - vSheet), max(sheet, drag * 0.42) * inSwash));
+      foam = white + LACE(amt) * smoothstep(0.0, 0.08, amt) + swFront * inSwash * 0.85;
       glowFoam = white + swFront * inSwash * 0.6;
       faceK = smoothstep(0.3, 0.0, u) * smoothstep(0.05, 0.3, A);
     }
@@ -389,25 +398,21 @@ const FRAG = /* glsl */ `
     float caps = (smoothstep(0.3, 0.75, jf * (0.4 + 1.2 * lacy)) + smoothstep(0.6, 0.8, lacy) * smoothstep(0.05, 0.25, jf) * 0.4) * uWhitecaps;
     caps += smoothstep(0.16, 0.22, vCrest) * smoothstep(0.55, 0.7, vnoise(q * 0.8 + uTime * 0.3)) * 0.35 * uWhitecaps;
     foam = clamp(foam + caps, 0.0, 1.0);
-    // ---- up close foam is bubbles: packed solid where it is thick, scattered rafts where it thins
+    float foamSoft = foam;
+    // ---- up close foam is a fine lace: strands of small bubbles round dark holes, thin threads where it is spent, closing over only
+    // where a wave has just broken. (it used to be cut out of a pattern at one value: a white floor plan with hard, jagged edges, and
+    // on a small screen without smoothing nothing on the beach looked more like a computer)
     float foamShade = 1.0;
-    float nearF = smoothstep(11.0, 1.2, dist);
+    float nearF = smoothstep(14.0, 2.5, dist);
     if (nearF > 0.0 && foam > 0.002) {
-      // (sea foam is mostly bubbles of a millimeter or three, with a few big ones among them. At a hatchling's
-      // scale that is a fine froth: drawn as discs a finger wide, a sheet of it read as lily pads)
-      vec4 f3 = texture(uFoam, q * 2.7 + fw * 0.5 + vec2(uTime * 0.004, -uTime * 0.02));
-      vec4 f4 = texture(uFoam, q * 8.3 + fw.yx * 0.8 + vec2(-uTime * 0.006, -uTime * 0.012));
-      // (froth is small bubbles packed shoulder to shoulder inside the strands of the lace. Drawn as separate
-      // discs on open water they read as polka dots: here the lace keeps its shape and the bubbles only
-      // roughen its edges and give its surface a grain)
-      float r3 = 0.8 * (0.55 + 0.6 * f3.b), r4 = 0.84 * (0.5 + 0.6 * f4.b);
-      float b3 = smoothstep(r3, r3 - 0.12, f3.r), b4 = smoothstep(r4, r4 - 0.16, f4.r);
-      float bub = max(b3 * 0.85, b4);
-      // each bubble is a little dome: brighter toward its crown, a dark seam where two meet
-      float dome = max((1.0 - f3.r / r3) * b3, (1.0 - f4.r / r4) * b4);
-      foamShade = mix(1.0, 0.74 + 0.3 * dome, nearF);
-      float frothy = smoothstep(0.42, 0.7, foam * 1.04 + (bub - 0.78) * 0.5);
-      foam = mix(foam, frothy, nearF);
+      vec4 f3 = texture(uFoam, q * vec2(0.62, 0.8) + fw * 0.35 + vec2(uTime * 0.004, -uTime * 0.02));
+      vec4 f4 = texture(uFoam, q * vec2(1.7, 2.1) + fw.yx * 0.5 + vec2(-uTime * 0.006, -uTime * 0.012));
+      // how far the bubbles reach in from the walls of the cells: the more foam, the smaller the holes
+      float d = foam * (0.75 + 0.5 * laceRaw), w3 = 0.03 + 0.62 * d * d, w4 = 0.05 + 0.8 * d * d;
+      float web = max((1.0 - smoothstep(w3 * 0.25, w3 + 0.1, f3.g)), (1.0 - smoothstep(w4 * 0.2, w4 + 0.14, f4.g)) * 0.8);
+      float lace = clamp(web * smoothstep(0.0, 0.4, d) + smoothstep(0.62, 1.0, d) * 0.85, 0.0, 1.0);
+      foamShade = mix(1.0, 0.82 + 0.18 * web, nearF);
+      foam = mix(foam, lace, nearF);
     }
     // (a turtle paddling just under a sheet of foam parts it: without that she is lost under it)
     if (uBody.w > 0.0) foam *= 1.0 - uBody.w * smoothstep(uBody.z, uBody.z * 0.4, length(q - uBody.xy) + (vnoise(q * 9.0 + uTime * 0.6) - 0.5) * uBody.z * 0.5);
@@ -523,7 +528,13 @@ const FRAG = /* glsl */ `
       float spk = vnoise(q * vec2(0.55, 1.6) + vec2(uTime * 0.9, uTime * 1.7)) * vnoise(q * vec2(1.9, 4.3) - vec2(uTime * 1.3, uTime * 0.6));
       float twinkle = mix(1.0, smoothstep(0.16, 0.42, spk) * 1.15, smoothstep(8.0, 34.0, dist));
       // (the thin sheet running up the sand is too shallow to hold a mirror: its edge must not flash)
-      col += (glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) + glint(N, V, NdV, a2, uGlintDir1, uGlintCol1)) * thin * twinkle * keyLit * (1.0 - 0.75 * vSheet);
+      col += glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) * thin * twinkle * keyLit * (1.0 - 0.75 * vSheet);
+      // (the moon's road is broad and all in pieces: every small facet that leans the right way holds up its own bit of silver)
+      if (uMoonPath.x > 0.0 && uGlintCol1.g > 1e-4) {
+        float sp2 = vnoise(q * vec2(2.6, 6.5) + vec2(-uTime * 1.1, uTime * 1.9)) * vnoise(q * vec2(5.3, 10.7) - vec2(uTime * 0.8, uTime * 1.4));
+        float bits = mix(smoothstep(0.2, 0.5, sp2) * 1.7 + 0.12, twinkle, smoothstep(14.0, 60.0, dist));
+        col += glint(N, V, NdV, a2 + uMoonPath.y, uGlintDir1, uGlintCol1) * uMoonPath.x * thin * bits * keyLit * (1.0 - 0.6 * vSheet);
+      }
       float sunUp = smoothstep(-0.02, 0.06, L.y);
       // ---- foam, lit like any rough white surface
       // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
@@ -540,7 +551,8 @@ const FRAG = /* glsl */ `
         // grey-gold, not as white paint)
         foamCol = shown / uWB * (0.82 + 0.18 * smoothstep(0.02, 0.38, L.y));
         // thick rafts are brighter than the thin lace between them
-        foamShade *= mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw));
+        // (white water has no lace in it: it is lit by its own boil. The pattern showed there as the lines of a fingerprint)
+        foamShade *= mix(mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw)), 0.68 + 0.5 * boil, whiteK);
       }
       // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
       col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));
@@ -570,7 +582,8 @@ const FRAG = /* glsl */ `
       #endif
       col = win * T + mirror * (1.0 - T);
       vec3 foamBelow = skyIrr * 0.5 + uUnderColor * 0.3;
-      col = mix(col, foamBelow, foam * 0.75);
+      // (from below a raft of foam is a soft bright patch in the ceiling, never a sheet of paper)
+      col = mix(col, foamBelow * (0.85 + 0.4 * laceRaw), smoothstep(0.0, 1.0, foamSoft) * 0.3);
     }
     // the far sea melts into the air above it: no knife edge at the horizon
     if (gl_FrontFacing) {
@@ -646,7 +659,7 @@ export function createWater(scene) {
     uSigma: { value: new THREE.Vector3(0.32, 0.075, 0.07) },
     uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
-    uGlintDir1: { value: MOON_DIR.clone() }, uGlintCol1: { value: new THREE.Color() },
+    uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) },
   });
   for (const k of ['uTime', 'uDay', 'uRain', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
@@ -708,7 +721,7 @@ export function createWater(scene) {
         // the real sky: sun and moon glitter in the same units as everything else
         uniforms.uGlintCol0.value.copy(fx.sunIrr);
         uniforms.uWB.value.copy(fx.wb);
-        uniforms.uGlintCol1.value.copy(fx.moonIrr).multiplyScalar(2.0);
+        uniforms.uGlintCol1.value.copy(fx.moonGlint || fx.moonIrr).multiplyScalar(2.0);
       } else {
         uniforms.uGlintCol0.value.copy(sunTrans).multiplyScalar(2.8 * smoothstep(-0.02, 0.03, U.uSkySun.value.y));
         uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * moonVis);
