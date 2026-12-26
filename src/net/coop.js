@@ -25,6 +25,7 @@ import { code, decode, prepareArt, NATURAL } from '../paint/shellArt.js';
 import { TODAY } from '../today/day.js';
 
 const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
+const HOLD = 20000; // ms a turtle is kept in her place while a line is down
 const ICON = { chirp: '\u266A', spin: '\u21BB', heart: '\u2665', rescue: '\u2665' };
 
 export class Coop {
@@ -104,12 +105,16 @@ export class Coop {
       // (a room she can come back to: its garden is kept under its code)
       try { localStorage.setItem('hatchling.room', N.code); } catch (e) { /* storage unavailable */ }
       this.refreshPanel();
+      // (after a drop: what the room settled meanwhile. The outing and the games ask for theirs themselves)
+      if (N.back) { if (G.hunt) G.hunt.onShared(N.shared); if (G.today && G.today.magic && G.today.inOuting) G.today.magic.onShared(N.shared); }
       // a late joiner (or a rejoin) goes to the chapter the room is in
       // (only if somebody is there: a chapter left over from another evening must not carry her off)
-      if (m.shared && m.shared.ch !== undefined && G.state === 'play') { if (m.peers.length) this.follow(m.shared.ch); else if (G.chapterIndex < TODAY && m.shared.ch !== G.chapterIndex) N.setShared({ ch: G.chapterIndex }); }
+      const ch = N.shared.ch;
+      if (ch !== undefined && G.state === 'play') { if (m.peers.length) this.follow(ch); else if (G.chapterIndex < TODAY && ch !== G.chapterIndex && !(N.back && this.partner && ch > G.chapterIndex)) N.setShared({ ch: G.chapterIndex }); }
     };
     const st = N.on.status;
     N.on.status = (s) => { if (st) st(s); if (G.garden) G.garden.onStatus(); this.home.onStatus(); this.refreshPanel(); };
+    N.on.tick = () => this.lineWord();
     const jn = N.on.join, lv = N.on.leave;
     N.on.join = (slot, info) => {
       if (jn) jn(slot, info);
@@ -123,7 +128,32 @@ export class Coop {
       this.dressPartner();
       this.refreshPanel();
     };
-    N.on.leave = (slot, lost) => { this.world.onLeave(slot); if (lv) lv(slot, lost); this.linkK = 0; if (G.today) G.today.onPeers(); this.refreshPanel(); };
+    N.on.leave = (slot, lost) => { this.world.onLeave(slot); if (lv) lv(slot, lost); this.linkK = 0; if (G.today) G.today.onPeers(); this.refreshPanel(); this.lineWord(); };
+  }
+
+  // ---------------------------------------------------------------- a line that drops
+  // Is the other one there, right now? (Her turtle may still hang in her place while a line is down)
+  get here() { const p = this.partner; return this.on && !!p && !p.away; }
+  // One quiet line at the edge of the picture while a line is down, hers or this one: what is the matter, and that nobody has to do
+  // anything. Not for a stumble of a second. Asked once a second (net.js), also on the title screen and while the game is paused.
+  lineWord() {
+    const G = this.game, N = this.net, p = this.partner, down = N.down, gone = p && p.away ? (performance.now() - p.away) / 1000 : 0;
+    if (gone * 1000 > HOLD) {
+      // (long enough: the sea is hers alone until the other one is back)
+      G.drop(p); if (G.today) G.today.onPeers(); if (G.play) G.play.onPeers(); this.partnerCaught = false; this.refreshPanel();
+      if (N.active) G.ui.toast(`${p.name} is away. Swim on, a place is kept`, 'meh', true);
+    }
+    let say = '', kind = '';
+    if (N.joined && N.status !== 'open' && down > 1.5) say = down < 12 ? 'The line dropped. Reconnecting' : 'Still reconnecting. Swim on, everything is kept';
+    else if (N.active && this.partner && gone > 1) say = `${p.name} lost the line. One moment`;
+    if (say) this.wasDown = true;
+    else if (this.wasDown && N.active) { this.wasDown = false; if (this.here) { this.backT = performance.now(); G.audio.chirp(); } }
+    if (!say && this.backT && performance.now() - this.backT < 2600) { say = 'Together again'; kind = 'ok'; }
+    if (say === this.lineSaid) return;
+    this.lineSaid = say;
+    if (!this.lineEl) { if (!say) return; const e = (this.lineEl = document.createElement('div')); e.className = 'net-line'; e.setAttribute('role', 'status'); e.innerHTML = '<i></i><span></span>'; document.body.appendChild(e); void e.offsetWidth; }
+    if (say) { this.lineEl.lastChild.textContent = say; this.lineEl.classList.toggle('ok', kind === 'ok'); }
+    this.lineEl.classList.toggle('on', !!say); document.body.classList.toggle('line-down', !!say);
   }
 
   // ---------------------------------------------------------------- the title panel
@@ -210,18 +240,18 @@ export class Coop {
     const who = this.partner;
     const ch = N.shared && N.shared.ch;
     E.status.textContent = N.status === 'open'
-      ? (who ? (this.game.today && this.game.today.partnerIn ? `${who.name} is out on today's sea` : `${who.name} is here${ch !== undefined && this.game.state === 'title' ? ' and has begun. Begin to join her' : ''}`) : 'Room open. Send the link, then begin whenever you like')
-      : N.status === 'full' ? 'That room already has two turtles' : 'Opening the room';
+      ? (who ? (this.game.today && this.game.today.partnerIn ? `${who.name} is out on today's sea` : `${who.name} is here${ch !== undefined && who.out && this.game.state === 'title' ? ' and has begun. Begin to join her' : ''}`) : 'Room open. Send the link, then begin whenever you like')
+      : N.status === 'full' ? 'That room already has two turtles' : N.joined ? 'The line dropped. Reconnecting' : 'Opening the room';
     E.status.classList.toggle('ok', N.status === 'open' && !!who);
   }
 
   // ---------------------------------------------------------------- chapters together
   // the other one, if the two of them are growing up side by side
-  get mate3() { const p = this.on && this.game.chapterIndex === 3 && this.partner; return p && p.visible ? p : null; }
+  get mate3() { const p = this.here && this.game.chapterIndex === 3 && this.partner; return p && p.visible ? p : null; }
   // the chapter the game should start in: the room's, if her partner is already out there
   startChapter(ch) {
     const s = this.net.shared && this.net.shared.ch;
-    return this.on && this.partner && s !== undefined && s > ch ? s : ch;
+    return this.on && this.partner && this.partner.out && s !== undefined && s > ch ? s : ch; // (not a chapter left over from another evening)
   }
 
   // called by the game whenever a chapter begins here
@@ -289,13 +319,13 @@ export class Coop {
     G.skySeed = (N.seed ^ this.ss) >>> 0;
   }
 
-  onFinish() { if (this.on) this.net.event('done', {}); }
+  onFinish() { if (this.net.joined) this.net.event('done', {}); }
 
   // ---------------------------------------------------------------- rescue
   // one use per rescue: the chapter's own escape code asks, and frees her if it is true
   takeRescue() { const r = this.rescue; this.rescue = false; return r; }
   // how long a grab lasts before it is fatal: longer with a partner on the way
-  get patience() { return this.on && this.partner ? 2.4 : 1; }
+  get patience() { return this.here ? 2.4 : 1; }
 
   // ---------------------------------------------------------------- talking
   emote(k) {
@@ -369,7 +399,7 @@ export class Coop {
   pointer(dt) {
     const G = this.game, P = G.player, who = this.partner, ring = G.sixpack && G.sixpack.st && G.sixpack.st !== 'off';
     const d = who && who.visible ? P.pos.distanceTo(who.pos) : 0, far = TUNE.pair.mark + P.size * 4;
-    const on = this.on && who && who.visible && G.state === 'play' && !G.paused && !(G.play && G.play.on) && !ring && !(G.photo && G.photo.on) && !G.rig.noClip && (this.partnerCaught ? d > 5 : d > (this.markOn ? far * 0.75 : far));
+    const on = this.here && who.visible && G.state === 'play' && !G.paused && !(G.play && G.play.on) && !ring && !(G.photo && G.photo.on) && !G.rig.noClip && (this.partnerCaught ? d > 5 : d > (this.markOn ? far * 0.75 : far));
     this.markOn = !!on;
     if (!this.mark) { if (!on) return; const e = (this.mark = document.createElement('div')); e.className = 'mate-tag'; e.innerHTML = '<i></i><b></b><span></span>'; document.body.appendChild(e); }
     const E = this.mark; E.classList.toggle('on', !!on); if (!on) return;
@@ -405,7 +435,7 @@ export class Coop {
       if (I.tap('Digit3')) this.emote('heart');
     }
     P.reach = this.on && I.down('KeyF');
-    if (!this.on || !who || !who.visible) { this.linkK = Math.max(0, this.linkK - dt * 3); P.linkBoost = 1 + 0.32 * this.linkK; this.partnerCaught = false; return; }
+    if (!this.here || !who.visible) { this.linkK = Math.max(0, this.linkK - dt * 3); P.linkBoost = 1 + 0.32 * this.linkK; this.partnerCaught = false; return; }
     // (generous, and sticky once held: each sees the other a tenth of a second in the past)
     const d = P.pos.distanceTo(who.pos), reachD = ((P.size + who.size) * 1.5 + 1.6) * (this.linkK > 0.5 ? 1.6 : 1);
     // ---- hold flippers: both reaching, close, in the water

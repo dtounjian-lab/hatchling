@@ -81,13 +81,13 @@ export class Beginning {
     const G = this.game;
     if (G.state !== 'title') return;
     // (the other one is out there already: she goes straight to her)
-    if (!this.el || this.given || (G.net.active && G.coop.partner && G.net.shared.ch !== undefined && !G.coop.partnerDone)) { G.startGame(0, 0); return; }
+    if (!this.el || this.given || this.begun) { G.startGame(0, 0); return; }
     this.draw(); this.show(true);
   }
   go() { this.show(false); this.game.startGame(0, 0); }
   show(on) { this.open = on; this.el.classList.toggle('show', on); this.el.setAttribute('aria-hidden', on ? 'false' : 'true'); if (on) document.getElementById('bgGo').focus({ preventScroll: true }); }
   // the other one's name, if she has set out already
-  get begun() { const G = this.game, w = G.coop.partner; return w && G.net.active && G.net.shared.ch !== undefined && !G.coop.partnerDone ? w.name || 'her' : ''; }
+  get begun() { const G = this.game, w = G.coop.partner; return w && w.out && G.net.active && G.net.shared.ch !== undefined && !G.coop.partnerDone ? w.name || 'her' : ''; }
   draw() {
     const c = this.choice, theirs = this.theirs, who = this.game.coop.partner; const far = this.begun; this.drawn = c.t + c.w + !!theirs + far;
     const panes = this.el.querySelectorAll('.bg-view i'), k = (this.pane = this.pane ? 0 : 1);

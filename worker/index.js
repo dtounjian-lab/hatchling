@@ -42,6 +42,9 @@ async function weather() {
   }
 }
 
+// A line that has said nothing for this long (a ping comes every 2.5 s) belongs to a laptop that is asleep or offline: its seat is
+// kept, the other one is told. And how long a word that counts is kept for somebody who is away, and how many of them
+const SILENT = 9000, KEEP = 100000, KEPT = 300;
 const MAX_MSG = 16 * 1024, MAX_HOME = 48 * 1024; // (a clue in a bottle is a small picture)
 // [home] what a room keeps besides its garden: small named records, each under its own key (src/net/home.js)
 const HOME_KEYS = 400, HOME_KEY = /^[a-z0-9][a-z0-9._:-]{0,63}$/i;
@@ -59,6 +62,43 @@ export class Room extends DurableObject {
     this.room = null; // { seed, created, slots: [pid|null, pid|null], shared: {...}, last: [state|null, state|null] }
     this.garden = null; // [today] kept under its own key, so it outlives everything else about the room
     this.home = null; // [home]
+    // per seat: the words that count, both ways. { sid: her page, e: this count's own number, in: the last one heard from her,
+    // n: the last one said to her, q: what was said lately, to be said again after a drop }
+    this.lines = [null, null];
+    this.seen = new Map(); this.sweptAt = 0;
+  }
+  line(slot, sid) {
+    let L = this.lines[slot];
+    if (!L || (sid !== undefined && L.sid !== sid)) L = this.lines[slot] = { sid: sid ?? (L && L.sid) ?? '', e: 1 + Math.floor(Math.random() * 1e9), in: 0, n: 0, q: [] };
+    return L;
+  }
+  // to whoever else is (or was a moment ago) in the room: numbered, and kept for a while
+  tell(from, obj) {
+    const now = Date.now();
+    for (const slot of [0, 1]) {
+      const there = this.sockets().find((w) => this.slotOf(w) === slot);
+      if (slot === from || (!there && !this.lines[slot])) continue;
+      const L = this.line(slot, there ? there.deserializeAttachment().sid : undefined), o = { ...obj, r: [L.e, ++L.n] };
+      if (obj.t !== 'shared') { L.q.push({ at: now, o }); while (L.q.length > KEPT || (L.q.length && now - L.q[0].at > KEEP)) L.q.shift(); } // (what is shared is told whole on coming back)
+      if (there) this.send(there, o);
+    }
+  }
+  // Whose line has gone quiet? (A laptop that is closed does not hang up)
+  sweep(now = Date.now()) {
+    if (now - this.sweptAt < 2000) return;
+    this.sweptAt = now;
+    for (const w of this.sockets()) {
+      const a = w.deserializeAttachment(), pong = this.ctx.getWebSocketAutoResponseTimestamp(w), last = Math.max(a.at || 0, this.seen.get(w) || 0, pong ? pong.getTime() : 0);
+      if (now - last > SILENT) { this.gone(w, true); try { w.close(4002, 'quiet'); } catch (e) { /* gone */ } }
+    }
+  }
+  // she is out: her seat stays hers, the others are told (lost: the line went, she did not say goodbye)
+  gone(ws, lost) {
+    const slot = this.slotOf(ws);
+    if (slot < 0) return;
+    ws.serializeAttachment({ slot: -1 }); this.seen.delete(ws);
+    if (!lost) this.lines[slot] = null;
+    for (const o of this.sockets()) this.send(o, { t: 'leave', slot, host: this.hostSlot(), lost: lost ? 1 : 0 });
   }
 
   // [today] The garden lives in the room's storage: it is there when both have left and come back another day.
@@ -143,8 +183,8 @@ export class Room extends DurableObject {
   }
   save() { return this.ctx.storage.put('room', this.room); }
 
-  sockets() { return this.ctx.getWebSockets(); }
-  slotOf(ws) { const a = ws.deserializeAttachment(); return a ? a.slot : -1; }
+  sockets() { return this.ctx.getWebSockets().filter((w) => this.slotOf(w) >= 0); }
+  slotOf(ws) { const a = ws.deserializeAttachment(); return a && a.slot >= 0 ? a.slot : -1; }
   send(ws, obj) { try { ws.send(JSON.stringify(obj)); } catch (e) { /* closing */ } }
   others(ws, obj) { const s = typeof obj === 'string' ? obj : JSON.stringify(obj); for (const o of this.sockets()) if (o !== ws) { try { o.send(s); } catch (e) { /* closing */ } } }
 
@@ -153,12 +193,14 @@ export class Room extends DurableObject {
     const url = new URL(request.url);
     const pid = (url.searchParams.get('pid') || '').slice(0, 40);
     if (!pid) return new Response('missing pid', { status: 400 });
+    const sid = (url.searchParams.get('s') || '').slice(0, 20);
+    this.sweptAt = 0; this.sweep();
     // a returning player takes their old seat; otherwise the first free one
     const live = new Set(this.sockets().map((w) => this.slotOf(w)));
     let slot = room.slots.indexOf(pid);
     if (slot >= 0 && live.has(slot)) {
       // same player, new tab or a reconnect that raced the old socket: replace the old one
-      for (const w of this.sockets()) if (this.slotOf(w) === slot) { try { w.close(4001, 'replaced'); } catch (e) { /* gone */ } }
+      for (const w of this.sockets()) if (this.slotOf(w) === slot) { w.serializeAttachment({ slot: -1 }); try { w.close(4001, 'replaced'); } catch (e) { /* gone */ } }
     } else if (slot < 0) {
       slot = [0, 1].find((i) => !live.has(i) && !room.slots[i]);
       if (slot === undefined) slot = [0, 1].find((i) => !live.has(i));
@@ -171,7 +213,10 @@ export class Room extends DurableObject {
     }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ slot, pid });
+    pair[1].serializeAttachment({ slot, pid, sid, at: Date.now() });
+    // (another page of hers: where the last one was says nothing about this one)
+    if (!this.lines[slot] || this.lines[slot].sid !== sid) room.last[slot] = null;
+    this.line(slot, sid);
     await this.save();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -181,6 +226,7 @@ export class Room extends DurableObject {
     const room = await this.load();
     const slot = this.slotOf(ws);
     if (slot < 0) return;
+    this.seen.set(ws, Date.now()); this.sweep();
     // player state: the hot path. Relay as is, remember the latest for a rejoin.
     if (raw.charCodeAt(0) === 91) { // '['
       room.last[slot] = raw;
@@ -190,26 +236,37 @@ export class Room extends DurableObject {
     let msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
     if (!msg || typeof msg.t !== 'string') return;
+    const L = this.line(slot, ws.deserializeAttachment().sid);
+    // (a word that counts: once, and she is told that it has arrived)
+    if (Number.isFinite(msg.i)) { this.send(ws, { t: 'k', i: Math.max(msg.i, L.in) }); if (msg.i <= L.in) return; L.in = msg.i; }
     if (msg.t === 'hello') {
       room.names[slot] = String(msg.name || '').slice(0, 16);
       room.species[slot] = String(msg.species || '').slice(0, 20);
       await this.save();
       const peers = this.sockets().filter((w) => w !== ws).map((w) => { const s = this.slotOf(w); return { slot: s, name: room.names[s], species: room.species[s], last: room.last[s] }; });
       const garden = await this.loadGarden(); // [today]
-      this.send(ws, { t: 'welcome', slot, seed: room.seed, now: Date.now(), shared: room.shared, peers, host: this.hostSlot(), garden });
+      this.send(ws, { t: 'welcome', slot, seed: room.seed, now: Date.now(), shared: room.shared, peers, host: this.hostSlot(), garden, in: L.in });
       await this.loadHome(); this.send(ws, this.homeAll()); // [home]
+      // (what she missed while her line was down)
+      if (msg.e === L.e) { const now = Date.now(); for (const q of L.q) if (q.o.r[1] > msg.got && now - q.at < KEEP) this.send(ws, { ...q.o, late: now - q.at + (q.o.late || 0) }); }
       this.others(ws, { t: 'join', slot, name: room.names[slot], species: room.species[slot], host: this.hostSlot() });
     } else if (msg.t === 'shared') {
       // room-wide state (chapter, sky clock, progress): last writer wins per key, kept for rejoins
       if (msg.patch && typeof msg.patch === 'object') {
-        Object.assign(room.shared, msg.patch);
+        const patch = msg.patch, S = room.shared;
+        // (one more thing in a list: two at the same moment both count)
+        for (const k in msg.add || {}) patch[k] = [...new Set([...(Array.isArray(S[k]) ? S[k] : []), msg.add[k]])].slice(0, 400);
+        // (who won a round is said once. With the line down for a moment both windows may have decided it: the first word stands)
+        const was = S.pr, now = patch.pr;
+        if (was && now && was.n === now.n && was.seed === now.seed) { delete patch.pr; delete patch.pt; this.send(ws, { t: 'shared', patch: { pr: was, pt: S.pt }, from: slot }); }
+        Object.assign(S, patch);
         await this.save();
-        this.others(ws, { t: 'shared', patch: msg.patch, from: slot });
+        if (Object.keys(patch).length) this.tell(slot, { t: 'shared', patch, from: slot });
       }
     } else if (msg.t === 'ev' || msg.t === 'w') {
       // gameplay events and host world snapshots: relay only
       msg.from = slot;
-      this.others(ws, msg);
+      if (msg.i) { delete msg.i; this.tell(slot, msg); } else this.others(ws, msg);
     } else if (msg.t === 'time') {
       this.send(ws, { t: 'time', c: msg.c, now: Date.now() });
     } else if (msg.t === 'g') {
@@ -223,12 +280,9 @@ export class Room extends DurableObject {
   hostSlot() { const live = this.sockets().map((w) => this.slotOf(w)).filter((s) => s >= 0); return live.length ? Math.min(...live) : 0; }
 
   async webSocketClose(ws, code) {
-    const slot = this.slotOf(ws);
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) { /* already closed */ }
-    if (code === 4001) return; // replaced by the same player's new socket
-    const left = this.sockets().filter((w) => w !== ws);
-    const host = left.length ? Math.min(...left.map((w) => this.slotOf(w))) : 0;
-    for (const o of left) this.send(o, { t: 'leave', slot, host });
+    // (1000, 1001: she hung up or closed the page. Anything else is a line that broke. One replaced or found quiet is out already)
+    this.gone(ws, !(code === 1000 || code === 1001 || code === 1005));
   }
   async webSocketError(ws) { await this.webSocketClose(ws, 1011); }
 }

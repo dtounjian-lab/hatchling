@@ -101,9 +101,11 @@ export class Play {
   // ---------------------------------------------------------------- who is who
   get on() { return this.phase !== 'off'; }
   get me() { return this.pair ? this.game.net.slot : 0; }
-  get lead() { return !this.pair || this.game.net.isHost; }
+  get lead() { const N = this.game.net; return !this.pair || (N.active ? N.isHost : this.led); } // (with the line down, as it was)
   get P() { return this.game.player; }
   get other() { return this.pair ? this.game.coop.partner : null; } // (null for a moment if the line drops)
+  // is the other one's window there right now? (her turtle is kept in her place while a line is down: net/coop.js)
+  get here() { return this.pair && this.game.coop.here; }
   turtle(slot) { return slot === this.me ? this.P : this.other; }
   name(slot) { return slot === this.me ? this.game.turtleName || 'You' : (this.other && this.other.name) || this.foe || 'Your partner'; }
   tint(slot) { return TINT[slot] || TINT[0]; }
@@ -298,11 +300,11 @@ export class Play {
     const C = ALL.find((g) => g.meta.id === id), R = { id, n: this.n + 1, seed: (Math.random() * 1e9) | 0, by: this.game.turtleName, x };
     if (this.going && this.going.id === id) return;
     // (she was left in the middle of a round and is still finishing it: nobody is pulled out of a game unasked)
-    const H = this.hers; if (H && !C.meta.own && this.game.today.pair && performance.now() - H.at < 240e3 && !(performance.now() - (H.asked || -1e9) < 9000)) {
+    const two = this.game.today.pair && this.game.coop.here, H = this.hers; if (H && !C.meta.own && two && performance.now() - H.at < 240e3 && !(performance.now() - (H.asked || -1e9) < 9000)) {
       H.asked = performance.now(); this.showPick(false); this.game.ui.toast(`${this.game.coop.partner.name || 'Your partner'} is still finishing the last round. Pick it again to start anyway`, 'good', true); return; }
     this.hers = null;
     if (this.on && C.meta.own && this.pair) { this.game.net.event('pl', { k: 'bye', n: this.n, mid: this.phase !== 'end' }); }
-    if (this.game.today.pair && !C.meta.own) this.game.net.event('pl', { k: 'go', ...R });
+    if (two && !C.meta.own) this.game.net.event('pl', { k: 'go', ...R });
     this.go(R);
   }
   async go(R) {
@@ -325,9 +327,9 @@ export class Play {
     if (first) this.light(); // (a game is always in good light)
     const o = G.coop.partner, own = (ALL.find((g) => g.meta.id === R.id) || ALL[0]).meta.own;
     this.doorHint(null); this.x = R.x ?? null; this.again_ = true;
-    this.pair = !!(!own && G.today.inRoom && o && (G.today.partnerIn || R.wait));
+    this.pair = !!(!own && G.today.inRoom && o && G.coop.here && (G.today.partnerIn || R.wait));
     this.foe = o ? o.name : ''; this.goneT = 0;
-    this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false; this.otherGone = false;
+    this.n = R.n; this.seed = R.seed; this.waitT = 0; this.res = null; this.streamT = 0; this.t = -9; this.t0 = 0; this.shot = null; this.cardUp = false; this.otherGone = false; this.held = null;
     if (this.readyFor !== `${R.n}|${R.seed}`) { this.ready = [false, false]; this.readyFor = `${R.n}|${R.seed}`; }
     if (first) { this.sys = { ...G.sys }; G.today.quietly(true); G.ui.hush = true; }
     Object.assign(G.sys, { food: false, shells: false, sharks: false, currents: false });
@@ -366,13 +368,17 @@ export class Play {
     P.breath = 1; P.health = P.maxHealth;
     if (this.pair) for (let s = 0; s < 2; s++) { const o = this.turtle(s); if (o && o.model && o.model.setMark) o.model.setMark(this.tint(s)); } // (which one is which)
     // ---- the other one: still there?
-    if (this.pair && !G.coop.partner) { this.goneT += dt; if (this.goneT > GRACE) this.goAlone(); } else this.goneT = 0;
+    if (this.pair && G.net.active) this.led = G.net.isHost;
+    if (this.pair && !this.here) { this.goneT += dt; if (this.goneT > GRACE) this.goAlone(); } else this.goneT = 0;
+    // (decided while the line was down: said as soon as it is back, unless the room has heard of it already)
+    if (this.held && this.phase === 'run' && (!this.pair || G.net.active)) { const r = this.held; this.held = null; this.onShared(G.net.shared); if (this.phase === 'run') this.finish(r); }
     if (this.phase === 'wait') {
       this.waitT += dt;
       if (this.pair && !this.ready[1 - this.me]) {
         this.count.textContent = this.waitT > 1.2 ? `Waiting for ${this.name(1 - this.me)}` : '';
         this.count.className = 'play-count words show';
-        if (this.waitT > WAIT) this.goAlone();
+        // (only when she is really not coming: a slow laptop that is still setting the game up is waited for)
+        if (this.waitT > (this.here && this.other.stale < 3 ? WAIT * 3 : WAIT)) this.goAlone();
       } else if (this.lead) {
         // (time to read one line, a little less when they have just played it)
         const t0 = this.now() + (this.again === this.cur ? 3300 : 5200);
@@ -435,6 +441,7 @@ export class Play {
   // The lead's window says how it ended. res: { win: 0 | 1 | -1 (a draw) | null (alone), ... whatever the game's card needs }
   finish(res) {
     if (this.phase !== 'run' || !this.lead) return;
+    if (this.pair && !this.game.net.active) { this.held = this.held || res; return; }
     if (this.pair) {
       const who = [this.name(0), this.name(1)], id = this.cur.constructor.meta.id, all = { ...(this.game.net.shared.pt || {}) }, T = { ...(all[id] || {}) };
       if (res.win === 0 || res.win === 1) { const k = who[0] === who[1] ? `${who[res.win]} ${res.win + 1}` : who[res.win]; T[k] = (T[k] || 0) + 1; }
@@ -560,6 +567,12 @@ export class Play {
       else { this.ready = [false, false]; this.ready[from] = true; this.readyFor = `${m.n}|${m.seed}`; } // (she is ahead: this window is still loading)
       return;
     }
+    // (one of them was gone for longer than the other one knew: a round is played by both or finished by each alone)
+    if (m.k === 'still') {
+      const same = this.on && this.phase !== 'end' && m.n === this.n && m.seed === this.seed;
+      if (same && this.pair && !m.two) this.goAlone(); else if (m.two && !(same && this.pair) && !m.re) G.net.event('pl', { k: 'still', n: m.n, seed: m.seed, two: 0, re: 1 });
+      return;
+    }
     if (!this.on || m.n !== this.n) return;
     if (m.k === 'menu') { this.say(`${this.name(1 - this.me)} ${m.v ? 'opened the menu' : 'is back'}`, '', 2200); return; }
     if (m.k === 'w') { if (!this.lead) this.guard('apply', m.d); } else if (m.k === 'g') this.guard('on', m.g, m.d, from);
@@ -570,6 +583,11 @@ export class Play {
     if (p.pl && p.pl.n === this.n && p.pl.seed === this.seed && this.phase === 'wait') this.setStart(p.pl.t0);
     if (p.pr && p.pr.n === this.n && p.pr.seed === this.seed && this.phase !== 'end') this.ended(p.pr.res);
   }
-  // (back after a dropped line: whatever the room decided meanwhile)
-  onWelcome() { this.onShared(this.game.net.shared || {}); }
+  // (back after a dropped line: whatever the room decided meanwhile, and whether they are still in the same round)
+  onWelcome() {
+    this.onShared(this.game.net.shared || {});
+    if (this.on && this.phase !== 'end' && this.game.today.inRoom) this.game.net.event('pl', { k: 'still', n: this.n, seed: this.seed, two: this.pair ? 1 : 0 });
+  }
+  // (held long enough: she is not coming back for this one)
+  onPeers() { if (this.on && this.pair && !this.game.coop.partner) this.goAlone(); }
 }

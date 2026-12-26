@@ -122,7 +122,7 @@ export class SixPack {
   get mine() { return this.net.slot || 0; }
   get iWear() { return this.slot === this.mine; }
   get her() { return this.iWear ? this.game.player : this.mate; } // whoever wears it
-  now() { return this.net.active ? this.net.now() / 1000 : performance.now() / 1000; }
+  now() { return this.net.joined ? this.net.now() / 1000 : performance.now() / 1000; }
   say(d) { this.net.event('ring', d); this.hear(d, this.mine); }
   tone(type, a, b, sec, v, late = 0) { const S = this.game.audio; if (S && S.ready) S.tone(S.now + late, type, a, b, sec, v); }
 
@@ -250,7 +250,8 @@ export class SixPack {
     }
     if (this.st === 'snap') { this.tumble(dt); return; }
     if (this.st === 'slip') return;
-    if (!o || !G.coop.on || o.stale > 4) { this.slip(); return; }
+    // (a line that is down for longer than a moment: it slips off, in both windows, and whoever wears it is never left in it)
+    if (!o || o.stale > 4 || this.net.down > 3) { if (this.net.joined) this.say({ a: 'slip' }); else this.slip(); return; }
     if (this.st === 'come') { if (this.iWear && this.t > 1.7) this.say({ a: 'on' }); else if (this.t > 5) this.drop(); return; }
     if (this.st === 'on') {
       const d = P.pos.distanceTo(o.pos); this.farT = d > T.far ? this.farT + dt : 0;
@@ -278,7 +279,7 @@ export class SixPack {
       P.stroke += dt * (0.7 + 1.1 * on + Math.max(0, this.lungeV) * 0.35); P.amp = damp(P.amp, 0.55 + 0.45 * on, 4, dt); P.glide = 0; P.chomp = Math.max(this.iWear ? 0.3 + 0.7 * on : 0.55, (P.chomp || 0) - dt * 4); P.invuln = Math.max(P.invuln, 1.5);
       o.lockAnim = 'swim'; o.chomp = this.iWear ? 0.55 : 0.3 + 0.7 * on;
       this.view(on); this.beat(dt, t, on); this.jointT += dt;
-      if (this.t > 75 && !this.iWear) this.say({ a: 'snap', n: this.pull.n });
+      if (this.t > 75 && !this.iWear) this.say({ a: 'snap', n: this.pull.n }); else if (this.t > 85) this.say({ a: 'slip' });
     }
   }
   // the lens: beside them, further off the longer it gets, and closing in when it is about to go

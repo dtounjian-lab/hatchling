@@ -241,8 +241,9 @@ export class World {
     if (sea) this.packSea(d, all, due, tick);
     // the hatchlings that tag along on today's outing: where each one is, every round
     if (ch === TODAY && (due || all) && G.followers) G.followers.pack(d);
-    N.world(d);
-    this.sentAt = now; this.all = false;
+    // (a choked line leaves this round out: the next one that goes out tells everything)
+    this.all = !N.world(d);
+    this.sentAt = now;
   }
 
   lureOf(a) { return a.state === 'lured' && a.data.lure ? Math.max(0, this.game.beach.lures.findIndex((l) => l.pos === a.data.lure)) : 0; }

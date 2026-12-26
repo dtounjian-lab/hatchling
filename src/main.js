@@ -273,6 +273,7 @@ class Game {
     this.atmos.update(0.016, this.camera, 0, this.day, 0.3, this.skyClock.now, this.skyfx);
     this.ui.setLoading(1);
     window.addEventListener('resize', () => this.onResize());
+    window.addEventListener('pagehide', () => this.remember());
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext(); });
     this.shellshop = new ShellDesigner(this); // her shell: pattern, colors, finish
     this.begins = new Beginning(this); // how her life begins: the hour and the weather
@@ -296,11 +297,11 @@ class Game {
   // Where she is in her life, so that a reload, a crash or an evening off does not cost her all of it.
   remember() {
     const i = this.chapterIndex;
-    if (this.state !== 'play' || i === TODAY || params.has('nolock')) return;
+    if (this.state !== 'play' || i === undefined || i === TODAY || (params.has('nolock') && !params.has('carry'))) return;
     const P = this.player;
     try {
       if (i < 1) { localStorage.removeItem(AT); return; }
-      localStorage.setItem(AT, JSON.stringify({ ch: i, g: +P.growth.toFixed(3), sp: this.species.id, name: this.turtleName, when: Date.now(), stats: this.stats, eggs: P.eggs, z: i === 3 ? [Math.round(P.pos.x), Math.round(P.pos.y), Math.round(P.pos.z)] : null }));
+      localStorage.setItem(AT, JSON.stringify({ ch: i, g: +P.growth.toFixed(3), sp: this.species.id, name: this.turtleName, when: Date.now(), stats: this.stats, eggs: P.eggs, room: this.net.joined ? this.net.code : null, ss: this.coop.ss, z: i === 3 ? [Math.round(P.pos.x), Math.round(P.pos.y), Math.round(P.pos.z)] : null }));
     } catch (e) { /* storage blocked */ }
   }
   static remembered() {
@@ -308,6 +309,11 @@ class Game {
       const m = JSON.parse(localStorage.getItem(AT) || 'null');
       return m && m.ch >= 1 && m.ch < TODAY && SPECIES.some((s) => s.id === m.sp) && Date.now() - m.when < 14 * 86400e3 ? m : null;
     } catch (e) { return null; }
+  }
+  // the life she was in, in this very room: a reload in the middle of it must cost her nothing
+  rememberedHere() {
+    const m = Game.remembered(), room = (params.get('room') || '').toLowerCase();
+    return m && room && m.room === room && (!params.has('nolock') || params.has('carry')) ? m : null;
   }
   carryOn(m = Game.remembered()) {
     if (!m || this.state === 'play') return;
@@ -341,7 +347,9 @@ class Game {
   bindNet() {
     const N = this.net;
     N.on.join = (slot, info) => {
-      if (this.players.some((p) => p.slot === slot)) return;
+      const here = this.players.find((p) => p.remote && p.slot === slot);
+      if (here) { here.away = 0; return; } // (her line dropped and is back: she was kept where she was)
+      for (const p of this.players.filter((q) => q.remote)) this.drop(p); // (another seat of the same evening: never two of her)
       const sp = SPECIES.find((x) => x.id === info.species) || this.species;
       const rp = new RemotePlayer(this, sp, slot);
       rp.setSpecies(sp);
@@ -351,19 +359,20 @@ class Game {
       this.ui.toast(`${rp.name} is here`, 'good', true);
       this.audio.chirp();
     };
+    // (lost: a line went down, hers or this one. She is kept in her place for a while: most drops last a few seconds. See coop.js)
     N.on.leave = (slot, lost) => {
-      const i = this.players.findIndex((p) => p.slot === slot);
-      if (i < 1) return;
-      const rp = this.players[i];
-      rp.dispose();
-      this.players.splice(i, 1);
-      this.ui.toast(lost ? 'Connection lost. Trying to rejoin' : `${rp.name} swam off. Her seat is kept`, 'meh', true);
+      const rp = this.players.find((p) => p.remote && p.slot === slot);
+      if (!rp) return;
+      if (lost) { rp.away = rp.away || performance.now(); return; }
+      this.drop(rp);
+      this.ui.toast(`${rp.name} swam off. Her seat is kept`, 'meh', true);
     };
-    N.on.state = (slot, st) => { const p = this.players.find((q) => q.slot === slot); if (p) p.push(st); };
+    N.on.state = (slot, st) => { const p = this.players.find((q) => q.remote && q.slot === slot); if (p) p.push(st); };
     N.on.status = (st) => {
-      if (st === 'open') this.ui.toast(this.net.peers.size ? 'Together again' : 'Room open. Share the link to play together', 'good', true);
+      if (st === 'open' && !N.back && !N.peers.size) this.ui.toast('Room open. Share the link to play together', 'good', true);
     };
   }
+  drop(rp) { const i = this.players.indexOf(rp); if (i < 1) return; rp.dispose(); this.players.splice(i, 1); }
 
   // ------------------------------------------------------------------ title
   setupTitle() {
@@ -431,7 +440,9 @@ class Game {
     document.getElementById('spPrev').onclick = () => { this.audio.init(); this.cycleSpecies(-1); };
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
     document.getElementById('beginBtn').onclick = () => this.begins.ask();
-    const on = document.getElementById('carryBtn'), at = (params.has('nolock') && !params.has('carry')) || params.has('room') ? null : Game.remembered();
+    const on = document.getElementById('carryBtn'), at = params.has('room') ? this.rememberedHere() : params.has('nolock') && !params.has('carry') ? null : Game.remembered();
+    // (back in the room after a reload: the same turtle is chosen already)
+    if (at && at.room && Date.now() - at.when < 6 * 3600e3) { this.species = speciesById(at.sp); this.speciesIdx = SPECIES.indexOf(this.species); this.player.setSpecies(this.species); this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length); }
     if (on && at) { on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: `${CHAPTERS[at.ch].meta.num} · ${CHAPTERS[at.ch].meta.title}` })); on.onclick = () => this.carryOn(at); }
     document.getElementById('stuckBtn').onclick = () => this.unstick();
     // out of this life and back to the title (asked twice: a life cannot be had again)
@@ -517,7 +528,10 @@ class Game {
       const N = this.net, o = this.coop.partner;
       // (asked by whether she is out in a life already. It used to go by whether she could be seen, which from the title screen she never could:
       // each of them drew her own, and the shells and the teeth lay in different places for the two of them)
-      if (!(o && o.out) || N.shared.ss === undefined) N.setShared({ ss: (Math.random() * 0x7fffffff) | 0 });
+      // (and somebody who comes back after a reload finds her own life again, with all she had in it)
+      const m = this.rememberedHere(), same = m && m.ss !== undefined && m.ss === N.shared.ss, on = same && ((o && o.out) || this.carried);
+      if (on) { Object.assign(this.stats, m.stats || {}); growth = Math.max(growth, m.ch <= ch ? m.g : 0); this.player.eggs = !!m.eggs; this.carried = m; }
+      if ((!(o && o.out) && !on) || N.shared.ss === undefined) N.setShared({ ss: (Math.random() * 0x7fffffff) | 0 });
       this.coop.ss = N.shared.ss; this.skySeed = (N.seed ^ N.shared.ss) >>> 0;
     }
     else if ((this.coop.ss = undefined) || (!params.has('nolock') && ch !== TODAY)) { // [today] (an outing is not a life: it is not counted as one)

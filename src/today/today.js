@@ -541,7 +541,7 @@ export class Today {
   // ---------------------------------------------------------------- the room (coop.js hands these on)
   onWelcome() {
     const N = this.game.net;
-    this.partnerIn = false;
+    if (!(N.back && this.game.coop.partner)) this.partnerIn = false; // (not after a drop of a few seconds: she is held in her place)
     N.event('td', { k: 'ask' });
     this.publishDay();
     if (this.inOuting) { N.event('td', { k: 'in', d: this.outingDay }); for (const m of this.missions) this.takeShared(m, N.shared['td' + m.i]); }
