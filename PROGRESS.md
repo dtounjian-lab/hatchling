@@ -140,6 +140,11 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
   (`TRENCH.pts[1]`, 17 past the brink) and answer on arrival; whoever has seen the deep comes up grown instead of being sent 325 units back for three meals; two of the three nets hung down to the sand; the lens keeps out of the drawn skin of the deep wall (`face()` in
   `deepPlace.js`); the Gathering counts long gentle turns; the freed turtle swims off ahead; a soft shade behind the goal and the compass; islands of the reef are no hexagons from afar.
   Found by the tests on the way: a gull taken over in mid-dive stopped the whole beach in that window (bad line, new leader), and a cutting could not be planted in a shared garden (the number of the word had taken the plot's name `i`).
+  A third tester played five games for two at 150 ms (all started together, with the same score, winner and end card in both): in the race a rival who came before the lens was drawn twice, as herself and as her glass twin (the hiding was undone later in the same frame:
+  `seeThrough` in `player.js` now); the pink band turned orange above water (`exposure.js` leans rose toward gold for the sky; what is pink on purpose says so in its alpha); two pills round one hint, marks at the edge that covered each other, a mark and the dash bar left
+  over after a round; in hide and seek the big rocks offer nothing, so the nearest thing to be is marked after three seconds.
+  That tester's world stood still after a reload: the test tool's clock, not the game (`again-test.mjs` plays the same order in real time and passes; `hands.mjs` is mended).
+  Tried and taken out again: the lens asking the drawn sea bed instead of the smooth one (it differs by 0.77 at most, and in none of 160 places did it matter).
   Seen and left: the night beach reads like a darkened day; corals fade in in dots near the net; a tester with a mouse steers better than these did
 
 *Numbers*: M5 Max, High, 1728 x 1000 at pixel ratio 2, `tools/pace.mjs` 25 s a chapter: chapters I to VIII, the day at sea and 40 s of the river race all 60.0 fps, p99 16.8 ms, longest frame 17 ms, none late.
