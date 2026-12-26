@@ -183,7 +183,7 @@ export class SweepWorld {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     this.uG = { value: 1 };
-    const m = std({ color: 0xffffff, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }, {
+    const m = std({ color: 0xffffff, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, transparent: true, depthWrite: false }, {
       key: 'sweepfloor', caustics: 1, uniforms: { uG: this.uG, uMid: { value: new THREE.Vector3(W.at[0], mz, W.meadow) } }, fragHead: 'uniform float uG; uniform vec3 uMid;',
       fragDiffuse: `{
         vec2 q = vWPos.xz; float d = length(q - uMid.xy) / uMid.z;
@@ -192,12 +192,12 @@ export class SweepWorld {
         float edge = 1.0 - smoothstep(0.72, 1.06, d + (n - 0.5) * 0.5);
         float lanes = smoothstep(0.62, 0.36, n + 0.1 - 0.07 * (uG - 2.0));
         float a = edge * max(film * 0.75 * smoothstep(0.25, 0.7, n), green * lanes);
-        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (a < 0.04 + 0.92 * ign) discard;
+        diffuseColor.a = clamp((a - 0.04) / 0.92, 0.0, 1.0); if (diffuseColor.a < 0.01) discard;
         diffuseColor.rgb = mix(vec3(0.21, 0.19, 0.145), mix(vec3(0.07, 0.10, 0.03), vec3(0.13, 0.17, 0.05), vnoise(q * 3.1)), green);
       }`,
     });
-    const mesh = (this.floor = new THREE.Mesh(g, m)); mesh.name = 'sweep:floor'; mesh.receiveShadow = true; mesh.userData.shadowDone = true; mesh.visible = false; this.game.scene.add(mesh);
+    const mesh = (this.floor = new THREE.Mesh(g, m)); mesh.name = 'sweep:floor'; m.userData.decal = true; mesh.renderOrder = -4; // (blended, with the sand it lies on: by dots its edge was a cloud of them)
+    mesh.receiveShadow = true; mesh.userData.shadowDone = true; mesh.visible = false; this.game.scene.add(mesh);
   }
 
   buildAnimals() {

@@ -1,7 +1,7 @@
 // Does the lens keep still? Swims her between the reef's rocks, round tight corners and through the rooms of the wreck, and writes down
 // how far the lens is from her, frame by frame.   node tools/turn.mjs node tools/camera.mjs --base http://localhost:5173 [--g 0.12,0.8] [--what reef,wreck,shark]
 // swings: how often a minute the lens changes its mind (in and out again, or out and in, by more than 0.45 of her length).
-// out / in: the fastest it draws back and comes in, lengths a second. hidden: share of the time rock stands between it and her. Needs the dev server (it asks the rocks themselves).
+// out / in: the fastest it draws back and comes in, lengths a second. blinks: how often she is there one frame and gone the next. hidden: share of the time rock stands between it and her. Needs the dev server (it asks the rocks themselves).
 import { launch, args } from './pace.mjs';
 import fs from 'node:fs';
 const base = args.base || 'http://localhost:5173', what = String(args.what || 'reef,wreck').split(','), shots = args.shots && String(args.shots); if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -16,7 +16,7 @@ await p.evaluate(async () => {
   const f = () => {
     requestAnimationFrame(f); if (!T.on || game.time === T.last) return; T.last = game.time; P.growth = T.g; P.invuln = 9; P.breath = 1; P.health = P.maxHealth; P.entangled = null;
     const c = game.camera.position, d = c.distanceTo(P.pos) / P.size;
-    T.rows.push([game.time, d, T.C.clearLine(P.pos, c, 0) < 0.97 ? 1 : 0, game.rig.tight ? 1 : 0, c.x, c.y, c.z, 0, game.rig.clip ?? 1, game.rig.among ? 1 : 0, game.rig.full / P.size, P.vel.length(), game.rig.spot, Math.round(Math.max(...game.rig.score) * 100) / 100, game.rig.pos.distanceTo(game.rig.desired) / P.size]);
+    T.rows.push([game.time, d, T.C.clearLine(P.pos, c, 0) < 0.97 ? 1 : 0, game.rig.tight ? 1 : 0, c.x, c.y, c.z, 0, game.rig.clip ?? 1, game.rig.among ? 1 : 0, game.rig.full / P.size, P.vel.length(), game.rig.spot, Math.round(Math.max(...game.rig.score) * 100) / 100, game.rig.pos.distanceTo(game.rig.desired) / P.size, P.seen ?? 1, P.model.group.visible ? 1 : 0]);
     if (T.goal) { const g = T.goal, dx = g.x - P.pos.x, dz = g.z - P.pos.z, w = Math.atan2(dx, dz), e = Math.atan2(Math.sin(w - P.aimYaw), Math.cos(w - P.aimYaw)); P.aimYaw += Math.max(-0.035, Math.min(0.035, e)); const gy = Math.atan2(g.y - P.pos.y, Math.hypot(dx, dz)); P.aimPitch += Math.max(-0.02, Math.min(0.02, Math.max(-0.6, Math.min(0.6, gy)) - P.aimPitch)); }
   }; requestAnimationFrame(f);
 });
@@ -27,8 +27,10 @@ const tell = (name, r) => {
   let sw = 0, dir = 0, hi = d[0], lo = d[0]; const amp = 0.45;
   let seg = null; for (let i = 0; i < d.length; i++) { const x = d[i]; if (r[i][7] !== seg) { seg = r[i][7]; dir = 0; hi = lo = x; } if (dir >= 0) { hi = Math.max(hi, x); if (x < hi - amp) { if (dir > 0) sw++; dir = -1; lo = x; } } if (dir <= 0) { lo = Math.min(lo, x); if (x > lo + amp) { if (dir < 0) sw++; dir = 1; hi = x; } } }
   let cs = 0; { let dr = 0, h = r[0][8], l = h; for (const q of r) { const x = q[8]; if (dr >= 0) { h = Math.max(h, x); if (x < h - 0.1) { if (dr > 0) cs++; dr = -1; l = x; } } if (dr <= 0) { l = Math.min(l, x); if (x > l + 0.1) { if (dr < 0) cs++; dr = 1; h = x; } } } }
+  // (gone or back from one frame to the next, with more than a sixth of her to be seen before or after)
+  let blinks = 0; for (let i = 1; i < r.length; i++) { const a = r[i - 1][16] * r[i - 1][15], c = r[i][16] * r[i][15]; if (r[i][7] === r[i - 1][7] && Math.abs(a - c) > 0.34) blinks++; }
   let out = 0, inn = 0; for (let i = 6; i < r.length; i++) { if (r[i][7] !== r[i - 6][7]) continue; const v = (d[i] - d[i - 6]) / Math.max(0.05, r[i][0] - r[i - 6][0]); out = Math.max(out, v); inn = Math.min(inn, v); }
-  console.log(`${name}: ${t.toFixed(0)} s, distance ${mean.toFixed(1)} (${Math.min(...d).toFixed(1)} to ${Math.max(...d).toFixed(1)}), swings ${(sw / t * 60).toFixed(1)} a minute (${(cs / t * 60).toFixed(1)} because of rock), out ${out.toFixed(1)}, in ${(-inn).toFixed(1)}, hidden ${(100 * r.filter((x) => x[2]).length / r.length).toFixed(1)}%, inside her ${(100 * r.filter((x) => x[3]).length / r.length).toFixed(1)}%`);
+  console.log(`${name}: ${t.toFixed(0)} s, distance ${mean.toFixed(1)} (${Math.min(...d).toFixed(1)} to ${Math.max(...d).toFixed(1)}), swings ${(sw / t * 60).toFixed(1)} a minute (${(cs / t * 60).toFixed(1)} because of rock), out ${out.toFixed(1)}, in ${(-inn).toFixed(1)}, hidden ${(100 * r.filter((x) => x[2]).length / r.length).toFixed(1)}%, inside her ${(100 * r.filter((x) => x[3]).length / r.length).toFixed(1)}%, clear as glass ${(100 * r.filter((x) => x[15] < 0.98 && x[15] > 0.015).length / r.length).toFixed(1)}%, not drawn ${(100 * r.filter((x) => !x[16]).length / r.length).toFixed(1)}%, blinks ${blinks}`);
 };
 for (const g of String(args.g || '0.12,0.8').split(',').map(Number)) {
   for (const where of ['open', 'reef']) if (what.includes(where)) {

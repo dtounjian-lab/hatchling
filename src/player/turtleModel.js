@@ -670,6 +670,21 @@ export class TurtleModel {
     }
   }
 
+  // How much of her is there: 1 all of her, 0 nothing. For a lens that comes too close, she turns clear as glass, all of her at once.
+  // Only the way she is laid over the picture changes (drawn after the solid things, by a constant share), nothing in her shaders, so
+  // none is built in the middle of play. She keeps her place in the depth and throws her shadow as before
+  setSeen(k) {
+    if (k === this.seen) return;
+    const glass = k < 0.999, was = !!this.glass; this.seen = k;
+    if (glass && !was) {
+      const set = new Set(); this.group.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (!m.transparent) set.add(m); });
+      this.glass = [...set];
+      for (const m of this.glass) { m.transparent = m.forceSinglePass = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.ConstantAlphaFactor; m.blendDst = THREE.OneMinusConstantAlphaFactor; }
+    }
+    if (glass) for (const m of this.glass) m.blendAlpha = k;
+    else if (was) { for (const m of this.glass) { m.transparent = false; m.blending = THREE.NormalBlending; } this.glass = null; }
+  }
+
   setGlow(v) { for (const id in this.mats.shells) this.mats.shells[id].userData.uniforms.uGlow.value = v; }
 
   // a band of this color around the edge of her shell (null: none)

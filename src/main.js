@@ -807,7 +807,10 @@ class Game {
 
   showCard(m) {
     this.audio.chime();
-    this.ui.card(m.num, m.title, m.sub);
+    // (the title stands low on the left. On the sand and in the surf the lens is so near that the other turtle fills that corner when she
+    // begins on that side: then it stands on the right. See coop.onGoto for who begins where. Out at sea they are small, and the left is free)
+    const near = [1, 2, 7].includes(this.chapterIndex) && this.coop && this.coop.on && this.players.length > 1;
+    this.ui.card(m.num, m.title, m.sub, near && (this.net.slot ? -1 : 1) * -Math.cos(this.player.aimYaw) < -0.2);
   }
 
   hud(flags) { Object.assign(this.hudFlags, flags); }

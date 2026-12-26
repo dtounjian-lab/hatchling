@@ -40,7 +40,7 @@ export class SunShadow {
       if (o.userData.shadowDone || !o.isMesh || !o.material) return;
       o.userData.shadowDone = true;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      const lit = mats.every((m) => m.isMeshStandardMaterial && !m.transparent);
+      const lit = mats.every((m) => m.isMeshStandardMaterial && (!m.transparent || m.userData.solid));
       if (!lit) return;
       o.receiveShadow = true;
       const keys = mats.map(keyOf);

@@ -11,6 +11,7 @@ import { beachY, groundNormal } from './terrain.js';
 import { shellMask, wrackMask, dampMask } from './sand.js';
 import { mulberry32, clamp } from '../core/util.js';
 import { simplified, simplifierReady } from '../core/simplify.js';
+import { seaStarGeometry, STAR } from './seastar.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
@@ -72,6 +73,13 @@ function propMaterial(src, key, opts = {}) {
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, uH, vObj.y);
       }`,
   });
+}
+
+// (its colors are in its corners; a grain finer than its bumps, and sand blown into the folds)
+function starMaterial() {
+  const m = propMaterial(null, 'sea_star', { color: 0xffffff, dust: 0.24, h: STAR.skirt + 0.05, detail: { scale: 70, strength: 0.22, far: 4 } });
+  m.vertexColors = true;
+  return m;
 }
 
 // What can be scattered. size = real length in meters (min, max); where: which band it favors.
@@ -287,6 +295,7 @@ const LANDMARKS = [
   // (scallops no longer than she is, fewer, and sun-bleached: bright orange ones as big as her head read as props)
   ['shell_cockle', 6, [0.32, 0.5], 'shells', 0.22], ['shell_scallop', 5, [0.24, 0.4], 'shells', 0.2], ['shell_scallop_b', 4, [0.22, 0.38], 'shells', 0.2],
   ['shell_olive', 6, [0.3, 0.45], 'shells', 0.25], ['shell_crown_conch', 5, [0.5, 0.8], 'shells', 0.2], ['shell_junonia', 2, [0.55, 0.75], 'shells', 0.2],
+  // (the sea star is made here, seastar.js: the scan of one had a torn rim, and she lies on the wet sand where every hatchling passes)
   ['shell_sand_dollar', 5, [0.45, 0.6], 'damp', 0.3], ['shell_starfish', 4, [0.7, 1.0], 'damp', 0.15], ['shell_sea_biscuit', 3, [0.6, 0.8], 'shells', 0.25],
   ['shell_spider_conch', 2, [0.8, 1.1], 'shells', 0.2], ['shell_thorny_oyster', 3, [0.5, 0.7], 'shells', 0.2], ['horseshoe_crab', 2, [1.4, 1.9], 'wrack', 0.12],
 ];
@@ -370,21 +379,25 @@ export class Landmarks {
     const outcrops = [];
     for (let i = 0; i < 7; i++) outcrops.push([r(-26, 26), 9 + i * 6.2 + r(-2, 2)]);
     let oi = 0;
-    for (const [file, count, size, where, sink] of LANDMARKS) {
-      if (!(await Assets.exists(`models/${file}.glb`))) continue;
-      const g = await Assets.model(file);
+    for (let [file, count, size, where, sink] of LANDMARKS) {
+      const star = file === 'shell_starfish';
       let src = null;
-      g.scene.updateMatrixWorld(true);
-      g.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
-      if (!src) continue;
-      const geo = src.geometry.clone().applyMatrix4(src.matrixWorld);
+      if (!star) {
+        if (!(await Assets.exists(`models/${file}.glb`))) continue;
+        const g = await Assets.model(file);
+        g.scene.updateMatrixWorld(true);
+        g.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+        if (!src) continue;
+      }
+      const geo = star ? seaStarGeometry() : src.geometry.clone().applyMatrix4(src.matrixWorld);
       geo.computeBoundingBox();
       const bb = geo.boundingBox;
       // rest on its base, centered
       geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, ly = bb.max.y - bb.min.y, len = Math.max(lx, lz);
       const wood = /driftwood/.test(file);
-      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.72 : /scallop/.test(file) ? 0.38 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count);
+      if (star) sink = STAR.sink / ly;
+      const mesh = new THREE.InstancedMesh(geo, star ? starMaterial() : propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.72 : /scallop/.test(file) ? 0.38 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count);
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = true; mesh.receiveShadow = true;
       for (let i = 0; i < count; i++) {
@@ -407,7 +420,7 @@ export class Landmarks {
         _q.setFromEuler(_e.set(r(-tip, tip), yaw, r(-tip, tip), 'YXZ'));
         _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s));
         mesh.setMatrixAt(i, _m);
-        const rad = Math.max(lx, lz) * s * 0.5, h = ly * s * (1 - sink);
+        const rad = Math.max(lx, lz) * s * 0.5, h = star ? 0.17 * len * s : ly * s * (1 - sink);
         this.items.push({ x, z, r: rad, h, file });
         if (h > 0.14) {
           // collision: circles along the long axis
