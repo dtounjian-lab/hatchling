@@ -150,6 +150,18 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 *Numbers*: M5 Max, High, 1728 x 1000 at pixel ratio 2, `tools/pace.mjs` 25 s a chapter: chapters I to VIII, the day at sea and 40 s of the river race all 60.0 fps, p99 16.8 ms, longest frame 17 ms, none late.
   The pretended weak laptop (`weak.mjs life`): chapters 1 to 4 at 60 fps, p99 17 ms, low; title after 10.9 and 11.4 s in two runs, the dark before the egg 7.8 s if Begin is pressed at once, the others 0.5 to 0.8 s
 
+**Looks round of 2026-12-26** (Devon: beautiful on Low, the first ten minutes stunning on every setting; no new features; the version to beat was 47f0eda):
+- *Tools.* `node tools/looks.mjs --base <url> --q low,high --only run-,surf-18s,4 --out <dir> [--begin night]`: the same 45 spots in all chapters, no words, one picture each. `node tools/dawn.mjs <url> low`: the mean colors of sky, sea and sand every half
+  minute from moonlight to sunrise, prints jumps. `tools/screens.mjs --what titles` (and `titles2` with a room server): does a chapter title cover her, the other one or the way on. `QUALITY=low,high node tools/hands.mjs serve ... two`: window a on Low, b on High.
+- *Moonlit beach.* `U.uMoonK` (shared.js) is how much of the light is the moon's: silver sand, blue shade, moon with a face, warm lamps and windows. On Low the thin clouds are one cheap mesh (`skyfx.placeWisps`), the sand has its relief in the mesh.
+- *Water.* Foam is a lace with froth on the breaking face; `GLSL_WATERRAYS` and `U.uRays` fan light through the water on Low (High has real shafts); `U.uSee` lights her when she is seen from above at dawn. The first swim has light of its own at daybreak (`atmos.dawnSea`)
+  and under the moon (`atmos.moonSea`, the opening "Full moon night"). Rain closes the thin clouds on Low (`skyfx.wet`).
+- *Ruts.* On Low tracks are only painted on the sand, yet she sank into them to the edge of her shell. `beachY` is now the sand as this window draws it, `rutDepth` what a rut costs in speed (the same for all), and the other player's turtle is set on the sand of the window
+  that shows her (`remotePlayer.js`).
+- *Gathering tower.* Far heads and barrels are round forms with baked light (`roundGeometry` in `reefkit.js`), not cards.
+- *Titles* stand low in a corner; for two on the sand, on the side where nobody is. *Her shell* turns clear before the lens is inside it (`TUNE.lens`), no blinking. *Reef life* is blended in, no dots.
+- *Nesting night*: 124 minutes after sunset, a golden moon over the dunes (`setSky('moonrise')`), sparks of gold over the nest sites. *Sunrise*: rose with gold along her edges, the strongest reds held back (`exposure.js`).
+
 ## How to run and capture
 
 - Dev server: Browser pane `preview_start {name: "hatchling"}` (port 5173), or `npx vite --port 5173`.

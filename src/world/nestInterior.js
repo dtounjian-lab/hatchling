@@ -153,24 +153,38 @@ const CAVE_FRAG = /* glsl */ `
   }
 `;
 
-// What she sees through the hole: the last of the night, straight up. It is drawn on a lid over the throat but by the way
+// What she sees through the hole: the sky of her hour, straight up. It is drawn on a lid over the throat but by the way
 // she looks, not by where the lid is, so it stands as far off as the sky does. (The real sky is graded for the open beach;
 // from down here its zenith came out as brown murk.) With the lid on, the chamber is closed all round.
 const LID_FRAG = /* glsl */ `
   precision highp float;
-  uniform float uTime; varying vec3 vW;
+  uniform float uTime; uniform vec3 uSkySun; uniform float uRain; varying vec3 vW;
   ${GLSL_NOISE}
+  // one star to a cell, a point at any size of window: most are faint, a few are bright and have a soft glow round them
+  vec3 stars(vec2 q, float least, float px){
+    vec2 c = floor(q), o = vec2(hash12(c + 1.7), hash12(c + 7.7)) * 0.8 + 0.1;
+    float r = hash12(c + 3.3), h = max(r - least, 0.0) / (1.0 - least), l = length(q - c - o) / px;
+    float b = (0.05 + 0.75 * h * h * h) * step(least, r) * (0.8 + 0.2 * sin(uTime * (1.5 + 4.0 * r) + r * 40.0));
+    return mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.9, 0.78), hash12(c + 9.1) * hash12(c + 5.9)) * b * (smoothstep(1.25, 0.35, l) + 0.05 * h * exp(-l * 0.55));
+  }
   void main(){
     vec3 d = normalize(vW - cameraPosition); d.y = max(d.y, 0.02);
-    float up = clamp(d.y, 0.0, 1.0), east = 0.5 + 0.5 * d.z / max(length(d.xz), 1e-3) * (1.0 - up * up);
-    vec3 col = mix(vec3(0.02, 0.045, 0.15), vec3(0.006, 0.014, 0.055), smoothstep(0.1, 0.95, up));
-    col = mix(col, mix(vec3(0.3, 0.17, 0.15), vec3(0.03, 0.045, 0.11), smoothstep(0.05, 0.8, up)), smoothstep(0.35, 1.0, east) * (1.0 - 0.7 * up));
-    // stars, going out one by one toward the dawn
-    vec2 q = d.xz / (d.y + 0.35) * 17.0, c = floor(q), o = vec2(hash12(c), hash12(c + 7.7)) * 0.7 + 0.15;
-    float r = hash12(c + 3.3), px = max(length(fwidth(q)), 1e-4), s = 1.0 - smoothstep(px * 0.5, px * (1.2 + 1.6 * r), length(q - c - o));
-    col += vec3(0.85, 0.92, 1.0) * s * step(0.7, r) * smoothstep(0.15, 0.5, up) * (0.12 + 0.55 * max(r - 0.7, 0.0) * max(r - 0.7, 0.0) * 11.0) * (0.8 + 0.2 * sin(uTime * (2.0 + 5.0 * r) + r * 40.0)) * (1.0 - 0.85 * east);
-    float haze = vnoise(d.xz / (d.y + 0.3) * 1.7 + 3.0) * 0.6 + vnoise(d.xz / (d.y + 0.3) * 4.1) * 0.4;
-    col *= 0.86 + 0.28 * haze;
+    float up = clamp(d.y, 0.0, 1.0), day = smoothstep(-0.13, 0.12, uSkySun.y), low = smoothstep(-0.26, -0.05, uSkySun.y) * smoothstep(0.42, 0.1, uSkySun.y);
+    float toSun = 0.5 + 0.5 * dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(uSkySun.x, 0.0, uSkySun.z) + 1e-4)) * (1.0 - up * up);
+    // the same deep blue night she comes out into, a breath of moonlight low over the Gulf
+    vec3 col = mix(vec3(0.0065, 0.0145, 0.045), vec3(0.0022, 0.0048, 0.0185), smoothstep(0.15, 0.95, up));
+    col += vec3(0.006, 0.010, 0.019) * smoothstep(0.1, 0.9, -d.z) * (1.0 - up * 0.7);
+    vec2 q = d.xz / (d.y + 0.35); float px = max(length(fwidth(q)), 1e-4), dark = (1.0 - day) * (1.0 - 0.7 * low) * (1.0 - uRain);
+    // (a band of fainter ones across the middle of the sky)
+    float band = exp(-pow((q.x * 0.75 + q.y * 0.66 - 0.12) / 0.3, 2.0)) * (0.45 + 0.8 * vnoise(q * 5.0 + 2.0));
+    col += vec3(0.0042, 0.0050, 0.0085) * band * dark;
+    col += (stars(q * 13.0, 0.62, px * 13.0) + stars(q * 34.0 + 5.0, 0.8 - 0.35 * band, px * 34.0) * 0.4) * dark * smoothstep(0.1, 0.4, up);
+    // by day, and at the edges of it
+    col = mix(col, mix(vec3(0.16, 0.3, 0.52), vec3(0.045, 0.13, 0.4), smoothstep(0.1, 0.9, up)), day);
+    col = mix(col, mix(vec3(0.4, 0.16, 0.13), vec3(0.15, 0.075, 0.15), smoothstep(0.2, 0.95, up)) * (0.55 + 0.45 * smoothstep(-0.15, 0.06, uSkySun.y)), low * (0.5 + 0.4 * smoothstep(0.35, 0.9, toSun)));
+    float haze = vnoise(q * 1.7 + 3.0) * 0.6 + vnoise(q * 4.1) * 0.4;
+    col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * vec3(0.9, 1.0, 1.15) + 0.004, 0.85 * uRain);
+    col *= 0.86 + 0.28 * haze + 0.5 * uRain * (haze - 0.5);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -242,7 +256,7 @@ export class NestInterior {
     this.cave = new THREE.Mesh(cg, this.caveMat);
     this.cave.frustumCulled = false;
     this.group.add(this.cave);
-    this.lid = new THREE.Mesh(new THREE.CircleGeometry(1.1, 40).rotateX(Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime }, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: LID_FRAG, side: THREE.DoubleSide, fog: false, depthWrite: false })); // (no depth of its own: to everything that reads depth it is as far as the sky)
+    this.lid = new THREE.Mesh(new THREE.CircleGeometry(1.1, 40).rotateX(Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uSkySun: U.uSkySun, uRain: U.uRain }, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: LID_FRAG, side: THREE.DoubleSide, fog: false, depthWrite: false })); // (no depth of its own: to everything that reads depth it is as far as the sky)
     this.lid.renderOrder = -20;
     this.lid.position.y = NEST_TALL + 0.01;
     this.cave.add(this.lid);
