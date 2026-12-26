@@ -432,8 +432,13 @@ export class Player {
   syncModel(dt) {
     const m = this.model;
     const size = this.size;
-    // (a wall has pushed the lens right into her: nothing of her is drawn. Two flippers and a throat alone in the picture were no turtle)
-    m.group.visible = this.visible && !this.seeThrough && !(this.mode === 'swim' && this === this.game.player && this.game.rig && this.game.rig.tight && this.game.rig.view !== 'first');
+    // (a wall has pushed the lens right up to her, or into her: she turns clear as glass before it is there and comes back the same way,
+    // and once it is inside her nothing of her is drawn. Gone and back from one frame to the next she blinked. The other turtle too)
+    const rig = this.game.rig, lens = this.mode === 'swim' && rig && rig.view !== 'first' && !(rig.override && rig.blend > 0.5);
+    const want = lens ? smoothstep(TUNE.lens.gone, TUNE.lens.glass, this.game.camera.position.distanceTo(this.pos) / size) : 1;
+    this.seen = clamp(want, (this.seen ?? 1) - dt * 9, (this.seen ?? 1) + dt * 3.5);
+    m.setSeen(this.seen);
+    m.group.visible = this.visible && !this.seeThrough && this.seen > 0.015;
     m.group.position.copy(this.pos);
     m.group.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
     m.group.scale.setScalar(size * (this.displayScale || 1));
@@ -457,7 +462,7 @@ export class Player {
     m.headPivot.position.z = m.rig.neck.p[2] + this.chomp * 0.09;
     // through her own eyes there is no head in the way (the lens sits where her eyes are)
     // (first person, or the lens pressed right up against her in a tight room: her own body is not drawn)
-    const fp = !!(this.game.rig && (this.game.rig.view === 'first' || this.game.rig.tight) && this === this.game.player);
+    const fp = !!(rig && (rig.view === 'first' || (rig.tight && this.mode !== 'swim')) && this === this.game.player);
     m.headPivot.visible = !fp;
     // (nor her own shell, which the lens would sit inside when she looks up: only her front flippers reach into view)
     m.shell.visible = !fp; m.tail.visible = !fp; m.rfR.visible = !fp; m.rfL.visible = !fp;
