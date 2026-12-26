@@ -53,6 +53,8 @@ export const SKY_TYPES = {
     { channel: 'r', altitude: 700, height: 600, densityScale: 0.22, weatherExponent: 1.7, shadow: true },
     { channel: 'b', altitude: 8500, height: 700, densityScale: 0.004, shapeAmount: 0.5, shapeDetailAmount: 0, coverageFilterWidth: 0.5 },
     { channel: 'a', altitude: 10500, height: 400, densityScale: 0.0005, shapeAmount: 0.35, shapeDetailAmount: 0, coverageFilterWidth: 1 } ] },
+  // the nesting night: thin streaks, and the moon shines through them
+  moonrise: { coverage: 0.2, layers: [{ channel: 'b', altitude: 8600, height: 600, densityScale: 0.0022, shapeAmount: 0.5, shapeDetailAmount: 0, coverageFilterWidth: 0.6 }] },
   // high cloud only: streaks and veils that catch the color while the horizon stays open (dawn and sunset)
   veil: { coverage: 0.33, layers: [
     { channel: 'b', altitude: 8200, height: 800, densityScale: 0.005, shapeAmount: 0.55, shapeDetailAmount: 0, coverageFilterWidth: 0.55 },
@@ -601,7 +603,7 @@ export class SkyFX {
     far.r += T * 1.12; far.g += T * (0.68 + 0.12 * g); far.b += T * (0.86 - 0.06 * g);
     const N = night * (moon * 0.8 + sky * 1.2); lit.r += N * 0.85; lit.g += N * 0.94; lit.b += N * 1.1; far.r += N * 0.6; far.g += N * 0.72; far.b += N * 0.95;
     U.uGlow.value.copy(this.keyIrr).multiplyScalar(0.22 / Math.PI).multiplyScalar(Math.max(day * 0.6, night));
-    U.uCov.value = 0.1 * day + 0.12 * twi * (1 - day); // (a night with more of them hides the stars)
+    U.uCov.value = 0.1 * day + 0.12 * twi * (1 - day) - 0.05 * night; // (a night with more of them hides the stars)
     U.uA.value = k * (0.8 * day + 0.72 * twi * (1 - day) + 0.42 * night);
   }
 
@@ -642,8 +644,9 @@ export class SkyFX {
     this.moon.quaternion.copy(this.camera.quaternion);
     this.moon.scale.setScalar(D * this.moonCfg.r * 36);
     const l = Math.max(lum(unit), 1e-9), n = smooth(-2.5, -7.5, sEl), full = 1 - smooth(-1, 6, sEl);
-    U.uCol.value.setRGB(unit.r / l, unit.g / l, unit.b / l).lerp(ONE, 0.62); U.uCol.value.g *= 0.95; // (cream as it sinks into the dawn: with all of its yellow over a blue sky it went lime)
-    U.uK.value.set(L.disc[0] + (L.disc[1] - L.disc[0]) * n, (L.glow[0] + (L.glow[1] - L.glow[0]) * n) * full, 0);
+    U.uCol.value.setRGB(unit.r / l, unit.g / l, unit.b / l).lerp(ONE, 0.62); U.uCol.value.g *= 0.95;
+    { const gold = smooth(0.1, 0.5, this.moonW.z) * (1 - smooth(14, 30, mEl)); U.uCol.value.g *= 1 - 0.2 * gold; U.uCol.value.b *= 1 - 0.55 * gold; this.moon.scale.multiplyScalar(1 + 0.5 * gold); this.moonGold = gold; } // (rising over the land it is gold) // (cream as it sinks into the dawn: with all of its yellow over a blue sky it went lime)
+    U.uK.value.set((L.disc[0] + (L.disc[1] - L.disc[0]) * n) * (1 - 0.12 * this.moonGold), (L.glow[0] + (L.glow[1] - L.glow[0]) * n) * full, 0);
   }
 
   // Cloud shadow uniforms for the lit materials (after update, before the scene renders).

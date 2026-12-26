@@ -594,9 +594,9 @@ export class Nesting extends Chapter {
 
   enter() {
     const G = this.game, P = G.player;
-    // just after sunset on the 30th of June
+    // the 30th of June, two hours after sunset: a golden moon over the dunes, and she crawls up the beach toward it
     G.setLight('nesting');
-    G.setSky('dusk');
+    G.setSky('moonrise');
     G.sys.food = false; G.sys.shells = 'land'; G.sys.sharks = false; G.sys.currents = false;
     G.boats.setVisible(false); G.nets.setVisible(false);
     G.crowd.clear();
@@ -606,7 +606,7 @@ export class Nesting extends Chapter {
     P.model.setGlow(0.35);
     P.visible = true;
     P.control = true;
-    P.placeAt(new THREE.Vector3(NEST.x + 3, 0, 5), 0, 'land');
+    P.placeAt(new THREE.Vector3(NEST.x + 13, 0, 5), -0.24, 'land');
     P.pos.y = groundHeight(P.pos.x, P.pos.z);
     P.bounds = { minX: -45, maxX: 45, minZ: -2, maxZ: 66 };
     P.health = P.maxHealth;

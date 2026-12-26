@@ -50,7 +50,7 @@ export const LIGHT = {
   growing: [at('morning', 100), 6],
   gathering: [at('gathering', 0), 4],
   journey: [at('sunset', -105), 3],
-  nesting: [at('sunset', 26), 1],
+  nesting: [at('sunset', 124), 2], // (half past ten: the full moon stands twelve degrees over the dunes, clear of the roofs. It was the gray half hour after sunset)
   finale: [at('firstLight', 0), 1],
 };
 

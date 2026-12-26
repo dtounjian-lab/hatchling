@@ -87,6 +87,8 @@ const APPLY = /* glsl */ `
       rgb = max(rgb, 0.0);
     }
     // (opposite the coming sun the shadow of the earth stands on the Gulf: slate blue under the rose, never a stripe of paint)
+    // (sheets of cloud before the sun went the orange of a traffic cone: the strongest colors of the dawn are held back, the soft ones kept)
+    if (uDawn > 0.0) { float hi = max(rgb.r, max(rgb.g, rgb.b)), ch = (hi - min(rgb.r, min(rgb.g, rgb.b))) / max(hi, 1e-5); rgb = mix(rgb, vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.12, 0.98, 0.98), uDawn * 0.32 * smoothstep(0.5, 0.92, ch)); }
     if (uBelt > 0.0) { float bl = dot(rgb, vec3(0.2126, 0.7152, 0.0722)); rgb = mix(rgb, mix(vec3(bl), rgb, 0.5) * vec3(1.04, 0.98, 1.02), uBelt * smoothstep(-0.05, -0.55, (rgb.r - rgb.b) / max(rgb.r + rgb.b, 1e-5))); }
     // a graduated filter for a low sun: the land needs the lens wide open, and the sky behind the dunes is a hundred times brighter.
     // What is brighter than the land is brought down by its own brightness, never by its color, so it glows and does not burn out.

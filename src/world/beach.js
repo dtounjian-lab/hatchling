@@ -118,10 +118,16 @@ export function createBeach(scene) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uTime: U.uTime, uA: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    // (a low warm glow over the place, and sparks of gold that rise out of it and go out. It was a tall white beam cut into slices)
     fragmentShader: /* glsl */ `uniform float uTime; uniform float uA; varying vec2 vUv;
-      void main(){ float x = abs(vUv.x - 0.5) * 2.0; float a = (1.0 - x) * (1.0 - x) * pow(1.0 - vUv.y, 1.5);
-        a *= 0.6 + 0.4 * sin(vUv.y * 30.0 - uTime * 3.0 + vUv.x * 6.0);
-        gl_FragColor = vec4(vec3(1.0, 0.86, 0.55) * a * uA * 1.6, a * uA); }`,
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main(){
+        float x = abs(vUv.x - 0.5) * 2.0, y = vUv.y, up = exp(-y * 5.5) * (1.0 - smoothstep(0.55, 0.9, y)), wide = exp(-x * x * (4.0 + 5.0 * y));
+        float glow = wide * up * (0.86 + 0.14 * sin(uTime * 0.9 + vUv.x * 5.0 + y * 7.0)) * smoothstep(1.0, 0.75, x);
+        vec2 g = vec2(vUv.x * 9.0 + 0.35 * sin(uTime * 0.7 + y * 9.0), y * 30.0 - uTime * 0.9), c = floor(g), f = fract(g) - 0.5;
+        float r = h(c), spark = step(0.72, r) * smoothstep(0.2, 0.0, length(f + 0.25 * (vec2(h(c + 3.1), h(c + 7.7)) - 0.5))) * (0.5 + 0.5 * sin(uTime * (2.0 + 4.0 * r) + r * 40.0));
+        spark *= smoothstep(1.0, 0.4, x) * (1.0 - smoothstep(0.25, 0.72, y)) * smoothstep(0.0, 0.05, y);
+        gl_FragColor = vec4((vec3(1.0, 0.56, 0.2) * glow * 0.62 + vec3(1.0, 0.76, 0.4) * spark * 1.5) * uA, 1.0); }`,
   });
   const shimmer = new THREE.Group();
   for (let i = 0; i < 3; i++) {
@@ -320,7 +326,7 @@ export function createBeach(scene) {
           // (a mirror by day; by night the room behind it is dark, so the pane is too, unless a lamp is on)
           fragRoughness: 'roughnessFactor = 0.07;',
           fragAO: 'reflectedLight.indirectSpecular *= 0.15 + 0.85 * uDay; reflectedLight.directSpecular *= 0.3 + 0.7 * uDay;',
-          fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.36, 0.06) * step(0.8 - 0.16 * step(0.05, uMoonK), vPane) * (1.5 + 0.9 * uMoonK) * (1.0 - smoothstep(0.02, 0.3, uDay));',
+          fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.36, 0.06) * step(0.8 - 0.16 * step(0.05, uMoonK), vPane) * (1.5 - 0.95 * uMoonK) * (1.0 - smoothstep(0.02, 0.3, uDay));',
         });
       } else patchMaterial(m, {
         key: 'bd_house', caustics: 0, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);',
