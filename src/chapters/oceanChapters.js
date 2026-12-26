@@ -297,7 +297,7 @@ export class Growing extends Chapter {
       if (dropAt < this.dropD - 5) { this.dropD = dropAt; this.dropT = 0; } else if (!D.isDown && !P.entangled) this.dropT += dt;
       if (!dn || dn.been || this.dropT > DROP_WAIT) { this.dropOff = true; goal = 'eat'; }
     }
-    if (this.sawDeep && !(D0 && D0.isDown) && g < 0.999) goal = 'rise';
+    if (this.sawDeep && !(D0 && D0.isDown) && g >= this.deepGate && g < 0.999) goal = 'rise';
     else if (goal === 'rise') goal = 'eat';
     if (goal === 'drop' || goal === 'rise');
     else if (dn && !dn.been && !this.dropOff && g >= this.deepGate && P.pos.z < -735 && goal !== 'trench' && goal !== 'river') { goal = 'drop'; this.dropT = 0; this.dropD = dropAt; G.audio.swell(); }
@@ -1031,7 +1031,7 @@ export class Journey extends Chapter {
   exit() {
     const G = this.game;
     G.boats.setVisible(false);
-    G.nets.setVisible(false);
+    G.nets.setVisible(false); G.sys.currents = true;
     G.engineLevel = 0;
     G.atmos.sunset = false;
     G.ui.warn(0);

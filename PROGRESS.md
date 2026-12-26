@@ -108,6 +108,43 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
 - `tools/shots/animals.js` takes the portraits (`&only=dolphin,turtle`), `tools/shots/turtle-face.js` her face. How the models are made: `tools/notes/sealife.md`.
 - Measured with them (M5 Max, High, 1728 x 1000): chapters 3 and 8 at 60.0 fps, p99 16.8 ms, longest 17 ms, none late. The pretended slow laptop (`weak.mjs life`, 640 x 400): 60 fps in chapters 1 to 4.
 
+**Overnight round of 2026-12-26** (order: make what is there solid on two real laptops, nothing new; before it: cd3c77a):
+
+*1. The line* (`net/net.js`, `net/coop.js`, `worker/index.js`; how it works is told at the top of `net.js`). Every word that matters is numbered, kept until the other side has it, and said again after a break. The room answers a ping every 2.5 s; a line silent
+  for 6.5 s is given up and taken up anew by itself. Her partner holds her place for 20 s and is told in one calm line (`.net-line`). The other turtle is shown a little late, as late as this line needs (`remotePlayer.js`), so she glides.
+  A reload in the middle of a chapter comes back into the same life, room and chapter.
+- `node tools/lag.mjs 8799 http://localhost:8789 150 0.4` puts a bad line in front of a room server (`/__lag?ms=300` changes it, `cut`, `stall`). `tools/line-test.mjs` (every kind of message), `line-smooth.mjs` (jumps of the other turtle: 0/0/0 at 80/150/300 ms, 1/8/21
+  before), `line-drops.mjs` (stall, cut, 14 s without a network, reload mid-chapter, each laptop asleep for a minute).
+- Through 150 ms: all ten games, the ring, the deep, the whole of `pair-test` and `coop-test`. Through 300 ms: the race, keep-away, the crab run, the ring and every rule of `coop-test play`; through 80 ms the race and the teeth. (`coop-test world` measures against limits made for no lag: at 150 ms four of its
+  looks are a tenth of a second late, nothing else.) `tools/again-test.mjs`: out of a life, a new one, a game, both windows.
+
+*2. No dead ends* (`chapters/guide.js`): each chapter names its next step (`next()`). Whoever makes no progress for a while, drifts or strays gets the goal line pulsing, one plain tip and the compass; it goes away with the first progress. In the deep both are invited up after two good
+  looks or about 100 s (`DEEP.look`), again every 50 s. `node tools/nextstep.mjs` idles and strays through every chapter.
+
+*3 and 4. Screens and words for two* (`ui/style.css`, `play/play.js`): `node tools/screens.mjs --what title,life,intros,solo,pair` opens everything at 1280 x 600, 1366 x 650, 1536 x 730 and 1000 x 650 and measures words over words, words cut off, crooked rows. Colors by seat:
+  sun yellow and orchid (coral is grey after 25 units of water). Step 2 of `docs/design/evening.md` is done.
+
+*5. Sound, measured only* (`node tools/sound.mjs`, table and the list for human ears in `tools/notes/sound.md`): 0 clicks in 234 (22 of 99 before), nothing clips, notes are written 15 ms ahead for a busy laptop, quick changes of mood use 63 voices (142 before).
+
+*6. Camera* (`player/cameraRig.js`, `TUNE.lens`): between rocks one closer distance is kept until she has been in open water for 2.4 s. Swings of the distance because of rock, a minute: grown 2 (17 before), young 6. In the wreck the lens picks the roomiest of nine places: 12 to 18 a minute (about 42
+  before). `node tools/camera.mjs reef` or `wreck`. Weak: pressed flat against a wall inside the ship the lens is still in her shell 5 to 11 percent of the time.
+
+*7. Looks*: shells, torn weed and small fish from the surf to the first grass; rounder shells beside a hatchling; the sponge wall has an outline and color from 60 units; three meals lead through the arch and the compass follows them (8 of 8 starts, 1 of 8 before). Chapter 2 draws 200 thousand triangles less.
+
+*8. Loading on the pretended weak laptop* (`node tools/weak.mjs --trace life`, `--waits`, `--profile`, `--linger 12`): title after 11 s (17), the dark before the egg 8 s if Begin is pressed at once (11) and 4 s after twelve seconds on the title. The first picture's shaders are built side by side
+  (`firstLook` in `core/prewarm.js`), each part of the sea's as it arrives (`buildNew`), all before play.
+
+*Fresh testers*: one alone (a whole life, `tools/hands.mjs` holds the clock while a tester thinks), one in two windows with 150 ms.
+  What they found and what was done: *a second life in the same room began in the middle of the old one* (pressing Begin says hello again and the room answered with the old chapter: she follows only somebody who is out in a life now), the one left on the title is told
+  (`titleWord`, the button reads "Join ..."), both hatchlings lay in the same egg and one was a black shape across the other's lens, the mark over the other turtle shows from 13 units and goes to the side when she is behind; the glow and the drop aim at the thing itself
+  (`TRENCH.pts[1]`, 17 past the brink) and answer on arrival; whoever has seen the deep comes up grown instead of being sent 325 units back for three meals; two of the three nets hung down to the sand; the lens keeps out of the drawn skin of the deep wall (`face()` in
+  `deepPlace.js`); the Gathering counts long gentle turns; the freed turtle swims off ahead; a soft shade behind the goal and the compass; islands of the reef are no hexagons from afar.
+  Found by the tests on the way: a gull taken over in mid-dive stopped the whole beach in that window (bad line, new leader), and a cutting could not be planted in a shared garden (the number of the word had taken the plot's name `i`).
+  Seen and left: the night beach reads like a darkened day; corals fade in in dots near the net; a tester with a mouse steers better than these did
+
+*Numbers*: M5 Max, High, 1728 x 1000 at pixel ratio 2, `tools/pace.mjs` 25 s a chapter: chapters I to VIII, the day at sea and 40 s of the river race all 60.0 fps, p99 16.8 ms, longest frame 17 ms, none late.
+  The pretended weak laptop (`weak.mjs life`): chapters 1 to 4 at 60 fps, p99 17 ms, low; title after 10.9 s, the dark before the egg 7.8 s if Begin is pressed at once, the others 0.5 to 0.8 s
+
 ## How to run and capture
 
 - Dev server: Browser pane `preview_start {name: "hatchling"}` (port 5173), or `npx vite --port 5173`.
