@@ -26,7 +26,7 @@ const CSS = `
 .octopus-told .yes { color: #ffd66b; filter: drop-shadow(0 0 7px rgba(255,200,80,0.65)); }
 .octopus-told .not { color: rgba(255,255,255,0.62); } .octopus-told .not .octopus-no { opacity: 1; stroke: #ff8f7a; stroke-width: 3; }
 .octopus-told .yes, .octopus-told .not { animation: octopus-told 0.42s cubic-bezier(0.2, 1.8, 0.4, 1); }
-@keyframes octopus-told { 0% { transform: scale(0.6); } 55% { transform: scale(1.35); } 100% { transform: scale(1); } }`;
+@keyframes octopus-told { 0% { transform: scale(0.6); } 55% { transform: scale(1.14); } 100% { transform: scale(1); } }`; // (any bigger and a word that pops lies on the next sign)
 
 export class ToldPill {
   constructor() {
