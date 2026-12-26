@@ -52,7 +52,7 @@ export class RiverLook {
 
   // ---- threads of brighter water, running with it
   threads() {
-    const N = 900, CUT = 150, QUICK = 170, SEG = 7, R = mulberry32(41), g = new THREE.InstancedBufferGeometry(), pos = [], idx = [];
+    const N = 510, CUT = 90, QUICK = 130, SEG = 7, /* (more of them and the turtles were lost in white strokes) */ R = mulberry32(41), g = new THREE.InstancedBufferGeometry(), pos = [], idx = [];
     for (let i = 0; i <= SEG; i++) { pos.push(-1, i / SEG, 0, 1, i / SEG, 0); if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     const A = new Float32Array(N * 4), B = new Float32Array(N * 4);
