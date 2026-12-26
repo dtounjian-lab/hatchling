@@ -23,7 +23,7 @@ const EXT_K = 1.15;
 const BEACH_NIGHT = { sat: 0.86, con: 1.06, gain: [0.9, 0.97, 1.12], lift: [0.0, 0.008, 0.03] };
 const ABOVE_DAY = { sat: 1.08, con: 1.03, gain: [1.03, 1.0, 0.97], lift: [0, 0, 0] };
 const DAWN_SEA = new THREE.Color(1.0, 0.76, 0.6), DAWN_FROM = new THREE.Vector3(-0.42, 0.85, -0.34).normalize();
-const DAWN_RIM = new THREE.Color(1.0, 0.55, 0.55);
+const DAWN_RIM = new THREE.Color(1.0, 0.55, 0.55), DAY_RIM = new THREE.Color(1.25, 0.6, 0.38), _rim = new THREE.Color(); // (rose, then gold as the sun comes)
 const NEAR_BLACK = C('#020309');
 const SUNSET = { sat: 1.25, con: 1.06, gain: [1.12, 0.98, 0.84], lift: [0.02, 0.008, 0.0] };
 
@@ -263,7 +263,7 @@ export class Atmosphere {
       // (the height of whichever light is the key: a moon still high at dawn must not stand in for the rising sun)
       const enter = real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1;
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
-      if (this.dawnSea > 0) U.uCaustic.value = Math.max(U.uCaustic.value, 0.42 * this.dawnSea * (this.causticK ?? 1));
+      if (this.dawnSea > 0) U.uCaustic.value = Math.max(U.uCaustic.value, (this.noShafts ? 0.36 : 0.27) * this.dawnSea * (this.causticK ?? 1));
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6) * (1 + 0.8 * this.dawnSea);
       if (this.nightSea) this.fillK *= 0.45; // (a lamp at the lens made lanterns of the fish that came near)
@@ -367,7 +367,7 @@ export class Atmosphere {
         this.grade.sat *= 1 - 0.3 * this.night;
         this.grade.moon = Math.max(this.night * Math.min(1, fx.info.moonK * 1.4 + 0.35), 0.7 * smoothstep(-1.2, -4.8, el)); // (and the blue hour is blue on the sand too)
         // (she and everything on the beach stand against a burning sky then: its light lies along their edges)
-        { const dr = twi * 0.6 + this.grade.dawn * 0.8; if (dr > 0) U.uRimColor.value.lerp(DAWN_RIM, Math.min(1, dr)).multiplyScalar(1 + 1.5 * Math.min(1, dr)); }
+        { const dr = twi * 0.6 + this.grade.dawn * 0.8; if (dr > 0) U.uRimColor.value.lerp(_rim.copy(DAWN_RIM).lerp(DAY_RIM, am ? smoothstep(-4.5, -1, el) : 0), Math.min(1, dr)).multiplyScalar(1 + 1.5 * Math.min(1, dr)); }
         // deep night: bright moonlight, as a film would light it. The sand, the turtle and everything that hunts her must be
         // easy to make out (it was graded nearly black for a while, to look like low-light footage: nobody could play it)
         const deep = this.night * smoothstep(-8, -14, el);

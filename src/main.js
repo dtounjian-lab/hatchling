@@ -1311,7 +1311,7 @@ class Game {
     this.snow.update(cam, under, snowCol, zi === 4 ? 1 : (1 - this.day) * 0.6, P.size);
     const depth = Math.max(0, -camPos.y);
     const warm = U.uWarm.value;
-    const rays = under ? (this.day + warm * 0.9) * Math.exp(-depth / 45) * (zi === 4 ? 0 : zi === 2 ? 1.1 : 1) * 0.5 + this.godrayBoost * 0.5 + this.atmos.dawnSea * 0.62 : 0;
+    const rays = under ? (this.day + warm * 0.9) * Math.exp(-depth / 45) * (zi === 4 ? 0 : zi === 2 ? 1.1 : 1) * 0.5 + this.godrayBoost * 0.5 + this.atmos.dawnSea * (this.atmos.noShafts ? 0.3 : 0.62) : 0;
     // volumetric shafts (Medium and High) replace the geometric god rays
     const sh = this.post.shafts;
     sh.active = under && sh.enabled; this.atmos.noShafts = !sh.enabled;

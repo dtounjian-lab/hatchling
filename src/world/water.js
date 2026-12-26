@@ -460,17 +460,13 @@ const FRAG = /* glsl */ `
       // surface, close to the lens, was bent as if it lay on the bed far below, and ran down the picture in long streaks)
       along = min(along, min(film * 1.15, dist * 0.6));
       vec2 ruv0 = uvOf(vW + Tr * along);
-      // (a bent ray that lands beyond the frame has nothing to show: shorten it until it lands inside, rather
-      // than clamp it to the edge, which repeated the last row of pixels as a band of vertical streaks)
+      // (a bent ray that lands beyond the frame has nothing to show. Every ray is drawn in softly, the more the nearer it would come to the
+      // edge, and never by more than half the way there: what is seen is stretched to twice its height at the most. Cut short at the
+      // edge instead, the last rows of the picture stood under the water as tall pillars of blue and green)
       float offK = 1.0;
       {
-        vec2 dlt = ruv0 - suv; float tk = 1.0;
-        if (ruv0.y < 0.004) tk = min(tk, (suv.y - 0.004) / max(suv.y - ruv0.y, 1e-5));
-        if (ruv0.y > 0.996) tk = min(tk, (0.996 - suv.y) / max(ruv0.y - suv.y, 1e-5));
-        if (ruv0.x < 0.004) tk = min(tk, (suv.x - 0.004) / max(suv.x - ruv0.x, 1e-5));
-        if (ruv0.x > 0.996) tk = min(tk, (0.996 - suv.x) / max(ruv0.x - suv.x, 1e-5));
-        ruv0 = suv + dlt * clamp(tk, 0.0, 1.0) * (tk < 1.0 ? 0.85 : 1.0);
-        offK = clamp(tk, 0.0, 1.0);
+        vec2 dlt = ruv0 - suv, room = 0.5 * mix(suv, 1.0 - suv, step(vec2(0.0), dlt)), l = abs(dlt) / max(room, vec2(1e-3)), k = (1.0 - exp(-l)) / max(l, vec2(1e-3));
+        ruv0 = suv + dlt * k; offK = min(k.x, k.y);
       }
       vec2 ruv = clamp(ruv0, vec2(0.002), vec2(0.998));
       float rd = texture(uOpaqueDepth, ruv).r;
@@ -502,7 +498,7 @@ const FRAG = /* glsl */ `
       }
       // (by night the sea is a black mirror, and she was lost in it from above: where she swims just under it one sees in)
       float herN = uBody.w > 0.0 ? uBody.w * (1.0 - smoothstep(0.05, 0.6, uDay)) * smoothstep(uBody.z * 2.0, uBody.z * 0.9, length(q - uBody.xy)) : 0.0;
-      seen *= 1.0 + 1.5 * herN;
+      seen *= 1.0 + 2.6 * herN;
       vec3 Tv = exp(-uSigma * path);
       // (where the bent ray had to be cut short, what it found is not what lies under that water: in deep water
       // let the sea's own color stand in for the bed, or the stand-in shows as green streaks down the frame)
