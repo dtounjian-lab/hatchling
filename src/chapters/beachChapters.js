@@ -732,8 +732,14 @@ export class Nesting extends Chapter {
         this.prog = 0;
         if (this.stage === 'dig') { this.stage = 'lay'; G.ui.setObjective('Lay the next generation'); G.ui.prompt('Hold Space to lay your eggs'); P.model.setGlow(0.9); }
         else if (this.stage === 'lay') { this.stage = 'cover'; G.stats.eggs = this.eggCount; G.ui.setObjective('Cover and hide the nest'); G.ui.prompt('Hold Space to cover the nest'); P.model.setGlow(0); P.eggs = false; }
-        else { this.stage = 'done'; G.ui.prompt(''); G.ui.hold(null); P.digging = false; this.finale(); }
+        else { this.stage = 'closed'; this.waitT = 0; G.ui.prompt(''); G.ui.hold(null); P.digging = false; }
       }
+    }
+    if (this.stage === 'closed') {
+      // (for two: the last wave hatches when both nests are closed. Whoever was first ended the other one's life in the middle of her way up the beach)
+      const Q = G.coop && G.coop.world.nestOpen(this.waitT);
+      if (!Q) { this.stage = 'done'; G.ui.tips(''); this.finale(); }
+      else { if (!this.waitT) { G.ui.setObjective('Her nest is safe'); G.ui.tips(`Waiting for ${Q.name} to finish hers`); } this.waitT += dt; }
     }
     for (const a of G.crowd.agents) if (a.active) updateRunner(a, dt, G.time, G.obstacles);
     if (this.stage === 'finale') {
@@ -794,7 +800,7 @@ export class Nesting extends Chapter {
       G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1);
       await G.sleep(0.12);
     }
-    const n = clutchOf(G.stats.site || 'dunes', G.stats.plastic);
+    const n = clutchOf((this.site && this.site.id) || G.stats.site || 'dunes', G.stats.plastic);
     for (let i = 0; i < n; i++) {
       const p = c.clone().add(new THREE.Vector3(rand(-0.7, 0.7), 0, rand(-0.7, 0.7)));
       const a = spawnSibling(G.crowd, G.species, p, rand(0, 0.6));

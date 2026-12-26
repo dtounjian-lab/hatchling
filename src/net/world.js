@@ -149,6 +149,11 @@ export class World {
       const s = d && G.sharks[d.i];
       if (s && this.leads) { s.pos.set(d.p[0], d.p[1], d.p[2]); s.circle = { t: 45, told: true }; s.state = 'circle'; s.stateT = 0; s.prey = from; }
     } else if (kind === 'finale') this.finaleIn(d);
+    else if (kind === 'nest') {
+      // her partner's nest is closed: she waits by it for this one
+      const Q = this.partner, new_ = !this.mateNested; this.mateNested = true;
+      if (new_ && Q && G.state === 'play' && G.chapterIndex === 7 && C && ['crawl', 'dig', 'lay', 'cover'].includes(C.stage)) G.ui.toast(`${Q.name}'s nest is covered. She waits for you`, 'good');
+    }
   }
 
   // (called before her turtle is taken out of the game)
@@ -532,23 +537,31 @@ export class World {
   // so the two of them watch the same clutch run for the sea (and the same dawn come up over it).
   finale(ch) {
     const G = this.game, C = G.chapter, N = this.net;
-    if (ch !== 7 || !C) { this.finaleTold = false; return; }
+    if (ch !== 7 || !C) { this.finaleTold = this.mateNested = false; return; }
     if (C.stage !== 'done' || this.finaleTold || !N.active || !N.peers.size) return;
     this.finaleTold = true;
     const s = C.site || { id: 'dunes', x: WORLD.nest.x, z: WORLD.nest.z };
     N.event('w:finale', { id: s.id, x: s.x, z: s.z });
   }
+  // Is there somebody to wait for, once her own nest is closed? Asked every frame while she waits, `t` seconds by now: the other one is told
+  // (and told again, a word can be lost), and is given a minute and a half. She may have been called to the door
+  nestOpen(t) {
+    const G = this.game, N = this.net, Q = this.partner;
+    if (!N.active || !N.peers.size || !Q || !Q.out || t > 90) return null;
+    if (t === 0 || t - this.nestSaid > 4) { this.nestSaid = t; N.event('w:nest', {}); }
+    return this.mateNested || (N.shared.ch !== undefined && N.shared.ch !== 7) ? null : Q;
+  }
   finaleIn(d) {
     const G = this.game, C = G.chapter, P = G.player;
     if (!d || G.state !== 'play' || G.chapterIndex !== 7 || !C || !C.finale || C.stage === 'done' || C.stage === 'finale') return;
-    this.finaleTold = true;
+    this.finaleTold = true; const own = C.stage === 'closed'; // (own: she has a nest of her own here, only the wave is not out of hers)
     C.site = { id: d.id, x: d.x, z: d.z };
     C.stage = 'done'; C.prog = 0;
     P.digging = false;
-    G.ui.prompt(''); G.ui.hold(null);
+    G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
     C.finale();
     // (she did not finish a nest of her own: nothing of hers is handed on)
-    G.stats.nested = false;
+    if (!own) G.stats.nested = false;
   }
   // is her own telling of the last wave under way? (then her partner's ending does not cut it short)
   get inFinale() { const G = this.game, C = G.chapter; return G.chapterIndex === 7 && !!C && (C.stage === 'done' || C.stage === 'finale'); }

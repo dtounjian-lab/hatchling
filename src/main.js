@@ -38,7 +38,7 @@ import { SixPack } from './play/sixpack.js';
 import { inherit, saveDesign, code as shellCode } from './paint/shellArt.js';
 import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, SITES, SIRES } from './lineage.js';
 import { RemotePlayer } from './net/remotePlayer.js';
-import { createWater, surfaceHeight } from './world/water.js';
+import { createWater, surfaceHeight, drawnSurface } from './world/water.js';
 import { createSky } from './world/sky.js';
 import { SkyCube } from './world/skycube.js';
 import { Ocean } from './world/ocean.js';
@@ -1252,7 +1252,7 @@ class Game {
     const P = this.player, cam = this.camera;
     const time = this.time;
     const camPos = cam.position;
-    const surfY = surfaceHeight(camPos.x, camPos.z, time);
+    const surfY = drawnSurface(camPos.x, camPos.z, time);
     this.sky.update(camPos);
     this.layerT = (this.layerT ?? 0) + 1;
     if (this.layerT % 30 === 0) { classifyLayers(this.scene, this.water.mesh); this.sunShadow.classify(this.scene); }

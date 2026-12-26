@@ -9,7 +9,7 @@ import { bagGeometry, bagMaterial } from './plastic.js';
 import { SHAPE, stuffMaterial } from '../play/sweep-rubbish.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
-import { groundHeight, zoneIndexAt } from '../world/terrain.js';
+import { bedY, zoneIndexAt } from '../world/terrain.js';
 import { resolve as resolveColliders } from '../world/colliders.js';
 import { rand, pick, mulberry32, TAU } from '../core/util.js';
 
@@ -235,7 +235,7 @@ export class Food {
           const idx = cfg.used++;
           const x = rand(-170, 170) * (Z.z[0] > -200 ? 0.6 : 1);
           const z = rand(Z.z[1], Z.z[0]);
-          const g = groundHeight(x, z);
+          const g = bedY(x, z);
           let y;
           if (cfg.place === 'floor') y = g;
           else if (cfg.place === 'low') y = g + rand(0.4, 2.5) * Z.sizeK;
@@ -288,7 +288,7 @@ export class Food {
     let k = 0;
     for (const it of L) {
       const deep = it.zone === 'deep', col = k % 3, row = Math.floor(k / 3), out = row % 2 ? 26 : -26;
-      const z = deep ? r(-1090, -1300) : -122 - row * 128 + r(-30, 30), x = deep ? r(-80, 80) : (col - 1) * 82 + out + r(-22, 22), g = groundHeight(x, z);
+      const z = deep ? r(-1090, -1300) : -122 - row * 128 + r(-30, 30), x = deep ? r(-80, 80) : (col - 1) * 82 + out + r(-22, 22), g = bedY(x, z);
       it.home.set(x, deep ? r(-40, -15) : Math.max(g + 1.6, r(-11, -2.2)), z); resolveColliders(it.home, 0.6); it.pos.copy(it.home);
       it.alive = true; it.respawn = 0; it.met = false; it.onFloor = false; it.phase = r(0, 100); it.yaw = r(0, TAU); it.kind = Math.floor(R() * 8);
       it.size = r(0.36, 0.42) * (z > -420 ? 1 : z > -720 ? 1.4 : 1.8); if (!deep) k++;
@@ -455,7 +455,7 @@ export class Food {
         } else if (cfg.move === 'scuttle' && it.onFloor) {
           const a = Math.sin(t * 0.3) * 2.5 * it.size;
           it.pos.set(it.home.x + a, 0, it.home.z + Math.cos(t * 0.21) * it.size);
-          it.pos.y = groundHeight(it.pos.x, it.pos.z);
+          it.pos.y = bedY(it.pos.x, it.pos.z);
         } else if (it.float) {
           it.pos.y = it.home.y + Math.sin(t * 0.6) * 0.2;
         }
@@ -524,7 +524,7 @@ export class Food {
       const d = rand(16, 38) * Math.max(1, Z.sizeK * 0.8);
       const x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d));
       const z = Math.min(Z.z[0], Math.max(Z.z[1], pp.z + Math.cos(a) * d));
-      const g = groundHeight(x, z);
+      const g = bedY(x, z);
       const cfg = this.types[it.type];
       let y;
       if (zoneId === 'kelp' && ['algae', 'crab', 'shrimp', 'squirt'].includes(it.type)) y = rand(-4, -0.8);

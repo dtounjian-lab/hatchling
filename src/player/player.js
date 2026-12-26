@@ -2,7 +2,7 @@
 // breaching, breath, health and continuous growth.
 import * as THREE from 'three';
 import { TurtleModel } from './turtleModel.js';
-import { groundHeight, beachY, rutDepth } from '../world/terrain.js';
+import { bedY, groundHeight, beachY, rutDepth } from '../world/terrain.js';
 import { resolve as resolveColliders } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, wrapAngle, TAU, rand, smoothstep } from '../core/util.js';
@@ -346,7 +346,7 @@ export class Player {
     }
     this.atSurface = this.pos.y > sy - size * 0.95;
     // floor
-    const g = groundHeight(this.pos.x, this.pos.z);
+    const g = bedY(this.pos.x, this.pos.z);
     const fl = g + size * (0.34 + 0.2 * Math.abs(Math.sin(this.pitch))); // (nose down she is longer than she is high: it went into the sand)
     if (this.pos.y < fl) {
       this.pos.y = fl;

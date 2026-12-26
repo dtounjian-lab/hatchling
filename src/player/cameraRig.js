@@ -1,9 +1,9 @@
 // Third-person camera: spring follow with slight lag, FOV widening on dash,
 // terrain and surface avoidance, footstep shake and cinematic overrides.
 import * as THREE from 'three';
-import { groundHeight, beachY } from '../world/terrain.js';
+import { bedY, groundHeight, beachY } from '../world/terrain.js';
 import { resolve as resolveColliders, clearLine } from '../world/colliders.js';
-import { surfaceHeight } from '../world/water.js';
+import { surfaceHeight, drawnSurface } from '../world/water.js';
 import { clamp, lerp, damp, dampV3, smoothstep, noise2 } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
@@ -203,11 +203,11 @@ export class CameraRig {
     let clip = 1, before = 1;
     // (a lens in the air over a hatchling in a hand's depth of water needs no more room above the bed than she has herself: asked for half
     // a meter it was pulled right into her shell, for the whole first second of the surf)
-    const room = land ? size * 0.1 : this.lensUnder ? 0.4 + size * 0.15 : Math.min(0.4 + size * 0.15, Math.max(size * 0.08, (tgt.y - groundHeight(tgt.x, tgt.z)) * 0.85));
+    const room = land ? size * 0.1 : this.lensUnder ? 0.4 + size * 0.15 : Math.min(0.4 + size * 0.15, Math.max(size * 0.08, (tgt.y - bedY(tgt.x, tgt.z)) * 0.85));
     for (let k = 1; k <= 10; k++) {
       const f = k / 10;
       _p.lerpVectors(tgt, des, f);
-      const over = _p.y - (groundHeight(_p.x, _p.z) + room);
+      const over = _p.y - (bedY(_p.x, _p.z) + room);
       if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 10 : 0); break; }
       before = over;
     }
@@ -286,7 +286,7 @@ export class CameraRig {
       else if (this.tight && !pulled) { this.tightT = (this.tightT || 0) + dt; if (this.tightT > 0.4) { this.tight = false; this.tightT = 0; } } else this.tightT = 0;
     }
     // hard constraints: never inside the ground; stay on the player's side of the surface
-    let gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : groundHeight(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
+    let gh = this.noClip ? -1e9 : player.mode === 'land' || player.mode === 'locked' ? Math.max(beachY(this.pos.x, this.pos.z), groundHeight(this.pos.x, this.pos.z)) + player.size * 0.16 + 0.03 : bedY(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12;
     // driftwood and stones on the sand: the lens rides up over one rather than sit behind or inside it
     if (this.props && !this.noClip && (player.mode === 'land' || player.mode === 'locked')) {
       let lift = 0;
@@ -355,6 +355,8 @@ export class CameraRig {
       if (this.view !== 'first') { const d = cam.position.distanceTo(player.pos); this.tight = d < player.size * (this.tight ? 1.15 : 0.98); }
       else this.tight = false;
     }
+    // (nor does it ever sit IN the skin of the water, cut in two by it: the half beyond the sheet has no sea before it. It is on one side or the other)
+    if (player.mode === 'swim' && !this.noClip) { const y = drawnSurface(cam.position.x, cam.position.z, time), d = cam.position.y - y; if (Math.abs(d) < 0.05) cam.position.y = y + (d < 0 ? -0.05 : 0.05); }
     _l.copy(this.look);
     // (a held camera is never perfectly still on its subject: a slow drift of the aim, a fraction of her length)
     if (!this.noClip && !(this.override && this.blend > 0.5)) {

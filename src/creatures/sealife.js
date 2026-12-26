@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { patchMaterial, U } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
-import { groundHeight } from '../world/terrain.js';
+import { groundHeight, seabedY } from '../world/terrain.js';
 
 export const M = 2.1; // world units per meter of animal
 
@@ -390,20 +390,7 @@ export function beatHz(sp, speed, scale = 1) {
   return Math.min(sp.fmax, sp.f0 + sp.f1 * speed / (sp.bl * M * scale));
 }
 
-// The seabed as it is drawn. Away from the beach and the wreck site the terrain mesh is a 4 unit grid
-// (terrain.js: buildGrid(-330, 330, -1460, 170, 165, 408)), so between its vertices the drawn sand can sit
-// a hand's width off groundHeight(). Anything that lies on the bottom asks this instead.
-const GX0 = -330, GZ0 = -1460, GDX = 660 / 165, GDZ = 1630 / 408;
-export function seabedY(x, z) {
-  if ((x > -70 && x < 70 && z > -62) || (x > -82 && x < 138 && z > -746 && z < -526)) return groundHeight(x, z); // the fine grids
-  const u = (x - GX0) / GDX, v = (z - GZ0) / GDZ;
-  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const xa = GX0 + i * GDX, za = GZ0 + j * GDZ;
-  const hb = groundHeight(xa, za + GDZ), hd = groundHeight(xa + GDX, za);
-  if (fu + fv <= 1) { const ha = groundHeight(xa, za); return ha + (hd - ha) * fu + (hb - ha) * fv; }
-  const hc = groundHeight(xa + GDX, za + GDZ);
-  return hc + (hb - hc) * (1 - fu) + (hd - hc) * (1 - fv);
-}
+export { seabedY }; // (terrain.js: the seabed as it is drawn)
 
 // Capture spots (bench.js): put the turtle where she can see an animal, or bring the animal past her.
 // what: 'school' | 'baitball' | 'grunts' | 'moray' | 'barracuda' | 'stingray' | 'nurse' | 'rays' | 'lanternfish'

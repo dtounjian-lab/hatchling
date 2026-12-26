@@ -209,6 +209,25 @@ function mesoMesh(x, z) {
   const c = sandMeso(x0 + FCELL, z0 + FCELL); return c + (b - c) * (1 - fu) + (d - c) * (1 - fv);
 }
 
+// The seabed as it is drawn. Away from the beach and the wreck site the terrain mesh is a 4 unit grid
+// (terrain.js: buildGrid(-330, 330, -1460, 170, 165, 408)), so between its vertices the drawn sand can sit
+// a hand's width off groundHeight(). Anything that lies on the bottom asks this instead.
+const GX0 = -330, GZ0 = -1460, GDX = 660 / 165, GDZ = 1630 / 408;
+export function seabedY(x, z) {
+  if ((x > -70 && x < 70 && z > -62) || (x > -82 && x < 138 && z > -746 && z < -526)) return groundHeight(x, z); // the fine grids
+  const u = (x - GX0) / GDX, v = (z - GZ0) / GDZ;
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const xa = GX0 + i * GDX, za = GZ0 + j * GDZ;
+  const hb = groundHeight(xa, za + GDZ), hd = groundHeight(xa + GDX, za);
+  if (fu + fv <= 1) { const ha = groundHeight(xa, za); return ha + (hd - ha) * fu + (hb - ha) * fv; }
+  const hc = groundHeight(xa + GDX, za + GDZ);
+  return hc + (hb - hc) * (1 - fu) + (hd - hc) * (1 - fv);
+}
+// What she may not sink into, nor the lens: the sand by the formula or the sand that is drawn, whichever stands higher. (By the formula alone she
+// lay in the drawn sand to the edge of her shell wherever the bed curves, and the lens behind her looked out from under the sea floor.
+// Not at the great drop: there the ground is drawn by its own hand, and four meters from the edge is another world)
+export function bedY(x, z) { const g = groundHeight(x, z); return z < -1000 || z > -8 ? g : Math.max(g, seabedY(x, z)); }
+
 // ---------------------------------------------------------------- material
 const FX0 = -72, FX1 = 72, FZ0 = -64, FZ1 = 112, FCELL = 0.5;
 const SX0 = -84, SX1 = 140, SZ0 = -748, SZ1 = -524; // the wreck site's finer grid (about 1.1 per cell)

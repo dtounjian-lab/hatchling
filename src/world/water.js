@@ -69,6 +69,18 @@ function swashLevel(x, z, t) {
 export function surfaceHeight(x, z, t) {
   return Math.max(baseHeight(x, z, t), swashLevel(x, z, t));
 }
+// Where the water is DRAWN at x, z: the swell also carries its water to and fro, so what stands over a spot rose from another spot. A hand's
+// width at the most, and nobody swims by it, but the lens passing through the surface was in the air by the one and already under water by
+// the other: for a frame or two the sea was gone and the reef lay dry under a pink sky
+export function drawnSurface(x, z, t) {
+  let bx = x, bz = z;
+  for (let i = 0; i < 3; i++) {
+    const c0 = swellScale(bz); let ox = 0, oz = 0;
+    for (const s of SWELL) { const c = s.Q * s.A * c0 * Math.cos(s.k * (s.dx * bx + s.dz * bz) - s.w * t); ox += s.dx * c; oz += s.dz * c; }
+    bx = x - ox; bz = z - oz;
+  }
+  return Math.max(baseHeight(bx, bz, t), swashLevel(x, z, t));
+}
 // the swell dies out where it reaches the sand; the swash takes over from there
 export function swellScale(z) {
   return (1 - surfEnvelope(z) * 0.5) * (1 - smoothstep(-7, 0.5, z));
@@ -487,6 +499,8 @@ const FRAG = /* glsl */ `
       float wz = viewAt(suv, gl_FragCoord.z).z;
       // anything in front of the water (above the surface) must not leak into the refraction
       bool leak = viewAt(ruv, rd).z > wz - 0.02;
+      // (nor the soft rim round it, where half a pixel of her is already in the picture: it drew her outline on the bed beside her)
+      if (!leak) { vec2 px = uInvRes * 1.6; leak = max(viewAt(ruv + px, texture(uOpaqueDepth, ruv + px).r).z, viewAt(ruv - px, texture(uOpaqueDepth, ruv - px).r).z) > wz - 0.02; }
       if (leak) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
       vec3 seen = texture(uOpaque, ruv).rgb;
       // (the bed was drawn as if it lay in the open air under the whole bright sky. With the sun on the horizon
@@ -508,7 +522,8 @@ const FRAG = /* glsl */ `
         // found the bed just below, in the shade of whatever stands in the water: take most of that light away,
         // or the patch reads as a pale ghost of the thing's outline)
         // (but not so much that the patch reads as a second, larger turtle swimming ahead of her)
-        seen *= 0.82;
+        // (and none in a hand of water, where the bed is the same bed either way: there it was a dark cut-out of her shape around her)
+        seen *= mix(1.0, 0.82, smoothstep(0.35, 1.6, depthHere));
       }
       // (by night the sea is a black mirror, and she was lost in it from above: where she swims just under it one sees in)
       float herN = uSee * (1.0 - smoothstep(0.3, 0.6, uDay)) * smoothstep(uBody.z * 2.4, uBody.z * 0.7, length(sw0.xz - uBody.xy));

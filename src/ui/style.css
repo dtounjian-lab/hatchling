@@ -342,7 +342,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .card.right > .card-rule { background: linear-gradient(-90deg, var(--moon), transparent); }
 body:has(#card.right.show) .tips, body:has(#card.show) .mate-tag.off { opacity: 0; transition-duration: 0.2s; }
 /* (what else lives in this corner comes when the title has gone, and its small copy over the goal with it) */
-.hud-diet, .hud-chapter { transition: opacity 0.7s ease; } body:has(#card.show) :is(.hud-diet, .hud-chapter) { opacity: 0; transition-duration: 0.2s; }
+.hud-diet, .hud-chapter { transition: opacity 0.7s ease 1.1s; } body:has(#card.show) :is(.hud-diet, .hud-chapter) { opacity: 0; transition-duration: 0.2s; transition-delay: 0s; }
 
 .line { z-index: 36; }
 .line div { font-family: var(--display); font-size: clamp(30px, 3.4vw, 46px); color: #fff8e6; text-shadow: 0 4px 30px rgba(0,0,0,0.6); text-align: center; text-wrap: balance; max-width: min(900px, 90vw); line-height: 1.3; }
