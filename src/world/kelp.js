@@ -59,7 +59,10 @@ function weedMaterial(src, k, alphaTest = 0.5) {
       { vec2 tx = vMapUv * 1024.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))))); diffuseColor.a *= 1.0 + 0.4 * lod; }
       // wet weed is a dull gold from above; under cyan light it goes olive, so keep it a little warm.
       // each clump a little its own color
-      diffuseColor.rgb *= vec3(0.8, 0.72, 0.52) * (0.84 + 0.3 * vSg.y);`,
+      diffuseColor.rgb *= vec3(0.8, 0.72, 0.52) * (0.84 + 0.3 * vSg.y);
+      // (from the air, in the full light of the sun and beside a blue sea, that same gold was a flat orange carpet: there it is olive and
+      // brown, and not the same all over)
+      { float air = smoothstep(0.0, 0.4, cameraPosition.y), pt = 0.5 + 0.5 * sin(vWPos.x * 0.8 + 1.8 * sin(vWPos.z * 1.1)); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.3, 0.42, 0.44), vec3(0.52, 0.62, 0.6), pt * 0.7 + 0.3 * vSg.y), air); }`,
     fragEmissive: /* glsl */ `
       {
         // back light: seen from below the weed stands against the bright surface, and the sun comes through
