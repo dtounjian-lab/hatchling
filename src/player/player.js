@@ -343,7 +343,7 @@ export class Player {
     this.atSurface = this.pos.y > sy - size * 0.95;
     // floor
     const g = groundHeight(this.pos.x, this.pos.z);
-    const fl = g + size * 0.32;
+    const fl = g + size * (0.34 + 0.2 * Math.abs(Math.sin(this.pitch))); // (nose down she is longer than she is high: it went into the sand)
     if (this.pos.y < fl) {
       this.pos.y = fl;
       if (this.vel.y < 0) this.vel.y *= -0.1;

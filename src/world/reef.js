@@ -96,10 +96,10 @@ function slabGeo(seed, o = {}) {
   return faceOut(g);
 }
 
-// The same slab from farther off: one in three of its corners and half its rings, each where it was, so nothing moves
-// when the two trade places.
+// The same slab from farther off: every second corner and three of its rings, each where it was, so nothing moves
+// when the two trade places. (With one corner in three the small islands were neat hexagons; this costs the same)
 function slabFar(g) {
-  const RINGS = 8, keep = [2, 3, 5, 7], P = g.attributes.position.array, K = g.attributes.aRk.array, N = (P.length / 3 - 1) / RINGS, n = Math.round(N / 3), pos = [P[0], P[1], P[2]], rk = [K[0], K[1]], idx = [];
+  const RINGS = 8, keep = [3, 5, 7], P = g.attributes.position.array, K = g.attributes.aRk.array, N = (P.length / 3 - 1) / RINGS, n = Math.round(N / 2), pos = [P[0], P[1], P[2]], rk = [K[0], K[1]], idx = [];
   for (let i = 0; i < n; i++) for (const k of keep) { const v = 1 + Math.floor((i * N) / n) * RINGS + k; pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); rk.push(K[v * 2], K[v * 2 + 1]); }
   const v = (i, k) => 1 + (i % n) * keep.length + k;
   for (let i = 0; i < n; i++) { idx.push(0, v(i + 1, 0), v(i, 0)); for (let k = 0; k < keep.length - 1; k++) idx.push(v(i, k), v(i + 1, k), v(i, k + 1), v(i + 1, k), v(i + 1, k + 1), v(i, k + 1)); }

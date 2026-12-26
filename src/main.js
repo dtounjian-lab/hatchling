@@ -260,6 +260,7 @@ class Game {
     this.hunt = new WreckHunt(this);
     this.sixpack = new SixPack(this); // the six pack ring, for two
     this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out, 0.2);
+    this.rig.face = (x, y) => (this.deep.place.face ? this.deep.place.face(x, y) : 1e9); // [deep]
     this.rig.ship = (p) => !!this.wreck.ready && this.wreck.inside(p);
     // (it starts once the title is up, so the beach is on screen as early as it can be)
     const seaNow = parseInt(params.get('ch') || '0', 10) >= 2 || params.has('sea');

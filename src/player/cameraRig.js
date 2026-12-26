@@ -306,6 +306,11 @@ export class CameraRig {
     }
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);
+    // ... and out of the great wall of the deep, whose drawn rock stands further out than the stones that stop her
+    if (this.face && player.mode === 'swim' && this.pos.y < -98 && this.pos.z < -1030 && !(this.override && this.blend > 0.5)) {
+      const f = this.face(this.pos.x, this.pos.y), over = f < 1e8 ? this.pos.z - (f - 0.6 - player.size * 0.15) : 0, want = over > 0 && over < 15 ? Math.min(over, Math.max(0, this.pos.z - player.pos.z)) : 0;
+      this.offWall = damp(this.offWall || 0, want, want > (this.offWall || 0) ? 14 : 3, dt); this.pos.z -= this.offWall; this.pos.y += this.offWall * 0.35;
+    } else this.offWall = 0;
     // ... and out of the beach's landmarks (rocks, driftwood) while she is on the sand
     if (this.obstacles && (player.mode === 'land' || player.mode === 'locked') && !this.noClip) {
       const pad = 0.12 + player.size * 0.25;

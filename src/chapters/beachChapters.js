@@ -95,6 +95,7 @@ export class Hatching extends Chapter {
     this.pulse = Math.max(0, this.pulse - dt * 1.4);
     EU.uWob.value = this.wob; EU.uPulse.value = this.pulse;
     const inEgg = this.stage === 'dark' || this.stage === 'pip' || this.stage === 'push';
+    G.inEgg = inEgg; // (the other one curls up in the very same spot: seen from inside she was a black shape across the lens, see remotePlayer.js)
 
     // ---- inside the egg: curled up, head toward the tear
     if (inEgg) {
@@ -266,7 +267,7 @@ export class Hatching extends Chapter {
     const G = this.game;
     G.player.displayScale = 1;
     G.player.lockAnim = null;
-    G.atmos.interior = 0;
+    G.atmos.interior = 0; G.inEgg = false;
     G.buried = false;
     G.lookFree = false;
     G.rig.noClip = false;
@@ -723,7 +724,7 @@ export class Nesting extends Chapter {
           G.eggs.sync(G.time);
         }
         if (this.stage === 'cover') {
-          for (const e of G.eggs.list) if (e.on) e.pos.y -= dt * 0.08;
+          for (const e of G.eggs.list) if (e.on) e.pos.y -= (dt / dur) * (held ? 1.2 : 0); // (under the sand when the ring is full: they were still in plain view)
           G.eggs.sync(G.time);
         }
       }

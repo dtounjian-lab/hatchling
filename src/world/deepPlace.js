@@ -63,6 +63,24 @@ function wallGeometry(x0, x1, nx, nk) {
   return g;
 }
 
+// How far out to sea the drawn rock stands at (x, y): a table of cells of two by two, from its steep parts only (the terrace is ground).
+// The rounded stones that stop her lie a little behind the rock, and the lens found its way in between: a white wall across the picture
+function faceOf(walls) {
+  const W = 212, H = 78, X0 = -212, Y0 = -248, T = new Float32Array(W * H).fill(1e9), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3();
+  for (const m of walls) {
+    const P = m.geometry.attributes.position, I = m.geometry.index, N = I ? I.count : P.count;
+    for (let i = 0; i < N; i += 3) {
+      a.fromBufferAttribute(P, I ? I.getX(i) : i); b.fromBufferAttribute(P, I ? I.getX(i + 1) : i + 1); c.fromBufferAttribute(P, I ? I.getX(i + 2) : i + 2);
+      n.copy(b).sub(a).cross(q.copy(c).sub(a)).normalize(); if (Math.abs(n.y) > 0.7) continue;
+      for (let u = 0; u <= 4; u++) for (let v = 0; v <= 4 - u; v++) {
+        const x = a.x + ((b.x - a.x) * u + (c.x - a.x) * v) / 4, y = a.y + ((b.y - a.y) * u + (c.y - a.y) * v) / 4, z = a.z + ((b.z - a.z) * u + (c.z - a.z) * v) / 4;
+        const k = Math.floor((x - X0) / 2) + W * Math.floor((y - Y0) / 2); if (k >= 0 && k < T.length && z < T[k]) T[k] = z;
+      }
+    }
+  }
+  return (x, y) => { const i = Math.floor((x - X0) / 2), j = Math.floor((y - Y0) / 2); return i < 0 || j < 0 || i >= W || j >= H ? 1e9 : T[i + W * j]; };
+}
+
 // ---------------------------------------------------------------- a spire, one unit high and about a third across
 function spireGeometry(nu, nv) {
   const r = curve([[0, 0.33], [0.12, 0.25], [0.35, 0.17], [0.6, 0.125], [0.82, 0.085], [0.95, 0.05], [1, 0]]);
@@ -185,6 +203,7 @@ export class DeepPlace {
     // the wall, in stretches of 60 so that only what is in front of her is drawn
     const nx = fine ? (mid ? 20 : 26) : 14, nk = fine ? (mid ? 34 : 44) : 24;
     for (let x = -210; x < 210; x += 60) { const m = quiet(new THREE.Mesh(wallGeometry(x, x + 60, nx, nk), rock)); m.name = 'deep wall'; G.add(m); await beat(); }
+    this.face = faceOf(G.children.filter((m) => m.name === 'deep wall'));
     // rounded, for whoever swims into it (behind the rock that is drawn, a little)
     for (let x = -216; x <= 216; x += 11) for (let j = 0; j < 14; j++) {
       const s = lerp(1, DROP.run - 4, j / 13), z = brinkZ(x) - s, y = groundHeight(x, z), e = 1.5;
