@@ -96,6 +96,7 @@ try {
       const L = (window.__tr = []), wrap = (o, k, n) => { const f = o[k]; o[k] = function (...x) { const t = performance.now(), r = f.apply(this, x), end = () => { const d = performance.now() - t; if (d > 60) L.push([Math.round(t), n, Math.round(d), game.frozen ? 'dark' : '', window.__links || 0]); }; if (r && r.then) r.then(end, end); else end(); return r; }; };
       const G = game; for (const k of ['goto', 'settle', 'gather', 'trySea', 'rebuild', 'updateWorld', 'applyScale']) wrap(G, k, k); wrap(G.renderer, 'compileAsync', 'compile'); wrap(G.renderer, 'initTexture', 'texture'); wrap(G.post, 'render', 'render'); wrap(G.renderer.shadowMap, 'render', 'shadow');
     });
+    if (argv.includes('--linger')) await new Promise((r) => setTimeout(r, 1000 * argv[argv.indexOf('--linger') + 1])); // (as somebody who picks a name first)
     const t1 = Date.now(); await p.click('#beginBtn'); await p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); });
     await p.waitForFunction(() => game.chapterIndex === 0 && !game.frozen, { timeout: 600000 });
     say(`in the egg after ${((Date.now() - t1) / 1000).toFixed(1)} s more, ${await p.evaluate(() => `${game.tier.id} x${game.quality.scale}, tried ${JSON.stringify(game.tried || [])}, warm-up ${game.warmMs} ms, ${window.__links || 0} shaders`)}`);
