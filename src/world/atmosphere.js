@@ -22,7 +22,7 @@ export const ZONE = [
 const EXT_K = 1.15;
 const BEACH_NIGHT = { sat: 0.86, con: 1.06, gain: [0.9, 0.97, 1.12], lift: [0.0, 0.008, 0.03] };
 const ABOVE_DAY = { sat: 1.08, con: 1.03, gain: [1.03, 1.0, 0.97], lift: [0, 0, 0] };
-const DAWN_SEA = new THREE.Color(1.0, 0.76, 0.6), DAWN_FROM = new THREE.Vector3(-0.42, 0.85, -0.34).normalize();
+const DAWN_SEA = new THREE.Color(1.0, 0.76, 0.6), MOON_SEA = new THREE.Color(0.5, 0.74, 1.1), DAWN_FROM = new THREE.Vector3(-0.42, 0.85, -0.34).normalize();
 const DAWN_RIM = new THREE.Color(1.0, 0.55, 0.55), DAY_RIM = new THREE.Color(1.25, 0.6, 0.38), _rim = new THREE.Color(); // (rose, then gold as the sun comes)
 const NEAR_BLACK = C('#020309');
 const SUNSET = { sat: 1.25, con: 1.06, gain: [1.12, 0.98, 0.84], lift: [0.02, 0.008, 0.0] };
@@ -80,7 +80,7 @@ export class Atmosphere {
     this.star = { air: 0.6, lift: 0.02 };
     this.nightSea = false; // a swim by night in the day at sea (florida.js): eyes used to the dark, and starlight when there is no moon
     this.moonAir = 0.3; this.moonExp = 0.75; // (moonlit sand: how much light the shade gets, and how bright the camera makes it)
-    this.firstSwim = false; this.dawnSea = 0; // (chapter 3 says so; how much of its light is the sky's alone)
+    this.firstSwim = false; this.dawnSea = 0; this.moonSea = 0; // (chapter 3 says so; how much of its light is the sky's alone; and how much of that the moon's)
     this.gloom = 0; // 0..1: how deep in the trench the camera is (the light there is nearly gone)
     // the water column behind everything: the same haze the fog fades things into, so nothing has a hard edge
     this.dome = new THREE.Mesh(
@@ -191,7 +191,9 @@ export class Atmosphere {
     if (under && real && this.firstSwim) {
       const got = clamp(this.sunE * U.uSunEnter.value * 0.55, 0, 1), k = (this.dawnSea = 1 - smoothstep(0.1, 0.75, got));
       if (k > 0) {
-        U.uSunColor.value.lerp(DAWN_SEA, k); sunCol.lerp(DAWN_SEA, k);
+        // (a life that begins in the deep of the night swims out under the moon: the same light, blue and dimmer)
+        this.moonSea = smoothstep(-6.5, -10.5, fx.info.sunEl);
+        const dc = _rim.copy(DAWN_SEA).lerp(MOON_SEA, this.moonSea); U.uSunColor.value.lerp(dc, k); sunCol.lerp(dc, k);
         this.lightDir.lerp(DAWN_FROM, k).normalize(); U.uSunDir.value.copy(this.lightDir);
         U.uSunEnter.value = Math.max(U.uSunEnter.value, 0.85 * k);
         this.sunE = Math.max(this.sunE, 0.85 * k);
@@ -221,6 +223,8 @@ export class Atmosphere {
     // in the trench the daylight is all but gone: what is left is deep blue, and the jellyfish
     const gloom = (this.gloom += (clamp(this.gloomTarget || 0, 0, 1) - this.gloom) * Math.min(1, dt * 1.6));
     if (gloom > 0.001) uc.lerp(this.tmp3.setRGB(0.005, 0.016, 0.075), gloom * 0.95);
+    // (and where no shafts of moonlight are drawn the water itself holds a little of it)
+    if (this.noShafts && this.dawnSea * this.moonSea > 0) { const ms = this.dawnSea * this.moonSea; uc.r += 0.008 * ms; uc.g += 0.07 * ms; uc.b += 0.11 * ms; }
     U.uUnderColor.value.copy(uc);
     this.dome.visible = under;
     U.uFogExt.value.w = under ? 1 : 0;
@@ -271,9 +275,10 @@ export class Atmosphere {
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
       this.grade.wobble = 1; this.grade.grain = 0;
-      if (this.dawnSea > 0) { this.grade.con += 0.12 * this.dawnSea; this.grade.sat += 0.1 * this.dawnSea; this.grade.gain.x *= 1 + 0.05 * this.dawnSea; this.grade.gain.y *= 1 - 0.05 * this.dawnSea; this.grade.gain.z *= 1 + 0.05 * this.dawnSea; }
+      if (this.dawnSea > 0) { this.grade.con += 0.12 * this.dawnSea; this.grade.sat += 0.1 * this.dawnSea; this.grade.gain.x *= 1 + 0.05 * this.dawnSea; this.grade.gain.y *= 1 - 0.05 * this.dawnSea; this.grade.gain.z *= 1 + 0.05 * this.dawnSea;
+        const ms = this.dawnSea * this.moonSea; this.grade.gain.x *= 1 - 0.34 * ms; this.grade.gain.y *= 1 - 0.2 * ms; this.grade.gain.z *= 1 + 0.16 * ms; this.grade.sat *= 1 - 0.12 * ms; }
       // the abyss and night dives stay dark even after the eye adapts
-      this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day) * (1 - 0.12 * this.dawnSea);
+      this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day) * (1 - 0.12 * this.dawnSea) * (1 - 0.3 * this.dawnSea * this.moonSea);
       // (and the trench stays dark: the meter would otherwise open up until it looked like any other reef)
       this.grade.exp *= 1 - 0.7 * gloom;
       // (and what light there is down here is blue)

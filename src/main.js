@@ -1261,6 +1261,7 @@ class Game {
     this.kelp.update(camPos, floraRange);
     if (this.wreck) this.wreck.update(dt, camPos); // [wreck]
     const realSky = this.skyClock.on && this.skyfx.ready;
+    this.skyfx.wet = U.uRain.value;
     if (realSky) this.skyfx.update(dt, this.skyClock.ms, camPos.y < surfY);
     // under the sea and away from the shore nothing that stands on the beach can be seen: do not draw it
     // (dune plants, driftwood, shells and houses are a million triangles on High)

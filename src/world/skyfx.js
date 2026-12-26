@@ -602,9 +602,11 @@ export class SkyFX {
     const up = 0.34 + 0.66 * smooth(-5, -1.2, sEl); lit.r += T * 1.5 * up; lit.g += T * (0.62 + 0.28 * g) * up; lit.b += T * (0.6 - 0.1 * g) * (0.25 + 0.75 * up);
     far.r += T * 1.12; far.g += T * (0.68 + 0.12 * g); far.b += T * (0.86 - 0.06 * g);
     const N = night * (moon * 0.8 + sky * 1.2); lit.r += N * 0.85; lit.g += N * 0.94; lit.b += N * 1.1; far.r += N * 0.6; far.g += N * 0.72; far.b += N * 0.95;
+    // (rain: they close up, and are gray)
+    const wet = this.wet || 0; if (wet > 0) { for (const c of [lit, far]) { const l = lum(c) * 0.62; c.r += (l * 0.96 - c.r) * wet; c.g += (l - c.g) * wet; c.b += (l * 1.08 - c.b) * wet; } }
     U.uGlow.value.copy(this.keyIrr).multiplyScalar(0.22 / Math.PI).multiplyScalar(Math.max(day * 0.6, night));
-    U.uCov.value = 0.1 * day + 0.12 * twi * (1 - day) - 0.05 * night; // (a night with more of them hides the stars)
-    U.uA.value = this.live ? 0.6 * twi * (1 - smooth(-3, -0.8, sEl)) : k * (0.8 * day + 0.72 * twi * (1 - day) + 0.42 * night);
+    U.uCov.value = 0.1 * day + 0.12 * twi * (1 - day) - 0.05 * night + 0.34 * (this.wet || 0); // (a night with more of them hides the stars)
+    U.uA.value = this.live ? 0.6 * twi * (1 - smooth(-3, -0.8, sEl)) : k * (0.8 * day + 0.72 * twi * (1 - day) + 0.42 * night) * (1 + 0.2 * (this.wet || 0));
   }
 
   // The moon: a disc with its seas on it and a soft glow round it, on one square turned to the lens. About three times its real size in the
