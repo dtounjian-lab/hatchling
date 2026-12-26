@@ -20,6 +20,26 @@ import { SITE } from './ephemeris.js';
 const ATMOS = AtmosphereParameters.DEFAULT;
 const ONE = new THREE.Color(1, 1, 1);
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+// two kinds of cloud noise in one small tile: R soft heaps, G long fibres
+let wispTex = null;
+function wispNoise(n = 256) {
+  if (wispTex) return wispTex;
+  let a = 977; const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const add = (out, cx, cy, k, ridge) => {
+    const g = Float32Array.from({ length: cx * cy }, rnd);
+    for (let y = 0; y < n; y++) { const fy = (y / n) * cy, y0 = Math.floor(fy), ty = fy - y0, v = ty * ty * (3 - 2 * ty), y1 = (y0 + 1) % cy;
+      for (let x = 0; x < n; x++) { const fx = (x / n) * cx, x0 = Math.floor(fx), tx = fx - x0, u = tx * tx * (3 - 2 * tx), x1 = (x0 + 1) % cx;
+        const l = (g[y0 * cx + x0] * (1 - u) + g[y0 * cx + x1] * u) * (1 - v) + (g[y1 * cx + x0] * (1 - u) + g[y1 * cx + x1] * u) * v; out[y * n + x] += k * (ridge ? 1 - Math.abs(2 * l - 1) : l); } }
+  };
+  const R = new Float32Array(n * n), G = new Float32Array(n * n);
+  add(R, 4, 4, 0.5); add(R, 9, 9, 0.27); add(R, 19, 19, 0.14); add(R, 41, 41, 0.09);
+  add(G, 3, 9, 0.42, true); add(G, 7, 22, 0.3, true); add(G, 15, 47, 0.18); add(G, 34, 90, 0.1);
+  const d = new Uint8Array(n * n * 2), put = (s, o) => { let lo = 1e9, hi = -1e9; for (const v of s) { if (v < lo) lo = v; if (v > hi) hi = v; } for (let i = 0; i < s.length; i++) d[i * 2 + o] = ((s[i] - lo) / (hi - lo)) * 255; };
+  put(R, 0); put(G, 1);
+  wispTex = new THREE.DataTexture(d, n, n, THREE.RGFormat, THREE.UnsignedByteType);
+  wispTex.wrapS = wispTex.wrapT = THREE.RepeatWrapping; wispTex.minFilter = THREE.LinearMipmapLinearFilter; wispTex.magFilter = THREE.LinearFilter; wispTex.generateMipmaps = true; wispTex.unpackAlignment = 1; wispTex.needsUpdate = true;
+  return wispTex;
+}
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Sky types: every one of them is a good-looking sky. Layers read a channel of the
@@ -521,6 +541,7 @@ export class SkyFX {
     { const u = this.starsMat.uniforms; u.uK.value = this.starK * smooth(-3.2, -8, sEl); u.uT.value += dt; u.uPx.value = this.renderer.getPixelRatio() * Math.max(1, window.innerHeight / 900); u.uMoon.value.copy(this.moonW); }
     if (this.stars) this.stars.visible = vis && sEl < -3.2;
     this.placeMoon(vis, sEl, mEl, moonUnit);
+    this.placeWisps(vis && !this.live, sEl, ms);
     for (const fx of [this.aerial, this.aerialOnly]) { fx.sunDirection.copy(airE); fx.moonDirection.copy(moonE); }
     this.clouds.sunDirection.copy(airE);
     // a gentle onshore drift
@@ -532,6 +553,56 @@ export class SkyFX {
     I.sunEl = sEl; I.moonEl = mEl; I.useMoon = useMoon; I.E = E; I.exposure = exposure; I.moonLit = moonLit;
     I.moonK = moonK;
     I.night = smooth(-4.2, -8.8, sEl); // 1 in full night: the exposure pass holds nights darker
+  }
+
+  // Low has no volume clouds. It has thin high ones: one small still picture of noise, looked up three times on the sky only, and lit by
+  // whatever lights the hour: silver by the moon, rose and then gold before the sun, white by day. (An empty sky was the largest thing
+  // that Low lacked above the water.) Where they are goes by the clock of the sky, so two players see the same ones.
+  placeWisps(on, sEl, ms) {
+    if (!this.wisps) {
+      if (!on) return;
+      const m = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: true, fog: false, side: THREE.BackSide,
+        uniforms: { uN: { value: wispNoise() }, uGo: { value: new THREE.Vector4() }, uKey: { value: new THREE.Vector3(0, 1, 0) }, uLit: { value: new THREE.Color() }, uFar: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uA: { value: 0 }, uCov: { value: 0 } },
+        vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
+        fragmentShader: /* glsl */ `
+          uniform sampler2D uN; uniform vec4 uGo; uniform vec3 uKey, uLit, uFar, uGlow; uniform float uA, uCov; varying vec3 vD;
+          void main(){
+            vec3 d = normalize(vD); if (d.y < 0.012) discard;
+            // a flat sheet far up, bent down a little at the horizon
+            vec2 p = d.xz / (d.y + 0.16);
+            vec2 w = texture2D(uN, p * 0.055 + uGo.xy).rg;
+            float big = w.r, fine = texture2D(uN, mat2(0.88, -0.47, 0.47, 0.88) * p * vec2(0.42, 0.13) + (w - 0.5) * 0.22 + uGo.zw).g, tuft = texture2D(uN, p * vec2(0.31, 0.24) + (w.yx - 0.5) * 0.3 + uGo.xy * 2.0).r;
+            float t = big * 0.62 + fine * 0.34 + tuft * 0.3, a = smoothstep(0.58 - uCov, 0.98 - uCov * 0.6, t);
+            float mu = max(dot(d, uKey), 0.0), up = smoothstep(0.012, 0.16, d.y);
+            // thin edges glow, the thick middle is a shade darker, and all of it burns toward the light
+            vec3 c = mix(uFar, uLit, smoothstep(-0.35, 0.8, dot(normalize(d.xz + 1e-4), normalize(uKey.xz + 1e-4)))) * (1.12 - 0.32 * a) + uGlow * (pow(mu, 6.0) * 0.5 + pow(mu, 40.0) * 1.2) * (1.0 - 0.5 * a);
+            gl_FragColor = vec4(c, a * up * uA);
+          }`,
+      });
+      this.wisps = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), m);
+      this.wisps.frustumCulled = false; this.wisps.renderOrder = 1003; this.wisps.userData.layerDone = true; this.wisps.userData.shadowDone = true;
+      this.scene.add(this.wisps);
+    }
+    this.wisps.visible = on;
+    if (!on) return;
+    this.wisps.position.copy(this.camera.position);
+    const U = this.wisps.material.uniforms, s = ms / 1000, fr = (v) => { const x = s * v; return x - Math.floor(x); };
+    U.uGo.value.set(fr(1.1e-5), fr(0.7e-5), fr(2.3e-5), fr(-1.6e-5));
+    U.uKey.value.copy(sEl > -7.5 ? this.sunW : this.moonW);
+    // (by day white and bright, at the edges of the day rose far from the sun and gold near it, by night a breath of silver)
+    const sky = this.skyIrr / Math.PI, day = smooth(1, 14, sEl), twi = smooth(-9, -5, sEl) * (1 - smooth(3, 12, sEl)), night = 1 - smooth(-9, -6, sEl), moon = lum(this.moonIrr) / Math.PI;
+    const lit = U.uLit.value, far = U.uFar.value, k = this.wispK || 1;
+    const S = (lum(this.sunIrr) / Math.PI) * 0.62;
+    lit.setRGB(1, 0.99, 0.97).multiplyScalar((sky * 1.5 + S) * day); far.copy(lit).multiplyScalar(0.92);
+    const g = smooth(-4, 2, sEl), T = twi * (1 - day) * (sky * 2.1 + S * 0.5);
+    // (before it is up and after it is down they stand dark and mauve before its glow, with an edge of rose)
+    const up = 0.34 + 0.66 * smooth(-5, -1.2, sEl); lit.r += T * 1.5 * up; lit.g += T * (0.62 + 0.28 * g) * up; lit.b += T * (0.6 - 0.1 * g) * (0.25 + 0.75 * up);
+    far.r += T * 1.12; far.g += T * (0.68 + 0.12 * g); far.b += T * (0.86 - 0.06 * g);
+    const N = night * (moon * 0.8 + sky * 1.2); lit.r += N * 0.85; lit.g += N * 0.94; lit.b += N * 1.1; far.r += N * 0.6; far.g += N * 0.72; far.b += N * 0.95;
+    U.uGlow.value.copy(this.keyIrr).multiplyScalar(0.22 / Math.PI).multiplyScalar(Math.max(day * 0.6, night));
+    U.uCov.value = 0.1 * day + 0.12 * twi * (1 - day); // (a night with more of them hides the stars)
+    U.uA.value = k * (0.8 * day + 0.72 * twi * (1 - day) + 0.42 * night);
   }
 
   // The moon: a disc with its seas on it and a soft glow round it, on one square turned to the lens. About three times its real size in the

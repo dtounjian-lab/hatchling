@@ -1,7 +1,7 @@
 // Per-zone fog, light and color grading. Water color shifts with depth and zone:
 // turquoise shallows, sapphire open ocean, emerald kelp, indigo to black in the deep.
 import * as THREE from 'three';
-import { U, FOG_UNIFORMS, GLSL_WATERFOG } from '../core/shared.js';
+import { GLSL_NOISE, U, FOG_UNIFORMS, GLSL_WATERFOG, GLSL_WATERRAYS } from '../core/shared.js';
 import { smoothstep, lerp, clamp } from '../core/util.js';
 import { MOON_DIR, SUN_DIR, SUNSET_DIR, sunTransmittance } from './sky.js';
 import { skylineLit } from './skyfx.js';
@@ -86,9 +86,14 @@ export class Atmosphere {
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 24, 16),
       new THREE.ShaderMaterial({
-        uniforms: { uMid: { value: this.fog.color }, ...Object.fromEntries(FOG_UNIFORMS.map((k) => [k, U[k]])) },
+        uniforms: { uRays: U.uRays, uTime: U.uTime, uMid: { value: this.fog.color }, ...Object.fromEntries(FOG_UNIFORMS.map((k) => [k, U[k]])) },
         vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.9999; }',
-        fragmentShader: `uniform vec3 uMid; varying vec3 vDir; ${GLSL_WATERFOG} void main(){ gl_FragColor = vec4(waterFogColor(uMid, normalize(vDir)), 1.0); }`,
+        fragmentShader: `uniform vec3 uMid; uniform float uTime; varying vec3 vDir; ${GLSL_NOISE} ${GLSL_WATERFOG} ${GLSL_WATERRAYS}
+          void main(){
+            vec3 d = normalize(vDir), c = waterFogColor(uMid, d);
+            c += waterRays(d, uTime);
+            gl_FragColor = vec4(c, 1.0);
+          }`,
         side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
       })
     );
@@ -234,6 +239,11 @@ export class Atmosphere {
         const L = this.lightDir, h = Math.hypot(L.x, L.z) / 1.333, vy = Math.sqrt(Math.max(0, 1 - h * h)), hk = h / Math.max(1e-4, Math.hypot(L.x, L.z));
         U.uFogSun.value.set(L.x * hk, vy, L.z * hk, day * Math.exp(-depth * 0.035) * smoothstep(0.02, 0.25, L.y) * (1 - gloom));
         U.uFogSunCol.value.copy(sunCol).lerp(uc, 0.55).multiplyScalar(1.1);
+        // (what the shafts add to the water on the other tiers, as plain light in the haze)
+        const lit = this.noShafts ? day * (1 - gloom) * smoothstep(1.5, 9, depth) * Math.exp(-depth * 0.012) : 0;
+        if (lit > 0) { const bl = clamp((uc.b - uc.g) / Math.max(uc.b, 1e-4), 0, 1); // (only blue water turns toward cyan; green water has its green)
+          U.uFogUp.value.lerp(this.tmp3.setRGB(uc.r + 0.03, uc.g * (1.6 + 0.8 * bl) + 0.04 + 0.05 * bl, uc.b * 1.45 + 0.05), lit * 0.85); this.fog.color.lerp(this.tmp3.setRGB(uc.r + 0.012, uc.g * (1.02 + 0.65 * bl), uc.b * 1.04), lit * 0.75); }
+        { const k = lit * smoothstep(0.02, 0.25, L.y) * Math.exp(-depth * 0.02) * 0.78; U.uRays.value.set((uc.r + 0.03) * k, (uc.g + 0.3) * k, (uc.b + 0.28) * k); }
         this.dome.position.copy(cam.position);
       }
       const lightK = Math.exp(-depth * 0.028) * (1 - 0.9 * gloom);

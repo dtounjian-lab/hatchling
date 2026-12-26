@@ -7,7 +7,7 @@
 // foam from breaking crests, the swash and the folding Jacobian. From below: Snell's
 // window with dispersion at its rim, and total internal reflection outside it.
 import * as THREE from 'three';
-import { U, GLSL_NOISE, GLSL_SWASH, FOG_UNIFORMS } from '../core/shared.js';
+import { U, GLSL_NOISE, GLSL_SWASH, GLSL_WATERRAYS, FOG_UNIFORMS } from '../core/shared.js';
 import { smoothstep, lerp } from '../core/util.js';
 import { groundHeight } from './terrain.js';
 import { ZONE } from './atmosphere.js';
@@ -204,6 +204,7 @@ const FRAG = /* glsl */ `
   ${GLSL_WAVES}
   ${GLSL_SWASH}
   ${GLSL_NOISE}
+  ${GLSL_WATERRAYS}
   const float PI = 3.14159265;
   float groundAt(vec2 p){
     vec2 uf = (p - vec2(-72.0, -64.0)) / vec2(144.0, 176.0);
@@ -597,6 +598,7 @@ const FRAG = /* glsl */ `
     }
     gl_FragColor = vec4(col, 1.0);
     #include <fog_fragment>
+    if (!gl_FrontFacing) gl_FragColor.rgb += waterRays(-V, uTime);
   }
 `;
 
@@ -655,7 +657,7 @@ export function createWater(scene) {
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uCenter: { value: new THREE.Vector2() } }]);
   Object.assign(uniforms, {
-    uHCoarse: { value: coarse }, uHFine: { value: fine },
+    uHCoarse: { value: coarse }, uHFine: { value: fine }, uRays: U.uRays,
     uOcean0: { value: null }, uOcean1: { value: null }, uOcean2: { value: null },
     uOceanInvL: { value: new THREE.Vector3(1, 1, 1) }, uChop: { value: 1 }, uWhitecaps: { value: 0 },
     uOpaque: { value: null }, uOpaqueDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uInvProj: { value: new THREE.Matrix4() },

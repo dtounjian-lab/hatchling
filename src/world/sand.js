@@ -18,6 +18,7 @@ export const SAND = {
   uSandK: { value: 1 }, // relief scale: 1 for a hatchling's beach, larger when she is grown
   uSandAmp: { value: new THREE.Vector4(0.014, 0.05, 0.012, 0.03) }, // displacement per layer (m at K = 1)
   uMeso: { value: null }, uMesoS: { value: new THREE.Vector2(7, 0.085) }, // period (m), amplitude (m)
+  uSandEven: { value: new THREE.Vector3(1.38, 1.42, 1.49) }, // the mean colour of the dry sand's picture over the mean of the shell hash's
   uGrain: { value: null }, uGrainS: { value: 0.12 },
   uTrack: { value: null }, // what is pressed in while she plays
   uTrackS: { value: null }, // what yesterday left (tires, feet, holes): drawn once, with mipmaps, so it lies still in the distance
@@ -174,7 +175,7 @@ export function dampMask(x, z, y = 1) {
 // textureGrad in the fragment stage, textureLod in the vertex stage.
 export const GLSL_SAND = /* glsl */ `
 uniform mediump sampler2DArray uSandCH; uniform mediump sampler2DArray uSandNA;
-uniform float uSandS; uniform float uSandK; uniform vec4 uSandAmp;
+uniform float uSandS; uniform float uSandK; uniform vec4 uSandAmp; uniform vec3 uSandEven;
 uniform sampler2D uMeso; uniform vec2 uMesoS;
 uniform sampler2D uTrack; uniform sampler2D uTrackS; uniform vec4 uTrackRect; uniform vec3 uTrackAmp;
 const mat2 SAND_R = mat2(0.7986, 0.6018, -0.6018, 0.7986);
@@ -191,7 +192,7 @@ vec3 sandMasks(vec2 p, float y){
   float l2 = smoothstep(1.5, 0.2, abs(p.y + wb - 27.0 + rg * 0.8)) * 0.85;
   float l3 = smoothstep(1.3, 0.2, abs(p.y + wb * 0.6 - 5.5 + rg * 0.6)) * 0.7;
   float pt = smoothstep(0.5, 0.85, sin(p.x * 0.21 + sin(p.y * 0.17) * 1.7) * sin(p.y * 0.19 + 1.0 + sin(p.x * 0.13) * 1.3));
-  float sh = max(max(l1, l2), max(l3, pt)) * smoothstep(-1.5, 0.3, y) * (1.0 - smoothstep(60.0, 80.0, p.y));
+  float sh = max(max(l1, l2 * 0.8), max(l3, pt * 0.62)) * smoothstep(-1.5, 0.3, y) * (1.0 - smoothstep(60.0, 80.0, p.y));
   // damp where the tide reaches, and in any low ground the swash floods
   float damp = max(smoothstep(9.5, 4.5, p.y + wa * 0.55), smoothstep(0.5, 0.14, y) * smoothstep(16.0, 11.0, p.y));
   float rip = smoothstep(-0.25, -1.1, y);
@@ -224,7 +225,10 @@ SandS sandEval(vec2 p, float y, vec2 gx, vec2 gy){
   float amp = uSandAmp.x;
   if (m.x > 0.01) {
     vec4 c1, n1; sandLobes(1.0, 1.7, p, gx, gy, w, c1, n1);
-    float b = clamp((m.x * 2.0 - 1.0) * 1.6 + (c1.a - c.a) * 0.9 + 0.5, 0.0, 1.0);
+    // (the scan of shell hash is much darker than the scan of the sand: seen from where a grown turtle stands, every patch was a hole of
+    // asphalt with a cut-out edge. It keeps its own pattern, most of its tone comes from the sand it lies on, and it thins out at the rim)
+    c1.rgb *= mix(vec3(1.0), uSandEven, 0.92);
+    float b = clamp((m.x * 2.0 - 1.0) * 0.95 + (c1.a - c.a) * 1.3 + 0.42, 0.0, 1.0);
     c = mix(c, c1, b); n = mix(n, n1, b); amp = mix(amp, uSandAmp.y, b);
   }
   if (m.y > 0.01) {

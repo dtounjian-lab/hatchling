@@ -236,7 +236,7 @@ export function placeLife(K, F) {
   const grow = (r, kind, x, y, z, nrm, s, o = {}) => {
     if (/lettuce|star$|fire/.test(kind)) s *= kind === 'coral_fire' ? 0.42 : 0.6; // (those scans turn into slabs when they are blown up)
     const u = r(), yaw = o.yaw ?? r() * 6.283, t = o.tint || pick(r, o.pal || LIVE[kind]), k = bright * (o.k ?? 1) * (0.84 + 0.3 * r()), tall = 0.9 + 0.22 * r(), jit = 0.86 + 0.14 * r();
-    if (!o.first && u >= (o.keep ? Math.max(frac, 0.72) : frac)) return false; // (first: what a small rock is there for stays on every computer)
+    if (!o.first && u >= (o.keep ? Math.max(frac, 0.72) : Math.max(frac, o.least || 0))) return false; // (first: what a small rock is there for stays on every computer)
     const co = kind.startsWith('coral_'), sc = co ? (s * M) / Math.max(kit.size[kind].x, kit.size[kind].z, kit.size[kind].y * 0.8) : s * M, tint = [Math.min(3.9, t[0] * k), Math.min(3.9, t[1] * k), Math.min(3.9, t[2] * k)];
     const fade = (o.fade || (co ? 80 : FADE[kind])) * rangeK * jit, dy = co ? kit.size[kind].y * sc * SINK[kind] : 0.03 * sc;
     const px = x - nrm.x * dy, py = y - nrm.y * dy, pz = z - nrm.z * dy;
@@ -398,7 +398,7 @@ export function placeLife(K, F) {
       // (tubes and barrels turn up toward the light, ropes hang out and down)
       up.copy(n).lerp(UP, kind === 'sponge_encrusting_orange' ? 0 : kind === 'sponge_rope_red' ? -0.25 : kind === 'sponge_barrel' ? 0.86 : 0.42).normalize();
       const s = kind === 'sponge_barrel' ? lerp(1.2, 2.6, pickK) : kind === 'sponge_encrusting_orange' ? lerp(2.4, 5.5, pickK * pickK) : /fan|plume/.test(kind) ? lerp(2.2, 4.6, pickK) : lerp(1.8, 3.8, pickK);
-      grow(r, kind, P.x + p.x, p.y, P.z + p.z, up, s, { yaw: kind === 'sea_fan_purple' ? Math.atan2(Math.cos(a), Math.sin(a)) + (r() - 0.5) : undefined, k: 1.12, fade: 104 });
+      grow(r, kind, P.x + p.x, p.y, P.z + p.z, up, s, { yaw: kind === 'sea_fan_purple' ? Math.atan2(Math.cos(a), Math.sin(a)) + (r() - 0.5) : undefined, k: 1.12, fade: 104, least: 0.62 }); // (least: it is seen from far off, in pictures of a few triangles, and on a small computer two thirds of it was bare rock)
     }
     // clouds of small ones along its shoulder and before the face she sees
     for (let i = 0; i < 12; i++) { const a = Math.PI * 0.86 + (r() + r() - 1) * 1.9, k = i % 3 ? 0.97 : 0.8 - 0.3 * r(), s = 1.8 + 0.8 * r(); at(a, k, p); put(S.fry, P.x + p.x * (k > 0.9 ? 0.9 : 1.04), p.y - 0.2, P.z + p.z * (k > 0.9 ? 0.9 : 1.04), r() * 6.283, s, s, s, SHOALS[i % SHOALS.length], 42 * rangeK); }

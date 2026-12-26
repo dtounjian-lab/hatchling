@@ -91,7 +91,8 @@ const VERT_BODY = /* glsl */ `
         mat3 im = mat3(instanceMatrix); float lx = length(im[0]), lz = length(im[2]);
         vec3 tc = cameraPosition - iPos; float el = abs(tc.y) / max(length(tc), 0.01); tc.y = 0.0; tc = normalize(tc + vec3(1e-4, 0.0, 0.0));
         float a = dot(tc, im[0]) / lx, b = dot(tc, im[2]) / lz, f = smoothstep(-0.1, 0.1, abs(b) - abs(a));
-        if (aTile < 1.5) {
+        if (aTile > 3.5) vPic = 2.0; // (a barrel: it is round already)
+        else if (aTile < 1.5) {
           bool front = aTile < 0.5;
           vec3 ax = vec3(tc.z, 0.0, -tc.x); if ((front ? dot(ax, im[0]) : dot(ax, im[2])) < 0.0) ax = -ax;
           float off = front ? position.x * lx : position.z * lz;
@@ -179,7 +180,7 @@ const VERT_NORMAL_FIX = /* glsl */ `
   if (vCut > 0.0 && vCut < 1.0) { float vz = mvPosition.z + 0.6 * smoothstep(0.0, 0.3, vCut); if (vz < -1.0) gl_Position.z = (projectionMatrix[2][2] * vz + projectionMatrix[3][2]) * gl_Position.w / -vz; }
   #endif
   #ifdef REEF_CARD
-  { float tl = floor(aInst.b / 4.0) * 3.0 + aTile; vMapUv = (vec2(mod(tl, uGrid.x), floor(tl / uGrid.x)) + 0.02 + uv * 0.96) / uGrid; }
+  { float tl = floor(aInst.b / 4.0) * 3.0 + mod(aTile, 4.0); vMapUv = (vec2(mod(tl, uGrid.x), floor(tl / uGrid.x)) + 0.02 + uv * 0.96) / uGrid; }
   #endif
 `;
 
@@ -939,6 +940,34 @@ export function cardGeometry() {
   g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
   return g;
 }
+// The big round things, coral heads and barrel sponges, need more than flat pictures: three crossed ones were a drum with a hat, and the
+// barrels on the pinnacle were boxes. The same pictures, laid over a small round body: some forty triangles more each.
+// form: [radius, height] from the foot up, in the box the pictures frame; the last ring closes in the middle
+export const HEAD_FORM = [[0.4, 0], [0.48, 0.2], [0.5, 0.42], [0.45, 0.66], [0.33, 0.86], [0.16, 0.97]], BARREL_FORM = [[0.34, 0], [0.42, 0.22], [0.48, 0.55], [0.47, 0.84], [0.41, 0.99], [0.3, 0.9], [0.2, 0.62]];
+export function roundGeometry(form, N = 11) {
+  const P = [], Nn = [], U = [], T = [], q = (j, i) => { const a = ((i + (j % 2) * 0.5) / N) * Math.PI * 2, w = 1 + 0.05 * Math.sin(a * 3 + j); return [Math.cos(a) * form[j][0] * w, form[j][1], Math.sin(a) * form[j][0] * w]; };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+  const tri = (p0, p1, p2) => {
+    a.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]); b.set(p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]); n.crossVectors(a, b).normalize();
+    const tile = Math.abs(n.y) > 0.74 ? 2 : Math.abs(n.z) > Math.abs(n.x) ? 0 : 1;
+    for (const p of [p0, p1, p2]) {
+      P.push(...p); T.push(tile + 4);
+      const l = Math.hypot(p[0], p[2]) || 1, k = 0.45 + 0.9 * p[1]; Nn.push(p[0] / l, k, p[2] / l);
+      // (a little inside the picture's own outline, so that there is something of it everywhere)
+      const u = tile === 1 ? -p[2] : p[0]; U.push(0.5 + u * 0.84, tile === 2 ? 0.5 - p[2] * 0.84 : 0.03 + p[1] * 0.9);
+    }
+  };
+  for (let j = 0; j < form.length - 1; j++) for (let i = 0; i < N; i++) {
+    const p = q(j, i), r = q(j, i + 1);
+    if (j % 2) { const u = q(j + 1, i + 1), v = q(j + 1, i + 2); tri(p, u, r); tri(r, u, v); } else { const u = q(j + 1, i), v = q(j + 1, i + 1); tri(p, u, r); tri(r, u, v); }
+  }
+  const L = form.length - 1, c = [0, form[L][1] + (form[L][1] > 0.9 ? 0.02 : -0.1), 0];
+  for (let i = 0; i < N; i++) tri(q(L, i), c, q(L, i + 1));
+  const g = new THREE.BufferGeometry(), f = (x, k) => new THREE.Float32BufferAttribute(x, k);
+  g.setAttribute('position', f(P, 3)); g.setAttribute('normal', f(Nn, 3)); g.setAttribute('uv', f(U, 2)); g.setAttribute('aTile', f(T, 1));
+  return g;
+}
+export const ROUND = { coral_brain: 'cardHead', coral_brain_b: 'cardHead', coral_maze: 'cardHead', coral_star: 'cardHead', sponge_barrel: 'cardBarrel' };
 // items: [{ geo, map, cut (has holes), double }] in sprite order. Returns the atlas and, per item, the box its
 // pictures frame (full width, height and depth in meters), which is the size to draw its card at.
 export function bakeCards(renderer, items, tile = 160) {
@@ -1125,7 +1154,7 @@ export async function loadReefKit(tier, renderer) {
     fans.flat.dispose();
     kit.atlas = atlas;
     kit.mat.card = cardMaterial(atlas, tier);
-    kit.geo.card = cardGeometry();
+    kit.geo.card = cardGeometry(); kit.geo.cardHead = roundGeometry(HEAD_FORM); kit.geo.cardBarrel = roundGeometry(BARREL_FORM);
     CARD_ORDER.forEach((name, i) => { kit.card[name] = { id: i, box: atlas.boxes[i], sway: FANS.includes(name) ? 2 : (SOFT[name] || GREENS[name] || {}).card || 0 }; });
   }
   return kit;

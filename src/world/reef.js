@@ -12,7 +12,7 @@ import { mulberry32, fbm2, noise2, ridged2, smoothstep, clamp, lerp } from '../c
 import { FANS } from './reef-fans.js';
 import { FRY, fryGeometry, fryMaterial } from './reef-fry.js';
 import { placeRocks, placeLife, REPLACED, LANE, fansAt } from './reef-places.js';
-import { M, REEF_U, loadReefKit, lodOf, fanLod, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
+import { ROUND, M, REEF_U, loadReefKit, lodOf, fanLod, rockLod, Stream, CellGrid, bakeTop, topAt, carpetMaterial } from './reefkit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _e = new THREE.Euler(), _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -402,7 +402,7 @@ export function createReef(scene) {
       if (bb && bb.max.y * sy > 0.45) { const key = Math.floor(x / 3) * 4096 + Math.floor(z / 3), c = grown.get(key) || (grown.set(key, []), grown.get(key)); c.push(x, z, Math.max(bb.max.x * sx, bb.max.z * sz) * 0.75); }
       put(S[kind], x, y, z, yaw, sx, sy, sz, [tint[0], tint[1] + 4 * sat, tint[2]], cards ? (FANS.includes(kind) ? FL : LOD * (near ? 0.5 : 1)) + 3 : fade, 0, 0, nrm);
       const c = kit.card[kind];
-      if (c) put(S.card, x, y, z, yaw, c.box.w * sx, c.box.h * sy, c.box.d * sz, [tint[0] + 4 * (near + 2 * sat), tint[1] + 4 * c.sway, tint[2] + 4 * c.id], fade, 0, 0, nrm);
+      if (c) put(S[ROUND[kind] || 'card'], x, y, z, yaw, c.box.w * sx, c.box.h * sy, c.box.d * sz, [tint[0] + 4 * (near + 2 * sat), tint[1] + 4 * c.sway, tint[2] + 4 * c.id], fade, 0, 0, nrm);
     };
 
     // ------------------------------------------------------------ rock
@@ -820,7 +820,7 @@ export function createReef(scene) {
     for (const name of ['algae_rock', 'algae_sand']) stream(name, kit.geo[name], kit.mat.greens, { range: 22 * rangeK });
     const ANIMALS = ['lobster_spiny', 'sea_urchin_long_spined', 'crab_stone', 'crab_spider_decorator', 'sea_cucumber', 'octopus_common', 'conch_queen', 'conch_fighting', 'whelk_lightning', 'sea_star_cushion', 'scallop_bay'];
     for (const name of ANIMALS) if (kit.geo[name]) stream(name, kit.geo[name], kit.mat.animals, { range: 30 * rangeK });
-    if (cards) stream('card', kit.geo.card, kit.mat.card, { range: 104 * rangeK, mode: 'lo' }); // (that far only on the pinnacle in the Gulf, the rest is gone long before)
+    if (cards) for (const n of ['card', 'cardHead', 'cardBarrel']) stream(n, kit.geo[n], kit.mat.card, { range: 104 * rangeK, mode: 'lo' }); // (that far only on the pinnacle in the Gulf, the rest is gone long before)
 
     const pick = (r, list) => list[Math.floor(r() * list.length)];
     const weighted = (r, w) => { let t = 0; for (const k in w) t += w[k]; let u = r() * t; for (const k in w) { u -= w[k]; if (u <= 0) return k; } return Object.keys(w)[0]; };

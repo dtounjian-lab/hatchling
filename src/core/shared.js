@@ -37,6 +37,7 @@ export const U = {
   uFogSun: { value: new THREE.Vector4(0, 1, 0, 0) }, // toward the sun as refracted into the water, w = glow strength
   uFogSunCol: { value: new THREE.Color(0, 0, 0) },
 };
+U.uRays = { value: new THREE.Vector3() };
 export const FOG_UNIFORMS = ['uFogExt', 'uFogUp', 'uFogDn', 'uFogSun', 'uFogSunCol'];
 export const fogUniforms = (sh) => { if (sh && sh.uniforms) for (const k of FOG_UNIFORMS) if (!sh.uniforms[k]) sh.uniforms[k] = U[k]; };
 
@@ -47,6 +48,20 @@ vec3 waterFogColor(vec3 mid, vec3 dir){
   vec3 c = up > 0.0 ? mix(mid, uFogUp, pow(up, 0.8)) : mix(mid, uFogDn, pow(-up, 0.65));
   float s = max(dot(dir, uFogSun.xyz), 0.0);
   return c + uFogSunCol * (pow(s, 5.0) * 0.3 + pow(s, 28.0) * 0.5) * uFogSun.w;
+}
+`;
+
+// Light coming down through the water, for the tier that has no shafts in it: a fan of soft beams from where the sun stands, drawn on what
+// lies behind everything, the water itself and the underside of the sea. (needs GLSL_WATERFOG and GLSL_NOISE)
+export const GLSL_WATERRAYS = /* glsl */ `
+uniform vec3 uRays;
+vec3 waterRays(vec3 d, float time){
+  if (uRays.g < 0.002) return vec3(0.0);
+  vec3 s = normalize(uFogSun.xyz + vec3(0.0, 0.0001, 0.0)), t = normalize(cross(s, vec3(0.31, 0.0, 0.95))), b = cross(s, t);
+  vec2 q = vec2(dot(d, t), dot(d, b)); float l = length(q), up = smoothstep(0.0, 0.62, d.y); // (nothing at the horizon: there the far sea floor begins, and it has none)
+  up *= 0.5 + 0.5 * up; q /= max(l, 1e-3);
+  float n = vnoise(q * 8.0 + time * 0.05) * 0.55 + vnoise(q * 21.0 - time * 0.08) * 0.45;
+  return uRays * up * (0.4 + 1.3 * smoothstep(0.38, 0.82, n) * smoothstep(0.02, 0.35, l));
 }
 `;
 
