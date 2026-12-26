@@ -11,6 +11,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { FANS, makeFans } from './reef-fans.js';
+import { simplifierReady } from '../core/simplify.js';
 
 export const M = 2.1; // world units per real meter for sea life (the adult turtle is about 2 units long)
 
@@ -1053,6 +1054,7 @@ export async function loadReefKit(tier, renderer) {
     Assets.meshes('reef_plants'), Assets.meshes('reef_animals'),
     Assets.pbrArray(['rock_reef', 'rock_coast'], low ? 512 : 1024, tier.aniso ?? 8),
     Promise.all(ROCKS.map(scanGeometry)), Promise.all(CORALS.map(scanGeometry)),
+    simplifierReady, // (the shells between the reefs are made from the kit's own: reef-floor.js)
   ]);
   const kit = { geo: {}, mat: {}, top: {}, size: {}, card: {}, sway: {} };
   const softSrc = plants.sea_fan_purple.material, greenSrc = plants.seagrass_turtle_a.material, animalSrc = animals.lobster_spiny.material;
