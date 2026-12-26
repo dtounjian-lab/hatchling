@@ -222,7 +222,7 @@ export class Seashells {
   update(dt) {
     const G = this.game, P = G.player, cam = G.camera, M = this.mesh;
     if (!M || this.seed === null || !G.debris) return;
-    const on = G.smallShown !== false && cam.position.z > -40 && cam.position.y > -1 && (G.state === 'play' || G.state === 'title');
+    const on = G.smallShown !== false && G.shoreSeen !== false && cam.position.z > -40 && cam.position.y > -1 && (G.state === 'play' || G.state === 'title');
     M.visible = on;
     if (!on) { if (this.metT > 0) { this.metT = 0; this.name.classList.remove('show'); } if (this.held.length) this.drop(); this.tally(false); return; }
     const scale = G.debris.scale;

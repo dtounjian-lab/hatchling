@@ -18,6 +18,8 @@ const LAND = new THREE.Box3(new THREE.Vector3(-180, -5, 1), new THREE.Vector3(18
 export function beachInSight(game, always = false) {
   const G = game, cam = G.camera, on = always || cam.position.z > -3 || view(cam).intersectsBox(LAND);
   for (const g of [G.debris && G.debris.group, G.landmarks && G.landmarks.group]) if (g) g.visible = on && G.smallShown !== false;
-  // (its own group holds the old jetty too, which stands out in the sea: above the water that is to be seen)
-  if (G.beach && G.beach.group) G.beach.group.visible = (on || cam.position.y > -0.6) && G.landShown !== false;
+  // (its own group holds the old jetty too, which stands out in the sea: above the water that is to be seen. The palms and the dune
+  // grass behind the houses are not, and they alone were half a million triangles on High; nor are the shells of the tide line)
+  if (G.beach && G.beach.group) { G.beach.group.visible = (on || cam.position.y > -0.6) && G.landShown !== false; for (const o of G.beach.group.children) if (o.userData.inland) o.visible = on; }
+  G.shoreSeen = on;
 }
