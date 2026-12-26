@@ -60,7 +60,7 @@ async function act(w, line) {
     if (c === 'hold') { await p.keyboard.down(key(a[0])); await wait(+a[1] * 1000); await p.keyboard.up(key(a[0])); } else if (c === 'down') await p.keyboard.down(key(a[0]));
     else if (c === 'up') await p.keyboard.up(key(a[0])); else if (c === 'tap') { await p.keyboard.press(key(a[0]), { delay: 50 }); if (key(a[0]) === 'Escape') await p.evaluate(() => { if (document.pointerLockElement) document.exitPointerLock(); }); /* (a real browser does this by itself) */ } else if (c === 'wait') await wait(+a[0] * 1000);
     else if (c === 'look') { const s = +(a[2] || 0.3), k = Math.max(1, Math.round(s * 30)); for (let i = 0; i < k; i++) { w.x += +a[0] / k; w.y += +a[1] / k; await p.mouse.move(w.x, w.y); await wait((s * 1000) / k); } } else if (c === 'click') { if (a.length) { w.x = +a[0]; w.y = +a[1]; } await p.mouse.move(w.x, w.y); await p.mouse.down(); await wait(50); await p.mouse.up(); } else if (c === 'type') await p.keyboard.type(part.slice(5));
-    else if (c === 'chapter') { await p.goto(`${w.url}&ch=${+a[0]}`, { waitUntil: 'load' }); await p.waitForFunction(() => window.game && game.state === 'play' && game.chapter && !game.frozen, { timeout: 120000 }); }
+    else if (c === 'chapter') { w.away = true; await wait(1200); /* (no picture while the page changes: one asked for just then never comes back) */ await p.goto(`${w.url}&ch=${+a[0]}`, { waitUntil: 'load' }); await p.waitForFunction(() => window.game && game.state === 'play' && game.chapter && !game.frozen, { timeout: 120000, polling: 200 }); w.away = false; }
     else if (c === 'clear') { await p.keyboard.down('Meta'); await p.keyboard.press('KeyA'); await p.keyboard.up('Meta'); await p.keyboard.press('Backspace'); } else throw new Error(`what is "${part}"?`);
   }
 }
@@ -73,7 +73,7 @@ const srv = http.createServer((q, s) => { let d = ''; q.on('data', (c) => (d += 
     held += Date.now() - since; still = false;
     await Promise.all(wins.map((w) => w.p.evaluate((o) => __clock.go(o), held)));
     const t0 = Date.now(); let on = true;
-    const film = wins.map(async (w) => { for (let i = 0; on && i < 24; i++) { const f = `${out}/${tag}-${String(i).padStart(2, '0')}-${w.id}.jpg`; await w.p.screenshot({ path: f, type: 'jpeg', quality: 70 }).catch(() => {}); files.push(f); for (let k = 0; on && k < 12; k++) await wait(50); } });
+    const film = wins.map(async (w) => { for (let i = 0; on && i < 24; i++) { const f = `${out}/${tag}-${String(i).padStart(2, '0')}-${w.id}.jpg`; if (w.away) { await wait(300); i--; continue; } await Promise.race([w.p.screenshot({ path: f, type: 'jpeg', quality: 70 }).then(() => files.push(f), () => {}), wait(8000)]); for (let k = 0; on && k < 12; k++) await wait(50); } });
     const acts = await Promise.allSettled(wins.map((w) => act(w, lines[w.id] || '')));
     on = false; await Promise.all(film);
     since = Date.now();
