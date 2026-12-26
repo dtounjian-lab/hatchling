@@ -21,13 +21,13 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // time in the page, which can be held
 const CLOCK = () => {
-  const RD = Date.now.bind(Date), RP = performance.now.bind(performance), RF = window.requestAnimationFrame.bind(window), RT = window.setTimeout.bind(window), C = (window.__clock = { held: false, off: 0, at: 0, pat: 0, frames: [], late: [] });
+  const RD = Date.now.bind(Date), RP = performance.now.bind(performance), RF = window.requestAnimationFrame.bind(window), RT = window.setTimeout.bind(window), C = (window.__clock = { held: false, off: +(sessionStorage.getItem('__off') || 0) /* (a page loaded anew goes on where the old one was: back at 0 its clock jumped back by every pause so far) */, at: 0, pat: 0, frames: [], late: [] });
   Date.now = () => (C.held ? C.at : RD()) - C.off;
   performance.now = () => (C.held ? C.pat : RP()) - C.off;
   window.requestAnimationFrame = (f) => { if (C.held) { C.frames.push(f); return 0; } return RF(() => (C.held ? C.frames.push(f) : f(performance.now()))); };
   window.setTimeout = (f, ms, ...a) => RT(() => (C.held && typeof f === 'function' ? C.late.push(() => f(...a)) : f(...a)), ms);
   C.hold = (at) => { if (C.held) return; C.pat = RP() + (at - RD()); C.at = at; C.held = true; C.anim = document.getAnimations().filter((x) => x.playState === 'running'); C.anim.forEach((x) => x.pause()); };
-  C.go = (off) => { if (!C.held) return; C.off = off; C.held = false; (C.anim || []).forEach((x) => { try { x.play(); } catch (e) { /* gone */ } }); const f = C.frames, l = C.late; C.frames = []; C.late = []; l.forEach((x) => x()); f.forEach((x) => window.requestAnimationFrame(x)); };
+  C.go = (off) => { if (!C.held) return; C.off = off; C.held = false; sessionStorage.setItem('__off', off); (C.anim || []).forEach((x) => { try { x.play(); } catch (e) { /* gone */ } }); const f = C.frames, l = C.late; C.frames = []; C.late = []; l.forEach((x) => x()); f.forEach((x) => window.requestAnimationFrame(x)); };
 };
 const wins = [], room = 'hands' + Math.random().toString(36).slice(2, 7);
 const close = () => { for (const w of wins) { try { w.b.process().kill(); } catch (e) { /* closed */ } } };
@@ -37,6 +37,7 @@ for (const id of two ? ['a', 'b'] : ['a']) {
   const p = await b.newPage(), w = { id, b, p, x: 600, y: 375, errs: [] }; wins.push(w);
   p.on('pageerror', (e) => w.errs.push(String(e).slice(0, 200)));
   await p.evaluateOnNewDocument(CLOCK);
+  if (two) await p.evaluateOnNewDocument(() => { setInterval(() => { if (window.game && game.net && !game.net.oneClock) { game.net.oneClock = 1; game.net.now = () => Date.now(); } }, 5); }); // (also after a reload)
   await p.goto(`${base}/?mute&q=medium${two ? `&room=${room}&pid=${id}` : ''}`, { waitUntil: 'load' });
   await p.waitForFunction(() => window.game && game.state === 'title', { timeout: 120000 });
 }
