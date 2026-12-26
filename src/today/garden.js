@@ -160,7 +160,7 @@ export class Garden {
     if (i < 0 || i >= PLOTS || st.plots[i] || st.cut < 1) return false;
     const k = this.pickKind(i), s = hash(this.seed + i * 31 + (Date.now() & 0xffff)) % 1000000;
     const by = G.turtleName || 'A turtle', sp = G.species.id;
-    if (this.inRoom) { G.net.garden({ op: 'plant', i, k, s, by, sp }); return true; }
+    if (this.inRoom) { G.net.garden({ op: 'plant', plot: i, k, s, by, sp }); return true; }
     st.plots[i] = { k, s, t: Date.now(), by, sp };
     st.cut--;
     this.saveLocal();

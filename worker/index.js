@@ -124,8 +124,8 @@ export class Room extends DurableObject {
       if (msg.relic && g.relics.length < RELICS) { g.relics.push({ k: g.relics.length, t: Date.now(), by: text(msg.by, 16) }); ev.relic = 1; }
       ev.id = id;
     } else if (msg.op === 'plant') {
-      const i = whole(msg.i, -1, PLOTS - 1);
-      if (i < 0 || msg.i !== i) { this.send(ws, { t: 'g', g }); return; }
+      const i = whole(msg.plot, -1, PLOTS - 1);
+      if (i < 0 || msg.plot !== i) { this.send(ws, { t: 'g', g }); return; }
       ev.i = i;
       // (taken a moment ago by the other turtle, or nothing left to plant: only the asker is told)
       if (g.plots[i] || g.cut < 1) { ev.op = 'taken'; this.send(ws, { t: 'g', g, ev }); return; }

@@ -158,6 +158,7 @@ export class Net {
   // one more thing in a list the room keeps: two at the same moment both count
   addShared(key, v) { const a = Array.isArray(this.shared[key]) ? this.shared[key] : []; if (!a.includes(v)) this.shared[key] = [...a, v]; this.say({ t: 'shared', patch: {}, add: { [key]: v } }); }
   // [today] the reef garden is the room's to keep: ask it to earn a cutting or plant one (worker/index.js answers everyone)
+  // (never an `i` of its own: that is the number every word that counts goes by, and for a while each cutting was planted in the plot of that number)
   garden(op) { this.say({ t: 'g', ...op }); }
 
   // what this window has said and the room has not heard yet counts here already (only: just the keys of this patch)

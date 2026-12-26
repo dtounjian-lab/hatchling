@@ -510,7 +510,7 @@ if (only === 'all' || only === 'today') {
   await wait(600);
   // ---- the garden: what one plants, the other sees; a plot belongs to whoever planted first
   await atPlot(a, 0); await pressE(a);
-  await b.p.waitForFunction(() => game.garden.state.plots[0], { timeout: 8000 }).catch(() => {});
+  for (const pg of [b, a]) await pg.p.waitForFunction(() => game.garden.state.plots[0], { timeout: 8000 }).catch(() => {});
   [sa, sb] = await both();
   check('a planted plot appears for the partner', !!sa.plots[0] && sa.plots[0] === sb.plots[0] && sa.cut === 2 && sb.cut === 2, `plot 0: "${sa.plots[0]}" and "${sb.plots[0]}", cuttings ${sa.cut} and ${sb.cut}`);
   await Promise.all([atPlot(a, 1), atPlot(b, 1)]);
