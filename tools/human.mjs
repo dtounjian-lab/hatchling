@@ -42,6 +42,9 @@ while (T() < maxSec) {
       if (!full) for (const it of G.food.items) { if (!it.alive || it.type === 'plastic') continue; const m = G.species.diet(it.type, P.growth); if (m < 0.5) continue; const d = it.pos.distanceTo(P.pos) - m * 6; if (d < bd) { bd = d; best = it; } }
       if (best && bd < 70) { o.go = to(best.pos); o.food = best.type; } else o.go = { yaw: wrap(Math.PI - P.aimYaw), pitch: (P.pos.z < -1040 ? -0.7 : P.pos.y < -14 ? 0.15 : -0.05) - P.aimPitch };
       if (P.breath < 0.28) o.up = true;
+      // (down in the deep nothing asks her to leave: she looks about for three quarters of a minute, comes up, and stays up)
+      const D = G.deep; if (D && D.isDown) window.__deep0 ??= G.time;
+      if (window.__deep0 && G.time - window.__deep0 > 45) o.go = { yaw: wrap(0 - P.aimYaw), pitch: (P.pos.y < -8 ? 0.95 : 0) - P.aimPitch };
     }
     if (o.ch === 4) { const a = C.boids && C.boids.filter((q) => q.active); if (!C.joined && a) { const c = P.pos.clone().set(0, 0, 0); a.forEach((q) => c.add(q.pos)); o.go = to(c.divideScalar(a.length)); } else o.go = { yaw: 0.03 * Math.sin(G.time * 0.3), pitch: 0.12 * Math.sin(G.time * 0.5) - P.aimPitch }; if (P.breath < 0.2) o.up = true; o.harmony = C.harmony; }
     if (o.ch === 6) { const R = C.rescue, q = R && R.state === 'seen' ? R.pos : { x: 0, y: -10, z: 5 }; o.go = to(q); if (R && R.state !== 'seen') { const net = G.nets.nets.find((k) => P.pos.z < k.z + 2 && k.z - P.pos.z < 45); o.go.pitch = ((net ? -net.h - 4 : -9) - P.pos.y) * 0.06 - P.aimPitch; } if (P.breath < 0.2) o.up = true; }
