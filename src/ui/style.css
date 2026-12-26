@@ -806,3 +806,9 @@ body.line-down .toasts { top: 152px; } /* (it takes the first place in their col
 .net-line i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: net-breathe 1.8s ease-in-out infinite; }
 .net-line.ok { color: #b9f3e3; border-color: rgba(143,227,207,0.45); } .net-line.ok i { animation: none; }
 @keyframes net-breathe { 50% { opacity: 0.25; } }
+
+/* a next step, when she has not got on for a while (chapters/guide.js) */
+.hud-objective.ask { animation: ask 2.4s ease-in-out infinite; }
+@keyframes ask { 50% { color: #ffe59a; text-shadow: 0 0 22px rgba(255, 214, 120, 0.75), 0 2px 18px rgba(0, 0, 0, 0.5); } }
+.tips.ask { color: var(--ink); font-size: 15px; }
+.tips.ask b { font-size: 13px; }

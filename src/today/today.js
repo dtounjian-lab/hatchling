@@ -357,7 +357,7 @@ export class Today {
     if (this.track === 3) return this.garden.cuttings > 0 ? 'Plant a cutting in the reef garden. Each stamp brings one' : 'The reef garden is planted for today';
     const m = this.missions[this.track];
     if (!m) return '';
-    if (this.missions.every((q) => q.done)) return 'The day is stamped. The sea is yours';
+    if (this.missions.every((q) => q.done)) return 'The day is stamped. Swim on, or Esc to go back to the beach';
     return m.line();
   }
   // Tab: the compass turns to the next thing still to do

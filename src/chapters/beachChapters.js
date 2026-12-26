@@ -227,6 +227,13 @@ export class Hatching extends Chapter {
     G.particles.sand.burst(P.pos, 8, 0.5, 0.6, 0.02);
   }
 
+  next() {
+    const s = this.stage; if (s === 'dark' || s === 'breach') return null;
+    return s === 'pip' ? { key: s, prog: this.taps, after: 14, say: 'Tap the <b>Space</b> bar, again and again<br>Each tap cuts the shell a little' }
+      : s === 'push' ? { key: s, prog: this.push, grain: 0.1, after: 14, say: 'Hold the <b>Space</b> bar down<br>until she is out of the shell' }
+        : { key: 'climb', prog: this.prog, grain: 0.08, after: 14, say: 'Hold <b>W</b> or <b>Space</b><br>until she is out in the air' };
+  }
+
   hatchSibling(e) {
     if (!e || !e.on || e.hatched) return;
     const G = this.game;
@@ -322,6 +329,11 @@ export class Run extends Chapter {
     G.later(2.5, () => (this.ready = true));
     this.targets = [];
     this.lastSurf = 0;
+  }
+
+  next() {
+    const P = this.game.player; if (this.gone || this.grab || this.caughtLock || (this.waited && !this.goNow)) return null;
+    return { key: this.peace ? 'peace' : 'run', at: { x: P.pos.x, z: -4 }, label: 'The sea', step: this.peace ? 1 : 2, after: this.peace ? 50 : 14, say: this.peace ? 'Shells lie along the wash<br>Crawl into the waves to swim out' : 'Hold <b>W</b> to crawl, turn with the <b>mouse</b><br>The compass points to the sea' };
   }
 
   // every hatchling on the sand: the players (local first) and the clutch
@@ -443,7 +455,7 @@ export class Run extends Chapter {
     P.landDrift.z += 2.6; if (P.pos.z < -2.4) P.pos.z = -2.4;
     if (!this.waited) { this.waited = true; this.waitFrom = G.time; G.net.event('wash', {}); G.ui.toast(`${O.name} is still on the beach. The sea waits for you both`, 'good'); }
     if (G.time - this.waitFrom > 12) {
-      G.ui.prompt('<b>E</b> Swim out together now'); this.waitP = G.time;
+      G.ui.prompt('Press E to swim out together now'); this.waitP = G.time;
       if (G.input.tap('KeyE')) { G.ui.prompt(''); this.goNow = true; }
     }
     return !this.goNow;
@@ -625,6 +637,12 @@ export class Nesting extends Chapter {
     this.site = null;
     this.siteTip = 0;
     G.showCard(Nesting.meta);
+  }
+
+  next() {
+    const P = this.game.player, s = this.stage;
+    if (s === 'crawl') { let to = this.sites[0]; for (const q of this.sites) if (Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < Math.hypot(to.x - P.pos.x, to.z - P.pos.z)) to = q; return { key: 'to' + to.id, at: to, label: to.id === 'dunes' ? 'By the dunes' : 'The open beach', step: 2, after: 20, say: 'Crawl with <b>W</b> to one of the two lights<br>She digs where she stops' }; }
+    return s === 'dig' || s === 'lay' || s === 'cover' ? { key: s, prog: this.prog, grain: 0.05, after: 14, say: 'Hold the <b>Space</b> bar down<br>until the ring is full' } : null;
   }
 
   update(dt) {

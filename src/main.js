@@ -69,6 +69,7 @@ import { TURTLE_WET, loadTurtle, loadTurtleSpecies } from './player/turtleModel.
 import { CameraRig } from './player/cameraRig.js';
 import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
 import { Beginning } from './chapters/beginning.js';
+import { Guide } from './chapters/guide.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
 
 const _near = new THREE.Vector3();
@@ -276,6 +277,7 @@ class Game {
     window.addEventListener('pagehide', () => this.remember());
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext(); });
     this.shellshop = new ShellDesigner(this); // her shell: pattern, colors, finish
+    this.guide = new Guide(this); // the next step, for whoever has lost the thread
     this.begins = new Beginning(this); // how her life begins: the hour and the weather
     this.bindUI();
     requestAnimationFrame((t) => this.loop(t));
@@ -1188,6 +1190,7 @@ class Game {
       if (this.chapterIndex === 3 && (this.keepT = (this.keepT ?? 20) - dt) <= 0) { this.keepT = 20; this.remember(); }
       if (P.control || this.lookFree) P.look(mdx, mdy);
       this.chapter && this.chapter.update(dt);
+      this.guide.update(dt);
       this.sixpack.update(dt);
       P.update(dt, this.input);
       this.keepWhole(P);

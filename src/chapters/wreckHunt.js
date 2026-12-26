@@ -378,6 +378,11 @@ export class WreckHunt {
         if (this.prize.position.distanceTo(P.pos) < P.size * 0.6 + 1.2) this.finish();
       }
     }
+    // (the door is open and she does not find it: golden lights lead to the captain's cabin)
+    if (this.state === 'open' && this.prize && this.prize.visible) {
+      this.openT = (this.openT || 0) + dt;
+      if (this.openT > 25 && (this.hintT -= dt) <= 0) { this.hintT = 0.5; const p = W.pathTo ? W.pathTo(P.pos, this.prize.position) : null; this.trail(p && p.path ? p.path : [P.pos.clone(), this.prize.position.clone()], '#ffe59a'); if (!this.openSaid) { this.openSaid = true; G.ui.toast("The golden lights lead to the captain's cabin", 'meh'); } }
+    }
     this.updateAir(dt);
     if (this.mapOpen) this.drawMap();
   }

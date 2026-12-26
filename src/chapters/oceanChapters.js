@@ -146,6 +146,8 @@ export class Surf extends Chapter {
     if (z < -84 && !this.revealing) this.startReveal();
   }
 
+  next() { return this.revealing ? null : { key: 'out', at: { x: this.game.player.pos.x, z: -92 }, label: 'Open water', step: 3, after: 16, say: '<b>W</b> swim, <b>Shift</b> dash<br><b>C</b> dive under the waves<br>The compass points out to sea' }; }
+
   startReveal() {
     const G = this.game, P = G.player;
     this.revealing = true;
@@ -273,12 +275,13 @@ export class Growing extends Chapter {
     const cap = CAPS[Z], H = G.hunt;
     // (a compass knows no depth: right over a thing it read nought, and there was nothing to see. There it says how far down)
     const point = (x, z, label, y = null) => {
+      this.to = { x, z };
       const flat = Math.hypot(x - P.pos.x, z - P.pos.z), dy = y === null ? 0 : y - P.pos.y, steep = Math.abs(dy) > 3 + P.size && Math.abs(dy) > flat * 1.3;
       G.ui.compass(-wrapAngle(Math.atan2(x - P.pos.x, z - P.pos.z) - P.yaw), steep ? `${label}  ·  ${Math.round(Math.abs(dy) * 0.9)} m ${dy < 0 ? 'below' : 'above'} her` : `${label}  ·  ${Math.round(flat * 0.9)} m`);
     };
     const trenchOn = H && H.wreck && H.wreck.ready && H.state === 'idle' && g >= 0.28 && g < 0.999 && zi === 2;
     if (!this.trenchSeen && (G.atmos.gloom || 0) > 0.35) { this.trenchSeen = true; G.ui.banner('The Jellyfish Trench', 'A river of light runs down into the dark'); }
-    let goal = this.goal || 'eat';
+    let goal = this.goal || 'eat'; this.to = null;
     // [deep] Once she is large enough for it the drop calls her, once, with the compass, as the trench did. (She was fully grown
     // long before she had swum far enough to be asked there: nobody saw the animals down there.) She need not go: if she
     // comes no nearer for a while it lets her be, and her life goes on
@@ -290,18 +293,21 @@ export class Growing extends Chapter {
     if (goal === 'drop');
     else if (dn && !dn.been && !this.dropOff && g >= this.deepGate && P.pos.z < -735 && goal !== 'trench' && goal !== 'river') { goal = 'drop'; this.dropT = 0; this.dropD = dropAt; G.audio.swell(); }
     else if (g >= 0.999) goal = 'grown';
+    else if (goal === 'trench' && this.passedBy(dt, TRENCH.pts[0])) goal = 'eat'; // (she need not go there either)
     else if (goal === 'trench') { if (!trenchOn && zi !== 2) goal = 'eat'; else if (this.trenchSeen) { goal = 'river'; this.riverT = 0; } }
-    else if (goal === 'river') { this.riverT += dt; if (!trenchOn || (this.riverT > 20 && (G.atmos.gloom || 0) < 0.05)) goal = 'eat'; }
-    else if (trenchOn && !this.trenchSeen && P.pos.z < -450) goal = 'trench';
+    else if (goal === 'river') { this.riverT += dt; if (!trenchOn || (this.riverT > 20 && (G.atmos.gloom || 0) < 0.05) || this.riverT > 150) goal = 'eat'; }
+    else if (trenchOn && !this.trenchSeen && !this.trenchOff && P.pos.z < -450) goal = 'trench';
     else if (g >= cap - 0.001) goal = 'on';
     else if (goal !== 'eat' && g < cap - 0.02) goal = 'eat';
     this.goal = goal;
     let obj;
     const below = !!(D && D.isDown);
     if (below !== this.under) { this.under = below; G.hud({ diet: !below, growth: !below }); G.ui.tips(below ? 'Nothing down here will hurt her<br>Swim up whenever you like' : ''); if (below) G.later(9, () => { if (this.under) G.ui.tips(''); }); }
-    if (below) { obj = ''; G.ui.compass(null); } // (down there nothing is asked of her)
+    if (below) { // (down there nothing is asked of her. After a good look around the way up is shown)
+      if (D.enough) { obj = 'Swim up to the light when she has seen enough'; G.ui.compass(0, `The way up  ·  ${Math.max(1, Math.round((-90 - P.pos.y) * 0.9))} m above her`); } else { obj = ''; G.ui.compass(null); }
+    }
     else if (goal === 'drop') { obj = P.pos.z < -1030 ? 'Follow the lights down, if you dare' : 'Something is glowing far below. Follow the compass, if you dare'; point(dropX, -1072, 'The drop', -100); }
-    else if (goal === 'grown') { obj = 'Fully grown'; G.ui.compass(null); }
+    else if (goal === 'grown') { const off = G.coop.mate3; obj = !this.doneFlag && off && G.deep && G.deep.mateDown ? `Fully grown. Waiting for ${off.name || 'her'} to come up from the deep` : 'Fully grown'; G.ui.compass(null); }
     else if (goal === 'trench') { obj = 'Something glows beyond the weed. Follow the compass'; point(TRENCH.pts[0][0], TRENCH.pts[0][1], 'The glow', groundHeight(TRENCH.pts[0][0], TRENCH.pts[0][1]) + 4); }
     else if (goal === 'river') { obj = 'Follow the river of jellyfish'; point(WRECK_SITE.x, WRECK_SITE.z, 'The wreck', groundHeight(WRECK_SITE.x, WRECK_SITE.z) + 6); }
     else if (goal === 'on') {
@@ -316,7 +322,9 @@ export class Growing extends Chapter {
       obj = `Eat and grow  ·  ${meals} ${to_ ? '' : 'more '}${meals === 1 ? 'meal' : 'meals'}${to_}`;
       this.foodT = (this.foodT || 0) - dt;
       if (this.foodT <= 0 || (this.meal && !this.meal.alive)) { this.foodT = 1.5; const m = G.food.nearestOfTypes(P.pos, dietGuide(G.species, g).full, 90, ZONE_START[Z] + 6, P.bounds.minZ + 4); if (!this.meal || !this.meal.alive || !m || m.pos.distanceTo(P.pos) < this.meal.pos.distanceTo(P.pos) - 2.5) this.meal = m; }
-      if (this.meal) point(this.meal.pos.x, this.meal.pos.z, 'Food', this.meal.pos.y); else G.ui.compass(null);
+      if (this.meal) point(this.meal.pos.x, this.meal.pos.z, 'Food', this.meal.pos.y);
+      // (nothing to eat near her: she has strayed out of the waters that feed her. Back to the middle of them)
+      else { const z = [0, -215, -560, -860][Z]; point(clamp(P.pos.x, -90, 90), Math.abs(P.pos.z - z) > 30 ? z : z - 90, ZONES[Z].name); }
     }
     G.ui.setObjective(obj);
     this.updateGhostNet(dt, zi);
@@ -331,6 +339,20 @@ export class Growing extends Chapter {
   }
 
   // A ghost net drifts in; she must break free before her air runs out.
+  // she was shown something she need not see. If she comes no nearer to it for a while, it lets her be
+  passedBy(dt, [x, z]) {
+    const P = this.game.player, d = Math.hypot(x - P.pos.x, z - P.pos.z);
+    if (this.byD === undefined || d < this.byD - 6) { this.byD = d; this.byT = 0; } else this.byT += dt;
+    return (this.trenchOff = this.byT > 50);
+  }
+
+  next() {
+    const G = this.game, P = G.player, g = this.goal;
+    if (this.doneFlag || P.entangled || this.under || g === 'grown') return null; // (down there the deep has words of its own)
+    const say = { eat: 'Swim to what the compass shows<br>She eats what she touches', on: 'Keep the needle pointing up<br>and swim on with <b>W</b>', drop: 'Go and see, or swim on and eat<br>Nothing down there will hurt her' }[g] || 'Keep the needle pointing up<br>Or leave it be and swim on';
+    return { key: g, at: this.to, prog: P.growth, grain: 0.004, after: 45, say };
+  }
+
   updateGhostNet(dt, zi) {
     const G = this.game, P = G.player, gh = this.ghost, N = G.ghostNet;
     gh.t += dt;
@@ -544,8 +566,10 @@ export class Gathering extends Chapter {
     }
     const frac = aligned / N;
     this.dbg = { aligned, near, pSpeed, frac };
-    if (frac > 0.45 && pSpeed > P.maxSpeed * 0.3) this.harmony = Math.min(1, this.harmony + dt / 20);
-    else this.harmony = Math.max(0, this.harmony - dt / 70);
+    // (after a while they fall in with her more readily, and what is won stays won: nobody has to lead them for ever)
+    const kind = smoothstep(60, 130, this.t); this.frac = frac;
+    if (frac > 0.45 - 0.2 * kind && pSpeed > P.maxSpeed * (0.3 - 0.12 * kind)) this.harmony = Math.min(1, this.harmony + dt / 20);
+    else this.harmony = Math.max(0, this.harmony - (dt / 70) * (1 - kind));
     G.ui.harmony(this.harmony);
     G.audio.intensity = 0.5 + this.harmony * 0.5;
     if (this.harmony >= 1 && !this.doneFlag) {
@@ -554,6 +578,14 @@ export class Gathering extends Chapter {
       G.audio.chime();
       G.later(1.5, () => G.goto(5));
     }
+  }
+
+  next() {
+    if (this.doneFlag) return null; const P = this.game.player; let n = 0; const c = (this._mid ||= new THREE.Vector3()).set(0, 0, 0);
+    for (const a of this.boids) if (a.active) { c.add(a.pos); n++; } if (n) c.divideScalar(n);
+    const far = c.distanceTo(P.pos) > 40;
+    return far ? { key: 'to', at: c, label: 'The gathering', prog: this.harmony, after: 18, say: 'Swim to the school with <b>W</b><br>They will follow her' }
+      : { key: 'lead', prog: this.harmony, grain: 0.04, after: 18, say: 'Keep swimming with <b>W</b> and turn gently<br>The line fills while they swim as one' };
   }
 
   exit() { this.game.ui.harmony(null); }
@@ -909,6 +941,15 @@ export class Journey extends Chapter {
     }
   }
 
+  // (seen and left alone: after a while the way home is hers again)
+  letBe(dt, d) { if (this.nearD === undefined || d < this.nearD - 5) { this.nearD = d; this.nearT = 0; } else this.nearT += dt; return d > 25 && this.nearT > 45; }
+
+  next() {
+    const G = this.game, P = G.player, R = this.rescue; if (!this.ready || this.doneFlag || P.entangled) return null;
+    if (R.state === 'seen' && !R.left) return { key: 'help', at: R.pos, prog: R.taps / 8, after: 35, say: 'Swim close and tap <b>Space</b><br>to tear the net' };
+    return { key: 'home', at: { x: WORLD.nest.x, z: WORLD.nest.z }, step: 6, after: 40, say: 'Keep the needle pointing up<br>and swim home with <b>W</b>' };
+  }
+
   updateRescue(dt) {
     const G = this.game, P = G.player, R = this.rescue;
     if (!R || R.state === 'gone') return;
@@ -926,7 +967,7 @@ export class Journey extends Chapter {
         G.ui.setObjective('Free the trapped turtle');
       }
       // (she may swim on: then the way home is hers again, and not an arrow behind her all the way to the beach)
-      const left = R.state === 'seen' && (R.left ? d > 55 : (P.pos.z > R.pos.z + 70 || d > 125));
+      const left = R.state === 'seen' && (R.left ? d > 55 : (P.pos.z > R.pos.z + 70 || d > 125 || this.letBe(dt, d)));
       if (left !== !!R.left) { R.left = left; G.ui.setObjective(left ? HOME_LINE : 'Free the trapped turtle'); }
       if (d < P.size * 2.2 + 3) {
         G.ui.prompt('Tap Space to tear the net');
