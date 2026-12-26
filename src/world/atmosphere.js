@@ -22,7 +22,7 @@ export const ZONE = [
 const EXT_K = 1.15;
 const BEACH_NIGHT = { sat: 0.86, con: 1.06, gain: [0.9, 0.97, 1.12], lift: [0.0, 0.008, 0.03] };
 const ABOVE_DAY = { sat: 1.08, con: 1.03, gain: [1.03, 1.0, 0.97], lift: [0, 0, 0] };
-const DAWN_SEA = new THREE.Color(1.0, 0.8, 0.62), DAWN_FROM = new THREE.Vector3(-0.42, 0.85, -0.34).normalize();
+const DAWN_SEA = new THREE.Color(1.0, 0.76, 0.6), DAWN_FROM = new THREE.Vector3(-0.42, 0.85, -0.34).normalize();
 const DAWN_RIM = new THREE.Color(1.0, 0.55, 0.55);
 const NEAR_BLACK = C('#020309');
 const SUNSET = { sat: 1.25, con: 1.06, gain: [1.12, 0.98, 0.84], lift: [0.02, 0.008, 0.0] };
@@ -189,7 +189,7 @@ export class Atmosphere {
         U.uSunColor.value.lerp(DAWN_SEA, k); sunCol.lerp(DAWN_SEA, k);
         this.lightDir.lerp(DAWN_FROM, k).normalize(); U.uSunDir.value.copy(this.lightDir);
         U.uSunEnter.value = Math.max(U.uSunEnter.value, 0.85 * k);
-        this.sunE = Math.max(this.sunE, 1.4 * k);
+        this.sunE = Math.max(this.sunE, 0.85 * k);
       }
     }
 
@@ -240,8 +240,8 @@ export class Atmosphere {
       // red light is absorbed first with depth, then green
       this.sun.color.copy(sunCol).lerp(uc, 0.2);
       this.sun.color.r *= Math.exp(-depth * 0.07); this.sun.color.g *= Math.exp(-depth * 0.022); this.sun.color.b *= Math.exp(-depth * 0.016);
-      this.sun.intensity = Math.max(lerp(0.45, 1.9, day), 1.0 * this.dawnSea) * lightK;
-      this.hemi.color.copy(uc).multiplyScalar(2.2 - 0.9 * this.dawnSea).lerp(sunCol, 0.15);
+      this.sun.intensity = Math.max(lerp(0.45, 1.9, day), 0.85 * this.dawnSea) * lightK;
+      this.hemi.color.copy(uc).multiplyScalar(2.2 - 0.3 * this.dawnSea).lerp(sunCol, 0.15);
       this.hemi.groundColor.copy(uc).multiplyScalar(0.5);
       const abyss = smoothstep(60, 140, depth);
       this.hemi.color.lerp(C('#24346e'), abyss * 0.6);
@@ -253,7 +253,7 @@ export class Atmosphere {
       // (the height of whichever light is the key: a moon still high at dawn must not stand in for the rising sun)
       const enter = real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1;
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
-      if (this.dawnSea > 0) U.uCaustic.value = Math.max(U.uCaustic.value, 0.85 * this.dawnSea * (this.causticK ?? 1));
+      if (this.dawnSea > 0) U.uCaustic.value = Math.max(U.uCaustic.value, 0.42 * this.dawnSea * (this.causticK ?? 1));
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6) * (1 + 0.8 * this.dawnSea);
       if (this.nightSea) this.fillK *= 0.45; // (a lamp at the lens made lanterns of the fish that came near)
@@ -261,9 +261,9 @@ export class Atmosphere {
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
       this.grade.wobble = 1; this.grade.grain = 0;
-      if (this.dawnSea > 0) { this.grade.con += 0.12 * this.dawnSea; this.grade.sat += 0.1 * this.dawnSea; this.grade.gain.x *= 1 + 0.05 * this.dawnSea; this.grade.gain.z *= 1 - 0.03 * this.dawnSea; }
+      if (this.dawnSea > 0) { this.grade.con += 0.12 * this.dawnSea; this.grade.sat += 0.1 * this.dawnSea; this.grade.gain.x *= 1 + 0.05 * this.dawnSea; this.grade.gain.y *= 1 - 0.05 * this.dawnSea; this.grade.gain.z *= 1 + 0.05 * this.dawnSea; }
       // the abyss and night dives stay dark even after the eye adapts
-      this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day) * (1 - 0.06 * this.dawnSea);
+      this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day) * (1 - 0.12 * this.dawnSea);
       // (and the trench stays dark: the meter would otherwise open up until it looked like any other reef)
       this.grade.exp *= 1 - 0.7 * gloom;
       // (and what light there is down here is blue)

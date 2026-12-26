@@ -58,7 +58,9 @@ export function swashFront(x, t) {
   return { f, s, up: s < 0.32 };
 }
 function swashLevel(x, z, t) {
-  if (z < -8 || z > 13) return -1e9;
+  // (from where the bed is still half a meter down: between two big waves the sea draws off it, and at the old edge of this zone
+  // the water ended in a ruler line with dry sand behind it)
+  if (z < -22 || z > 13) return -1e9;
   const { f, up } = swashFront(x, t);
   if (z > f) return -1e9;
   const th = (up ? 0.13 : 0.07) * smoothstep(f + 0.2, f - 2.5, z);
@@ -162,7 +164,7 @@ const VERT = /* glsl */ `
     wp.y += hs;
     // the swash sheet rides up over the sand behind its front
     vSheet = 0.0;
-    if (wp.z > -8.0 && wp.z < 12.0) {
+    if (wp.z > -22.0 && wp.z < 12.0) {
       vec3 sw = swashFront(wp.x, uTime);
       // vertices just past the front rise too, so no triangle sags into the sand before it
       if (wp.z < sw.x + 1.2) {
@@ -333,7 +335,7 @@ const FRAG = /* glsl */ `
     float depthHere = vW.y - groundAt(q);
 
     // ---- foam: breaking surf, swash, the shoreline, and whitecaps where the sea folds
-    float foam = 0.0, glowFoam = 0.0, faceK = 0.0, boil = 0.5, whiteK = 0.0;
+    float foam = 0.0, glowFoam = 0.0, faceK = 0.0, boil = 0.5, whiteK = 0.0, lipK = 1.0;
     // two scales of bubble cells drifting past each other; G is the distance to a cell wall
     // (a slow, large copy of the same cells bends the lookups, so the lace never reads as a grid)
     vec2 fw = texture(uFoam, q * 0.027 + vec2(0.0, -uTime * 0.008)).rg - vec2(0.35, 0.2);
@@ -385,6 +387,9 @@ const FRAG = /* glsl */ `
       if (white > 0.002) {
         boil = vnoise(q * vec2(1.3, 2.6) + vec2(uTime * 0.15, -uTime * 0.9)) * 0.45 + vnoise(q * vec2(3.7, 6.1) + vec2(-uTime * 0.3, -uTime * 1.3)) * 0.33 + vnoise(q * vec2(11.0, 15.0) - vec2(0.0, uTime * 1.7)) * 0.22;
         white = smoothstep(0.08, 0.92, white * 1.3 + (boil - 0.55) * 1.1 * (1.0 - white * 0.6));
+        // (dark and torn at its foot, whole and bright along the lip that pours: one even tone from top to bottom was a wall)
+        lipK = smoothstep(-0.25, 0.85, vSurf / max(A, 0.05) + (boil - 0.5) * 0.7);
+        white *= mix(0.42 + 0.5 * boil, 1.0, lipK);
         whiteK = white;
       }
       float amt = max(max(trail * 0.72, residual), max(shoreLine * (1.0 - vSheet), max(sheet, drag * 0.42) * inSwash));
@@ -552,7 +557,7 @@ const FRAG = /* glsl */ `
         foamCol = shown / uWB * (0.82 + 0.18 * smoothstep(0.02, 0.38, L.y));
         // thick rafts are brighter than the thin lace between them
         // (white water has no lace in it: it is lit by its own boil. The pattern showed there as the lines of a fingerprint)
-        foamShade *= mix(mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw)), 0.68 + 0.5 * boil, whiteK);
+        foamShade *= mix(mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw)), (0.42 + 0.85 * boil) * mix(0.62, 1.08, lipK), whiteK);
       }
       // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
       col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));

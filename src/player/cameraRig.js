@@ -201,10 +201,13 @@ export class CameraRig {
   // How much of the line from her to the lens is clear of the sea bed, rocks and the ship's plates (0..1, never nearer than a quarter)
   free(tgt, des, land, size) {
     let clip = 1, before = 1;
+    // (a lens in the air over a hatchling in a hand's depth of water needs no more room above the bed than she has herself: asked for half
+    // a meter it was pulled right into her shell, for the whole first second of the surf)
+    const room = land ? size * 0.1 : this.lensUnder ? 0.4 + size * 0.15 : Math.min(0.4 + size * 0.15, Math.max(size * 0.08, (tgt.y - groundHeight(tgt.x, tgt.z)) * 0.85));
     for (let k = 1; k <= 10; k++) {
       const f = k / 10;
       _p.lerpVectors(tgt, des, f);
-      const over = _p.y - (groundHeight(_p.x, _p.z) + (land ? size * 0.1 : 0.4 + size * 0.15));
+      const over = _p.y - (groundHeight(_p.x, _p.z) + room);
       if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 10 : 0); break; }
       before = over;
     }

@@ -343,8 +343,9 @@ const FRAG_DIFFUSE = /* glsl */ `
       }
     }
   }
-  if (z > -3.0 && z < 12.0 && wp.y > -0.6) {
-    gWet = swashWet(wp.xz, uTime);
+  if (z > -9.0 && z < 12.0 && wp.y > -0.6) {
+    // (out under the sea the dark of the wet sand fades: it began with a ruler line there)
+    gWet = swashWet(wp.xz, uTime) * smoothstep(-9.0, -3.0, z);
     gWet.x = max(gWet.x, uRain * 0.8);
     c = mix(c, c * vec3(0.6, 0.57, 0.52), gWet.x);
     // stranded foam: broken into bubbles by the grain of the sand
