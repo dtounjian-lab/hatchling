@@ -467,6 +467,11 @@ Loading gotchas learned the hard way:
   Always deploy it with its own config:
   `npm run build && npx --yes wrangler@latest deploy -c wrangler.next.jsonc --name hatchling-next`
   (a plain `--name hatchling-next` deploy would drop the co-op server; `wrangler.jsonc` is the live game: never deploy it from `next`).
+- **Looks round (2026-12-26, bundle `index-E-0HlsWA.js`).** What was done: "Looks round of 2026-12-26" above. The version before it: `47f0eda` (`index-DCviXINV.js`).
+  *Checked on this bundle*: High 60.0 fps in all nine chapters and the race, p99 16.8 ms, longest frame 17 ms, 0 errors. Weak laptop: 60 fps in chapters 1 to 4, p99 17 ms, dark between chapters 0.5 to 0.8 s. Loading cold, three runs each, new
+  against old: title 13.3 s and 13.3, into the egg 15.4 and 15.3, dark 12.3 and 12.8. Coop features, play, hunt, world, today, pair: all pass. Titles alone and for two at four sizes, menus, rules, solo rounds: clean. Wreck: 0 blinks.
+  *A judge who had not seen the code*, 20 spots, not told which was new: Low new better in 19, one the same; High new better in 18, one the same, one slightly worse (worked on since).
+  *Taken back out*: extra places for the lens in the wreck, a cheaper cut-off for the grass, a stand-in for mirrored sand out at sea (it made gray boxes; it is kept by the beach and seen from below).
 - **Polish round (Christmas dinner, 2026-12-25).** No new features; every step its own commit after `4f01637`, the version before it.
   *Movement* (`TUNE.swim`, test `tools/swim.mjs`): a kick from rest (90% of her speed after 1.2 s, was 2.4 in the games and about 5 in the life), tighter turns when slow (half a turn by key 1.5 s, was 2.05), a dash with a push of the lens and bubbles, water that is heard with speed, a soft bump on rock. Top speed the same. A hatchling's short tap turns her 2.4 degrees (was 2.1). Races between robots stay close (0.4 to 0.6 s apart).
   *Lens* (`TUNE.lens`, test `tools/camera.mjs`, path `tools/camera-way.json`): looks half a second ahead, comes in gently, holds 1.2 s and longer among many rocks, draws back slowly; out at 1.6 to 2 of her lengths a second (was 4.3 to 4.8). It gives way to a shark: at most 27% of the picture in 16 bites from 8 sides.
