@@ -99,8 +99,10 @@ function chipGeometry(seed, sides, size) {
   const pos = [], idx = [], col = [];
   const tone = 0.82 + rnd() * 0.18;
   pos.push(0, size * 0.09, 0); col.push(tone, tone, tone);
+  // (worn round by the surf: its edge swells and falls back slowly. Every corner by dice of its own was a splinter beside a hatchling)
+  const p1 = rnd() * 6.283, p2 = rnd() * 6.283;
   for (let i = 0; i < sides; i++) {
-    const a = (i / sides) * Math.PI * 2 + (rnd() - 0.5) * 0.5, r = size * 0.5 * (0.6 + rnd() * 0.55);
+    const a = (i / sides) * Math.PI * 2 + (rnd() - 0.5) * 0.16, r = size * 0.5 * (0.88 + 0.13 * Math.sin(a + p1) + 0.09 * Math.sin(2 * a + p2) + (rnd() - 0.5) * 0.06);
     pos.push(Math.cos(a) * r, size * 0.04 * rnd(), Math.sin(a) * r * (0.6 + 0.4 * rnd())); const t = tone * (0.86 + rnd() * 0.14); col.push(t, t, t);
   }
   for (let i = 0; i < sides; i++) {
