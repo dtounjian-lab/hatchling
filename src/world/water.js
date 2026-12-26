@@ -532,7 +532,9 @@ const FRAG = /* glsl */ `
       float spk = vnoise(q * vec2(0.55, 1.6) + vec2(uTime * 0.9, uTime * 1.7)) * vnoise(q * vec2(1.9, 4.3) - vec2(uTime * 1.3, uTime * 0.6));
       float twinkle = mix(1.0, smoothstep(0.16, 0.42, spk) * 1.15, smoothstep(8.0, 34.0, dist));
       // (the thin sheet running up the sand is too shallow to hold a mirror: its edge must not flash)
-      col += glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) * thin * twinkle * keyLit * (1.0 - 0.75 * vSheet);
+      // (its brightest part rolls off instead of clipping: close by, the path of a low sun was a hole burnt in the picture, white with a hard edge)
+      vec3 gs = glint(N, V, NdV, a2, uGlintDir0, uGlintCol0) * thin * twinkle * keyLit * (1.0 - 0.75 * vSheet);
+      col += gs / (1.0 + dot(gs, vec3(0.2126, 0.7152, 0.0722)) * mix(0.42, 0.1, smoothstep(10.0, 60.0, dist)));
       // (the moon's road is broad and all in pieces: every small facet that leans the right way holds up its own bit of silver)
       if (uMoonPath.x > 0.0 && uGlintCol1.g > 1e-4) {
         float sp2 = vnoise(q * vec2(2.6, 6.5) + vec2(-uTime * 1.1, uTime * 1.9)) * vnoise(q * vec2(5.3, 10.7) - vec2(uTime * 0.8, uTime * 1.4));

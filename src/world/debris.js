@@ -70,6 +70,8 @@ function propMaterial(src, key, opts = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, pale, uSoften);
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.69, 0.58), dust);
+        // (by moonlight pale wood was brighter than the sand it lies in, like blocks of ice)
+        diffuseColor.rgb *= 1.0 - 0.42 * uMoonK * step(0.01, uSoften);
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, uH, vObj.y);
       }`,
   });

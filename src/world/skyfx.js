@@ -543,7 +543,8 @@ export class SkyFX {
     { const u = this.starsMat.uniforms; u.uK.value = this.starK * smooth(-3.2, -8, sEl); u.uT.value += dt; u.uPx.value = this.renderer.getPixelRatio() * Math.max(1, window.innerHeight / 900); u.uMoon.value.copy(this.moonW); }
     if (this.stars) this.stars.visible = vis && sEl < -3.2;
     this.placeMoon(vis, sEl, mEl, moonUnit);
-    this.placeWisps(vis && !this.live, sEl, ms);
+    // (the other qualities have them too for the quarter hour before the sun: the shadow of the earth stood in the west as a ruled band of blue under the rose)
+    this.placeWisps(vis && (!this.live || (this.sunW.z > 0 && sEl > -9 && sEl < -0.8)), sEl, ms);
     for (const fx of [this.aerial, this.aerialOnly]) { fx.sunDirection.copy(airE); fx.moonDirection.copy(moonE); }
     this.clouds.sunDirection.copy(airE);
     // a gentle onshore drift
@@ -561,8 +562,7 @@ export class SkyFX {
   // whatever lights the hour: silver by the moon, rose and then gold before the sun, white by day. (An empty sky was the largest thing
   // that Low lacked above the water.) Where they are goes by the clock of the sky, so two players see the same ones.
   placeWisps(on, sEl, ms) {
-    if (!this.wisps) {
-      if (!on) return;
+    if (!this.wisps) { // (made at once, wanted or not: nothing is built during play)
       const m = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, depthTest: true, fog: false, side: THREE.BackSide,
         uniforms: { uN: { value: wispNoise() }, uGo: { value: new THREE.Vector4() }, uKey: { value: new THREE.Vector3(0, 1, 0) }, uLit: { value: new THREE.Color() }, uFar: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uA: { value: 0 }, uCov: { value: 0 } },
@@ -604,7 +604,7 @@ export class SkyFX {
     const N = night * (moon * 0.8 + sky * 1.2); lit.r += N * 0.85; lit.g += N * 0.94; lit.b += N * 1.1; far.r += N * 0.6; far.g += N * 0.72; far.b += N * 0.95;
     U.uGlow.value.copy(this.keyIrr).multiplyScalar(0.22 / Math.PI).multiplyScalar(Math.max(day * 0.6, night));
     U.uCov.value = 0.1 * day + 0.12 * twi * (1 - day) - 0.05 * night; // (a night with more of them hides the stars)
-    U.uA.value = k * (0.8 * day + 0.72 * twi * (1 - day) + 0.42 * night);
+    U.uA.value = this.live ? 0.6 * twi * (1 - smooth(-3, -0.8, sEl)) : k * (0.8 * day + 0.72 * twi * (1 - day) + 0.42 * night);
   }
 
   // The moon: a disc with its seas on it and a soft glow round it, on one square turned to the lens. About three times its real size in the
