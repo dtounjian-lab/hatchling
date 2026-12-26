@@ -20,7 +20,7 @@ const launch = async () => { const b = await puppeteer.launch({
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = []; let failed = 0;
 const check = (name, ok, info = '') => { results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`); if (!ok) failed++; console.log(results[results.length - 1]); };
-const page = async (br, url) => { const p = await br.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 200))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errs.push('console: ' + m.text().slice(0, 200)); }); await p.goto(url); return { p, errs }; };
+const page = async (br, url) => { const p = await br.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 420))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errs.push('console: ' + m.text().slice(0, 200)); }); await p.goto(url); return { p, errs }; };
 const inRoom = (pg) => pg.p.waitForFunction(() => window.game && game.net && game.net.status === 'open', { timeout: 90000 });
 const playing = (pg) => pg.p.waitForFunction(() => window.game && game.chapter && game.state === 'play', { timeout: 90000 });
 const A = await launch(), B = await launch();
@@ -345,7 +345,8 @@ if (only === 'all' || only === 'world') {
   check('the same clock at sea', Math.abs(sa.time - sb.time) < 0.2 && Math.abs(sa.sky - sb.sky) < 4000, `${Math.round(Math.abs(sa.time - sb.time) * 1000)} ms and ${f2(Math.abs(sa.sky - sb.sky) / 1000)} s of sky apart`);
   check('the host sends under 10 KB a second at sea', seaRate.all < 10000, `world ${seaRate.world} B/s, with her own turtle ${seaRate.all} B/s`);
   // the host gets out of the way and cannot be bitten; the guest waits where a shark will find her
-  await a.p.evaluate(() => { const P = game.player; P.growth = 0.9; });
+  // (by being out of reach: made to be nearly grown she drew the guest up after her, and no shark hunts a grown turtle)
+  await a.p.evaluate(() => { const P = game.player; P.invuln = 90; });
   await a.p.evaluate(() => { window.__said.length = 0; }); await b.p.evaluate(() => { window.__said.length = 0; });
   for (let i = 0; i < 60; i++) {
     const hurt = await b.p.evaluate(() => { const P = game.player, s = game.sharks.slice().sort((p, q) => p.pos.distanceTo(P.pos) - q.pos.distanceTo(P.pos))[0]; if (P.health < P.maxHealth) return true; P.invuln = 0; if (s.pos.distanceTo(P.pos) > 7) P.placeAt(s.pos.clone().add(new P.pos.constructor(3, 1.5, 3)), Math.PI, 'swim'); return false; });

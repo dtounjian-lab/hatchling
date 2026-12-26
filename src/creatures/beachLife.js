@@ -658,7 +658,8 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         if (!g.from) g.from = g.pos.clone();
         g.pos.lerpVectors(g.from, _v2.copy(g.strike).setY(g.strike.y + 0.3), k * k);
         clip = 'dive'; flapAmp = 0; wantPitch = 1.0;
-        if (L && k >= 1) {
+        if (L && !g.target) { g.state = 'rise'; g.t = 0; } // (she took the world over in the middle of its dive: nobody had told her whom it was after, and the whole beach stood still)
+        else if (L && k >= 1) {
           const t = g.target, tp = t.pos;
           const dx = tp.x - g.strike.x, dz = tp.z - g.strike.z, d2 = dx * dx + dz * dz;
           const lucky = !t.isPlayer && R() < 0.55;
