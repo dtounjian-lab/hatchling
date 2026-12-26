@@ -292,7 +292,7 @@ export class TrustMe {
   // ---------------------------------------------------------------- sounds
   sound(kind, v = 1, i = 0) {
     const A = this.play.game.audio; if (!A || !A.ready) return; const t = A.now, note = (m, at = 0, g = 0.2) => A.pluck(t + at, 440 * 2 ** ((m - 69) / 12), g * v);
-    if (kind === 'clang') { for (const [f, d, g] of [[196, 1.1, 0.2], [311, 0.8, 0.14], [523, 0.5, 0.08], [831, 0.3, 0.05]]) A.tone(t, 'triangle', f * (0.98 + 0.04 * Math.random()), f * 0.985, d, g * v); A.noiseHit(t, 0.12, 'bandpass', 1500, 500, 0.5 * v, 0.9); A.tone(t, 'sine', 88, 42, 0.3, 0.6 * v); }
+    if (kind === 'clang') { for (const [f, d, g] of [[196, 1.1, 0.2], [311, 0.8, 0.14], [523, 0.5, 0.08], [831, 0.3, 0.05]]) A.tone(t, 'triangle', f * (0.98 + 0.04 * Math.random()), f * 0.985, d, g * v); A.noiseHit(t, 0.12, 'bandpass', 1500, 500, 0.4 * v, 0.9); A.tone(t, 'sine', 88, 42, 0.3, 0.42 * v); }
     else if (kind === 'groan') { A.tone(t, 'sawtooth', 74 + 20 * Math.random(), 58, 0.5, 0.05 * v); A.noiseHit(t, 0.4, 'bandpass', 320, 180, 0.2 * v, 5); }
     else if (kind === 'lift') { A.tone(t, 'sawtooth', 52, 96, 0.6, 0.06 * v); A.noiseHit(t, 0.6, 'bandpass', 220, 620, 0.26 * v, 3); }
     else if (kind === 'slip') { A.tone(t, 'sine', 520, 150, 0.45, 0.16 * v); A.noiseHit(t, 0.4, 'bandpass', 900, 260, 0.2 * v, 1.5); }

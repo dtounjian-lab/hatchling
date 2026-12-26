@@ -209,7 +209,7 @@ export class SixPack {
   snap(d) {
     const G = this.game, P = G.player, o = this.mate, S = this.sheet; this.st = 'snap'; this.t = 0; this.s = 1; this.free();
     this.from0 = P.pos.clone(); this.out0 = _a.copy(P.pos).sub(this.C).setY(0).normalize().clone(); this.yaw0 = P.yaw; this.puffT = 0; this.done = false;
-    this.tone('square', 1500, 180, 0.07, 0.3); this.tone('sine', 190, 1500, 0.1, 0.55); this.tone('sine', 1300, 240, 0.75, 0.16, 0.06); if (G.audio.ready) { G.audio.crack(); G.audio.noiseHit(G.audio.now, 0.5, 'bandpass', 1800, 300, 0.4); }
+    this.tone('square', 1500, 180, 0.07, 0.16); this.tone('sine', 190, 1500, 0.1, 0.4); this.tone('sine', 1300, 240, 0.75, 0.16, 0.06); if (G.audio.ready) { G.audio.crack(); G.audio.noiseHit(G.audio.now, 0.5, 'bandpass', 1800, 300, 0.4); }
     G.rig.shake(0.5); S.top(_b); _c.copy(this.C); for (let i = 0; i < 5; i++) G.particles.bubbles.burst(_d.copy(_b).lerp(_c, i / 4), 24, 2 + P.size * 2, 1.9, 0.12 + P.size * 0.11);
     // (the two ends fly apart, and the middle goes over and over on its way up)
     for (let i = 0; i < LINKS; i++) { const f = i / (LINKS - 1) - 0.5; S.was[i].copy(S.at[i]).addScaledVector(this.A, f * 0.1).add(_d.set(0, -0.03 * (1 + Math.sin(i * 2.1)), 0.02 * Math.cos(i * 1.7))); }

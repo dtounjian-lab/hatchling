@@ -95,7 +95,7 @@ export class Whale {
     const A = this.game.audio; if (!A.ready) return; const x = A.ctx, t = A.now, P = this.game.player, side = clamp(-Math.sin(wrapAngle(R.a + this.off + (-this.dir * 0.6) - P.aimYaw)), -1, 1);
     const g = x.createGain(), f = x.createBiquadFilter(), p = x.createStereoPanner ? x.createStereoPanner() : null; f.type = 'lowpass'; f.frequency.value = 300; if (p) p.pan.value = side * 0.8;
     g.connect(f); let end = f; if (p) { f.connect(p); end = p; } end.connect(A.revSend); end.connect(A.sfxBus);
-    const long = 3.4, v = 0.16 + 0.05 * i; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.9); g.gain.setValueAtTime(v, t + 1.8); g.gain.linearRampToValueAtTime(0, t + long);
-    for (const [h, k] of [[1, 1], [2, 0.42], [3, 0.12]]) { const q = x.createOscillator(), w = x.createGain(); q.type = 'sine'; w.gain.value = k; q.frequency.setValueAtTime((i === 1 ? 92 : 104) * h, t); q.frequency.linearRampToValueAtTime((i === 1 ? 104 : 118) * h, t + 0.8); q.frequency.exponentialRampToValueAtTime((i === 2 ? 58 : 70) * h, t + long); q.connect(w).connect(g); q.start(t); q.stop(t + long + 0.1); }
+    const long = 3.4, v = 0.095 + 0.03 * i; g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.9); g.gain.setValueAtTime(v, t + 1.8); g.gain.linearRampToValueAtTime(0, t + long);
+    for (const [h, k] of [[1, 1], [2, 0.5], [3, 0.2]]) { const q = x.createOscillator(), w = x.createGain(); q.type = 'sine'; w.gain.value = k; q.frequency.setValueAtTime((i === 1 ? 92 : 104) * h, t); q.frequency.linearRampToValueAtTime((i === 1 ? 104 : 118) * h, t + 0.8); q.frequency.exponentialRampToValueAtTime((i === 2 ? 58 : 70) * h, t + long); q.connect(w).connect(g); q.start(t); q.stop(t + long + 0.1); }
   }
 }

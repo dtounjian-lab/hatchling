@@ -141,7 +141,7 @@ export class Florida {
     // (one swell of light with one flicker in it. Never a strobe: three flashes in a second can make somebody ill)
     const f = S.t < 1.6 ? smooth01(S.t / 0.16) * Math.exp(-S.t * 3.6) * (0.8 + 0.2 * Math.cos(S.t * 15)) : 0; G.atmos.grade.flash = (1.25 - 0.17 * S.far) * f * (under ? 0.4 : 1);
     this.fork.show(slot, f * (under ? 0 : 1), h, G.camera, S.far);
-    if (S.t > S.far && S.t - dt <= S.far && A.ready) { A.noiseHit(A.now, 2.6, 'lowpass', 190, 45, 0.34 / S.far ** 0.5, 0.7); A.noiseHit(A.now + 0.5, 3.4, 'lowpass', 110, 35, 0.26 / S.far ** 0.5, 0.7); }
+    if (S.t > S.far && S.t - dt <= S.far && A.ready) { const v = 1 / S.far ** 0.5; A.noiseHit(A.now, 2.8, 'lowpass', 420, 70, 0.6 * v, 0.7); A.noiseHit(A.now + 0.5, 3.8, 'lowpass', 240, 55, 0.7 * v, 0.7); A.noiseHit(A.now + 1.3, 3.2, 'lowpass', 180, 50, 0.6 * v, 0.7); }
   }
   leave() { this.rain.on = false; this.night = params.has('night'); this.storm = false; this.game.atmos.nightSea = false; this.rain.mesh.visible = false; this.fork.mesh.visible = false; this.game.atmos.grade.flash = 0; U.uRain.value = 0; if (this.game.audio.rain) this.game.audio.rain(0); }
 

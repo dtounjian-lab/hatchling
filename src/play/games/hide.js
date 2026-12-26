@@ -753,7 +753,7 @@ export class HideSeek {
     else if (k === 'pop') A.pop(0.8 * v);
     else if (k === 'peek') { A.noiseHit(t, 0.09, 'bandpass', 500, 900, 0.25, 0.8); A.tone(t + 0.12, 'triangle', 300, 520, 0.09, 0.22); A.bubble(t + 0.2, 0.12); }
     else if (k === 'dare') { A.pluck(t, 880, 0.1); A.pluck(t + 0.09, 1174.7, 0.1); }
-    else if (k === 'heart') { A.tone(t, 'sine', 62, 38, 0.13, 0.75 * v); A.tone(t + 0.19, 'sine', 54, 34, 0.15, 0.55 * v); }
+    else if (k === 'heart') { A.tone(t, 'sine', 62, 38, 0.13, 0.55 * v); A.tone(t + 0.19, 'sine', 54, 34, 0.15, 0.4 * v); A.knock(t, 0.8 * v); A.knock(t + 0.19, 0.6 * v); }
     else if (k === 'tap') { A.tone(t, 'triangle', 520, 300, 0.05, 0.3); A.noiseHit(t, 0.03, 'highpass', 2400, 1800, 0.15); }
     else if (k === 'puffer') { A.tone(t + 0.06, 'sawtooth', 90, 340, 0.17, 0.2 * v); A.tone(t + 0.22, 'triangle', 460, 90, 0.5, 0.34 * v); A.noiseHit(t + 0.06, 0.18, 'bandpass', 300, 1500, 0.45 * v, 1); for (let i = 0; i < 4; i++) A.bubble(t + 0.3 + i * 0.09, 0.14 * v); }
     else if (k === 'found') { A.pop(0.7 * v); [0, 4, 7, 12].forEach((n, i) => A.pluck(t + 0.12 + i * 0.07, 523.25 * 2 ** (n / 12), 0.2 * v)); }

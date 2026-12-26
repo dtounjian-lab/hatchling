@@ -431,31 +431,31 @@ export class OldWhale {
   // his voice: two low strings a hair apart through a throat that opens and closes
   moan(f0, f1, f2, dur, vol, open = 420) {
     const A = this.game.audio; if (!A.ready || !A.ctx) return; const c = A.ctx, t = A.now, g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 4; f.frequency.setValueAtTime(open * 0.45, t); f.frequency.linearRampToValueAtTime(open, t + dur * 0.35); f.frequency.linearRampToValueAtTime(open * 0.35, t + dur);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.35, dur * 0.25)); g.gain.setValueAtTime(vol, t + dur * 0.55); g.gain.linearRampToValueAtTime(0, t + dur);
+    vol *= 0.5; g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.35, dur * 0.25)); g.gain.setValueAtTime(vol, t + dur * 0.55); // (measured: at full it stood 10 dB over everything else in the sea) g.gain.linearRampToValueAtTime(0, t + dur);
     for (const [m, ty, v] of [[1, 'sawtooth', 0.5], [1.008, 'sawtooth', 0.42], [2.01, 'triangle', 0.3], [0.5, 'sine', 0.7]]) { const o = c.createOscillator(), q = c.createGain(); o.type = ty; q.gain.value = v; o.frequency.setValueAtTime(f0 * m, t); o.frequency.linearRampToValueAtTime(f1 * m, t + dur * 0.38); o.frequency.linearRampToValueAtTime(f2 * m, t + dur); o.connect(q).connect(f); o.start(t); o.stop(t + dur + 0.05); }
     f.connect(g); g.connect(A.sfxBus); if (A.revSend) g.connect(A.revSend);
   }
   // a noise that swells instead of striking
   swell(dur, f0, f1, vol, type = 'bandpass', peak = 0.85) {
-    const A = this.game.audio; if (!A.ready || !A.ctx || !A.white) return; const c = A.ctx, t = A.now, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = A.white; s.loop = true; f.type = type; f.Q.value = 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * peak); g.gain.linearRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(A.sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+    const A = this.game.audio; if (!A.ready || !A.ctx || !A.white) return; const c = A.ctx, t = A.now, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = A.white; s.loop = true; f.type = type; f.Q.value = 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * peak); g.gain.linearRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(A.sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
   sound(k, v = 0) {
     const A = this.game.audio; if (!A.ready) return; const t = A.now, N = (n) => 440 * 2 ** ((n - 69) / 12);
     switch (k) {
       case 'touch': A.tone(t, 'sine', 150 + 60 * v, 52, 0.22, 0.35 + 0.35 * v); A.noiseHit(t, 0.24, 'bandpass', 900 + 900 * v, 300, 0.25 + 0.4 * v, 0.7); for (let i = 0; i < 4 + 6 * v; i++) A.bubble(t + 0.05 + i * 0.045, 0.1); break;
       case 'hum': this.moan(66, 84, 74, 1.1 + 0.4 * v, 0.3 + 0.12 * v, 330); break;
-      case 'bliss': this.moan(58 + 10 * v, 92 + 34 * v, 41, 1.9 + 1.5 * v, 0.33 + 0.18 * v, 420 + 420 * v); if (v > 0.5) { A.noiseHit(t + 0.1, 2.2, 'lowpass', 160, 40, 0.6 * v, 0.7); [57, 64, 69].forEach((n, i) => A.pluck(t + 0.25 + i * 0.12, N(n), 0.14)); } else [57, 61].forEach((n, i) => A.pluck(t + 0.2 + i * 0.14, N(n), 0.1)); break;
+      case 'bliss': this.moan(58 + 10 * v, 92 + 34 * v, 41, 1.9 + 1.5 * v, 0.33 + 0.18 * v, 420 + 420 * v); if (v > 0.5) { A.noiseHit(t + 0.1, 2.2, 'lowpass', 260, 60, 0.4 * v, 0.7); [57, 64, 69].forEach((n, i) => A.pluck(t + 0.25 + i * 0.12, N(n), 0.14)); } else [57, 61].forEach((n, i) => A.pluck(t + 0.2 + i * 0.14, N(n), 0.1)); break;
       case 'no': this.moan(82, 70, 56, 0.75, 0.32, 300); break;
-      case 'build': this.moan(40, 52, 98, W.hold, 0.42, 500); this.swell(W.hold, 60, 420, 0.75, 'lowpass', 0.97); for (let i = 0; i < 22; i++) A.bubble(t + 0.4 + (1 - (1 - i / 22) ** 2) * (W.hold - 0.5), 0.07 + i * 0.006); break;
-      case 'blow': this.swell(2.3, 3400, 420, 0.6, 'lowpass', 0.1); A.noiseHit(t, 1.9, 'lowpass', 5200, 320, 1.0, 0.4); A.noiseHit(t, 1.5, 'bandpass', 900, 2600, 0.75, 0.6); A.noiseHit(t + 0.1, 2.6, 'highpass', 5200, 3200, 0.16); A.tone(t, 'sine', 92, 28, 1.1, 0.9); A.splash(1); [62, 69, 74, 78, 81].forEach((n, i) => A.pluck(t + 0.35 + i * 0.17, N(n), 0.16)); break;
-      case 'fall': this.swell(3.2, 420, 1900, 0.34, 'bandpass', 0.92); break;
+      case 'build': this.moan(40, 52, 98, W.hold, 0.42, 500); this.swell(W.hold, 60, 420, 0.5, 'lowpass', 0.97); for (let i = 0; i < 22; i++) A.bubble(t + 0.4 + (1 - (1 - i / 22) ** 2) * (W.hold - 0.5), 0.07 + i * 0.006); break;
+      case 'blow': this.swell(2.3, 2400, 380, 0.34, 'lowpass', 0.1); A.noiseHit(t, 1.9, 'lowpass', 3000, 280, 0.5, 0.4); A.noiseHit(t, 1.5, 'bandpass', 800, 1900, 0.32, 0.6); A.noiseHit(t + 0.1, 2.2, 'highpass', 4200, 3000, 0.035); A.tone(t, 'sine', 92, 28, 1.1, 0.6); A.tone(t, 'triangle', 210, 70, 0.7, 0.16); A.splash(0.7); [62, 69, 74, 78, 81].forEach((n, i) => A.pluck(t + 0.35 + i * 0.17, N(n), 0.16)); break;
+      case 'fall': this.swell(3.2, 380, 1500, 0.26, 'bandpass', 0.92); break;
       case 'flip': A.noiseHit(t, 0.2, 'bandpass', 500, 1700, 0.3, 2.2); A.pluck(t, N(67 + v * 4), 0.24); A.pluck(t + 0.05, N(74 + v * 4), 0.15); break;
       case 'splash': A.splash(0.9); A.noiseHit(t, 0.4, 'lowpass', 900, 160, 0.4); break;
-      case 'slap': A.noiseHit(t, 0.1, 'bandpass', 2300, 700, 1.0, 0.5); A.tone(t, 'sine', 190, 48, 0.26, 0.65); A.splash(1); A.noiseHit(t + 0.12, 0.9, 'lowpass', 900, 160, 0.45); break;
-      case 'bonk': A.tone(t, 'sine', 320, 120, 0.16, 0.6); A.noiseHit(t, 0.09, 'bandpass', 1500, 500, 0.7, 0.9); [76, 79, 84].forEach((n, i) => A.pluck(t + 0.12 + i * 0.07, N(n), 0.2)); break;
+      case 'slap': A.noiseHit(t, 0.1, 'bandpass', 2000, 600, 0.6, 0.5); A.tone(t, 'sine', 190, 48, 0.26, 0.45); A.splash(0.8); A.noiseHit(t + 0.12, 0.9, 'lowpass', 900, 160, 0.4); break;
+      case 'bonk': A.tone(t, 'sine', 320, 120, 0.16, 0.42); A.noiseHit(t, 0.09, 'bandpass', 1500, 500, 0.5, 0.9); [76, 79, 84].forEach((n, i) => A.pluck(t + 0.12 + i * 0.07, N(n), 0.2)); break;
       case 'good': [72, 76, 79, 84].forEach((n, i) => A.pluck(t + 0.1 + i * 0.07, N(n), 0.22)); break;
       case 'thanks': this.moan(54, 72, 60, 1.8, 0.34, 380); break;
-      case 'song': this.moan(62, 88, 70, 3.2, 0.2 * v, 300); break;
+      case 'song': this.moan(62, 88, 70, 3.2, 0.3 * v, 340); break;
       default:
     }
   }
