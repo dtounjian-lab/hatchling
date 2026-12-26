@@ -22,6 +22,8 @@ export const ZONE = [
 const EXT_K = 1.15;
 const BEACH_NIGHT = { sat: 0.86, con: 1.06, gain: [0.9, 0.97, 1.12], lift: [0.0, 0.008, 0.03] };
 const ABOVE_DAY = { sat: 1.08, con: 1.03, gain: [1.03, 1.0, 0.97], lift: [0, 0, 0] };
+const DAWN_SEA = new THREE.Color(1.0, 0.8, 0.62), DAWN_FROM = new THREE.Vector3(-0.42, 0.85, -0.34).normalize();
+const DAWN_RIM = new THREE.Color(1.0, 0.55, 0.55);
 const NEAR_BLACK = C('#020309');
 const SUNSET = { sat: 1.25, con: 1.06, gain: [1.12, 0.98, 0.84], lift: [0.02, 0.008, 0.0] };
 
@@ -77,6 +79,8 @@ export class Atmosphere {
     this.moonVis = 1;
     this.star = { air: 0.6, lift: 0.02 };
     this.nightSea = false; // a swim by night in the day at sea (florida.js): eyes used to the dark, and starlight when there is no moon
+    this.moonAir = 0.3; this.moonExp = 0.75; // (moonlit sand: how much light the shade gets, and how bright the camera makes it)
+    this.firstSwim = false; this.dawnSea = 0; // (chapter 3 says so; how much of its light is the sky's alone)
     this.gloom = 0; // 0..1: how deep in the trench the camera is (the light there is nearly gone)
     // the water column behind everything: the same haze the fog fades things into, so nothing has a hard edge
     this.dome = new THREE.Mesh(
@@ -106,6 +110,7 @@ export class Atmosphere {
     this.sheetT = Math.max(0, (this.sheetT || 0) - dt / 0.55);
     this.underwater = under;
     U.uCamUnder.value = under ? 1 : 0;
+    this.grade.moon = 0;
     const z = cam.position.z;
     const depth = Math.max(0, -cam.position.y);
     this.depth = depth;
@@ -162,7 +167,7 @@ export class Atmosphere {
     const sunCol = this.tmp2.copy(nightCol).lerp(this.sunTrans, this.sunW);
     U.uSunColor.value.copy(sunCol);
     this.sunE = lerp(0.9, 2.8, day);
-    this.night = 0;
+    this.night = 0; U.uMoonK.value = 0;
     if (real) {
       // key light: the sun, or the moon once the sun is well down; nothing at all in the gap between
       const kI = fx.keyIrr, mag = Math.max(kI.r, kI.g, kI.b);
@@ -172,6 +177,20 @@ export class Atmosphere {
       this.sunTrans.copy(fx.sunIrr);
       this.moonVis = fx.info.useMoon ? 1 : this.moonVis;
       this.night = fx.info.night;
+      U.uMoonK.value = under ? 0 : fx.info.useMoon ? fx.info.moonK : 0;
+    }
+
+    // The first swim (chapter 3) comes at daybreak, when no sun and no moon gets under the water: it was one flat green dusk. There the brightening
+    // sky is the lamp: soft light from high up and a little ahead of her, rose and silver, in clear water. It fades out as a real light takes over
+    this.dawnSea = 0;
+    if (under && real && this.firstSwim) {
+      const got = clamp(this.sunE * U.uSunEnter.value * 0.55, 0, 1), k = (this.dawnSea = 1 - smoothstep(0.1, 0.75, got));
+      if (k > 0) {
+        U.uSunColor.value.lerp(DAWN_SEA, k); sunCol.lerp(DAWN_SEA, k);
+        this.lightDir.lerp(DAWN_FROM, k).normalize(); U.uSunDir.value.copy(this.lightDir);
+        U.uSunEnter.value = Math.max(U.uSunEnter.value, 0.85 * k);
+        this.sunE = Math.max(this.sunE, 1.4 * k);
+      }
     }
 
     // underwater color for this spot
@@ -203,7 +222,7 @@ export class Atmosphere {
 
     if (under) {
       this.fog.color.copy(uc);
-      this.fog.density = dens * (1 + (1 - day) * 0.25) * (1 + this.fogBoost);
+      this.fog.density = dens * (1 + (1 - day) * 0.25) * (1 + this.fogBoost) * (1 - 0.42 * this.dawnSea);
       {
         // the water column: per-color fading, and haze that is bright above, dim below, glowing toward the sun
         const c = this.fog.density * EXT_K * (1 - 0.35 * gloom);
@@ -221,8 +240,8 @@ export class Atmosphere {
       // red light is absorbed first with depth, then green
       this.sun.color.copy(sunCol).lerp(uc, 0.2);
       this.sun.color.r *= Math.exp(-depth * 0.07); this.sun.color.g *= Math.exp(-depth * 0.022); this.sun.color.b *= Math.exp(-depth * 0.016);
-      this.sun.intensity = lerp(0.45, 1.9, day) * lightK;
-      this.hemi.color.copy(uc).multiplyScalar(2.2).lerp(sunCol, 0.15);
+      this.sun.intensity = Math.max(lerp(0.45, 1.9, day), 1.0 * this.dawnSea) * lightK;
+      this.hemi.color.copy(uc).multiplyScalar(2.2 - 0.9 * this.dawnSea).lerp(sunCol, 0.15);
       this.hemi.groundColor.copy(uc).multiplyScalar(0.5);
       const abyss = smoothstep(60, 140, depth);
       this.hemi.color.lerp(C('#24346e'), abyss * 0.6);
@@ -234,15 +253,17 @@ export class Atmosphere {
       // (the height of whichever light is the key: a moon still high at dawn must not stand in for the rising sun)
       const enter = real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1;
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
+      if (this.dawnSea > 0) U.uCaustic.value = Math.max(U.uCaustic.value, 0.85 * this.dawnSea * (this.causticK ?? 1));
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
-      this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6);
+      this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6) * (1 + 0.8 * this.dawnSea);
       if (this.nightSea) this.fillK *= 0.45; // (a lamp at the lens made lanterns of the fish that came near)
       this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
       this.grade.wobble = 1; this.grade.grain = 0;
+      if (this.dawnSea > 0) { this.grade.con += 0.12 * this.dawnSea; this.grade.sat += 0.1 * this.dawnSea; this.grade.gain.x *= 1 + 0.05 * this.dawnSea; this.grade.gain.z *= 1 - 0.03 * this.dawnSea; }
       // the abyss and night dives stay dark even after the eye adapts
-      this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day);
+      this.grade.exp = lerp(1, 0.7, smoothstep(40, 130, depth)) * lerp(0.8, 1, day) * (1 - 0.06 * this.dawnSea);
       // (and the trench stays dark: the meter would otherwise open up until it looked like any other reef)
       this.grade.exp *= 1 - 0.7 * gloom;
       // (and what light there is down here is blue)
@@ -286,7 +307,7 @@ export class Atmosphere {
         // night: the eye opens up. A cool fill, so the beach under a low moon reads as moonlit sand and not as a
         // black floor with bright things standing on it (a low moon barely grazes level ground)
         if (this.night > 0.01) {
-          const kl = (0.2126 * fx.keyIrr.r + 0.7152 * fx.keyIrr.g + 0.0722 * fx.keyIrr.b) * 0.55 * this.night;
+          const kl = (0.2126 * fx.keyIrr.r + 0.7152 * fx.keyIrr.g + 0.0722 * fx.keyIrr.b) * this.moonAir * this.night;
           this.hemi.color.r += 0.5 * kl; this.hemi.color.g += 0.64 * kl; this.hemi.color.b += 1.0 * kl;
           this.hemi.groundColor.r += 0.2 * kl; this.hemi.groundColor.g += 0.26 * kl; this.hemi.groundColor.b += 0.4 * kl;
           // (and a floor under it: between sunset's last light and moonrise there is still starlight and
@@ -307,7 +328,7 @@ export class Atmosphere {
         this.hemi.groundColor.multiplyScalar(0.12 + 0.88 * groundLit);
         this.hemi.intensity = under ? 0 : (0.15 + 0.85 * onBeach) / 0.4;
         // nights stay darker than days even after the eye adapts
-        this.grade.exp = lerp(1, 0.92, this.night);
+        this.grade.exp = lerp(1, this.moonExp, this.night);
         // with the sun low a camera exposes for the sky, not the sand: the land goes to rich shadow and
         // silhouette, the horizon keeps its color
         const lowSun = smoothstep(15, 0.5, fx.info.sunEl) * (1 - smoothstep(-2, -9, fx.info.sunEl));
@@ -319,21 +340,24 @@ export class Atmosphere {
         // the model's twilight runs to purple: pull the blue hour back toward blue
         const el = fx.info.sunEl;
         const blueHour = smoothstep(-1.5, -5, el) * (1 - 0.35 * smoothstep(-9, -14, el));
-        this.grade.gain.x *= 1 - 0.22 * blueHour; this.grade.gain.y *= 1 - 0.04 * blueHour; this.grade.gain.z *= 1 + 0.08 * blueHour;
+        this.grade.gain.x *= 1 - 0.27 * blueHour; this.grade.gain.y *= 1 - 0.04 * blueHour; this.grade.gain.z *= 1 + 0.08 * blueHour;
         this.grade.sat *= 1 - 0.04 * blueHour;
         // (deep night under the moon is another matter: there the land must stay readable)
         const twi = blueHour * (1 - smoothstep(-6, -9, el));
-        this.grade.exp *= 1 + 0.7 * twi; // (she has a beach to cross: the land must be easy to read)
+        this.grade.exp *= 1 + 0.5 * twi; // (she has a beach to cross: the land must be easy to read)
         // (the camera's meter follows the bright sky closely: land in front of a low sun falls toward silhouette)
         this.grade.meter = Math.max(lowSun * 0.6, twi * 0.4);
         this.grade.discs = Math.max(this.grade.gold, this.night, twi);
         // (the graduated filter, see exposure.js: whole at daybreak, half of it in the evening)
         const am = fx.info.sunAz === undefined ? fx.sunW.z > 0 : fx.info.sunAz < 180, edge = Math.max(lowSun, twi, smoothstep(-9, -5, el) * (1 - smoothstep(-2, 2, el)));
-        this.grade.soft = edge * (am ? 1 : 0.5); this.grade.dawn = am ? edge : 0;
+        this.grade.soft = edge * (am ? 1 : 0.5); this.grade.dawn = am ? edge : 0; this.grade.belt = am ? smoothstep(-6, -4, el) * smoothstep(-0.6, -2, el) : 0;
         this.grade.con *= 1 + 0.07 * this.grade.dawn; this.grade.exp *= 1 - 0.04 * this.grade.dawn;
         // moonlight: the eye sees little color in it, and the land goes nearly to grey-blue
+        // (the color of the shade is put back in the grade, see post.js)
         this.grade.sat *= 1 - 0.3 * this.night;
-        this.grade.gain.x *= 1 - 0.08 * this.night; this.grade.gain.z *= 1 + 0.03 * this.night;
+        this.grade.moon = Math.max(this.night * Math.min(1, fx.info.moonK * 1.4 + 0.35), 0.7 * smoothstep(-1.2, -4.8, el)); // (and the blue hour is blue on the sand too)
+        // (she and everything on the beach stand against a burning sky then: its light lies along their edges)
+        { const dr = twi * 0.6 + this.grade.dawn * 0.8; if (dr > 0) U.uRimColor.value.lerp(DAWN_RIM, Math.min(1, dr)).multiplyScalar(1 + 1.5 * Math.min(1, dr)); }
         // deep night: bright moonlight, as a film would light it. The sand, the turtle and everything that hunts her must be
         // easy to make out (it was graded nearly black for a while, to look like low-light footage: nobody could play it)
         const deep = this.night * smoothstep(-8, -14, el);

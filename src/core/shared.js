@@ -12,6 +12,7 @@ export const U = {
   uRimColor: { value: new THREE.Color(0.2, 0.3, 0.45) },
   uUnderColor: { value: new THREE.Color(0.05, 0.3, 0.35) },
   uCamUnder: { value: 0 },
+  uMoonK: { value: 0 }, // how much of the light on the beach is the moon's, 0..1 (silver on the sand, blue in the shade)
   uRain: { value: 0 }, // rain on the sand and rings on the water, 0..1
   uWarm: { value: 0 }, // sunrise / sunset glow, 0..1
   uSkySun: { value: new THREE.Vector3(0.25, 1.0, 0.55).normalize() },
@@ -155,6 +156,15 @@ vec3 causticsAt(vec3 wp, vec3 n){
   // (and only below the swash line, so dry sand at the water's edge stays clean)
   // (light only focuses with some water above it: nothing at the waterline, full strength a meter and a half down)
   vec3 k = smoothstep(-0.25, 0.8, n.y) * smoothstep(-0.06, -1.5, wp.y) * exp(-vec3(0.09, 0.035, 0.03) * depth) * uCaustic;
+  if (uCausticMode > 1.5) {
+    // (Low: one small still picture of the net, laid over itself twice and drifting two ways. Where both have a line the light flashes,
+    // so it dances like the real thing for the price of two lookups)
+    if (k.g < 0.004) return vec3(0.0);
+    vec2 s = wp.xz - uCausticDir.xz * (depth / max(-uCausticDir.y, 0.2));
+    float a = texture2D(uCausticTex, s * 0.17 + vec2(uTime * 0.021, uTime * 0.013)).r, b = texture2D(uCausticTex, s.yx * 0.128 + vec2(0.37 - uTime * 0.016, uTime * 0.019)).r;
+    float c = min(a, b);
+    return k * (c * 2.6 + a * b * 6.5);
+  }
   if (uCausticMode > 0.5) {
     // follow the refracted sunlight back up to where it entered the surface
     vec2 s = wp.xz - uCausticDir.xz * (depth / max(-uCausticDir.y, 0.2));
@@ -197,7 +207,7 @@ vec3 detailBump(vec3 p, vec3 n, float scale){
 `;
 
 const COMMON_HEAD = /* glsl */ `
-uniform float uTime; uniform float uDay; uniform float uCaustic; uniform float uSunEnter; uniform vec3 uRimColor; uniform vec3 uSunDir; uniform vec3 uSunColor;
+uniform float uTime; uniform float uDay; uniform float uCaustic; uniform float uSunEnter; uniform vec3 uRimColor; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uMoonK;
 varying vec3 vWPos; varying vec3 vWNrm; varying vec3 vObj;
 `;
 
@@ -222,7 +232,7 @@ export function patchMaterial(mat, opts = {}) {
   if (opts.defines) mat.defines = Object.assign(mat.defines || {}, opts.defines);
   const clipped = () => mat.transparent && !mat.userData.decal;
   mat.onBeforeCompile = (sh) => {
-    for (const k of ['uTime', 'uDay', 'uCaustic', 'uSunEnter', 'uRimColor', 'uSunDir', 'uSunColor', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
+    for (const k of ['uTime', 'uDay', 'uCaustic', 'uSunEnter', 'uRimColor', 'uSunDir', 'uSunColor', 'uMoonK', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
     Object.assign(sh.uniforms, CS);
     fogUniforms(sh);
     if (clipped()) injectClip(sh);
@@ -307,3 +317,25 @@ export const POINT_FRAG_SOFT = /* glsl */ `
   float d = length(pc);
   if (d > 0.5) discard;
 `;
+
+// The still picture of a caustic net for the Low tier (see causticsAt): causticPattern above, which repeats every 2 pi, worked out once.
+let netTex = null;
+export function causticNet(n = 256) {
+  if (netTex) return netTex;
+  const d = new Uint8Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const px = (x / n) * 6.2831853 - 250, py = (y / n) * 6.2831853 - 250, t = 23, inten = 0.005;
+    let ix = px, iy = py, c = 1;
+    for (let k = 0; k < 4; k++) {
+      const tt = t * (1 - 3.5 / (k + 1)), jx = px + Math.cos(tt - ix) + Math.sin(tt + iy), jy = py + Math.sin(tt - iy) + Math.cos(tt + ix);
+      ix = jx; iy = jy;
+      c += 1 / Math.hypot((px * inten) / Math.sin(ix + tt), (py * inten) / Math.cos(iy + tt));
+    }
+    c = 1.17 - Math.pow(c / 4, 1.4);
+    d[y * n + x] = Math.min(1, Math.pow(Math.abs(c), 8)) * 255;
+  }
+  netTex = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.UnsignedByteType);
+  netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.minFilter = THREE.LinearMipmapLinearFilter; netTex.magFilter = THREE.LinearFilter;
+  netTex.generateMipmaps = true; netTex.anisotropy = 4; netTex.needsUpdate = true;
+  return netTex;
+}

@@ -1,6 +1,6 @@
 // Hatchling: game bootstrap, main loop and shared systems.
 import * as THREE from 'three';
-import { U } from './core/shared.js';
+import { U, causticNet } from './core/shared.js';
 import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
 import { Quality, SCALES } from './core/quality.js';
@@ -18,7 +18,7 @@ import { Assets } from './core/assets.js';
 import { Debris, Landmarks } from './world/debris.js';
 import { NestInterior } from './world/nestInterior.js';
 import { SkyClock, MOMENT, LIGHT } from './world/ephemeris.js';
-import { SkyFX } from './world/skyfx.js';
+import { SkyFX, skylineLit } from './world/skyfx.js';
 import { Net } from './net/net.js';
 import { Coop } from './net/coop.js';
 import { PhotoMode } from './ui/photo.js';
@@ -72,6 +72,7 @@ import { Beginning } from './chapters/beginning.js';
 import { Guide } from './chapters/guide.js';
 import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
 
+const lum3 = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 const _near = new THREE.Vector3();
 const CAP = [0.3, 0.3, 0.55, 1.0, 1.0]; // how large she can grow on what lives in each of the waters
 const CHAPTERS = [Hatching, Run, Surf, Growing, Gathering, Mate, Journey, Nesting];
@@ -204,7 +205,7 @@ class Game {
         this.nets = new Nets(S, NETS);
         this.eggs = new Eggs(S);
         this.crowd = new TurtleCrowd(S, 100);
-        this.blobs = new BlobShadows(S, 120);
+        this.blobs = new BlobShadows(S, 200);
       },
       () => {
         this.species = speciesById(params.get('sp') || (this.lineage && this.lineage.species) || 'loggerhead');
@@ -1121,7 +1122,8 @@ class Game {
       U.uCausticL.value = c.L;
       U.uCausticLod.value = c.maxLod;
     }
-    U.uCausticMode.value = this.caustics.mode ? 1 : 0;
+    U.uCausticMode.value = this.caustics.mode ? 1 : 2;
+    if (!this.caustics.mode) U.uCausticTex.value = causticNet();
     // direction sunlight travels after refracting through a calm surface
     const cd = U.uCausticDir.value.set(-L.x, -Math.max(L.y, 0.05), -L.z).normalize();
     const eta = 1 / 1.333, ci = -cd.y, k = 1 - eta * eta * (1 - ci * ci);
@@ -1145,8 +1147,8 @@ class Game {
   }
 
   applyTier(t) {
-    // (the Low tier has no caustics map, and the procedural stand-in costs more than the whole reef: none at all there)
-    if (this.atmos) this.atmos.causticK = t.caustics ? 1 : 0;
+    // (the Low tier has no caustics map, and the procedural stand-in costs more than the whole reef: it has a still picture of the net, see causticNet)
+    if (this.atmos) this.atmos.causticK = 1;
     this.tier = t;
     this.ocean.configure(t.cascades, t.fftN);
     this.caustics.configure(t);
@@ -1293,7 +1295,7 @@ class Game {
     this.sunShadow.update(fwd.multiplyScalar(rad * 0.35).add(P.pos), rad, this.atmos.lightDir, under, Math.max(0, -camPos.y));
     // the live sky draws itself; the old dome only shows the baked cube on the Low tier (and in debug day mode)
     this.sky.mesh.visible = !under && !(realSky && this.skyfx.live);
-    if (!realSky) { this.skyfx.sky.visible = this.skyfx.moonGlow.visible = false; if (this.skyfx.stars) this.skyfx.stars.visible = false; }
+    if (!realSky) { this.skyfx.sky.visible = this.skyfx.moonGlow.visible = false; if (this.skyfx.moon) this.skyfx.moon.visible = false; if (this.skyfx.stars) this.skyfx.stars.visible = false; }
     this.post.setSky(!under && realSky, this.skyfx.live);
     // the displaced sand patch follows whoever the camera is with, while they are on the beach
     const onBeach = (P.mode === 'land' || P.mode === 'locked' || this.state === 'title') && camPos.y > -0.5 && camPos.z > -6 && !this.rig.noClip;
@@ -1305,7 +1307,7 @@ class Game {
     this.snow.update(cam, under, snowCol, zi === 4 ? 1 : (1 - this.day) * 0.6, P.size);
     const depth = Math.max(0, -camPos.y);
     const warm = U.uWarm.value;
-    const rays = under ? (this.day + warm * 0.9) * Math.exp(-depth / 45) * (zi === 4 ? 0 : zi === 2 ? 1.1 : 1) * 0.5 + this.godrayBoost * 0.5 : 0;
+    const rays = under ? (this.day + warm * 0.9) * Math.exp(-depth / 45) * (zi === 4 ? 0 : zi === 2 ? 1.1 : 1) * 0.5 + this.godrayBoost * 0.5 + this.atmos.dawnSea * 0.62 : 0;
     // volumetric shafts (Medium and High) replace the geometric god rays
     const sh = this.post.shafts;
     sh.active = under && sh.enabled;
@@ -1315,13 +1317,13 @@ class Game {
       u.uSurfY.value = surfY;
       u.uHasCaus.value = this.caustics.mode ? 1 : 0;
       u.uCaus.value = this.caustics.texture;
-      const sunK = (this.day + warm * 0.6) * (zi === 4 ? 0.2 : 1) + this.godrayBoost * 0.4;
+      const sunK = (this.day + warm * 0.6) * (zi === 4 ? 0.2 : 1) + this.godrayBoost * 0.4 + this.atmos.dawnSea * 0.75;
       // shallow water is already bright with sand and caustics; ease the shafts off there
       u.uColor.value.copy(U.uSunColor.value).multiplyScalar(0.34 * sunK * lerp(0.55, 1, smoothstep(2, 9, depth)));
       // (no sun haze drawn across the ship's dark rooms: her own shafts do that work where the light really enters)
       if (this.wreck && this.wreck.ready) u.uColor.value.multiplyScalar(1 - 0.95 * (this.wreck.darkness || 0));
     }
-    this.godrays.update(cam, sh.active ? 0 : rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size);
+    this.godrays.update(cam, sh.active ? 0 : rays, U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5), P.size, under ? Math.max(0.8, -groundHeight(camPos.x, camPos.z)) : 99);
     const onLand = P.mode === 'land' || P.mode === 'locked';
     this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : Math.max(lerp(0.72, 1.15, this.day), this.atmos.real ? 0.72 + 0.9 * (this.atmos.grade.discs || 0) : 0), !under && this.atmos.real ? this.skyfx.wb : null);
     // on the sand the lens is a macro lens at a hatchling's eye level: the far beach falls softly out of focus
@@ -1489,7 +1491,13 @@ class Game {
     this.tracks.update(dt);
     // contact shadows
     const B = this.blobs;
-    B.begin();
+    {
+      const F = this.skyfx, low = !this.tier.shadow && this.atmos.real && !this.atmos.underwater && F.info.E > 0;
+      const key = low ? lum3(F.keyIrr) * Math.max(0, F.keyW.y) : 0;
+      B.begin(low ? this.atmos.lightDir : null, low ? skylineLit(P.pos, F.keyW) * clamp(key / Math.max(key + F.skyIrr * 0.6, 1e-6), 0, 1) * smoothstep(0.9, 0.45, F.keyW.y) : 0);
+      for (const q of this.players) if (q.visible && q.mode === 'land') B.cast(q.pos.x, q.pos.y, q.pos.z, q.size, 0.85);
+      for (const a of this.crowd.agents) if (B.k && a.active && a.pos.distanceToSquared(camPos) < 24 * 24) B.cast(a.pos.x, a.pos.y, a.pos.z, a.size, 0.8);
+    }
     for (const q of this.players) if (q.visible) B.add(q.pos.x, q.pos.y, q.pos.z, q.size * 0.95, q.size * 1.25, q.yaw, 0.55);
     for (const a of this.crowd.agents) if (a.active && a.pos.distanceToSquared(camPos) < 90 * 90) B.add(a.pos.x, a.pos.y, a.pos.z, a.size * 0.95, a.size * 1.25, a.yaw, 0.5);
     for (const e of this.eggs.list) if (e.on) B.add(e.pos.x, e.pos.y - e.r, e.pos.z, e.r * 2.6, e.r * 2.6, 0, 0.45);

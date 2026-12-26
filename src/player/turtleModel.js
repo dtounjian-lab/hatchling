@@ -104,7 +104,7 @@ const RIM_BACK = /* glsl */ `
     vec3 Vr = normalize(cameraPosition - vWPos), Lr = normalize(uSunDir), Nr = normalize(vWNrm);
     float edge = pow(1.0 - max(dot(Nr, Vr), 0.0), 3.0);
     float behind = pow(max(dot(-Vr, Lr), 0.0), 2.0) * smoothstep(-0.05, 0.02, Lr.y);
-    totalEmissiveRadiance += uSunColor * edge * behind * 0.085 * csT * max(dot(Nr, Lr) * 0.5 + 0.5, 0.0);
+    totalEmissiveRadiance += uSunColor * edge * behind * (0.085 + 0.24 * uMoonK) * csT * max(dot(Nr, Lr) * 0.5 + 0.5, 0.0);
   }
 `;
 // Skylight on her curves. In poor light (before sunrise, under the moon) the sand around her is lit by

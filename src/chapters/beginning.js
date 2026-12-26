@@ -10,8 +10,9 @@ const NIGHT = Date.parse('2026-08-28T09:00:00Z'); // 05:00: the full moon 29 deg
 // by, but never earlier than this. (the only jump there is, and it is made in the dark between two chapters)
 // sky: which of the good skies, for clear weather, rain and a storm.
 export const TIMES = {
-  // The one number to turn for a sunrise that comes sooner or later: the sun comes up over the dunes (27.5 sky minutes) / 5 = five and a half minutes after she leaves the nest
-  moon: { name: 'Full moon into sunrise', small: 'The moon leads, the sun follows', nest: [at('sunrise', -30), 1], run: [at('sunrise', -27.5), 5], surf: at('sunrise', -9), sky: ['veil', 'veil', 'broken'], lamps: true, mood: 'night',
+  // (deep enough in the night for a real moonlit beach: the sun nine degrees down, the moon twelve up. The first birdlight comes about two minutes on)
+  // The one number to turn for a sunrise that comes sooner or later: the sun comes up over the dunes (41 sky minutes) / 6 = seven minutes after she leaves the nest
+  moon: { name: 'Full moon into sunrise', small: 'The moon leads, the sun follows', nest: [at('sunrise', -43), 1], run: [at('sunrise', -41), 6], surf: at('sunrise', -9), sky: ['veil', 'veil', 'broken'], lamps: true, mood: 'night',
     egg: 'Before dawn on Casey Key', beach: 'The full moon is going down over the Gulf', lead: 'Follow it to the water before the gulls wake', goal: 'Reach the Gulf. Head for the moonlit surf', turn: 'Turn toward the moon', swim: 'The night is ending behind you' },
   sunrise: { name: 'Sunrise', small: 'The sky on fire behind the dunes', nest: [at('sunrise', -9), 1], run: [at('sunrise', -7), 2], surf: at('sunrise', 4), sky: ['veil', 'veil', 'broken'], lamps: true, mood: 'night',
     egg: 'At daybreak on Casey Key', beach: 'The sun is coming up behind the dunes', lead: 'Turn your back to it and run for the water', goal: 'Reach the Gulf, away from the sunrise', turn: 'Turn toward the open water', swim: 'The first sun lies on the water' },

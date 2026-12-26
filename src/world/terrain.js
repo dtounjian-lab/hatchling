@@ -174,7 +174,7 @@ export function groundNormal(x, z, out = new THREE.Vector3()) {
   return out.set(hL - hR, 2 * e, hD - hU).normalize();
 }
 
-function buildGrid(x0, x1, z0, z1, nx, nz, sink) {
+function buildGrid(x0, x1, z0, z1, nx, nz, sink, shape) {
   const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz);
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
@@ -183,6 +183,7 @@ function buildGrid(x0, x1, z0, z1, nx, nz, sink) {
     const x = p.getX(i) + cx, z = p.getZ(i) + cz;
     let y = groundHeight(x, z);
     if (sink) y -= sink(x, z);
+    if (shape) y = shape(x, z, y);
     p.setXYZ(i, x, y, z);
   }
   g.computeVertexNormals();
@@ -194,7 +195,15 @@ function buildGrid(x0, x1, z0, z1, nx, nz, sink) {
 let pitFn = null;
 export function setPitSource(fn) { pitFn = fn; }
 export function beachY(x, z) {
-  return groundHeight(x, z) + (z > 1.5 ? sandMeso(x, z) + (pitFn ? pitFn(x, z) : 0) : 0);
+  return groundHeight(x, z) + (z > 1.5 ? (MESO_GEO.value ? mesoMesh(x, z) : sandMeso(x, z)) + (pitFn ? pitFn(x, z) : 0) : 0);
+}
+// (on Low the plain mesh carries the relief, at its own half meter: what stands on it asks for the height of its triangles)
+const MESO_GEO = { value: 0 };
+function mesoMesh(x, z) {
+  const u = (x - FX0) / FCELL, v = (z - FZ0) / FCELL, x0 = FX0 + Math.floor(u) * FCELL, z0 = FZ0 + Math.floor(v) * FCELL, fu = u - Math.floor(u), fv = v - Math.floor(v);
+  const b = sandMeso(x0, z0 + FCELL), d = sandMeso(x0 + FCELL, z0);
+  if (fu + fv <= 1) { const a = sandMeso(x0, z0); return a + (d - a) * fu + (b - a) * fv; }
+  const c = sandMeso(x0 + FCELL, z0 + FCELL); return c + (b - c) * (1 - fu) + (d - c) * (1 - fv);
 }
 
 // ---------------------------------------------------------------- material
@@ -205,7 +214,7 @@ const FRAG_HEAD = /* glsl */ `
   #define SAND_TEX(t, uvw, dx, dy) textureGrad(t, uvw, dx, dy)
   ${GLSL_SAND}
   ${GLSL_SWASH}
-  uniform sampler2D uGrain; uniform float uGrainS; uniform vec4 uHole; uniform float uDetail; uniform float uRain;
+  uniform sampler2D uGrain; uniform float uGrainS; uniform vec4 uHole; uniform float uDetail; uniform float uRain; uniform vec3 uMoonSand;
   #ifdef SAND_PATCH
   uniform vec4 uPatch; uniform float uRim;
   #endif
@@ -276,11 +285,11 @@ const FRAG_DIFFUSE = /* glsl */ `
   }
   {
     // the closest centimeters: single grains
-    float gk = smoothstep(3.2, 0.5, camD / uSandK) * uDetail;
+    float gk = smoothstep(3.2, 0.5, camD / uSandK) * (uDetail > 0.5 ? 1.0 : 0.8 * step(0.0, wp.y)); // (on Low on the beach only: without its grain the sand there was snow)
     if (gk > 0.01) {
       vec4 g = texture(uGrain, sp / uGrainS);
       // (a second, rotated fetch breaks the grain's own repeat; a third, coarser one is the shell grit among the quartz)
-      vec4 g2 = texture(uGrain, (SAND_R * sp) / (uGrainS * 1.37) + 0.31);
+      vec4 g2 = uDetail > 0.5 ? texture(uGrain, (SAND_R * sp) / (uGrainS * 1.37) + 0.31) : vec4(0.5);
       vec4 g3 = texture(uGrain, (SAND_R * sp.yx) / (uGrainS * 2.6) + 0.57);
       c *= mix(1.0, (0.5 + 0.7 * g.b) * (0.8 + 0.3 * g3.b), gk);
       // dark heavy minerals and warm shell among the pale quartz
@@ -339,8 +348,8 @@ const FRAG_DIFFUSE = /* glsl */ `
     gWet.x = max(gWet.x, uRain * 0.8);
     c = mix(c, c * vec3(0.6, 0.57, 0.52), gWet.x);
     // stranded foam: broken into bubbles by the grain of the sand
-    float fl = gWet.z * smoothstep(0.35, 0.6, vnoise(sp * 9.0) * 0.6 + vnoise(sp * 31.0) * 0.5);
-    c = mix(c, vec3(0.86, 0.87, 0.85), fl * 0.85);
+    float fl = gWet.z * smoothstep(0.3, 0.75, vnoise(sp * 9.0) * 0.55 + vnoise(sp * 31.0) * 0.5);
+    c = mix(c, vec3(0.86, 0.87, 0.85), fl * 0.6);
   } else if (uRain > 0.0 && wp.y > 0.0) {
     // rained on: darker everywhere, and a sheen in the hollows between the hummocks
     gWet = vec3(uRain * 0.8, uRain * 0.3 * smoothstep(0.52, 0.75, vnoise(sp * 0.55) * 0.7 + vnoise(sp * 2.1) * 0.3), 0.0);
@@ -362,6 +371,9 @@ const FRAG_NORMAL = /* glsl */ `
     // a film of water hides the relief under it
     vec2 d = gSandN * (1.0 - 0.85 * gWet.y);
     nWd = normalize(vec3(nWd.x + d.x * nWd.y, nWd.y, nWd.z + d.y * nWd.y));
+    // (no shadow map on Low: under a sun on the horizon every swell of the sand was either all lit or all dark, in hard orange tongues.
+    // There the light lies evenly over the sand and only its ripples catch a little more)
+    if (uDetail < 0.5 && vWPos.y > 0.0) nWd = normalize(mix(nWd, vec3(0.0, 1.0, 0.0), 0.82 * smoothstep(0.17, 0.03, uSunDir.y) * (1.0 - uMoonK)));
     normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz);
   }
 `;
@@ -370,7 +382,21 @@ const FRAG_AO = /* glsl */ `
   reflectedLight.indirectDiffuse *= gSandAO;
   reflectedLight.indirectSpecular *= gSandAO;
   reflectedLight.directDiffuse *= mix(1.0, gSandAO, 0.55);
-  if (uDetail > 0.5 && vWPos.y > 0.05) {
+  if (uMoonK > 0.0 && vWPos.y > 0.02) {
+    // toward the moon every ripple's lit side faces her and the sand runs silver, brightest along the line to where it stands:
+    // the way to the water. (what the moon does not reach stays blue: it goes by the light that really falls here)
+    vec3 Vm = cameraPosition - vWPos; float md = length(Vm); Vm /= md;
+    vec2 hv = normalize(-Vm.xz + 1e-5), hl = normalize(uSunDir.xz + 1e-5);
+    float az = max(dot(hv, hl), 0.0), graze = 1.0 - smoothstep(0.05, 0.75, Vm.y);
+    vec3 lm = reflectedLight.directDiffuse / max(dot(diffuseColor.rgb, vec3(0.333)), 0.05);
+    float road = pow(az, 60.0) * 1.5 + pow(az, 9.0) * 0.45;
+    reflectedLight.directSpecular += lm * vec3(0.92, 1.0, 1.1) * uMoonK * road * (0.35 + 0.65 * graze) * (uMoonSand.x + uMoonSand.y * gWet.x);
+    // (on wet sand the road is a crowd of small lights and never one white sheet)
+    float far = smoothstep(9.0, 2.0, md), bits = vnoise(vWPos.xz * vec2(15.0, 9.0) + uTime * vec2(0.13, -0.2)) * vnoise(vWPos.xz * vec2(31.0, 19.0) - uTime * vec2(0.21, 0.1));
+    vec3 ms = reflectedLight.directSpecular * mix(1.0, 0.3 + 2.2 * smoothstep(0.16, 0.5, bits), gWet.x * uMoonK * (0.35 + 0.65 * far));
+    reflectedLight.directSpecular = ms / (1.0 + uMoonK * dot(ms, vec3(0.333)) * 0.75);
+  }
+  if ((uDetail > 0.5 || uMoonK > 0.0) && vWPos.y > 0.05) {
     // quartz glitter: here and there a grain's facet lines up with the sun and flashes.
     // Cells follow the pixel footprint, so the glints stay pixel-sized near and far.
     vec3 Vg = normalize(cameraPosition - vWPos), Lg = normalize(uSunDir);
@@ -384,7 +410,7 @@ const FRAG_AO = /* glsl */ `
     float sp = pow(max(dot(fn, Hg), 0.0), 900.0) * step(0.88, hash12(cell + 3.3 + lvl * 5.0));
     // only where the sun actually reaches (direct light already carries the shadow)
     float lit = dot(reflectedLight.directDiffuse, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.05);
-    reflectedLight.directSpecular += uSunColor * sp * lit * 4.0 * (1.0 - gWet.x) * smoothstep(0.02, 0.2, Lg.y);
+    reflectedLight.directSpecular += uSunColor * sp * lit * (4.0 + uMoonSand.z * uMoonK) * (1.0 - gWet.x) * smoothstep(0.02, 0.2, Lg.y);
   }
 `;
 
@@ -425,6 +451,9 @@ const PATCH_VERT_HEAD = /* glsl */ `
   }
 `;
 
+// by moonlight: how silver the dry sand runs toward the moon, how much more the wet sand, how bright its grains flash
+export const MOON_SAND = { value: new THREE.Vector3(0.5, 0.9, 14) };
+
 function terrainMaterial(variant, uniforms) {
   const patch = variant === 'patch';
   return std(
@@ -432,11 +461,14 @@ function terrainMaterial(variant, uniforms) {
     {
       key: 'terrain' + (patch ? 'Patch' : ''),
       caustics: 0.95,
-      uniforms: { ...SAND, uRain: U.uRain, ...uniforms },
+      uniforms: { ...SAND, uRain: U.uRain, uMoonSand: MOON_SAND, uMesoGeo: MESO_GEO, ...uniforms },
       defines: patch ? { SAND_PATCH: 1, SAND_HQ: 1 } : { SAND_HQ: 1 },
-      vertexHead: patch ? PATCH_VERT_HEAD : '',
+      // (Low has no fine patch: there the plain mesh carries the hummocks itself. Left flat, everything on the beach stood as if they were
+      // there, sunk to the flippers in one place and floating in the next)
+      vertexHead: patch ? PATCH_VERT_HEAD : `uniform sampler2D uMeso; uniform vec2 uMesoS; uniform float uMesoGeo;
+        float mesoY(vec2 p){ return (textureLod(uMeso, p / uMesoS.x, 0.0).r - 0.5) * uMesoS.y * clamp((p.y - 1.5) / 6.0, 0.0, 1.0); }`,
       vertexNormal: patch ? 'patchVertex(position, objectNormal);' : '',
-      vertexTransform: patch ? 'transformed = gPP;' : '',
+      vertexTransform: patch ? 'transformed = gPP;' : 'if (uMesoGeo > 0.5 && position.z > 1.5) transformed.y += mesoY(position.xz);',
       fragHead: FRAG_HEAD, fragDiffuse: FRAG_DIFFUSE, fragRoughness: FRAG_ROUGH, fragNormal: FRAG_NORMAL, fragAO: FRAG_AO,
     }
   );
@@ -484,7 +516,16 @@ export function createTerrain(scene) {
     return inX * inZ * 0.35 + sX * sZ * 1.2 + dropSink(x, z); // [deep] (and under the wall of the drop)
   };
   const coarse = new THREE.Mesh(buildGrid(-330, 330, -1460, 170, 165, 408, sink), mat);
-  const fine = new THREE.Mesh(buildGrid(FX0, FX1, FZ0, FZ1, 288, 352), mat);
+  // (the last meters of the fine mesh settle onto the coarse one's own triangles: a hand's height of step ran across the sea floor there)
+  const cy = (i, j) => { const x = -330 + i * 4, z = -1460 + j * (1630 / 408); return groundHeight(x, z) - sink(x, z); };
+  const settle = (x, z, y) => {
+    const k = smoothstep(0, 5, Math.min(x - FX0, FX1 - x, z - FZ0, FZ1 - z));
+    if (k >= 1) return y;
+    const u = (x + 330) / 4, v = (z + 1460) / (1630 / 408), i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, b = cy(i, j + 1), d = cy(i + 1, j);
+    const c = fu + fv <= 1 ? cy(i, j) * (1 - fu - fv) + d * fu + b * fv : cy(i + 1, j + 1) * (fu + fv - 1) + b * (1 - fu) + d * (1 - fv);
+    return lerp(c, y, k);
+  };
+  const fine = new THREE.Mesh(buildGrid(FX0, FX1, FZ0, FZ1, 288, 352, null, settle), mat);
   const site = new THREE.Mesh(buildGrid(SX0, SX1, SZ0, SZ1, 208, 208), mat);
   coarse.matrixAutoUpdate = fine.matrixAutoUpdate = site.matrixAutoUpdate = false;
   group.add(coarse, fine, site);
@@ -521,7 +562,7 @@ export function createTerrain(scene) {
 
   return {
     group, mat, rings,
-    setTier(t) { if ((t.sandPatch || 0) !== ringN) makeRings(t.sandPatch || 0); },
+    setTier(t) { MESO_GEO.value = t.sandPatch ? 0 : 1; if ((t.sandPatch || 0) !== ringN) makeRings(t.sandPatch || 0); },
     // Center the patch on a point; size (her body length) sets the grid density.
     updatePatch(on, focus, size) {
       if (!on || !rings.length) {

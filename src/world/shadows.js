@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { groundHeight } from './terrain.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+const _t = new THREE.Quaternion();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 
@@ -24,7 +25,19 @@ export class BlobShadows {
     this.n = 0;
     scene.add(this.mesh);
   }
-  begin() { this.n = 0; }
+  // (Low has no shadow map. A low light still throws a long soft shadow there: one more of these, drawn out away from the light.)
+  // dir: toward the light, k: how dark, 0 for none
+  begin(dir = null, k = 0) { this.n = 0; this.k = dir && dir.y > 0.02 ? k : 0; if (this.k) { this.yaw = Math.atan2(-dir.x, -dir.z); this.long = Math.min(2.4, Math.hypot(dir.x, dir.z) / dir.y * 0.42); } }
+  cast(x, y, z, size, a) {
+    if (!this.k || this.n >= this.max) return;
+    const L = size * this.long, w = size * 0.95, off = L * 0.5 - size * 0.1, s = Math.sin(this.yaw), c = Math.cos(this.yaw), px = x + s * off, pz = z + c * off;
+    // (it lies along the ground, up hill and down)
+    const g0 = groundHeight(px - s * L * 0.5, pz - c * L * 0.5), g1 = groundHeight(px + s * L * 0.5, pz + c * L * 0.5), h = Math.max(0, y - groundHeight(x, z)), fade = Math.max(0, 1 - h / (size * 2.5));
+    if (fade <= 0.01) return;
+    _q.setFromAxisAngle(_p.set(0, 1, 0), this.yaw).multiply(_t.setFromAxisAngle(_p.set(1, 0, 0), -Math.PI / 2 - Math.atan2(g1 - g0, L)));
+    _m.compose(_p.set(px, (g0 + g1) * 0.5 + 0.02, pz), _q, _s.set(w, L + size, 1));
+    this.mesh.setMatrixAt(this.n, _m); this.alpha[this.n] = a * this.k * fade; this.n++;
+  }
   add(x, y, z, sx, sz, yaw, a) {
     if (this.n >= this.max) return;
     const gy = groundHeight(x, z);

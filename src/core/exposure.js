@@ -45,7 +45,7 @@ const ADAPT = /* glsl */ `
 `;
 
 const APPLY = /* glsl */ `
-  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp; uniform vec3 uWB; uniform float uMagenta; uniform float uGold; uniform float uSoft; uniform float uDawn; uniform float uFlash;
+  uniform sampler2D tInput; uniform sampler2D tAdapted; uniform float uKey; uniform float uStrength; uniform float uMinE; uniform float uMaxE; uniform float uComp; uniform vec3 uWB; uniform float uMagenta; uniform float uGold; uniform float uBelt; uniform float uSoft; uniform float uDawn; uniform float uFlash;
   in vec2 vUv;
   layout(location = 0) out vec4 o;
   void main(){
@@ -67,6 +67,8 @@ const APPLY = /* glsl */ `
       // (what is rose of its own, a pink shell for one, says so in its alpha and keeps its color: world/shells.js) [shells]
       float d = max(0.0, mix(min(rgb.r, rgb.b), 0.5 * (rgb.r + rgb.b), 0.35) - rgb.g) * uMagenta * smoothstep(0.3, 1.0, c.a);
       float warm = smoothstep(-0.12, 0.12, rb);
+      // (before the sun is up the sky over the Gulf is rose above blue, and has nothing gold in it: leaned toward gold it went the color of cardboard)
+      d *= 1.0 - 0.66 * uDawn * smoothstep(-0.5, 0.1, rb) * (1.0 - smoothstep(0.7, 2.4, dot(rgb, vec3(0.2126, 0.7152, 0.0722))));
       rgb.g += d * mix(0.8, 0.6, warm);
       rgb.b -= d * 0.9 * warm;
       rgb.r -= d * 0.7 * (1.0 - warm);
@@ -84,6 +86,8 @@ const APPLY = /* glsl */ `
       rgb = mix(rgb, lum * vec3(1.22, 0.9, 0.46), disc * 0.75);
       rgb = max(rgb, 0.0);
     }
+    // (opposite the coming sun the shadow of the earth stands on the Gulf: slate blue under the rose, never a stripe of paint)
+    if (uBelt > 0.0) { float bl = dot(rgb, vec3(0.2126, 0.7152, 0.0722)); rgb = mix(rgb, mix(vec3(bl), rgb, 0.5) * vec3(1.04, 0.98, 1.02), uBelt * smoothstep(-0.05, -0.55, (rgb.r - rgb.b) / max(rgb.r + rgb.b, 1e-5))); }
     // a graduated filter for a low sun: the land needs the lens wide open, and the sky behind the dunes is a hundred times brighter.
     // What is brighter than the land is brought down by its own brightness, never by its color, so it glows and does not burn out.
     // (the disc itself stays far above everything)
@@ -121,7 +125,7 @@ export class ExposurePass extends Pass {
     this.adaptMat = mk(ADAPT, { tLum: { value: this.lum.texture }, tPrev: { value: null }, uDt: { value: 0 }, uLod: { value: 6 }, uReset: { value: 1 } });
     this.applyMat = mk(APPLY, {
       tInput: { value: null }, tAdapted: { value: null },
-      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uMagenta: { value: 0 }, uGold: { value: 0 }, uSoft: { value: 0 }, uDawn: { value: 0 }, uFlash: { value: 0 },
+      uKey: { value: 0.3 }, uStrength: { value: 0.6 }, uMinE: { value: 0.55 }, uMaxE: { value: 1.6 }, uComp: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uMagenta: { value: 0 }, uGold: { value: 0 }, uSoft: { value: 0 }, uDawn: { value: 0 }, uBelt: { value: 0 }, uFlash: { value: 0 },
     });
     this.uniforms = this.applyMat.uniforms;
   }

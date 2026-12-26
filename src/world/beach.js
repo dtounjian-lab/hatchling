@@ -188,20 +188,20 @@ export function createBeach(scene) {
   const lureSpots = [[-18, 126], [22, 131], [58, 128]];
   const lures = lureSpots.map(([x, z]) => {
     const y = groundHeight(x, z) + 3.4;
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.2) }));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 1.15, 0.2) }));
     bulb.position.set(x, y, z - 6.3);
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uA: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 3.0) * uA; gl_FragColor = vec4(vec3(1.0, 0.7, 0.35) * a, a); }',
+      fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 3.0) * uA; gl_FragColor = vec4(vec3(1.0, 0.5, 0.14) * a * 1.15, a); }',
     }));
     halo.position.copy(bulb.position);
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uA: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.2) * 0.22 * uA; gl_FragColor = vec4(vec3(1.0, 0.72, 0.4) * a, a); }',
+      fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.2) * 0.22 * uA; gl_FragColor = vec4(vec3(1.0, 0.55, 0.2) * a * 1.5, a); }',
     }));
     pool.rotation.x = -Math.PI / 2;
     pool.material.userData.decal = true;
@@ -320,13 +320,13 @@ export function createBeach(scene) {
           // (a mirror by day; by night the room behind it is dark, so the pane is too, unless a lamp is on)
           fragRoughness: 'roughnessFactor = 0.07;',
           fragAO: 'reflectedLight.indirectSpecular *= 0.15 + 0.85 * uDay; reflectedLight.directSpecular *= 0.3 + 0.7 * uDay;',
-          fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.4, 0.08) * step(0.8, vPane) * 1.5 * (1.0 - smoothstep(0.02, 0.3, uDay));',
+          fragEmissive: 'totalEmissiveRadiance += vec3(1.0, 0.36, 0.06) * step(0.8 - 0.16 * step(0.05, uMoonK), vPane) * (1.5 + 0.9 * uMoonK) * (1.0 - smoothstep(0.02, 0.3, uDay));',
         });
       } else patchMaterial(m, {
         key: 'bd_house', caustics: 0, fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.55);',
         // (with the sun or the moon low behind them, the walls that face the beach are in their own shade: a pale
         // house lit from the front against a sunrise reads as a cut-out)
-        fragAO: '{ float lowK = 1.0 - smoothstep(0.05, 0.38, uSunDir.y); float away = smoothstep(0.15, -0.35, dot(normalize(vWNrm), uSunDir)); reflectedLight.indirectDiffuse *= 1.0 - 0.55 * lowK * away; reflectedLight.indirectSpecular *= 1.0 - 0.7 * lowK * away; }',
+        fragAO: '{ float lowK = 1.0 - smoothstep(0.05, 0.38, uSunDir.y); float away = smoothstep(0.15, -0.35, dot(normalize(vWNrm), uSunDir)); reflectedLight.indirectDiffuse *= 1.0 - 0.55 * lowK * away; reflectedLight.indirectSpecular *= 1.0 - 0.7 * lowK * away; reflectedLight.directDiffuse *= 1.0 - 0.5 * uMoonK; }',
       });
       if (!/glass/.test(m.name)) m.metalness = Math.min(m.metalness, 0.15), m.metalnessMap = null;
       m.needsUpdate = true;

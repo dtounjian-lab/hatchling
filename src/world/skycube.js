@@ -90,8 +90,10 @@ export class SkyCube {
     // the dome's sharp features follow the same sun and moon every frame
     du.uSunCol.value.copy(atmos.sunTrans);
     du.uSunVis.value = smoothstep(-0.025, 0.01, sun.y);
-    du.uMoonVis.value = atmos.moonVis;
-    du.uStars.value = smoothstep(0.03, -0.14, sun.y);
+    // (under the real sky the moon and the stars are drawn by themselves, see skyfx.js)
+    const own = this.fx && this.fx.ready && atmos.real ? 0 : 1;
+    du.uMoonVis.value = atmos.moonVis * own;
+    du.uStars.value = smoothstep(0.03, -0.14, sun.y) * own;
     const md = atmos.moonDir;
     cu.uMoonDir.value.copy(md); du.uMoonDir.value.copy(md);
     // the real sky: its own baker fills the cube, a face at a time

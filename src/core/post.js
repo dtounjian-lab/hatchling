@@ -13,7 +13,7 @@ import { ExposurePass } from './exposure.js';
 import { AOPass } from './ao.js';
 
 const GRADE_FRAG = /* glsl */ `
-uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT; uniform float uGrain;
+uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT; uniform float uGrain; uniform float uMoon;
 void mainUv(inout vec2 uv) {
   uv += vec2(sin(uv.y * 16.0 + uT * 1.3), cos(uv.x * 12.0 + uT * 1.1)) * 0.0011 * uWobble;
 }
@@ -23,6 +23,12 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, uSat);
   c = (c - 0.2) * uCon + 0.2;
+  // moonlight as the eye remembers it: the shade goes deep blue, what the moon touches stays silver, and lamplight keeps its warmth
+  if (uMoon > 0.0) {
+    float cool = uMoon * (1.0 - smoothstep(0.12, 0.42, (c.r - c.b) / max(c.r + c.b, 1e-4)));
+    c = mix(c, c * mix(vec3(0.42, 0.7, 1.3), vec3(0.93, 0.99, 1.06), smoothstep(0.015, 0.42, l)), cool);
+    c += uMoon * vec3(0.0008, 0.0032, 0.0115) * smoothstep(0.07, 0.0, l); // (no night sky is black)
+  }
   float n = fract(sin(dot(uv * 1000.0 + uT, vec2(12.9898, 78.233))) * 43758.5453);
   // (a camera pushed to see by moonlight shows its grain, most in the shadows)
   c += (n - 0.5) * 0.006 * (1.0 + uGrain * (1.0 - 0.6 * smoothstep(0.1, 0.6, l)));
@@ -64,7 +70,7 @@ class GradeEffect extends Effect {
       uniforms: new Map([
         ['uSat', new THREE.Uniform(1)], ['uCon', new THREE.Uniform(1)],
         ['uGain', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['uLift', new THREE.Uniform(new THREE.Vector3())],
-        ['uWobble', new THREE.Uniform(0)], ['uT', new THREE.Uniform(0)], ['uGrain', new THREE.Uniform(0)],
+        ['uWobble', new THREE.Uniform(0)], ['uT', new THREE.Uniform(0)], ['uGrain', new THREE.Uniform(0)], ['uMoon', new THREE.Uniform(0)],
       ]),
     });
   }
@@ -129,6 +135,7 @@ export function createPost(renderer, scene, camera, skyfx) {
       exposure.uniforms.uFlash.value = g.flash || 0; // (lightning: its own soft swell, see florida.js. Never eased, or nothing is left of it)
       const sf = exposure.uniforms.uSoft; sf.value += ((wb ? (g.soft ?? 0) : 0) - sf.value) * Math.min(1, dt * 2);
       const dw = exposure.uniforms.uDawn; dw.value += ((wb ? (g.dawn ?? 0) : 0) - dw.value) * Math.min(1, dt * 2);
+      const be = exposure.uniforms.uBelt; be.value += ((wb ? (g.belt ?? 0) : 0) - be.value) * Math.min(1, dt * 2);
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
       G.get('uSat').value += (g.sat - G.get('uSat').value) * Math.min(1, dt * 2);
@@ -138,6 +145,7 @@ export function createPost(renderer, scene, camera, skyfx) {
       // (rises at once when the lens comes up through the surface, settles at its own pace)
       G.get('uWobble').value = g.wobble > G.get('uWobble').value && g.wobble > 1 ? g.wobble : G.get('uWobble').value + (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);
       G.get('uGrain').value += ((g.grain || 0) - G.get('uGrain').value) * Math.min(1, dt * 2);
+      G.get('uMoon').value += ((g.moon || 0) - G.get('uMoon').value) * Math.min(1, dt * 2);
       G.get('uT').value = time;
       // a little less bloom underwater, where the shafts already glow
       // (with the sun on the horizon or the moon up, less bloom: they should read as discs, not as lamps in fog)

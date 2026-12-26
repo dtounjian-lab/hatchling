@@ -7,6 +7,8 @@ import { GpuTimer } from './gputimer.js';
 import { MOMENT } from '../world/ephemeris.js';
 import { stageSpot } from '../creatures/sealife.js'; // [sealife]
 
+export const ground = groundHeight; // (for tools/looks.mjs)
+
 export const SPOTS = {
   // the judged views: hatchling height on the real beach under the real sky
   dawnWest: { ch: 1, time: 'runEnd', sky: 'cirrus', pos: [1.5, null, 20], yaw: Math.PI, pitch: 0.12, mode: 'land', growth: 0 },
