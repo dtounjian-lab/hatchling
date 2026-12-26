@@ -348,7 +348,7 @@ export class RiverRace {
       for (let i = 0; i < n; i++) { x += g.p[i * 3]; y += g.p[i * 3 + 1]; z += g.p[i * 3 + 2]; a.x[i] = x / 20; a.y[i] = y / 20; a.z[i] = z / 20; }
     } else this.track = null;
     this.toBeat = this.track ? g.t : lerp(T.medals[0] + 4, T.medals[2], T.pace); // (seconds)
-    this.ghost.show(0);
+    this.ghost.show(0); this.ghost.glass(null);
     this.ghostYaw = this.river.main.heading(0); this.ghostRoll = 0; this.ghostPitch = 0;
   }
   // where it was t seconds after "go"
@@ -456,7 +456,7 @@ export class RiverRace {
     if (live && q.outT > T.outSay * 0.6) play.pin(1, this.river.main.at(q.st.near + 14, 0, 0, _v), 'River', '#8ff0dc'); else play.pin(1, null);
     // the short way, while it can still be taken
     const sf = q.st.s, F = this.river.forkS;
-    play.pin(2, live && sf > F - 48 && sf < F + 3 && q.st.way === 0 ? this.mouth : null, 'Short way', '#ffd98a');
+    play.pin(2, live && sf > F - 48 && sf < F + 3 && q.st.way === 0 ? this.mouth : null, 'Short way', '#fff4d8');
     // the other one
     if (foe && live && Math.abs(g) > 5 && !(q.outT > T.outSay * 0.6)) play.pin(0, _v.copy(foe.pos).setY(foe.pos.y + 0.6), this.pair ? play.name(1 - this.slot) : this.track ? 'Your best' : 'Pale turtle', this.pair ? play.tint(1 - this.slot) : '#cfeeff'); else play.pin(0, null);
   }
@@ -535,7 +535,7 @@ export class RiverRace {
     if (!other) { this.near = 0; ghost.show(0); return; }
     const sz = other.size, in_ = this.inTheWay(foe.pos, sz, play.phase === 'run');
     this.near = damp(this.near, in_ ? 1 : 0, in_ ? 14 : 7, dt);
-    if (this.near > 0.02) ghost.put(dt, foe.pos, other.yaw, other.pitch, other.roll, sz);
+    if (this.near > 0.02) ghost.glass(play.tint(1 - play.me)), ghost.put(dt, foe.pos, other.yaw, other.pitch, other.roll, sz);
     ghost.show(this.near > 0.02 ? Math.min(1, this.near * 1.8) * 0.5 : 0);
     if (this.near > 0.55) other.model.group.visible = false; // (made visible afresh every frame by whoever draws her)
   }
