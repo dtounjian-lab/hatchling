@@ -747,15 +747,18 @@ export function createWater(scene) {
         uniforms.uGlintCol1.value.setRGB(0.72, 0.8, 1.0).multiplyScalar(0.95 * moonVis);
       }
       // how much light falls on the sea right now, relative to a clear noon
+      // (before sunrise and after sunset it all comes from the sky, from every side, and half of it does get in: counted like a sun on
+      // the horizon the deep water under her was a black hole in the rose of the morning)
+      const twi = fx ? smoothstep(0.08, -0.03, U.uSkySun.value.y) * smoothstep(-0.2, -0.07, U.uSkySun.value.y) : 0;
       const lightK = fx ? Math.min(1.4, (fx.skyIrr + (0.2126 * fx.keyIrr.r + 0.7152 * fx.keyIrr.g + 0.0722 * fx.keyIrr.b) * Math.max(fx.keyW.y, 0)) / 5.2) : -1;
       // color of optically deep water seen from above, per zone
       ZONE.forEach((Z, i) => {
         if (lightK >= 0) {
           // the sea's own color is the light it scatters back: it takes the color of that light, and with the
           // sun low little of it gets in at all (the surface is then mostly a mirror of the sky)
-          const I = fx.illum, im = Math.max(I.r, I.g, I.b, 1e-12), low = 0.1 + 0.9 * smoothstep(0.02, 0.45, fx.keyW.y);
-          tmp.copy(Z.day).multiplyScalar(0.17 * lightK * low);
-          tmp.r *= I.r / im; tmp.g *= I.g / im; tmp.b *= I.b / im;
+          const I = fx.illum, im = Math.max(I.r, I.g, I.b, 1e-12), low = 0.1 + 0.9 * smoothstep(0.02, 0.45, fx.keyW.y), own = 0.7 * twi;
+          tmp.copy(Z.day).multiplyScalar(0.17 * Math.max(lightK * low, 3.4 * twi * smoothstep(0, 0.16, lightK)));
+          tmp.r *= lerp(I.r / im, 0.75, own); tmp.g *= lerp(I.g / im, 0.8, own); tmp.b *= lerp(I.b / im, 1, own);
           tmp.lerp(new THREE.Color(0.06, 0.05, 0.08).multiplyScalar(lightK), warm * 0.25);
         }
         else { tmp.copy(Z.night).lerp(Z.day, day).multiplyScalar(lerp(0.2, 0.16, day)); tmp.lerp(new THREE.Color(0.06, 0.05, 0.08), warm * 0.25); }
