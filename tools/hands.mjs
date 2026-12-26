@@ -4,7 +4,7 @@
 //   node tools/turn.mjs --max 45 node tools/hands.mjs serve <base url> <port> <out dir> [two]     (stays open; `quit` ends it)
 //   node tools/hands.mjs do <port> "down W; look 300 0 1; up W; tap E; wait 2"
 //   node tools/hands.mjs do <port> "a: hold W 3 | b: look -200 0 0.5; hold W 2"                  (two windows, at the same time)
-// hold K s, down K, up K, tap K, wait s, look dx dy [s] (mouse, pixels: right and down are +), click [x y], type text, clear, quit
+// hold K s, down K, up K, tap K, wait s, look dx dy [s] (mouse, pixels: right and down are +), click [x y], type text, clear, chapter n (0 to 7), quit
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,6 +29,7 @@ const CLOCK = () => {
   C.hold = (at) => { if (C.held) return; C.pat = RP() + (at - RD()); C.at = at; C.held = true; C.anim = document.getAnimations().filter((x) => x.playState === 'running'); C.anim.forEach((x) => x.pause()); };
   C.go = (off) => { if (!C.held) return; C.off = off; C.held = false; sessionStorage.setItem('__off', off); (C.anim || []).forEach((x) => { try { x.play(); } catch (e) { /* gone */ } }); const f = C.frames, l = C.late; C.frames = []; C.late = []; l.forEach((x) => x()); f.forEach((x) => window.requestAnimationFrame(x)); };
 };
+const quality = (process.env.QUALITY || 'medium').split(','); // (QUALITY=low, or low,high: window a on Low, window b on High)
 const wins = [], room = 'hands' + Math.random().toString(36).slice(2, 7);
 const close = () => { for (const w of wins) { try { w.b.process().kill(); } catch (e) { /* closed */ } } };
 process.on('exit', close);
@@ -38,7 +39,8 @@ for (const id of two ? ['a', 'b'] : ['a']) {
   p.on('pageerror', (e) => w.errs.push(String(e).slice(0, 200)));
   await p.evaluateOnNewDocument(CLOCK);
   if (two) await p.evaluateOnNewDocument(() => { setInterval(() => { if (window.game && game.net && !game.net.oneClock) { game.net.oneClock = 1; game.net.now = () => Date.now(); } }, 5); }); // (also after a reload)
-  await p.goto(`${base}/?mute&q=medium${two ? `&room=${room}&pid=${id}` : ''}`, { waitUntil: 'load' });
+  w.url = `${base}/?mute&q=${quality[id === 'a' ? 0 : quality.length - 1]}${two ? `&room=${room}&pid=${id}` : ''}`;
+  await p.goto(w.url, { waitUntil: 'load' });
   await p.waitForFunction(() => window.game && game.state === 'title', { timeout: 120000 });
 }
 if (two) { for (const w of wins) await w.p.waitForFunction(() => game.net.peers.size === 1, { timeout: 60000 }); }
@@ -58,6 +60,7 @@ async function act(w, line) {
     if (c === 'hold') { await p.keyboard.down(key(a[0])); await wait(+a[1] * 1000); await p.keyboard.up(key(a[0])); } else if (c === 'down') await p.keyboard.down(key(a[0]));
     else if (c === 'up') await p.keyboard.up(key(a[0])); else if (c === 'tap') { await p.keyboard.press(key(a[0]), { delay: 50 }); if (key(a[0]) === 'Escape') await p.evaluate(() => { if (document.pointerLockElement) document.exitPointerLock(); }); /* (a real browser does this by itself) */ } else if (c === 'wait') await wait(+a[0] * 1000);
     else if (c === 'look') { const s = +(a[2] || 0.3), k = Math.max(1, Math.round(s * 30)); for (let i = 0; i < k; i++) { w.x += +a[0] / k; w.y += +a[1] / k; await p.mouse.move(w.x, w.y); await wait((s * 1000) / k); } } else if (c === 'click') { if (a.length) { w.x = +a[0]; w.y = +a[1]; } await p.mouse.move(w.x, w.y); await p.mouse.down(); await wait(50); await p.mouse.up(); } else if (c === 'type') await p.keyboard.type(part.slice(5));
+    else if (c === 'chapter') { await p.goto(`${w.url}&ch=${+a[0]}`, { waitUntil: 'load' }); await p.waitForFunction(() => window.game && game.state === 'play' && game.chapter && !game.frozen, { timeout: 120000 }); }
     else if (c === 'clear') { await p.keyboard.down('Meta'); await p.keyboard.press('KeyA'); await p.keyboard.up('Meta'); await p.keyboard.press('Backspace'); } else throw new Error(`what is "${part}"?`);
   }
 }

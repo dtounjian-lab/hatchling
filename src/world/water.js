@@ -240,6 +240,7 @@ const FRAG = /* glsl */ `
     // than she is found her reflection in some pixels and missed it in the next, a grainy smudge)
     float stp = 0.035 + dist * 0.014;
     p += d * stp * hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0);
+    vec3 hid = vec3(0.0); // (where the ray first went behind something near, and how sure it still was)
     for (int i = 0; i < 26; i++) {
       p += d * stp; stp *= 1.13;
       vec4 c = uProj * vec4(p, 1.0);
@@ -261,6 +262,13 @@ const FRAG = /* glsl */ `
         float fade = e.x * e.y * (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z);
         return vec4(texture(uOpaque, uv).rgb, fade);
       }
+      if (diff > 0.0 && hid.z == 0.0) hid = vec3(uv, (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z));
+    }
+    // what is mirrored there cannot be seen, because she is in front of it: it is the same sand as to her left and right.
+    // (plain water color instead was a square patch standing over her)
+    if (hid.z > 0.0) {
+      vec2 l = vec2(max(hid.x - 0.24, 0.01), hid.y), r = vec2(min(hid.x + 0.24, 0.99), hid.y);
+      return vec4(mix(texture(uOpaque, l).rgb, texture(uOpaque, r).rgb, smoothstep(0.35, 0.65, hid.x)), hid.z);
     }
     return vec4(0.0);
   }
@@ -336,7 +344,7 @@ const FRAG = /* glsl */ `
     float depthHere = vW.y - groundAt(q);
 
     // ---- foam: breaking surf, swash, the shoreline, and whitecaps where the sea folds
-    float foam = 0.0, glowFoam = 0.0, faceK = 0.0, boil = 0.5, whiteK = 0.0, lipK = 1.0;
+    float foam = 0.0, glowFoam = 0.0, faceK = 0.0, boil = 0.5, whiteK = 0.0, lipK = 1.0, froth = 1.0;
     // two scales of bubble cells drifting past each other; G is the distance to a cell wall
     // (a slow, large copy of the same cells bends the lookups, so the lace never reads as a grid)
     vec2 fw = texture(uFoam, q * 0.027 + vec2(0.0, -uTime * 0.008)).rg - vec2(0.35, 0.2);
@@ -391,6 +399,10 @@ const FRAG = /* glsl */ `
         // (dark and torn at its foot, whole and bright along the lip that pours: one even tone from top to bottom was a wall)
         lipK = smoothstep(-0.25, 0.85, vSurf / max(A, 0.05) + (boil - 0.5) * 0.7);
         white *= mix(0.42 + 0.5 * boil, 1.0, lipK);
+        // (close to it, it is not fog: clots of froth with darker water showing between them, drawn out down the face)
+        float clot = texture(uFoam, q * vec2(0.42, 0.2) + fw * 0.5 + vec2(uTime * 0.01, -uTime * 0.12)).r * 0.55 + texture(uFoam, q * vec2(1.3, 0.62) + fw.yx * 0.6 + vec2(0.0, -uTime * 0.2)).r * 0.45;
+        froth = mix(1.0, smoothstep(0.78, 0.3, clot), (1.0 - 0.75 * lipK) * smoothstep(26.0, 9.0, dist));
+        white *= mix(0.55, 1.0, froth);
         whiteK = white;
       }
       float amt = max(max(trail * 0.72, residual), max(shoreLine * (1.0 - vSheet), max(sheet, drag * 0.42) * inSwash));
@@ -558,7 +570,7 @@ const FRAG = /* glsl */ `
         foamCol = shown / uWB * (0.82 + 0.18 * smoothstep(0.02, 0.38, L.y));
         // thick rafts are brighter than the thin lace between them
         // (white water has no lace in it: it is lit by its own boil. The pattern showed there as the lines of a fingerprint)
-        foamShade *= mix(mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw)), (0.42 + 0.85 * boil) * mix(0.62, 1.08, lipK), whiteK);
+        foamShade *= mix(mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw)), (0.42 + 0.85 * boil) * mix(0.62, 1.08, lipK) * mix(0.72, 1.12, froth), whiteK);
       }
       // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
       col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));

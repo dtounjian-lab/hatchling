@@ -85,6 +85,8 @@ export class RemotePlayer extends Player {
       this.pos.set(x + F[0], y + F[1], z + F[2]);
       this.yaw = lerpA(a[5], b[5], k); this.pitch = lerpA(a[6], b[6], k); this.roll = lerpA(a[7], b[7], k);
       this.mode = MODES[b[8]] || 'locked';
+      // (on the beach she stands on the sand as this window draws it: a rut is deep on High and only painted on Low)
+      if (this.mode === 'land') { const d = this.rideY() + this.size * 0.062 - this.pos.y, near = Math.min(1, Math.max(0, (0.32 - Math.abs(d)) / 0.12)); this.pos.y += d * near; }
       this.growth = lerp(a[9], b[9], k);
       // the stroke phase wraps: follow it forward
       let dp = b[10] - a[10]; if (dp < -0.5) dp += 1; if (dp > 0.5) dp -= 1;

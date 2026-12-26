@@ -2,7 +2,7 @@
 // breaching, breath, health and continuous growth.
 import * as THREE from 'three';
 import { TurtleModel } from './turtleModel.js';
-import { groundHeight, beachY } from '../world/terrain.js';
+import { groundHeight, beachY, rutDepth } from '../world/terrain.js';
 import { resolve as resolveColliders } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, wrapAngle, TAU, rand, smoothstep } from '../core/util.js';
@@ -155,6 +155,14 @@ export class Player {
     this.syncModel(dt);
   }
 
+  // the height of the sand under all of her (and in `rise`, how much higher it is at her head than at her tail)
+  rideY() {
+    const { x, z } = this.pos, e = this.size * 0.5, w = this.size * 0.32, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    const ha = beachY(x + s * e, z + c * e), hb = beachY(x - s * e, z - c * e);
+    this.rise = ha - hb;
+    return (beachY(x, z) + ha + hb + beachY(x + c * w, z - s * w) + beachY(x - c * w, z + s * w)) / 5;
+  }
+
   updateLand(dt, I) {
     const f = (I.forward ? 1 : 0) - (I.back ? 1 : 0);
     // (the arrow keys turn the view on the spot, A and D step sideways)
@@ -203,16 +211,12 @@ export class Player {
     // she rides the real sand surface: hummocks, footprints and ruts tip and slow her
     // (her plastron rides on the sand: no daylight under the shell. She rests on all the sand under her, not on one grain of
     // it: taken from a single point, the edge of a footprint lifted her by a sixth of her height in one frame)
-    const e = this.size * 0.5, w = this.size * 0.32;
-    const ha = beachY(this.pos.x + Math.sin(this.yaw) * e, this.pos.z + Math.cos(this.yaw) * e);
-    const hb = beachY(this.pos.x - Math.sin(this.yaw) * e, this.pos.z - Math.cos(this.yaw) * e);
-    const hs = beachY(this.pos.x + Math.cos(this.yaw) * w, this.pos.z - Math.sin(this.yaw) * w) + beachY(this.pos.x - Math.cos(this.yaw) * w, this.pos.z + Math.sin(this.yaw) * w);
-    const g = (beachY(this.pos.x, this.pos.z) + ha + hb + hs) / 5 + this.aloft; // (aloft: something has her by the shell and is trying to lift)
+    const g = this.rideY() + this.aloft, e = this.size * 0.5, ex = Math.sin(this.yaw) * e, ez = Math.cos(this.yaw) * e; // (aloft: something has her by the shell and is trying to lift)
     this.groundV = damp(this.groundV || 0, clamp((g + this.size * 0.062 - this.pos.y) * 14, -4, 4), 22, dt);
     this.pos.y += this.groundV * dt;
-    const slopeA = Math.atan2(ha - hb, 2 * e);
+    const slopeA = Math.atan2(this.rise, 2 * e), slopeB = Math.atan2(this.rise + rutDepth(this.pos.x + ex, this.pos.z + ez) - rutDepth(this.pos.x - ex, this.pos.z - ez), 2 * e);
     this.pitch = damp(this.pitch, clamp(slopeA, -0.6, 0.6), 10, dt);
-    this.climb = clamp(slopeA, -0.5, 0.7); // uphill is slow going, downhill a little quicker
+    this.climb = clamp(slopeB, -0.5, 0.7); // uphill is slow going, downhill a little quicker
     this.vel.set(Math.sin(this.yaw) * sp, 0, Math.cos(this.yaw) * sp);
     // (strides a second: a hatchling takes three or four, a grown turtle one every two seconds or so)
     const freq = this.digging ? 1.4 : this.landSpeed / (this.size * lerp(1.0, 1.15, grownK));

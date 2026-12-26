@@ -195,8 +195,11 @@ function buildGrid(x0, x1, z0, z1, nx, nz, sink, shape) {
 let pitFn = null;
 export function setPitSource(fn) { pitFn = fn; }
 export function beachY(x, z) {
-  return groundHeight(x, z) + (z > 1.5 ? (MESO_GEO.value ? mesoMesh(x, z) : sandMeso(x, z)) + (pitFn ? pitFn(x, z) : 0) : 0);
+  return groundHeight(x, z) + (z > 1.5 ? (MESO_GEO.value ? mesoMesh(x, z) : sandMeso(x, z) + (pitFn ? pitFn(x, z) : 0)) : 0);
 }
+// (... and there ruts and footprints are only painted on. Standing in them she was sunk to the edge of her shell, her flippers under the sand.
+// How deep they would be here, for what is hard going and what is not: that is the same for everybody)
+export function rutDepth(x, z) { return MESO_GEO.value && z > 1.5 && pitFn ? pitFn(x, z) : 0; }
 // (on Low the plain mesh carries the relief, at its own half meter: what stands on it asks for the height of its triangles)
 const MESO_GEO = { value: 0 };
 function mesoMesh(x, z) {
