@@ -199,7 +199,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
-  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSunEnter;
+  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uSunEnter;
   #include <fog_pars_fragment>
   ${GLSL_WAVES}
   ${GLSL_SWASH}
@@ -403,6 +403,8 @@ const FRAG = /* glsl */ `
     // fresh foam is solid white, older foam thins into lace and bubbles before it fades
     float caps = (smoothstep(0.3, 0.75, jf * (0.4 + 1.2 * lacy)) + smoothstep(0.6, 0.8, lacy) * smoothstep(0.05, 0.25, jf) * 0.4) * uWhitecaps;
     caps += smoothstep(0.16, 0.22, vCrest) * smoothstep(0.55, 0.7, vnoise(q * 0.8 + uTime * 0.3)) * 0.35 * uWhitecaps;
+    // (close by, a patch of it is torn into streaks: whole, with the lace in it, it was a doily on the water)
+    caps *= mix(1.0, 0.8 * smoothstep(0.4, 0.72, vnoise(q * vec2(0.9, 2.7) + 3.7) * 0.6 + vnoise(q * vec2(3.1, 7.3) + uTime * 0.05) * 0.4), smoothstep(16.0, 6.0, dist));
     foam = clamp(foam + caps, 0.0, 1.0);
     float foamSoft = foam;
     // ---- up close foam is a fine lace: strands of small bubbles round dark holes, thin threads where it is spent, closing over only
@@ -479,7 +481,7 @@ const FRAG = /* glsl */ `
       // most of that light glances off the surface and never reaches it: seen from above, the shallows at sunrise
       // are dim, not a swimming pool lit from below)
       if (rd < 0.99999) seen *= mix(0.4, 1.0, uSunEnter);
-      vec3 sw = worldAt(ruv, rd);
+      vec3 sw = worldAt(ruv, rd), sw0 = sw;
       float path = rd > 0.99999 ? 1e4 : distance(sw, vW);
       float down = max(vW.y - sw.y, 0.0);
       // (where the bent ray would have landed on something standing in the water, the straight view is used
@@ -497,8 +499,8 @@ const FRAG = /* glsl */ `
         seen *= 0.82;
       }
       // (by night the sea is a black mirror, and she was lost in it from above: where she swims just under it one sees in)
-      float herN = uBody.w > 0.0 ? uBody.w * (1.0 - smoothstep(0.05, 0.6, uDay)) * smoothstep(uBody.z * 2.0, uBody.z * 0.9, length(q - uBody.xy)) : 0.0;
-      seen *= 1.0 + 2.6 * herN;
+      float herN = uSee * (1.0 - smoothstep(0.3, 0.6, uDay)) * smoothstep(uBody.z * 2.4, uBody.z * 0.7, length(sw0.xz - uBody.xy));
+      seen *= 1.0 + 1.9 * herN;
       vec3 Tv = exp(-uSigma * path);
       // (where the bent ray had to be cut short, what it found is not what lies under that water: in deep water
       // let the sea's own color stand in for the bed, or the stand-in shows as green streaks down the frame)
@@ -580,7 +582,7 @@ const FRAG = /* glsl */ `
       vec3 mirror = uUnderColor * (0.5 + 0.5 * smoothstep(-0.7, 0.1, rd.y));
       #ifdef SSR
         vec4 hit = trace(vW, rd, dist);
-        mirror = mix(mirror, hit.rgb, hit.a * 0.9);
+        mirror = mix(mirror, hit.rgb, hit.a * 0.62); // (where the trace finds nothing, behind her, the patch has the plain color: closer to it, no block with an edge stands over her)
       #endif
       col = win * T + mirror * (1.0 - T);
       vec3 foamBelow = skyIrr * 0.5 + uUnderColor * 0.3;
@@ -663,7 +665,7 @@ export function createWater(scene) {
     uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
-    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 },
   });
   for (const k of ['uTime', 'uDay', 'uRain', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);
@@ -707,6 +709,7 @@ export function createWater(scene) {
       uniforms.uStripOn.value = strip.visible ? 1 : 0;
       const { ocean, opaque, camera, skyCube, day, warm, sunE, sunTrans, moonVis, moonDir } = ctx;
       if (ctx.body) uniforms.uBody.value.fromArray(ctx.body); else uniforms.uBody.value.w = 0;
+      uniforms.uSee.value = ctx.see || 0;
       if (moonDir) uniforms.uGlintDir1.value.copy(moonDir);
       if (ocean) {
         const tx = ocean.textures;
