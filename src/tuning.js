@@ -68,7 +68,7 @@ export const TUNE = {
   pair: {
     meal: 0.72, // what a meal of either one is worth to each of the two
     catchUp: 0.06, // and how fast the smaller one makes up whatever is still missing, in a second
-    mark: 26, // from this many meters on a small mark shows where the other one is
+    mark: 13, // from this many meters on a small mark shows where the other one is (at 26 they lost each other in the haze and swam past)
   },
   // Sharks: seen coming, and shaken off
   shark: {

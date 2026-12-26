@@ -103,6 +103,7 @@ export class RemotePlayer extends Player {
     if (this.away || this.stale > 1.6) { this.ctl = false; if (this.away) { this.grabbed = false; this.entangled = null; } }
     this.invuln = this.shy || !this.ctl ? 1 : 0;
     this.syncModel(dt);
+    if (this.game.inEgg) this.model.group.visible = false;
   }
 
   dispose() { this.game.scene.remove(this.model.group); }

@@ -215,7 +215,7 @@ export class Today {
     const cut = this.garden.cuttings, n = this.stampsEver, bits = [];
     if (this.partnerIn && who) bits.push(`${esc(who.name)} is out there now, by ${theirs || 'day'}`);
     else if (all) bits.push('All three stamped. The sea is still there');
-    else if (N.active && who) bits.push('Either of you may start, and both go');
+    else if (N.active && who) bits.push("Start today's sea and both of you go");
     if (n) bits.push(`${n} ${n === 1 ? 'stamp' : 'stamps'} so far`);
     if (cut) bits.push(`${cut} ${cut === 1 ? 'cutting' : 'cuttings'} to plant`);
     if (!bits.length) bits.push('Three small things to do at sea, in any order');

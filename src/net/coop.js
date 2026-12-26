@@ -110,7 +110,10 @@ export class Coop {
       // a late joiner (or a rejoin) goes to the chapter the room is in
       // (only if somebody is there: a chapter left over from another evening must not carry her off)
       const ch = N.shared.ch;
-      if (ch !== undefined && G.state === 'play') { if (m.peers.length) this.follow(ch); else if (G.chapterIndex < TODAY && ch !== G.chapterIndex && !(N.back && this.partner && ch > G.chapterIndex)) N.setShared({ ch: G.chapterIndex }); }
+      // (and only if she is out in a life, not on her title screen: pressing Begin says hello again, the room answered with the chapter of the
+      // life before, and a new life began in the middle of the old one)
+      const out = m.peers.some((q) => { try { return !!(q.last && JSON.parse(q.last)[16] & 1024); } catch (e) { return false; } });
+      if (ch !== undefined && G.state === 'play') { if (out) this.follow(ch); else if (G.chapterIndex < TODAY && ch !== G.chapterIndex && !(N.back && this.partner && ch > G.chapterIndex)) N.setShared({ ch: G.chapterIndex }); }
     };
     const st = N.on.status;
     N.on.status = (s) => { if (st) st(s); if (G.garden) G.garden.onStatus(); this.home.onStatus(); this.refreshPanel(); };
@@ -134,9 +137,20 @@ export class Coop {
   // ---------------------------------------------------------------- a line that drops
   // Is the other one there, right now? (Her turtle may still hang in her place while a line is down)
   get here() { const p = this.partner; return this.on && !!p && !p.away; }
+  // On the title screen: the other one has set out. (It said so only if the room's chapter happened to change just then: whoever began a second
+  // life left the other sitting there without a word)
+  titleWord() {
+    const far = this.game.begins.begun, b = document.getElementById('beginBtn'); if (far === (this.farSaid || '')) return;
+    this.farSaid = far; b.textContent = far ? `Join ${far}` : 'Begin her life'; this.refreshPanel(); if (far) this.game.audio.chirp();
+  }
   // One quiet line at the edge of the picture while a line is down, hers or this one: what is the matter, and that nobody has to do
   // anything. Not for a stumble of a second. Asked once a second (net.js), also on the title screen and while the game is paused.
   lineWord() {
+    if (this.game.state === 'title') this.titleWord();
+    { // (both lines were down at once, and one of them has moved on meanwhile: nobody told the other. She is brought along)
+      const G = this.game, N = this.net, ch = N.shared && N.shared.ch;
+      if (G.state === 'play' && !G.frozen && G.travelTo === null && G.chapterIndex < TODAY && this.here && this.partner.out && ch > G.chapterIndex && ch < TODAY) { if ((this.behind = (this.behind || 0) + 1) > 2) { this.behind = 0; this.follow(ch); } } else this.behind = 0;
+    }
     const G = this.game, N = this.net, p = this.partner, down = N.down, gone = p && p.away ? (performance.now() - p.away) / 1000 : 0;
     if (gone * 1000 > HOLD) {
       // (long enough: the sea is hers alone until the other one is back)
@@ -452,6 +466,8 @@ export class Coop {
     // ---- she is caught: go to her
     const caught = !!(who.grabbed || who.entangled);
     if (caught && !this.partnerCaught) { G.ui.toast(`${who.name} is caught. Get to her and tap Space`, 'bad'); G.audio.hurt && G.audio.chirp(); }
+    // (the one who helped hears of it too)
+    this.helpT = Math.max(0, (this.helpT || 0) - dt); if (!caught && this.partnerCaught && this.helpT > 0) { this.helpT = 0; G.ui.toast(`You set ${who.name} free`, 'good'); }
     this.partnerCaught = caught;
     // (nobody is left behind: the smaller one makes up what is missing)
     if (G.chapterIndex === 3 && who.growth > P.growth + 0.004) P.growth = Math.min(who.growth, P.growth + dt * TUNE.pair.catchUp);
@@ -461,7 +477,7 @@ export class Coop {
       if (close && this.askT <= 0) { G.ui.prompt(`Tap Space to free ${who.name}`); this.asked = true; }
       else if (!close && this.asked) { this.asked = false; G.ui.prompt(''); }
       if (close && I.action && this.askT <= 0) {
-        this.askT = 1.2;
+        this.askT = 1.2; this.helpT = 4;
         this.net.event('rescue', {});
         this.heart(who);
         G.ui.prompt('');
