@@ -127,7 +127,7 @@ function floor(scene) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: u, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform vec4 uS[3], uL; varying vec2 vP; void main(){ float k = 1.0; for (int i = 0; i < 3; i++) { float d = length(vP - uS[i].xy) / uS[i].z; k *= 1.0 - uS[i].w * pow(max(0.0, 1.0 - d), 1.4); }
-      float l = length((vP - uL.xy) / vec2(1.0, 1.25)) / uL.z, a = uL.w * (pow(max(0.0, 1.0 - l), 1.6) * 0.75 + 0.35 * smoothstep(0.55, 0.0, l)); gl_FragColor = vec4(vec3(0.62, 0.055, 0.025) * a, (1.0 - k) * (1.0 - 0.6 * a)); }` });
+      float l = length((vP - uL.xy) / vec2(1.0, 1.25)) / uL.z, a = uL.w * (pow(max(0.0, 1.0 - l), 1.6) * 0.75 + 0.35 * smoothstep(0.55, 0.0, l)); vec2 q = smoothstep(vec2(3.0), vec2(1.7), abs(vP)); a *= q.x * q.y; gl_FragColor = vec4(vec3(0.62, 0.055, 0.025) * a, (1.0 - k) * (1.0 - 0.6 * a)); }` });
   m.userData.decal = true; const o = new THREE.Mesh(g, m); o.renderOrder = 2; o.frustumCulled = false; o.userData.shadowDone = true; o.visible = false; scene.add(o); return { mesh: o, u, p: g.attributes.position };
 }
 // a soft red point that always looks at the lens: the lamp seen from across the beach

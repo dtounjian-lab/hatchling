@@ -132,7 +132,7 @@ export class Laying {
     const k = C.stage === 'lay' ? C.eggCount / C.count : 1, want = Math.min(this.rows.length, Math.floor(k * (this.rows.length + 0.6) + 0.35));
     while (this.told < want) { this.rows[this.told].classList.add('on'); if (this.told) G.audio.note(Math.min(9, this.told + 1), 0.1); this.told++; }
     if (this.shown !== C.eggCount) { this.shown = C.eggCount; this.sum.textContent = `${C.eggCount} ${C.eggCount === 1 ? 'egg' : 'eggs'}`; }
-    this.el.classList.toggle('on', C.eggCount > 0 && this.shot === 'hole' && G.state === 'play' && !(C.stage === 'cover' && C.prog > 0.6));
+    this.el.classList.toggle('on', C.eggCount > 0 && this.shot === 'hole' && G.state === 'play' && (C.stage === 'lay' || (C.stage === 'cover' && C.prog <= 0.6)));
     // (to the right of the hole, wherever the lens is)
     _v.copy(this.kit.pos).project(G.camera); const x = clamp(((_v.x + 1) / 2) * innerWidth + innerHeight * 0.27, 20, innerWidth - 268), y = clamp(((1 - _v.y) / 2) * innerHeight, 170, innerHeight - 190);
     this.el.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translateY(-50%)`;

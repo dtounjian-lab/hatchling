@@ -59,7 +59,7 @@ if (base) {
   const nest = (w, i, fast) => w.p.evaluate(async (i, fast) => {
     const G = game, C = G.chapter, P = G.player, s = C.sites[i]; P.placeAt(new P.pos.constructor(s.x, 0, s.z - 2.2), 0, 'land'); G.input.keys.add('Space');
     const over = () => ['closed', 'done', 'finale'].includes(C.stage); if (fast) { G.trying = true; for (let k = 0; k < 60 * 120 && !over(); k++) { G.update(1 / 60); G.input.endFrame(); if (k % 30 === 0) await null; } G.trying = false; } else { const t = performance.now(); while (!over() && performance.now() - t < 100000) await new Promise((r) => setTimeout(r, 100)); }
-    G.input.keys.delete('Space'); return { stage: C.stage, site: s.id, eggs: G.stats.eggs, hatched: G.stats.hatched, sum: G.stats.why.reduce((a, r) => a + r.n, 0) };
+    G.input.keys.delete('Space'); return { stage: C.stage, site: s.id, eggs: G.stats.eggs, hatched: G.stats.hatched, sum: G.stats.why.reduce((a, r) => a + r.n, 100) };
   }, i, fast);
   const LOG = () => { const G = game, C = G.chapter, L = (window.__run = { at: {}, gaps: {}, shots: [], links0: window.__links }); let last = 0, shot = ''; const f = (ts) => { const O = C.outro; if (G.state !== 'play') return; requestAnimationFrame(f); const d = ts - last; last = ts; if (!O.on) return; if (O.shot !== shot) { shot = O.shot; L.shots.push(shot); } (L.gaps[shot] ||= []).push(d); const r = O.run, k = r.k - (r.k % 30); if (r.k >= 60 && r.k % 30 < 3 && !L.at[r.k]) L.at[r.k] = [r.reached, r.lost, +r.kids.reduce((a, q) => a + q.x + q.z, 0).toFixed(3)]; void k; }; requestAnimationFrame(f); };
   const END = () => ({ state: game.state, plan: game.chapter.plan, wave: game.stats.wave, arrived: game.stats.arrived, eggs: game.stats.eggs, hatched: game.stats.hatched, tile: [...document.querySelectorAll('#results *')].filter((e) => !e.children.length && /^\d+ of \d+$/.test(e.textContent.trim())).map((e) => e.textContent.trim()), run: window.__run, links: window.__links - window.__run.links0 });
@@ -74,7 +74,7 @@ if (base) {
     ok(`${q}: it ends by itself, and her life is told`, e.state === 'results' && e.run.shots.at(-1) === 'sea', e.run.shots.join(' '));
     ok(`${q}: more than 80 in 100 have reached the sea, and the last page says so`, e.arrived / e.wave >= 0.85 && e.tile.includes(`${e.arrived} of ${e.wave}`), `${e.arrived} of ${e.wave}, ${JSON.stringify(e.tile)}`);
     const all = Object.values(e.run.gaps).flat().sort((a, b) => a - b), p = (l, k) => l[Math.min(l.length - 1, Math.floor(l.length * k))];
-    console.log(`     ${q}: ` + Object.entries(e.run.gaps).map(([k, l]) => { const g = l.slice(1).sort((a, b) => a - b); return `${k} ${p(g, 0.5).toFixed(1)}/${p(g, 0.99).toFixed(1)}/${g.at(-1).toFixed(0)}`; }).join('  ') + '   (ms a frame: half, 99 in 100, longest)');
+    console.log(`     ${q}: ` + Object.entries(e.run.gaps).filter(([, l]) => l.length > 9).map(([k, l]) => { const g = l.slice(1).sort((a, b) => a - b); return `${k} ${p(g, 0.5).toFixed(1)}/${p(g, 0.99).toFixed(1)}/${g.at(-1).toFixed(0)}`; }).join('  ') + '   (ms a frame: half, 99 in 100, longest)');
     ok(`${q}: 60 pictures a second, and nothing is built while it runs`, p(all, 0.5) < 17.2 && p(all, 0.99) < 25 && e.links === 0, `half ${p(all, 0.5).toFixed(1)}, 99 in 100 ${p(all, 0.99).toFixed(1)}, ${e.links} programs built`);
     ok(`${q}: no errors`, !w.errs.length, w.errs.slice(0, 3).join(' | ')); await w.b.close();
   } else {
