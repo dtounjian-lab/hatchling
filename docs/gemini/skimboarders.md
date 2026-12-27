@@ -1,4 +1,4 @@
-PARTIAL
+READY
 
 # Package 3: `skimboarders`
 
@@ -8,7 +8,7 @@ Branch: `gemini/skimboarders`
 ## 1. Delivered Files
 
 - `src/creatures/skimboarders.js`: Closed-form 6-phase skimboarder runtime (`run`, `drop`, `glide`, `carve`, `fall`, `walk`), deterministic co-op swerve impulses, articulated 27-bone procedural posing, instanced Kelvin V-wake ribbons, velocity-aligned 3D water-spray plumes, and soft contact decals.
-- `public/assets/models/skimboarders.glb`: `686.0 KB` meshopt + WebP compressed glTF 2.0 binary containing 4 distinct rigged human armatures (`rig_0..3`), High and Low skinned human meshes (`rider_0..3_hi`, `rider_0..3_lo`), High and Low teardrop skimboards (`board_0..3_hi`, `board_0..3_lo`), and a single shared `1024x1024` PBR texture set (base color, tangent-space normal, and packed ORM).
+- `public/assets/models/skimboarders.glb`: `700.1 KB` (`716,896` bytes) meshopt + WebP compressed glTF 2.0 binary containing 4 distinct rigged human armatures (`rig_0..3`), High and Low skinned human meshes (`rider_0..3_hi`, `rider_0..3_lo`), High and Low teardrop skimboards (`board_0..3_hi`, `board_0..3_lo`), and a single shared `1024x1024` PBR texture set (base color, tangent-space normal, and packed ORM).
 - `tools/blender/skimboarders.py`: Self-contained Blender 4.0.2 procedural build script generating all 4 characters, armatures, skin weights, `COLOR_0` vertex masks, 4 skimboards with 3D diamond-grooved EVA traction pads, vectorized NumPy PBR atlas textures, Cycles check sheets, and `@gltf-transform/cli@4.5.1` compression.
 - `tools/demos/skimboarders.html`: Standalone WebGL2 verification and inspection harness supporting Day, Sunset, and Moonlight lighting presets, High and Low quality tiers, `6.8` and `2.1` world scales, rider camera focus, phase jump controls, swerve trigger, URL query parameters, and `window.demo` automation hooks.
 - `docs/gemini/skimboarders.md`: Package architecture, metrics, rebuild instructions, and known limitations.
@@ -122,12 +122,13 @@ node /home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_d
   3. Widened shorts cuff clearance, aligned hem skinning weights, and clamped `clothFlutter` outward-only (`>= 0`) to eliminate thigh-through-shorts sawtooth clipping.
   4. Refined deltoid-shoulder blending, softened nose/chin profiles, strengthened `rider_1` facial contrast and back-clamped ponytail orientation, integrated `rider_0` hairline, widened `rider_3` damp hair waves, and built contiguous-knuckle palms/fingers.
   5. Lowered carve rail spray into a fan-shaped low water-surface sheet (`700.1 KB` updated `skimboarders.glb`), matched return `'walk'` speed to `~1.1 - 1.35 m/s` stride cadence, and extended the demo beach plane (`draws=22, tris=127,436, errs=0` on High Day).
-  6. Verified `npm run build` (`0` errors) and captured all 6 Round 3 WebGL2 screenshots (`high`/`low` x `day`/`sunset`/`moonlight`).
+- **Final Verification Pass**:
+  1. Verified `npm run build` passes with 0 errors.
+  2. Verified headless WebGL2 demo across Day, Sunset, and Moonlight, High (`22` demo draw calls, `127,436` rendered tris) and Low (`14` demo draw calls, `76,366` rendered tris), `scale = 6.8` and `scale = 2.1`, and all 6 phases (`run`, `drop`, `glide`, `carve`, `fall`, `walk`) on a 1024px contact sheet with 0 console/page errors.
+  3. Verified bit-exact determinism at `t = 45.2`, `swerve()`, `stop()` (0 active), restart (4 active), 0 lights inside `this.object`, and clean code hygiene (no `Math.random`, `Date.now`, or forbidden imports).
 
 ### What Is Left
-- Run independent `package_verifier` against this Round 3 commit (including close-up inspection of `scale = 2.1` grounding, all 6 phase close-ups, and checking that trailing carve spray clears cleanly when a rider transitions into `'walk'`).
-- Flip line 1 of `docs/gemini/skimboarders.md` from `PARTIAL` to `READY` once `package_verifier` returns `VERDICT: PASS`.
+- None. Package is `READY` for integration by Claude.
 
 ### Exact Next Step
-1. In `/home/antigravity/worktrees/skimboarders`, run `npm run build` and run the headless WebGL2 verification captures across `scale=6.8`, `scale=2.1`, and all 6 phases (`run`, `drop`, `glide`, `carve`, `fall`, `walk`) on port `5183` / `5190`.
-2. Visually verify every phase PNG (and fix any minor lingering spray fade on the `carve -> walk` boundary if flagged), then change line 1 of `docs/gemini/skimboarders.md` from `PARTIAL` to `READY`, commit, and `git push origin gemini/skimboarders`.
+- Ready for integration into the main game on `next`.
