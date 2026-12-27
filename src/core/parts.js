@@ -13,8 +13,10 @@ import { Beachcomb } from '../play/beachcomb.js';
 import { JellyRide } from '../play/jelly-ride.js';
 import { Way } from '../chapters/way.js';
 import { SeaGlow } from '../today/seaGlow.js';
+import { ShootingStars } from '../world/shootingStars.js';
+import { Tangle } from '../creatures/ghostNet.js';
 
-const KINDS = [BeachTraffic, Beachcomb, JellyRide, SeaGlow, Way]; // (Way last: it has the last word on where the compass points)
+const KINDS = [BeachTraffic, Beachcomb, JellyRide, SeaGlow, ShootingStars, Tangle, Way]; // (Way last: it has the last word on where the compass points)
 
 export class Parts {
   constructor(game) {

@@ -108,7 +108,7 @@ export class Journey extends Chapter {
     const net = G.nets.update(dt, G.time, P);
     if (net && !P.entangled && P.invuln <= 0) {
       P.entangled = net;
-      this.netTaps = 0;
+      this.netTaps = 0; G.parts.tangle.tear = 0;
       this.netSide = Math.sign(P.pos.z - net.z) || -1;
       G.ui.toast('Tangled in a net!', 'bad');
       G.audio.hurt();
@@ -120,7 +120,7 @@ export class Journey extends Chapter {
       if (P.health <= 0 && P.alive) { P.health = 0; P.alive = false; G.onPlayerHurt(0); }
       const freed = G.coop.takeRescue();
       if (I.action || freed) {
-        this.netTaps += freed ? 8 : 1;
+        this.netTaps += freed ? 8 : 1; G.parts.tangle.tear = this.netTaps / 8; G.parts.tangle.tug();
         G.rig.shake(0.12);
         G.particles.bubbles.burst(P.pos, 6, 1.5, 0.8, 0.08);
         G.audio.dig();
@@ -154,13 +154,13 @@ export class Journey extends Chapter {
     const G = this.game, P = G.player, R = this.rescue;
     if (!R || R.state === 'gone') return;
     R.t += dt;
-    R.net.mat.uniforms.uTime.value = G.time;
+    R.net.light(G, R.pos.y);
     const d = P.pos.distanceTo(R.pos);
     if (R.state === 'waiting' || R.state === 'seen') {
       // struggling in the net
       R.model.group.rotation.set(Math.sin(R.t * 3) * 0.3, R.t * 0.4, Math.sin(R.t * 4) * 0.4);
       R.model.animate(dt, { mode: 'swim', phase: (R.t * 2.2) % 1, amp: 1, glide: 0, turn: 0 });
-      R.net.mesh.rotation.set(R.t * 0.1, R.t * 0.07, 0);
+      R.net.pose(dt, { on: R.model.group, tear: R.taps / 8 });
       if (R.state === 'waiting' && d < 80) {
         R.state = 'seen';
         G.ui.banner('Caught in a ghost net', 'A young Kemp\'s Ridley is trapped. Swim over and tear her free');
@@ -173,7 +173,7 @@ export class Journey extends Chapter {
       if (by) {
         P.vel.multiplyScalar(Math.exp(-1.4 * dt)); G.ui.prompt('Tap Space to tear the net');
         if (G.input.action) {
-          R.taps++;
+          R.taps++; R.net.tug();
           G.rig.shake(0.1);
           G.particles.bubbles.burst(R.pos, 8, 1.5, 0.8, 0.08);
           G.audio.dig();
@@ -193,7 +193,7 @@ export class Journey extends Chapter {
       R.pos.x += Math.sin(way) * go * dt; R.pos.z += Math.cos(way) * go * dt; R.pos.y = Math.max(groundHeight(R.pos.x, R.pos.z) + 1.5, R.pos.y + dt * 0.25);
       R.model.group.rotation.set(-0.04, way, 0);
       R.model.animate(dt, { mode: 'swim', phase: (R.t * 1.4) % 1, amp: 1, glide: 0, turn: 0 });
-      R.net.mesh.position.y += dt * 0.5;
+      R.net.mesh.position.y += dt * 0.5; R.net.pose(dt, { size: 2.2, tear: 1 });
       R.net.mat.uniforms.uA.value = Math.max(0, 1 - R.t / 6);
       if (R.t > 13) { R.state = 'gone'; G.cast.home(R.model); R.net.mesh.visible = false; }
     }

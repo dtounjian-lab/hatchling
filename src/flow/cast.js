@@ -35,7 +35,7 @@ export class Cast {
   }
   rescueNet() {
     if (!this.net) { this.net = new GhostNet(this.game.scene); this.net.mesh.scale.setScalar(2.2); }
-    this.net.mesh.visible = true; this.net.mat.uniforms.uA.value = 1;
+    this.net.clear(); this.net.wrap = 1; this.net.mesh.visible = true;
     return this.net;
   }
   // the light over the second place to nest

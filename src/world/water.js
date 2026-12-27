@@ -219,7 +219,7 @@ const FRAG = /* glsl */ `
   uniform sampler2D uOpaque; uniform sampler2D uOpaqueDepth;
   uniform mat4 uProj; uniform mat4 uInvProj; uniform mat4 uInvViewProj; uniform vec2 uInvRes;
   uniform samplerCube uSky; uniform float uSkyLod;
-  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio; uniform vec3 uWB;
+  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio; uniform sampler2D uStir; uniform vec3 uStirAt; uniform vec3 uWB;
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
@@ -615,7 +615,6 @@ const FRAG = /* glsl */ `
       // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
       vec3 foamCol = 0.9 * (uSunColor * uSunE * (0.3 + 0.7 * max(dot(Nm, L), 0.0)) * sunUp * keyLit / PI + skyIrr);
       // (sea sparkle in the breaking foam: a rare night, not every night)
-      foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0) * uBio;
       // (a thin raft of bubbles lets the water and the sand show through)
       // foam is white: under a red sun it warms, but it never takes the full color of the light the way paint
       // would (each bubble mirrors the whole sky). Judged as the camera will show it, after its white balance.
@@ -662,6 +661,23 @@ const FRAG = /* glsl */ `
       // (from below a raft of foam is a soft bright patch in the ceiling, never a sheet of paper)
       col = mix(col, foamBelow * (0.85 + 0.4 * laceRaw), smoothstep(0.0, 1.0, foamSoft) * 0.3);
     }
+    // living light: what breaks, and what somebody stirs (seaGlow.js), shines blue from inside. After the foam and not before it, or the
+    // white bleaches it, and divided by the balance of the night, or blue is white
+    if (uBio > 0.0) {
+      float bk = uBio * (1.0 - smoothstep(0.05, 0.45, uDay)), st = texture(uStir, (q - uStirAt.xy) * uStirAt.z + 0.5).r;
+      float bg = clamp(glowFoam * (0.35 + 0.9 * boil) + foam * 0.35 + faceK * 0.22 * (0.4 + 0.9 * laceRaw) + st * (0.8 + 1.5 * laceRaw), 0.0, 1.4);
+      vec3 bc = mix(vec3(0.0, 0.17, 0.8), vec3(0.02, 0.55, 1.0), smoothstep(0.15, 1.0, bg)); // deep blue, electric where it is torn
+      float bs = smoothstep(0.55, 0.95, f2.r * 0.7 + f1.g * 0.5);
+      // single cells, each lit for a moment: what is stirred is a cloud of sparks (near the lens only, or they flicker)
+      float near = 1.0 - smoothstep(3.0, 7.0, dist);
+      if (near * (st + faceK * 0.4) > 0.03) {
+        vec2 cq = q * 38.0, ci = floor(cq), cf = fract(cq); vec3 ch = fract(sin(vec3(dot(ci, vec2(127.1, 311.7)), dot(ci, vec2(269.5, 183.3)), dot(ci, vec2(74.7, 113.5)))) * 43758.5453);
+        float cell = smoothstep(0.2, 0.04, length(cf - 0.25 - 0.5 * ch.xy)) * smoothstep(0.5, 1.0, sin(uTime * (1.7 + 2.6 * ch.x) + ch.z * 40.0) * 0.5 + 0.5) * step(0.35, ch.z);
+        bs += 3.6 * cell * near * min(1.0, st * 1.6 + faceK * 0.4); bg += 0.25 * cell * near * min(1.0, st * 1.6 + faceK * 0.4);
+      }
+      col = mix(col, col * vec3(0.12, 0.42, 1.0), min(bg, 1.0) * 0.85 * min(1.0, bk * 12.0));
+      col += bc / uWB * bg * (0.4 + bg) * bk * (1.0 + 1.2 * bs) * (gl_FrontFacing ? 1.0 : 0.6);
+    }
     // the far sea melts into the air above it: no knife edge at the horizon
     if (gl_FrontFacing) {
       vec3 hz = sky(normalize(vec3(-V.x, 0.035, -V.z)), 2.0);
@@ -706,6 +722,9 @@ function foamTexture(n = 512, cells = 20, seed = 5) {
 }
 
 export function createWater(scene) {
+  // (what is stirred round her on a dark night: seaGlow.js writes into it. Always bound, black when nothing shines, so there is one program)
+  const stir = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat, THREE.UnsignedByteType);
+  stir.minFilter = stir.magFilter = THREE.LinearFilter; stir.needsUpdate = true;
   const N = 300;
   const g = new THREE.PlaneGeometry(2, 2, N, N);
   g.rotateX(-Math.PI / 2);
@@ -738,7 +757,7 @@ export function createWater(scene) {
     uSky: { value: null }, uSkyLod: { value: 7 }, uSunE: { value: 1 },
     uZoneCol: { value: ZONE.map(() => new THREE.Color()) },
     uSigma: { value: new THREE.Vector3(0.32, 0.075, 0.07) },
-    uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
+    uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uStir: { value: stir }, uStirAt: { value: new THREE.Vector3(0, 0, 0.05) }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 }, uClear: { value: 0 },

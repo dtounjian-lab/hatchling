@@ -17,7 +17,7 @@ import { GhostNet } from '../creatures/hazards.js';
 import { MISSIONS, FINDS, FIND_WHERE, SUBJECTS, NOTE_COLORS, dayRandom, shuffled } from './day.js';
 import { relic } from './relics.js';
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
 const bits = (m) => { let n = 0; for (; m; m >>>= 1) n += m & 1; return n; };
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
@@ -447,8 +447,7 @@ class Ridley extends Mission {
     const a = (this.turtle = G.crowd.spawn(kemps, 0.4, p));
     if (a) { a.size = 1.15; a.mode = 'swim'; a.state = 'tangled'; a.data = { today: 'ridley' }; a.yaw = this.turn; }
     const N = (this.net = new GhostNet(G.scene));
-    N.mesh.visible = true; N.mesh.position.copy(p); N.mesh.scale.setScalar(1.3);
-    N.mat.uniforms.uA.value = 1;
+    this.held = null; N.mesh.visible = true; N.mesh.position.copy(p); N.mesh.scale.setScalar(1.15); N.wrap = 1; N.mat.uniforms.uWrap.value = 1; // (round her already)
     // three strands run from the tangle down to where they have snagged on the bottom
     const mat = (this.ropeMat = std({ color: 0x4f5a44, roughness: 0.95, metalness: 0 }, { key: 'todayRope', caustics: 0.5, fragDiffuse: 'diffuseColor.rgb *= 0.7 + 0.5 * step(0.5, fract(vObj.y * 9.0 + vObj.x * 9.0 + vObj.z * 9.0));' }));
     this.strands = [];
@@ -480,7 +479,7 @@ class Ridley extends Mission {
     const G = this.game;
     for (const s of this.strands || []) { G.scene.remove(s.m); G.scene.remove(s.stone); s.m.geometry.dispose(); }
     this.strands = null;
-    if (this.net) { G.scene.remove(this.net.mesh); this.net.mesh.geometry.dispose(); this.net.mat.dispose(); this.net = null; }
+    if (this.net) { G.scene.remove(this.net.mesh); this.net.mat.dispose(); this.net = null; }
     if (this.turtle && this.turtle.active && this.turtle.data.today === 'ridley') this.turtle.active = false;
     this.turtle = null;
     G.ui.hold(null);
@@ -523,9 +522,9 @@ class Ridley extends Mission {
         this.freeT += dt;
         N.mesh.position.y += dt * 0.45; N.mesh.position.x += dt * 0.3;
         N.mat.uniforms.uA.value = Math.max(0, 1 - this.freeT / 7);
-        N.mesh.rotation.set(this.t * 0.2, this.t * 0.13, 0);
+        N.pose(dt, { size: 1.5, tear: 1 });
         if (this.freeT > 7) N.mesh.visible = false;
-      } else N.mesh.rotation.set(Math.sin(this.t * 0.4) * 0.15, this.t * 0.06, Math.sin(this.t * 0.31) * 0.12);
+      }
     }
     if (this.done || !this.strands) return;
     // she struggles in the net, a little less with every strand that goes
@@ -535,6 +534,7 @@ class Ridley extends Mission {
       a.pos.set(p.x + Math.sin(this.t * 1.7) * 0.12 * k, p.y + Math.sin(this.t * 2.3) * 0.1 * k, p.z + Math.cos(this.t * 1.3) * 0.12 * k);
       a.yaw = this.turn + Math.sin(this.t * 1.1) * 0.5 * k; a.pitch = Math.sin(this.t * 2.9) * 0.3 * k; a.roll = Math.sin(this.t * 3.7) * 0.45 * k;
       a.phase += dt * (1.2 + k); a.amp = 0.6 + 0.4 * k; a.glide = 0; a.mode = 'swim';
+      if (N) { const o = (this.held ||= { position: a.pos, quaternion: new THREE.Quaternion(), scale: { z: a.size } }); o.quaternion.setFromEuler(_e.set(-a.pitch, a.yaw, a.roll, 'YXZ')); if (Math.sin(this.t * 2.3) > 0.985) N.tug(); N.pose(dt, { on: o, tear: this.freed / STRANDS * 0.6 }); }
     }
     // the nearest strand still holding, if she is beside it
     let best = -1, bd = 1e9;
