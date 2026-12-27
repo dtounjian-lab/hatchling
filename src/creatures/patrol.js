@@ -108,7 +108,13 @@ export class Watch {
     if (this.wait) { if (H.some((h) => h.on) || this.t > 40) { this.wait = false; this.order('walk', { x: this.seed * T.from, z: T.line }); } return; }
     const p = this.pos, near = H.filter((h) => h.on).map((h) => ({ h, d: Math.hypot(h.p.x - p.x, h.p.z - p.z) })).sort((a, b) => a.d - b.d)[0], nest = C.dug && C.dug[0];
     if (nest && this.act !== 'settle' && this.act !== 'mark') { // behind her, to the side she is already on
-      const s = p.x < nest.x ? -1 : 1, a = 0.62, side = Math.abs(nest.x + s * T.far * Math.sin(a)) > 62 ? -s : s; let x = nest.x + side * T.far * Math.sin(a), z = nest.z - T.far * Math.cos(a);
+      // (and where nothing tall stands between the two of them)
+      const s = p.x < nest.x ? -1 : 1, tall = G.obstacles.filter((o) => (o.h || 0) > 0.9); let best = null;
+      for (const side of [s, -s]) for (const a of [0.62, 0.44, 0.8, 0.28, 0.98]) {
+        const x = nest.x + side * T.far * Math.sin(a), z = nest.z - T.far * Math.cos(a), dx = nest.x - x, dz = nest.z - z; let bad = Math.abs(a - 0.62) + (side === s ? 0 : 0.7) + (Math.abs(x) > 62 ? 9 : 0);
+        for (const o of tall) { const u = clamp(((o.x - x) * dx + (o.z - z) * dz) / (dx * dx + dz * dz), 0, 0.93); bad += 2 * clamp(o.r + 1.5 - Math.hypot(o.x - x - dx * u, o.z - z - dz * u), 0, 1); } if (!best || bad < best.bad) best = { x, z, side, bad };
+      }
+      let { x, z } = best; const { side } = best;
       for (let i = 0; i < 6 && G.obstacles.some((o) => o.h && Math.hypot(o.x - x, o.z - z) < o.r + 1.2); i++) x += side * 1.1;
       this.order('settle', { n: { tx: +x.toFixed(2), tz: +z.toFixed(2), nx: nest.x, nz: nest.z } });
     } else if (near && this.act === 'walk' && near.d < T.notice) this.order('notice');
