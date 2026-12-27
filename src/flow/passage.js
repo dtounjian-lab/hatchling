@@ -160,7 +160,7 @@ export class Passage {
 
   // ---------------------------------------------------------------- every frame, just before the lens is set
   update(dt) {
-    this.covers.step(); this.sayWhere(); this.nestMates(dt); if (!this.on) { this.surfGate(); if (this.missed) this.rejoin(); }
+    this.covers.step(); this.sayWhere(); this.nestMates(dt); if (!this.on) { this.surfGate(); if (this.missed) this.rejoin(dt); }
     if (this.on) this.step(dt); else if (this.easeT > 0) this.easeLens(dt);
     this.ready();
   }
@@ -252,15 +252,16 @@ export class Passage {
   // One of the two is not looking (paused, in the book, taking a picture): it is done at once, behind whatever she has open
   hurry() {
     if (!this.on || !this.paired || this.busy) return;
-    const G = this.game; this.missed = !!this.mate; if (this.stage === 'wait') { this.stage = 'lead'; this.yaw = G.player.yaw; }
+    const G = this.game; this.missed = this.mate ? 3 : 0; if (this.stage === 'wait') { this.stage = 'lead'; this.yaw = G.player.yaw; }
     if (this.stage === 'lead') { this.stage = 'under'; this.swap(); if (this.busy) return; }
     if (this.sky) { const K = this.sky; K.clock = null; K.t = K.dur; this.skyStep(1e-3); } else if (this.script.sky) { const n = this.script.sky; if (!G.world.follows) G.skyClock.set(LIGHT[n][0]); this.leaveSky(n); }
     G.skyfx.leaping = null; this.covers.drop(); G.skyfx.release(); this.k = 0; this.lens = 0; this.end(); G.rig.override = null; G.rig.snap(G.player); G.skyfx.cutCube(); G.atmos.grade.cut = 2;
   }
   // She was taken along behind the pause panel or in the middle of a picture. Back at the wheel she is beside the other one, who has swum on meanwhile
-  rejoin() {
-    const G = this.game, P = G.player, Q = this.mate, ch = G.chapterIndex; if (G.paused || (G.photo && G.photo.on) || G.frozen || G.caught.on || !P.control) return;
-    this.missed = false; if (!Q || !Q.visible || ch < 2 || ch >= TODAY || !this.mateIs(ch) || Q.pos.distanceTo(P.pos) < 12) return;
+  rejoin(dt) {
+    const G = this.game, P = G.player, Q = this.mate, ch = G.chapterIndex; if (G.paused || (G.photo && G.photo.on) || G.frozen) return;
+    this.missed -= dt; if (this.missed > 0 && Q && (!P.control || !this.mateIs(ch))) return; // (her window has not said yet that it is there too)
+    this.missed = 0; if (!Q || !Q.visible || ch < 2 || ch >= TODAY || G.caught.on || !P.control || !this.mateIs(ch) || Q.pos.distanceTo(P.pos) < 12) return;
     _p.copy(Q.pos); _p.x += (G.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1); P.placeAt(_p, Q.yaw, Q.mode === 'land' ? 'land' : 'swim'); P.vel.set(0, 0, 0); G.rig.snap(P); G.skyfx.cutCube(); G.atmos.grade.cut = 2;
   }
   // back to the title, or the end of everything in the middle of one
