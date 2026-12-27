@@ -82,7 +82,7 @@ export class Currents {
         // (broad and soft, never thinner than two pixels or so, only fainter)
         float w = 0.1, m = D * 0.003; vK = min(1.0, w / m) * smoothstep(75.0, 22.0, D) * smoothstep(1.5, 6.0, D) * (aN < 0.5 ? uK.x : aN < 1.5 ? uK.y : uK.z); p += s * position.y * max(w, m);
         vQ = vec2(position.x, position.y); gl_Position = projectionMatrix * vec4(p, 1.0); }`,
-      fragmentShader: 'uniform float uDay; varying vec2 vQ; varying float vK; varying float vD; void main(){ float e = 1.0 - vQ.y * vQ.y, a = e * e * smoothstep(0.0, 0.7, vQ.x) * smoothstep(1.0, 0.6, vQ.x) * vK * 0.2; gl_FragColor = vec4(mix(vec3(0.3, 0.85, 0.95), vec3(0.62, 1.0, 0.97), exp(-vD * 0.05)) * a * (0.15 + 0.85 * uDay), a); }',
+      fragmentShader: 'uniform float uDay; varying vec2 vQ; varying float vK; varying float vD; void main(){ float e = 1.0 - vQ.y * vQ.y, a = e * e * smoothstep(0.0, 0.7, vQ.x) * smoothstep(1.0, 0.6, vQ.x) * vK * 0.28; gl_FragColor = vec4(mix(vec3(0.3, 0.85, 0.95), vec3(0.62, 1.0, 0.97), exp(-vD * 0.05)) * a * (0.15 + 0.85 * uDay), a); }',
     }));
     this.lines.frustumCulled = false; scene.add(this.lines);
   }
