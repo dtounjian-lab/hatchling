@@ -115,7 +115,7 @@ export class School {
     if (this.cross) { this.onward(dt); return; }
     for (const g of this.groups) g.step(dt);
     // (and nobody swims into the lens, or between it and her)
-    const own = G.player, lens = G.camera ? G.camera.position : own.pos, stage = this.stage; _l.copy(stage ? stage.p : own.pos).sub(lens); const long = Math.max(0.01, _l.lengthSq()), clear = stage || long < 900; // (stage: { p, r }, a place that is kept free, with a wide berth: a dance)
+    const own = G.player, stage = this.stage, lens = stage && stage.from ? stage.from : G.camera ? G.camera.position : own.pos; _l.copy(stage ? stage.p : own.pos).sub(lens); const long = Math.max(0.01, _l.lengthSq()), clear = stage || long < 900; // (stage: { p, r, from }, a place that is kept free, with a wide berth: a dance. from: where the lens is on its way to)
     for (const m of L) {
       const a = m.a; if (!this.has(m)) continue;
       const g = this.groups[m.g], v = a.vel, slow = g.kind === 'sleep';

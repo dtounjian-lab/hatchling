@@ -65,12 +65,13 @@ export class Mate extends Chapter {
     const t = this.clock(); if (this.mine) this.stage = t < -COME ? 'chosen' : t < DRIFT ? 'dance' : this.stage === 'gone' ? 'gone' : 'drift';
     this.attend(dt, P, lead); if (this.stage === 'choose' || this.stage === 'chosen') this.meetThem(dt, P);
     this.R = damp(this.R, this.folk.every((p) => this.owner[this.slotOf(p)]) ? 24 : T.ring, 0.9, dt);
-    for (const m of this.six) { if (m.owner >= 0 && this.danced(m, dt)) continue; m.update(dt, this.E || this.c, this.R, m.owner >= 0 ? null : m.with, P, m.owner < 0 && m.comes >= 0 ? this.folk.find((p) => this.slotOf(p) === m.comes) : null, m.with ? this.sideOf(m) : 0); for (const p of this.folk) if (m.owner < 0) m.room(p, dt); if (this.stageAt && this.mid) m.clear(this.mid, G.rig.pos, 14, dt); }
+    for (const m of this.six) { if (m.owner >= 0 && this.danced(m, dt)) continue; m.update(dt, this.E || this.c, this.R, m.owner >= 0 ? null : m.with, P, m.owner < 0 && m.comes >= 0 ? this.folk.find((p) => this.slotOf(p) === m.comes) : null, m.with ? this.sideOf(m) : 0); for (const p of this.folk) if (m.owner < 0) m.room(p, dt); const F = this.school.stage; if (F && m !== this.near) m.clear(F.p, F.from || G.rig.pos, F.r + 2, dt); }
     if (this.mine && t >= -COME) this.film(dt, t, P);
     for (const m of this.six) m.draw(dt);
     // (the school rings them round, and once they dance it goes along with them and keeps out of the picture)
     const E = (this.E ||= this.c.clone()), all = this.folk.every((p) => this.t0[this.slotOf(p)]), on = all && this.stage !== 'choose' && t > -COME; if (on) { const two = this.folk.length > 1; this.figure(this.clock(two ? 0 : this.me), two ? 0 : this.me, 1, _her, _him, _q); if (two) _q.add(_a.set(6.2, 0.7, 2)); E.lerp(_q, 1 - Math.exp(-1.2 * dt)); } else E.copy(this.c);
-    this.g.x = E.x; this.g.y = E.y + 1; this.g.z = E.z; this.g.r0 = damp(this.g.r0 ?? 22, on ? 21 : 22, 0.6, dt); this.school.stage = this.mine && t > -COME && this.mid ? (this.stageAt ||= { p: this.mid, r: 12 }) : null; this.school.update(dt); this.rings.update(dt);
+    this.g.x = E.x; this.g.y = E.y + 1; this.g.z = E.z; this.g.r0 = damp(this.g.r0 ?? 22, on ? 21 : 22, 0.6, dt); this.school.stage = this.mine && t > -COME && this.mid ? (this.stageAt ||= { p: this.mid, r: 12 }) : this.pair && this.near ? (this.pairAt ||= { p: new THREE.Vector3(), from: new THREE.Vector3(), r: 5.5 }) : null; if (this.pairAt && this.school.stage === this.pairAt) { this.pairAt.p.copy(this.near.pos).add(P.pos).multiplyScalar(0.5); this.pairAt.from.copy(this.pair.pos); }
+    this.school.update(dt); this.rings.update(dt);
   }
   of(id) { return this.six.find((m) => m.id === id); }
   // where the light comes from (down here, bent by the sea): from its side everything has its colors, and against it everything is dark
