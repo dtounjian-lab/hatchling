@@ -1,6 +1,7 @@
 // Fully grown is a state, not a jump. From that moment five of her kind come up from behind, pass her and swim ahead of her to where the
 // others gather. She follows when she is ready: until she is there nothing changes, wherever she is and whatever she is looking at. Only
-// there do the years go by (flow/passage.js). For two, both have to be there, or the first one says she will not wait.
+// there do the years go by (flow/passage.js). For two, both have to be there. The first one may go on alone, by a key and never by a clock:
+// then the other one stays where she is, and comes after them when she has done what she is doing.
 import { TUNE } from '../tuning.js';
 import { School, Group } from '../creatures/school.js';
 import { clamp, dampAngle } from '../core/util.js';
@@ -13,7 +14,7 @@ const toMeet = (p) => Math.hypot(p.x - MEET.x, p.z - MEET.z);
 export const eggsSoFar = (s) => Math.round(100 + clamp(((s.eaten || 0) - 22) * 0.6, -6, 9) - Math.min(12, 3 * Math.max(0, (s.plastic || 0) - 2)));
 
 export class Meeting {
-  constructor(chapter) { this.chapter = chapter; this.game = chapter.game; this.on = false; this.school = null; this.g = new Group('file', 0, -10, 0); this.gone = false; this.wait = ''; }
+  constructor(chapter) { this.chapter = chapter; this.game = chapter.game; this.on = false; this.school = null; this.g = new Group('file', 0, -10, 0); this.gone = false; this.wait = ''; this.stayT = 0; this.mateWent = false; }
 
   get mate() { return this.game.passage.mate; }
   // is the other one in the middle of something nobody should fetch her out of? (she says so herself: what: see BUSY)
@@ -42,11 +43,25 @@ export class Meeting {
     if (!this.chapter.grown || this.gone) return;
     // ---- she is there
     const there = free && toMeet(P.pos) < T.here && P.pos.y > -60 && P.mode !== 'locked' && !P.entangled && !G.passage.on;
-    if (!there) { this.wait = ''; return; }
-    const busy = this.mateBusy; this.wait = busy ? `${this.mate.name} is ${busy}. The gathering waits for you both` : '';
-    if (busy) return;
-    if (!G.passage.gate('meet', (Q) => G.passage.mateCh === 3 && toMeet(Q.pos) < T.here + 25 && Q.pos.y > -60, 'still on her way')) { this.wait = 'The gathering waits for you both'; return; }
-    this.gone = true; this.wait = ''; G.goto(4);
+    if (!there) { if (this.wait) { this.wait = ''; G.passage.unGate('meet'); } return; }
+    const busy = this.mateBusy, Q = this.mate, near = !!Q && G.passage.mateCh === 3 && !busy && toMeet(Q.pos) < T.here + 25 && Q.pos.y > -60;
+    if (!G.passage.gate('meet', () => near, busy || 'still on her way', true)) {
+      if (!this.wait) this.chapter.say('waits'); this.wait = busy ? `${Q.name} is ${busy}. The gathering waits for you both` : 'The gathering waits for you both'; return;
+    }
+    // (by her own key, and the other one not here: she goes alone, and nobody is fetched off the reef or out of the deep)
+    const alone = !!Q && G.passage.mateCh === 3 && !near; if (alone) this.chapter.say('went'); this.gone = true; this.wait = ''; G.goto(4, alone ? { alone: true } : {});
+  }
+  // what this one is told of it, wherever she is
+  word(k) {
+    const G = this.game, Q = this.mate; if (!Q) return;
+    if (k === 'waits') { if (toMeet(G.player.pos) > TUNE.meet.here) G.ui.toast(`${Q.name} is waiting at the gathering`, 'good', true); }
+    else { this.mateWent = true; G.ui.toast(`${Q.name} has gone on with the others. Take your time`, 'good', true); }
+  }
+  // Whoever follows the five and stays with them, with the drop still on the compass, has given her answer: after a moment she is asked, and then
+  // the drop lets her be. (Not while she is only passing on her way there: d, how far it still is. The deep stays open to her for years)
+  stay(dt, d) {
+    const P = this.game.player; if (!this.on || toMeet(P.pos) > TUNE.meet.here || P.pos.y < -60 || (this.stayD !== undefined && d < this.stayD - 8)) { this.stayT = 0; this.stayD = d; return false; }
+    this.stayD = Math.min(this.stayD ?? d, d); this.stayT += dt; return this.stayT > TUNE.meet.stay;
   }
   // The five: ahead of whoever is nearer to them, never so far that she loses them, and round and round the place once they are there
   drive(dt) {
@@ -67,7 +82,10 @@ export class Meeting {
 
   // where the others are, for the compass, and the line that goes with it
   offer() { this.game.parts.way.offer('meet', { pos: MEET, label: 'The gathering', rank: 2, patience: 1e9 }); }
-  get line() { return this.wait || (this.mate && toMeet(this.game.player.pos) < TUNE.meet.here ? '' : 'Turtles are gathering. Follow them when you are ready'); }
+  get line() {
+    if (this.wait) return this.wait; const Q = this.mate, ch = this.game.passage.mateCh; if (Q && toMeet(this.game.player.pos) < TUNE.meet.here) return '';
+    return Q && (ch > 3 || (ch === 3 && toMeet(Q.pos) < TUNE.meet.here && Q.pos.y > -60)) ? `${Q.name} is with the others. Follow them when you are ready` : 'Turtles are gathering. Follow them when you are ready';
+  }
 
   exit() { if (this.school) { this.school.clear(); this.school = null; } this.on = false; }
 }

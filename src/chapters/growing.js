@@ -148,6 +148,7 @@ export class Growing extends Chapter {
     const dn = D && D.place.ready && D.seed !== null ? D.notes : null, dropX = dn && dn.x !== null ? dn.x : clamp(P.pos.x, -110, 110), dropZ = brinkZ(dropX) - 17, dropAt = Math.hypot(dropX - P.pos.x, dropZ - P.pos.z);
     if (dn && !dn.been && !this.dropOff && !rise && !below && g >= this.deepGate && (P.pos.z < -735 || way.has('drop'))) way.offer('drop', { pos: { x: dropX, y: -138, z: dropZ }, label: 'The drop', rank: 2.4, pair: true, patience: DROP_WAIT, onLead: () => G.audio.swell(), onLeft: () => { this.dropOff = true; } });
     else way.drop('drop');
+    if (this.grown && way.has('drop')) { if (this.meet.stay(dt, dropAt)) { this.dropOff = true; way.drop('drop'); } } else this.meet.stayT = 0; // (at the meeting place, and staying there)
     // (a hundred meters down is a long way: a trip up for air is not turning away from it)
     this.airT = P.breath < 0.5 ? 12 : Math.max(0, (this.airT || 0) - dt); if (this.airT > 0 && way.state('drop') === 'lead') way.list.get('drop').still = 0;
 
@@ -190,7 +191,7 @@ export class Growing extends Chapter {
     } else way.drop('up');
     if (below);
     else if (goal === 'drop') { // (over the edge and well down: on the brink itself the compass read nought, and nobody said dive)
-      obj = dropAt < 30 ? 'The sea floor ends here. Dive with C, if you dare' : P.pos.z < -1015 ? 'Follow the lights down, if you dare' : 'Something is glowing far below. Follow the compass, if you dare';
+      obj = this.meet.stayT > 2.2 ? 'The others are here. Stay with them, or follow the glow' : dropAt < 30 ? 'The sea floor ends here. Dive with C, if you dare' : P.pos.z < -1015 ? 'Follow the lights down, if you dare' : 'Something is glowing far below. Follow the compass, if you dare';
     }
     else if (goal === 'rise') { obj = 'Up into the light'; way.rest(); }
     else if (goal === 'grown') { obj = 'Fully grown'; if (!this.grown) way.rest(); } // (until it has been said. Then the drop or the meeting place may be shown)
@@ -221,7 +222,8 @@ export class Growing extends Chapter {
   }
 
   // (for two: the five are the same five in both windows)
-  hear(k, d, from) { if (k === 'five') this.meet.hear(d); else if (k === 'busy' && from !== null) this.meet.mateAt = d.b; }
+  hear(k, d, from) { if (k === 'five') this.meet.hear(d); else if (k === 'busy' && from !== null) this.meet.mateAt = d.b; else if ((k === 'waits' || k === 'went') && from !== null) this.meet.word(k); }
+  stays(from) { return from !== 3 && this.meet.mateWent; }
   packLife() { return this.meet.pack(); }
   applyLife(a, age) { this.meet.apply(a, age); }
   get ring() { return this.grown ? `${eggsSoFar(this.game.stats)} eggs` : null; } // (what the ring says once there is nothing left to grow: every meal counts for her clutch now)

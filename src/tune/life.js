@@ -6,6 +6,7 @@ export default {
     from: 30, // and how far behind her they come from
     wait: 25, // farther behind than this, and they circle until she comes
     here: 40, // this near the meeting place the years go by
+    stay: 7, // seconds she stays there, with the drop still on the compass, until that lets her be
     calm: 1.2, // seconds she must have been free of everything else before "fully grown" is said
   },
   // leading the school
@@ -13,9 +14,10 @@ export default {
     n: 36, wait: 12, group: 8, // how many there are, how many wait for her, and how many are in each lost group
     call: 26, calls: 2, gap: 0.9, // how far a call carries, how many bring a group, and the seconds between two of them
     both: 1, // for two: calls this close together (seconds) bring them at once
-    alone: 100, // seconds after which the next lost group finds its way by itself
+    alone: 100, near: 40, // seconds after which the next lost group finds its way by itself, and how near to one somebody must be that it holds back
     river: 14, reach: 13, // how fast the river runs, and how far from its middle it still carries her
     gate: 6.5, // half as wide as a gate
+    apart: 45, fetch: 45, await: 25, // farther than this from the others a current takes her to them, how strong it is, and the seconds they wait for her at the end of the river
     nettle: 6, // seconds until whoever swam into the nettles is back
     tight: 0.8, hold: 4, rest: 2.5, // seconds to draw them close, how long they stay so, and how long before they can again
     circle: 32, warn: 3, turn: 2.2, run: 1.5, // the tiger: how wide it circles, and the seconds it circles, turns in and runs

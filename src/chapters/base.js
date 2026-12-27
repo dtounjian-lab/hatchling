@@ -18,6 +18,8 @@ export class Chapter {
   // packLife(all) gives it (all: everything, for a late joiner or a new leader), applyLife(array, age) takes it.
   say(k, data = {}) { const G = this.game; if (G.coop && G.coop.on) G.net.event('life', { ...data, c: G.chapterIndex, k }); if (this.hear) this.hear(k, data, null); }
   onDeath() { this.game.defaultRespawn(); }
+  // stays(from): the other one has gone on to a later part of their life. True: this one is not taken along, for what she is doing here is her
+  // own, and she comes when she is done with it. from: the part the other one set out from, or nothing if she is only to be brought after her
 }
 
 // A sibling hatchling scrambling toward the moonlit sea, then swimming away.
