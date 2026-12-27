@@ -58,7 +58,7 @@ if (parts.includes('two')) {
   const A = await launch(960, 600), B = await launch(960, 600), room = 'gath' + Math.random().toString(36).slice(2, 8), u = (pid, sp) => `${base}/?ch=4&nolock&mute&q=low&room=${room}&pid=${pid}&sp=${sp}`;
   const a = await page(A, u('alphaG', 'loggerhead')), c = await page(B, u('bravoG', 'green')); for (const x of [a, c]) await x.p.waitForFunction(() => game.coop.here && game.coop.partner && game.chapterIndex === 4, { timeout: 60000 });
   const see = (x) => x.ev(() => { const C = game.chapter, g = C.groups && C.groups[0], s = C.tiger; return { t: +game.net.now().toFixed(0), ch: game.chapterIndex, ph: C.phase, j: C.joined, n: C.count ? C.count() : 0, g: g && [g.x, g.y, g.z], s: s && s.script ? s.pos.toArray() : null, pass: C.pass && C.pass.n, held: C.pass && C.pass.held, gates: C.gates }; });
-  await a.live({}); await c.live({ at: 1.1 }); let worst = 0, shark = 0, bad = 0, seen = {}, closed = false, back = null; const t0 = Date.now();
+  await a.live({}); await c.live({ at: 1.1 }); let worst = 0, shark = 0, bad = 0, seen = {}, closed = false, back = null; const t0 = Date.now(); await wait(2000);
   while (Date.now() - t0 < 230000) {
     const [m, n] = await Promise.all([see(a), see(c)]); seen[m.ph] = 1; if (m.ch === 5 && n.ch === 5) break;
     if (m.ph === n.ph && m.g && n.g) { const d = Math.hypot(m.g[0] - n.g[0], m.g[1] - n.g[1], m.g[2] - n.g[2]); worst = Math.max(worst, d); if (m.s && n.s) shark = Math.max(shark, Math.hypot(m.s[0] - n.s[0], m.s[1] - n.s[1], m.s[2] - n.s[2])); if (m.j !== n.j) bad++; }

@@ -35,10 +35,11 @@ export class Group {
     this.vx += (dx - this.vx) * k; this.vy += (dy - this.vy) * k; this.vz += (dz - this.vz) * k;
   }
   pack(out) { const r = Math.round; out.push(KIND.indexOf(this.kind), r(this.x * 10), r(this.y * 10), r(this.z * 10), r(wrapAngle(this.yaw) * 100), r(this.vx * 10), r(this.vy * 10), r(this.vz * 10)); }
-  apply(d, i, age) {
+  // (at once: the first word from the other window, for somebody who has just come)
+  apply(d, i, age, at_once = false) {
     this.kind = KIND[d[i]] || this.kind; this.vx = d[i + 5] / 10; this.vy = d[i + 6] / 10; this.vz = d[i + 7] / 10;
     this.fix.set(d[i + 1] / 10 + this.vx * age - this.x, d[i + 2] / 10 + this.vy * age - this.y, d[i + 3] / 10 + this.vz * age - this.z); this.fixYaw = wrapAngle(d[i + 4] / 100 - this.yaw);
-    if (this.fix.lengthSq() > 1600) { this.x += this.fix.x; this.y += this.fix.y; this.z += this.fix.z; this.fix.set(0, 0, 0); this.yaw += this.fixYaw; this.fixYaw = 0; }
+    if (at_once || this.fix.lengthSq() > 1600) { this.x += this.fix.x; this.y += this.fix.y; this.z += this.fix.z; this.fix.set(0, 0, 0); this.yaw += this.fixYaw; this.fixYaw = 0; }
   }
 }
 Group.N = 8; // numbers one takes on the line

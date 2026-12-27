@@ -314,7 +314,7 @@ export class Gathering extends Chapter {
     this.gates |= a[3]; for (const q of this.river.gates) if (this.gates & (1 << q.i)) q.gone = true;
     this.who = a[4] < 0 ? null : this.bySlot(a[4]); this.heard[1] = a[13] & 3; this.heard[2] = (a[13] >> 2) & 3; this.heard[3] = (a[13] >> 4) & 3;
     if (ph === 'tiger') { p.n = a[5]; p.t0 = a[6] / 100; p.a = a[7] / 100; p.s = a[8]; p.met = a[9] === 2 ? null : a[9] === 1; p.held = a[10]; p.tries = a[11]; p.need = a[12]; }
-    for (let i = 0; i < 4; i++) this.groups[i].apply(a, 14 + i * Group.N, age);
+    for (let i = 0; i < 4; i++) this.groups[i].apply(a, 14 + i * Group.N, age, !this.linked); this.linked = true;
   }
 
   // ---------------------------------------------------------------- who does not know what to do (guide.js)

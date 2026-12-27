@@ -291,7 +291,9 @@ export class Mate extends Chapter {
   packLife() { const r = Math.round, c = this.c; return [r(c.x * 10), r(c.z * 10), ...this.six.map((m) => m.owner), ...this.six.map((m) => r(m.s * 10)), r(this.t0[0] * 100), r(this.t0[1] * 100)]; }
   applyLife(a) {
     if (!Array.isArray(a) || a.length < 16) return; if (this.stage === 'choose' || this.stage === 'chosen') { this.c.x += (a[0] / 10 - this.c.x) * 0.4; this.c.z += (a[1] / 10 - this.c.z) * 0.4; if (this.t < 2) { this.c.x = a[0] / 10; this.c.z = a[1] / 10; } } else { this.c.x = a[0] / 10; this.c.z = a[1] / 10; }
-    this.six.forEach((m, i) => { const o = a[2 + i], s = a[8 + i] / 10; if (o >= 0 && m.owner < 0) this.give(m.id, o); if (Math.abs(s - m.s) > 1.5) m.s = s; else m.s += (s - m.s) * 0.3; }); for (const s of [0, 1]) if (a[14 + s] > 0 && !this.t0[s]) this.t0[s] = a[14 + s] / 100;
+    // (somebody who has just come finds them where they are, and does not see them swim in once more)
+    const late = !this.linked; this.linked = true;
+    this.six.forEach((m, i) => { const o = a[2 + i], s = a[8 + i] / 10; if (late && s > 6) { m.s = s; m.place(this.c, this.R, s, m.pos); m.vel.set(0, 0, 0); } if (o >= 0 && m.owner < 0) this.give(m.id, o); if (Math.abs(s - m.s) > 1.5) m.s = s; else m.s += (s - m.s) * 0.3; }); for (const s of [0, 1]) if (a[14 + s] > 0 && !this.t0[s]) this.t0[s] = a[14 + s] / 100;
   }
 
   // who does not know what to do (guide.js)
