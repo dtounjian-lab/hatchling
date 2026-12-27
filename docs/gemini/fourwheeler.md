@@ -1,4 +1,4 @@
-PARTIAL
+READY
 
 # Package 2: `fourwheeler` (`src/world/fourwheeler.js`)
 
