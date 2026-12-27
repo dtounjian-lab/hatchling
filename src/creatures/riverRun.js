@@ -62,8 +62,8 @@ export class RiverRun {
           vec3 top = aAt.xyz + s * up, c = top - s * h * (up + 24.0); float R = mix(4.6, 8.2, h); vec3 p = c + vec3(position.x * R, 0.0, position.z * R);
           vec4 e = viewMatrix * vec4(p, 1.0); vE = e.xyz; vN = (viewMatrix * vec4(position.x, 0.0, position.z, 0.0)).xyz; vR = vec4(position.x, h, aAt.w, position.z); vO = aOn; gl_Position = projectionMatrix * e; }`,
       fragmentShader: `uniform float uTime, uDay, uK; uniform vec4 uFogExt; varying vec3 vN; varying vec3 vE; varying vec4 vR; varying vec2 vO; ${GLSL_NOISE}
-        void main(){ float d = length(vE), f = abs(dot(normalize(vN), vE / d)); float beam = f * f * f, rays = 0.45 + 0.9 * smoothstep(0.35, 0.75, vnoise(normalize(vR.xw) * 2.6 + vR.z * 9.0 + uTime * vec2(0.13, 0.09))); // (round the beam without a seam)
-          float a = beam * rays * smoothstep(0.0, 0.03, vR.y) * exp(-vR.y * 1.9) * smoothstep(3.0, 15.0, d) * uK * (0.15 + 0.85 * uDay); vec3 w = exp(-uFogExt.rgb * d * 0.75), col = mix(vec3(0.3, 0.62, 0.62) * 0.3, vec3(1.0, 0.82, 0.5) * 0.62, vO.x) + vec3(1.0, 0.9, 0.65) * vO.y;
+        void main(){ float d = length(vE), f = abs(dot(normalize(vN), vE / d)); float beam = f * f * f, rays = 0.45 + 0.9 * smoothstep(0.35, 0.75, vnoise(normalize(vR.xw) * 2.6 + vR.z * 9.0 + uTime * vec2(0.13, 0.09))); // (round the beam without a seam, and it comes out of the water's skin softly)
+          float a = beam * rays * smoothstep(0.0, 0.26, vR.y + 0.07 * f) * exp(-vR.y * 1.9) * 1.25 * smoothstep(3.0, 15.0, d) * uK * (0.15 + 0.85 * uDay); vec3 w = exp(-uFogExt.rgb * d * 0.75), col = mix(vec3(0.3, 0.62, 0.62) * 0.3, vec3(0.72, 0.95, 0.74) * 0.62, vO.x) + vec3(0.92, 1.0, 0.8) * vO.y;
           gl_FragColor = vec4(col * w * a, a); }`,
     }));
     m.frustumCulled = false; m.renderOrder = 6.1; this.group.add(m);
