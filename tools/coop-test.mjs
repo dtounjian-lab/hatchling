@@ -120,7 +120,7 @@ if (only === 'all' || only === 'play') {
   await b.p.evaluate(() => { game.cycleSpecies(1); });
   await b.p.click('#beginBtn'); await b.p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); }); await playing(b); await wait(1500);
   check('both begin in the egg', (await a.p.evaluate(() => game.chapterIndex)) === 0 && (await b.p.evaluate(() => game.chapterIndex)) === 0);
-  // A plays her whole life; B is carried along chapter by chapter
+  // A plays her whole life; B is carried along chapter by chapter (on the screen: out of her egg and into the sea each goes by herself)
   const trace = [];
   const watcher = (async () => { for (let i = 0; i < 400; i++) { const ca = await a.p.evaluate(() => [game.chapterIndex, game.state]).catch(() => null), cb = await b.p.evaluate(() => [game.chapterIndex, game.state]).catch(() => null); if (!ca || !cb) break; trace.push([ca[0], cb[0]]); if (ca[1] === 'results' && cb[1] === 'results') break; await wait(1000); } })();
   const played = await a.p.evaluate(async () => { const r = await bench.play(game, 300000); return { stage: r.stage, of: r.of, state: r.state, errs: r.errs }; });
@@ -129,7 +129,7 @@ if (only === 'all' || only === 'play') {
   check('one window plays all eight chapters to the results', played.state === 'results' && played.stage === played.of, JSON.stringify(played).slice(0, 200));
   const chapters = [...new Set(trace.map((t) => t[1]))];
   const lag = trace.filter((t) => t[1] < t[0]).length;
-  check('the other window follows through every chapter', (await b.p.evaluate(() => game.state)) === 'results' && chapters.length >= 6, `B chapters ${chapters.join(',')}  seconds behind ${lag}`);
+  check('the other window follows through every chapter', (await b.p.evaluate(() => game.state)) === 'results' && chapters.length >= 5 && [3, 6, 7].every((c) => chapters.includes(c)), `B chapters ${chapters.join(',')}  seconds behind ${lag}`);
   check('no page errors in the playthrough', a.errs.length + b.errs.length === 0, a.errs.concat(b.errs).slice(0, 3).join(' | '));
 }
 if (only === 'all' || only === 'hunt') {
