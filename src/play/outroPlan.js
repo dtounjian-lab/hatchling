@@ -32,17 +32,24 @@ export class Run {
     this.o = o; this.P = plan(o.seed, o.n); this.t = 0; this.k = 0; this.calls = (o.calls || []).slice(); this.wave = 2.2; const N = o.nest, r = (this.r = dice(o.seed + 17));
     this.side = o.lamp && o.lamp.x < N.x ? -1 : 1; this.post = { x: N.x + clamp(((o.lamp ? o.lamp.x : N.x) - N.x) * 0.25, -3, 3), z: N.z + 8.6 }; // (where the volunteer kneels: between them and the lamp)
     this.gulls = Array.from({ length: GULLS }, () => ({ st: 'patrol', t: 0, kid: -1, hit: false, sx: 0, sz: 0, how: '' })); this.crabs = o.burrows.map((b) => ({ x: b.x, z: b.z, hx: b.x, hz: b.z, st: 'hidden', t: 0, kid: -1, hit: false, dx: 0, dz: 1, busy: false }));
-    this.mid = clamp(N.x * 0.86, -34, 34); this.zq = clamp(N.z * 0.48, 19, 27); this.zs = 4.6; this.dir = r() < 0.5 ? 1 : -1;
+    this.mid = clamp(N.x * 0.86, -34, 34); this.S = o.quad ? o.quad.scale : 0; this.half = (QUAD.track + QUAD.tire) * this.S; this.dir = r() < 0.5 ? 1 : -1;
+    this.zq = this.line(clamp(N.z * 0.48, 18, 27), 9, this.half, 2 + this.half * 2); this.zs = this.line(4.6, 0.7, BOARD * (o.skim ? o.skim.scale : 1), 2.2);
     this.kids = this.P.kids.map((k) => ({ ...k, x: N.x + k.ox * 0.5, z: N.z + k.oz * 0.5, yaw: Math.PI + (k.w % 1.4) - 0.7, sp: 0, st: 'egg', t: 0, amp: 0, burrow: -1, rest: 0, boost: 0, lane: this.mid + k.lane }));
     // (a crab waits at the way of whoever it is meant for: that way leads past its hole)
     for (const k of this.kids) if (k.fate === 'crab' || k.near === 'crab') { let best = null; this.crabs.forEach((c, i) => { if (c.busy || c.z > N.z - 7 || c.z < 13 || (o.quad && c.z > this.zq - 9 && c.z < this.zq + 3.5)) return; const d = Math.abs(c.x - lerp(k.lane, N.x, c.z / N.z)) + Math.abs(c.z - N.z * 0.5) * 0.25; if (!best || d < best.d) best = { d, i }; }); if (best && best.d < 22) { this.crabs[best.i].busy = true; k.burrow = best.i; } else if (k.fate === 'crab') k.fate = 'gull'; else k.near = ''; }
     // when the machine and the board come: with the third of them that gets to the machine's line, and with the last third at the wash
     const way = this.kids.filter((k) => k.fate === 'run' || k.fate === 'gull').map((k) => k.born + 0.5 + (N.z - this.zq - 6) / (k.v * 0.93)).sort((a, b) => a - b);
-    this.tq = o.quad ? Math.max(way[Math.floor(way.length * 0.22)] + 4.2, 8.2) : 0; this.tQuad = o.quad ? this.tq - (o.quad.half + this.dir * this.mid) / o.quad.speed : 0; this.S = o.quad ? o.quad.scale : 0;
-    this.half = (QUAD.track + QUAD.tire) * this.S; const late = this.kids.filter((k) => k.fate === 'run').map((k) => k.born + 0.5 + (N.z - this.zs - 5) / (k.v * 0.93)).sort((a, b) => a - b);
+    this.tq = o.quad ? Math.max(way[Math.floor(way.length * 0.22)] + 4.2, 8.2) : 0; this.tQuad = o.quad ? this.tq - (o.quad.half + this.dir * this.mid) / o.quad.speed : 0;
+    const late = this.kids.filter((k) => k.fate === 'run').map((k) => k.born + 0.5 + (N.z - this.zs - 5) / (k.v * 0.93)).sort((a, b) => a - b);
     this.ts = o.skim ? Math.max(late[Math.floor(late.length * 0.55)] + 2.6 + (o.quad ? 1.5 : 0), 16.5) : 0; this.sdir = -this.dir; this.tSkim = this.ts - 15.35; this.xSkim = this.mid - this.sdir * skimWay(1.2) * (o.skim ? o.skim.scale : 1);
-    this.turn = Math.max(this.tq + 4.2, 11.5); this.brave = []; this.wet = []; this.swerve = null; this.skid = null; this.reached = 0; this.lost = 0; this.log = [];
+    this.turn = this.ts ? this.ts + 4.2 : this.tq ? this.tq + 5 : 11.5; this.brave = []; this.wet = []; this.swerve = null; this.skid = null; this.reached = 0; this.lost = 0; this.log = [];
     this.last = this.kids.find((k) => k.fate === 'last'); this.stones = (o.stones || []).filter((s) => s.z > 0 && s.z < N.z + 14 && Math.abs(s.x - N.x) < 60 && !(Math.hypot(s.x - N.x, s.z - N.z) < s.r + 1.2)); this.stones = this.lumps(this.stones, N); this.cues = [this.tq ? this.tq - 3 : 6.5, this.ts ? this.ts + 1.6 : 18]; this.shy = 0;
+  }
+  // A line along the beach on which nothing stands that is as high as a wheel, as near as there is one to the wanted one. (Where they meet it needs
+  // room toward the sea as well)
+  line(at, far, half, side) {
+    let best = null; const big = (this.o.stones || []).filter((s) => (s.h || 0) > 0.45 || s.r > 0.7);
+    for (let i = 0; i <= far * 4; i++) for (const c of i ? [1, -1] : [1]) { const z = at + c * i * 0.25; if (far > 2 && (z < 16 || z > this.o.nest.z - 13)) continue; let bad = i * 0.05; for (const s of big) { const near = Math.abs(s.x - this.mid) < 16; if (s.z + s.r > z - half - 0.3 - (near ? side : 0) && s.z - s.r < z + half + 0.3) bad += near ? 3 : 1.5; } if (!best || bad < best.bad) best = { z, bad }; } return best.z;
   }
   // stones that nothing gets through between count as one
   lumps(l, N) {
@@ -85,9 +92,11 @@ export class Run {
 
   // how far to the side: as far as the ones in front need, and if that would bring a wheel near somebody else, the nearest line that is free
   room(d, at, t) {
-    const clear = (v) => { let m = 9; for (const k of this.kids) { if (k.st !== 'run' && k.st !== 'duck' && k.st !== 'stray') continue; const u = at(k.x) - t; if (u < 0 || (k.z > this.zq + 2.2 && !(k.stop && !k.stop.gone))) continue; for (const w of k.stop && !k.stop.gone ? [k.stop.z] : k.sp < 0.6 ? [k.z] : [k.z + Math.cos(k.yaw) * k.sp * u, k.z + Math.cos(k.yaw) * k.sp * u * 0.5]) for (const c of [-1, 1]) m = Math.min(m, Math.abs(w - (this.zq - v + c * QUAD.track * this.S)) - QUAD.tire * this.S); } return m; };
-    let best = d, most = clear(d); if (most > 0.85) return d; for (let i = 1; i < 24; i++) for (const c of [1, -1]) { const v = d + c * i * 0.25, m = clear(v); if (m > 0.95) return v; if (m > most) { most = m; best = v; } } return best;
+    const clear = (v) => { let m = 9; for (const k of this.kids) { if (k.st !== 'run' && k.st !== 'duck' && k.st !== 'stray') continue; const u = at(k.x) - t; if (u < 0 || (v >= 0 && k.z > this.zq + 2.2 && !(k.stop && !k.stop.gone))) continue; for (const w of k.stop && !k.stop.gone ? [k.stop.z] : k.sp < 0.6 ? [k.z] : [k.z + Math.cos(k.yaw) * k.sp * u, k.z + Math.cos(k.yaw) * k.sp * u * 0.5]) for (const c of [-1, 1]) m = Math.min(m, Math.abs(w - (this.zq - v + c * QUAD.track * this.S)) - QUAD.tire * this.S); } return m; };
+    let best = d, most = clear(d); if (most > 0.85) return d; for (let i = 1; i < 24; i++) for (const c of [1, -1]) { const v = d + c * i * 0.25; if (v > 5 || v < -3.5) continue; const m = clear(v); if (m > 0.95) return v; if (m > most) { most = m; best = v; } } return best;
   }
+  // where the machine will be to the side when its front and its back wheels are where she is, the higher one first
+  under(t, u, q) { const w = (QUAD.base * this.S) / this.o.quad.speed + 0.03, a = (this.quadAt(t + Math.max(0, u - w)) || q).z, b = (this.quadAt(t + Math.max(0, u + w)) || q).z; return a > b ? [a, b] : [b, a]; }
   // is it still on its way to her, or beside her
   coming(q, dir, k, past, before) { return q ? dir * (k.x - q.x) > -past : before; }
   // of those in front, the ones that are side by side: they stand there together
@@ -101,8 +110,8 @@ export class Run {
     if (k.st === 'sea') { k.yaw += wrap(Math.PI + Math.sin(k.w + t) * 0.3 - k.yaw) * 0.065; k.sp = 2.4; k.x += Math.sin(k.yaw) * k.sp * d; k.z += Math.cos(k.yaw) * k.sp * d; return; }
     let want, sp = k.v, turn = 3;
     if (k.st === 'stray') {
-      // the lamp somebody left on: they crawl to it, slowly and not sure of it, until a shadow falls over them
-      const L = this.post, u = this.turn + (k.fate === 'last' ? 3.4 : ((k.w * 7) % 2.2)), far = Math.hypot(L.x - k.x, L.z - k.z); want = Math.atan2(L.x + ((k.w % 3) - 1.5) * 0.9 - k.x, L.z - k.z) + Math.sin(t * 1.3 + k.w) * 0.5; sp = far > 2.1 + (k.w % 1) * 0.8 ? 1.25 + 0.4 * Math.sin(t * 2 + k.w) : 0;
+      // the lamp somebody left on: they crawl to it, slowly and not sure of it, until it goes out
+      const L = this.post, u = this.turn + (k.fate === 'last' ? 2.6 : ((k.w * 7) % 2.2)), far = Math.hypot(L.x - k.x, L.z - k.z); want = Math.atan2(L.x + ((k.w % 3) - 1.5) * 0.9 - k.x, L.z - k.z) + Math.sin(t * 1.3 + k.w) * 0.5; sp = far > 2.1 + (k.w % 1) * 0.8 ? 1.25 + 0.4 * Math.sin(t * 2 + k.w) : 0;
       if (t > u) { k.st = 'run'; k.t = 0; k.turned = t; } turn = 2.4;
     } else {
       const c = k.burrow >= 0 && this.crabs[k.burrow], past = !c || k.z < c.hz - 0.6 || k.met; const tx = past ? k.lane : c.hx + (k.fate === 'crab' ? 0.9 : 1.5) * (k.x < c.hx ? -1 : 1), tz = past ? Math.min(-6, k.z - 14) : c.hz - 0.5;
@@ -124,15 +133,18 @@ export class Run {
       if (this.held && k.z > this.zq + 2.2 && this.coming(this.quadAt(t), this.dir, k, 5.2, t < this.tq)) { const line = this.zq + this.half + 1.0 + ((k.i * 0.618) % 1) * 1.5; if (k.z < line + 0.1) hold = true; }
       if (this.heldS && k.z > this.zs + BOARD * this.o.skim.scale + 0.75 && Math.abs(k.x - this.mid) < 24 && this.coming(this.boardAt(t), this.sdir, k, 3.4, t < this.ts)) { const line = this.zs + BOARD * this.o.skim.scale + 1.3 + ((k.i * 0.618) % 1) * 1.4; if (k.z < line + 0.1) hold = true; }
       // (whoever comes late for whatever reason does not step in front of a wheel)
-      if (!hold && this.held) { const q = this.quadAt(t); if (q) { const u = (this.dir * (k.x - q.x)) / this.o.quad.speed, L = this.zq - (this.swerve ? this.swerve.d : 0) + this.half; if (u > -0.42 && u < 1.7 && k.z > L + 0.5 && k.z < L + 1.3) hold = true; } }
+      if (!hold && this.held) { const q = this.quadAt(t); if (q) { const u = (this.dir * (k.x - q.x)) / this.o.quad.speed, L = this.under(t, u, q)[0] + this.half; if (u > -0.42 && u < 1.7 && k.z > L + 0.5 && k.z < L + 1.3) hold = true; } }
       if (!hold && this.heldS) { const b = this.boardAt(t); if (b) { const u = this.sdir * (k.x - b.x), L = this.zs - (this.skid ? this.skid.d : 0) + BOARD * this.o.skim.scale; if (u > -3 && u < 12 && k.z > L + 0.5 && k.z < L + 1.2) hold = true; } }
       if (k.fear > t) sp *= 0.3;
       if (k.fate === 'last' && !k.near2 && k.z < N.z * 0.62) { k.near2 = true; k.rest = t + 1.7; } if (k.fate === 'last' && !k.near3 && k.z < 11) { k.near3 = true; k.rest = t + 1.3; } if (k.rest > t) hold = true;
     }
+    if (k.wince > t) hold = true;
     if (hold) { k.held = true; k.sp += (0 - k.sp) * 0.3; k.amp += (0 - k.amp) * 0.2; k.st = 'duck'; } else { if (k.st === 'duck') k.st = 'run'; k.sp += (sp - k.sp) * 0.2; k.amp += (1 - k.amp) * 0.25; k.yaw += clamp(wrap(want - k.yaw), -turn * d * 1.6, turn * d * 1.6); }
     if (hold && k.sp < 0.05) k.sp = 0;
     k.x += Math.sin(k.yaw) * k.sp * d; k.z += Math.cos(k.yaw) * k.sp * d;
     if (k.sp) for (const s of this.stones) { const dx = k.x - s.x, dz = k.z - s.z, m = s.r + 0.16; if (Math.abs(dx) > m || Math.abs(dz) > m) continue; const q = Math.hypot(dx, dz); if (q < m && q > 1e-4) { k.x = s.x + (dx / q) * m; k.z = s.z + (dz / q) * m; k.x += ((k.lane > s.x ? 1 : -1) * k.sp * d) * 0.6; } }
+    // (and the last bit of the way out from under a wheel is hers: a wriggle to the side)
+    if (this.held && this.swerve) { const q = this.quadAt(t), u = q ? (this.dir * (k.x - q.x)) / this.o.quad.speed : 9; if (u > -0.3 && u < 1.05) { const W = this.under(t, u, q).flatMap((z) => [z - QUAD.track * this.S, z + QUAD.track * this.S]), m = QUAD.tire * this.S + 0.7, free = (z) => W.every((w) => Math.abs(z - w) > m - 1e-3); if (!free(k.z) && !free(k.z + Math.cos(k.yaw) * k.sp * Math.max(0, u))) { let to = null; for (const w of W) for (const c of [-m, m]) if (free(w + c) && (to === null || Math.abs(w + c - k.z) < Math.abs(to - k.z))) to = w + c; if (to !== null) k.z += clamp(to - k.z, -2.2 * d, 2.2 * d); k.wince = t + 0.3; } } }
     if (k.z < 1.1) { k.st = 'sea'; k.t = 0; k.amp = 1; k.when = t; this.reached++; this.wave = t; }
   }
 

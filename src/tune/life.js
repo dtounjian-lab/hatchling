@@ -27,4 +27,10 @@ export default {
     write: 6, look: 5, photo: 3.4, // seconds for each of what she does while she watches
     stakes: 3.6, beside: 1.0, // how wide the square of stakes is, and how far outside of it she stands
   },
+  // the last wave (chapters/outro.js; who gets there: play/outroPlan.js). Seconds before and after the moment a picture is about
+  outro: {
+    quad: { scale: 2.5, speed: 10.4, half: 72 }, // units to a meter for the machine and the boards, units a second, how far off it comes from
+    cut: { nest: 5.4, quad: [3.3, 2.1], turn: [2.1, 3.0], skim: [2.9, 2.1] },
+    rise: 7, high: 4.6, // at the end the lens rises over the water
+  },
 };

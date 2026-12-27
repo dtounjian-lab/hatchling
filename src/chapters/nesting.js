@@ -1,15 +1,17 @@
 // Chapter id 7, Nesting: up the beach, the nest, the eggs, and the finale.
 import * as THREE from 'three';
-import { Chapter, updateRunner, spawnSibling } from './base.js';
+import { Chapter } from './base.js';
 import { groundHeight, beachY, WORLD } from '../world/terrain.js';
 import { SIRES } from '../lineage.js';
-import { SITES, SITE_IDS, places, eggsOf, reasons, hatchOf, clutchOf } from '../play/clutch.js';
+import { SITES, SITE_IDS, places, eggsOf, reasons, hatchOf } from '../play/clutch.js';
 import { rand, clamp, lerp, smoothstep, dampAngle, wrapAngle, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
 import { TUNE } from '../tuning.js';
 import { SurfIn, startZ } from './surfIn.js';
 import { Laying } from './laying.js';
 import { Notes } from './notes.js';
+import { Outro } from './outro.js';
+import { waveOf } from '../play/outroPlan.js';
 
 const NEST = WORLD.nest;
 // ============================================================== VIII Nesting
@@ -58,7 +60,7 @@ export class Nesting extends Chapter {
     this.lights = G.parts.patrol.lights; this.kit = G.parts.patrol.kit; this.glow = 0; this.film = null; this.hasten = false;
     this.settle(this.natal);
     this.dug = []; this.mate = null; this.watch = G.parts.patrol.watch; this.watch.begin(this);
-    this.site = null;
+    this.site = null; this.outro = new Outro(this); this.plan = null;
     this.siteTip = 0;
     G.showCard(Nesting.meta);
     G.eggs.mesh.material.color.setHex(0xfff6e4); // (fresh laid, white and wet: in the color they have down in the nest they were bubbles of moonlit sand)
@@ -84,6 +86,7 @@ export class Nesting extends Chapter {
     if (k === 'hole') { this.dug.push({ x: d.x, z: d.z, mine: !from, t: this.game.time }); if (from) this.mate = 'dig'; }
     if (k === 'shut') { for (const q of this.dug) if (q.mine === !from) q.shut = true; if (from) this.mate = 'closed'; }
     if (k === 'on') this.hasten = true;
+    if (k === 'plan') this.plan = d; if (k === 'call') this.outro.hear(d);
     if (k === 'dig') { const i = this.sites.findIndex((s) => s.id === d.id); if (i >= 0 && from) { this.sites[i].by = d.by; if (this.lights) this.lights.dim(i, 0.25); if (this.tags) { this.unname(); this.tags = null; } } }
   }
   packLife() { return [SITE_IDS.indexOf(this.middle)]; }
@@ -166,20 +169,7 @@ export class Nesting extends Chapter {
     const V = this.watch; this.watcher = V.act === 'settle' && V.v.on && !V.v.go && Math.hypot(V.pos.x - P.pos.x, V.pos.z - P.pos.z) < 34 ? V.pos : null;
     // (her nest is being marked: whoever has seen enough goes on to the night they hatch)
     if (this.film === 'mark' && I.action && this.shot && this.shot.t > 2.5 && !this.hasten) this.say('on');
-    for (const a of G.crowd.agents) if (a.active) updateRunner(a, dt, G.time, G.obstacles);
-    if (this.stage === 'finale') {
-      // follow the wave of hatchlings to the sea
-      const act = G.crowd.agents.filter((a) => a.active);
-      if (act.length) {
-        const c = new THREE.Vector3();
-        for (const a of act) c.add(a.pos);
-        c.divideScalar(act.length);
-        const o = this.lens;
-        o.look.lerp(c.clone().add(new THREE.Vector3(0, 0.3, -2)), 1 - Math.exp(-1.5 * dt));
-        o.pos.lerp(new THREE.Vector3(c.x + 2.5, c.y + 1.6, c.z + 3.8), 1 - Math.exp(-0.6 * dt));
-      }
-      for (const a of act) if (a.state === 'swim' && !a.data.counted) { a.data.counted = true; G.stats.finaleSaved++; }
-    }
+    this.outro.update(dt);
   }
 
   // the last one has fallen: what the results tell, and what the other window hears
@@ -242,26 +232,20 @@ export class Nesting extends Chapter {
     this.gone(); this.stage = 'finale'; this.shot = null;
     this.lens.follow = 2; G.rig.override = this.lens;
     G.audio.intensity = 0.8;
-    // the sand stirs, then they erupt
-    for (let k = 0; k < 14; k++) {
-      G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1);
-      await G.sleep(0.12);
-    }
-    const n = clutchOf((this.site && this.site.id) || G.stats.site || 'dunes', G.stats.plastic);
-    for (let i = 0; i < n; i++) {
-      const p = c.clone().add(new THREE.Vector3(rand(-0.7, 0.7), 0, rand(-0.7, 0.7)));
-      const a = spawnSibling(G.crowd, G.species, p, rand(0, 0.6));
-      if (a) { a.data.speed = rand(2.8, 3.8); G.stats.hatchlings = (G.stats.hatchlings || 0) + 1; }
-      if (i % 6 === 0) { G.particles.sand.burst(p, 8, 1.5, 0.6, 0.05, null, 1.2); G.audio.chirp(); }
-      await G.sleep(0.07);
-    }
+    // Who of them gets to the sea is worked out from one number (play/outroPlan.js), and whoever leads says it: the same run in both windows
+    if (this.watch.leads()) this.say('plan', { seed: 1 + Math.floor(Math.random() * 1e6), n: waveOf(this.site.hatched ?? G.stats.hatched), x: +c.x.toFixed(2), z: +c.z.toFixed(2), t0: +(G.time + 1.9).toFixed(2) });
+    for (let k = 0; k < 90 && !this.plan && G.chapter === this; k++) await G.sleep(0.1);
+    if (G.chapter !== this) return;
+    G.stats.hatchlings = this.site.hatched ?? G.stats.hatched ?? 0; this.outro.begin(this.plan || { seed: 7, n: waveOf(G.stats.hatched), x: c.x, z: c.z, t0: G.time + 1.5 }, G.species);
+    // the sand stirs, then they come up
+    for (let k = 0; k < 16 && this.outro.t < 2.4; k++) { G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1); await G.sleep(0.16); }
     G.ui.setObjective('');
-    await G.sleep(14);
+    while (G.chapter === this && !this.outro.over) await G.sleep(0.1);
+    if (G.chapter !== this) return;
     G.audio.chime();
     await G.ui.line('And so the ocean begins again', 3600);
-    // (no dark before the end either: the lens rises slowly over the water, and her life is told in front of it)
-    const o = this.lens; o.pos = o.pos.clone().add(new THREE.Vector3(0, 2.6, 3)); o.look = o.look.clone().add(new THREE.Vector3(0, 0.9, -8)); o.follow = 0.35;
-    if (G.chapter === this) { this.stage = 'told'; await G.sleep(1.2); document.body.classList.remove('passing'); G.ui.hush = false; G.finish(); }
+    // (no dark before the end either: the lens has risen over the water, and her life is told in front of it)
+    if (G.chapter === this) { this.stage = 'told'; await G.sleep(0.8); document.body.classList.remove('passing'); G.ui.hush = false; G.finish(); }
   }
 
   // she is in the water, and not seen again
@@ -270,7 +254,7 @@ export class Nesting extends Chapter {
   exit() {
     const G = this.game;
     document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
-    if (this.notes) this.notes.end(); this.watch.clear();
+    if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear();
     this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear();
     if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]);
     if (G.landmarks) { G.landmarks.unstake(); G.landmarks.undressNests(G.obstacles); }

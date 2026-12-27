@@ -159,6 +159,8 @@ export class Patrol extends Part {
 .patrol-notes.on { opacity: 1; transform: rotate(-1.4deg); } .patrol-notes > * { display: block; margin: 0 0 6px; font-style: normal; font-weight: 400; clip-path: inset(0 100% 0 0); transition: clip-path 1.1s linear; } .patrol-notes > .on { clip-path: inset(0 -4px 0 0); }
 .patrol-notes b { font-size: 23px; font-weight: 500; color: #1f5f66; } .patrol-notes i { color: #57686a; } .patrol-notes small { margin: 12px 0 0; padding-top: 9px; border-top: 1px solid rgba(44,58,59,0.2); font-family: var(--ui); font-size: 12.5px; color: #5d6c6c; }
 @media (max-width: 720px) { .patrol-notes { left: 14px; bottom: 14px; width: 220px; font-size: 15px; } }
+.outro-count { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 12; text-align: center; font-family: var(--display); font-size: 25px; color: #fbf6e6; text-shadow: 0 1px 2px rgba(0,8,12,0.85), 0 0 16px rgba(0,8,12,0.55); opacity: 0; transition: opacity 1s; pointer-events: none; font-variant-numeric: tabular-nums; }
+.outro-count.on { opacity: 1; } .outro-count b { display: block; font-weight: 500; opacity: 0; transition: opacity 0.8s; } .outro-count.sea b { opacity: 1; } .outro-count span { display: block; margin-top: 6px; font-family: var(--ui); font-size: 14.5px; opacity: 0; transition: opacity 0.8s; } .outro-count.call span { opacity: 0.92; }
 body.laying .hud-prompt { bottom: 26px; } body.laying .hud-hold { bottom: 64px; width: 46px; height: 46px; }
 body.passing .surf-strength, body.passing .nest-why { opacity: 0; }`;
     document.head.append(css);

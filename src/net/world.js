@@ -28,7 +28,7 @@ const GAP = 1000; // ms away (paused, hidden) after which a window no longer tak
 const ADOPT = 1200; // ms a host waits for her partner's world before she begins with her own
 const SIB = ['emerge', 'run', 'lured', 'swim', 'taken'];
 // the chapters whose crowd is the room's clutch (elsewhere the crowd is each player's own: the egg chamber, the gathering)
-const CLUTCH = [1, 2, 7];
+const CLUTCH = [1, 2]; // (the last wave of chapter 7 is worked out in both windows from the same number: chapters/outro.js)
 const SEA = [1, 2, 3, 4, 5, 6, TODAY]; // (today's outing is a sea like the others; from the beach one sees the boats)
 // The beach and the first water are one place. One of them may still be on the sand while the other swims: whoever decided goes on deciding,
 // and what she tells counts for both. Everywhere else a part of her life is a place of its own
@@ -550,7 +550,7 @@ export class World {
     if (C.stage !== 'done' || this.finaleTold || !N.active || !N.peers.size) return;
     this.finaleTold = true;
     const s = C.site || { id: 'dunes', x: WORLD.nest.x, z: WORLD.nest.z };
-    N.event('w:finale', { id: s.id, x: s.x, z: s.z });
+    N.event('w:finale', { id: s.id, x: s.x, z: s.z, h: G.stats.hatched || 0 });
   }
   // Is there somebody to wait for, once her own nest is closed? Asked every frame while she waits, `t` seconds by now: the other one is told
   // (and told again, a word can be lost), and is given two minutes and a half. She may have been called to the door
@@ -564,7 +564,7 @@ export class World {
     const G = this.game, C = G.chapter, P = G.player;
     if (!d || G.state !== 'play' || G.chapterIndex !== 7 || !C || !C.finale || C.stage === 'done' || C.stage === 'finale') return;
     this.finaleTold = true; const own = C.stage === 'closed'; // (own: she has a nest of her own here, only the wave is not out of hers)
-    C.site = { id: d.id, x: d.x, z: d.z };
+    C.site = { id: d.id, x: d.x, z: d.z, hatched: d.h || undefined };
     C.stage = 'done'; C.prog = 0;
     P.digging = false;
     G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
