@@ -142,6 +142,8 @@ export class Caught {
     r.override = c; r.blend = 1; r.pos.copy(c.pos); r.look.copy(c.look); r.fov = c.fov; r.punch = 0;
   }
   // (whom the lens follows: nobody crawls in between)
+  // (nobody takes one of the three away while she is being looked at)
+  spares(a) { return this.on && this.stage !== 'off' && this.near.some((n) => n.a === a); }
   get lensOn() { const n = this.on && this.glide.a && this.stage !== 'fly' && this.near[this.who]; return n ? n.a : null; }
   get sea() { return !(this.land && this.dry !== false); }
 
@@ -153,7 +155,7 @@ export class Caught {
     // (after her, but not with every wave and every heave: a guest is where she is on her way to)
     if (guest) _v.set(a.data.slot.x, a.data.y, a.data.slot.z); else _v.copy(a.pos);
     if (fresh) V.at.copy(_v); else { V.at.x = damp(V.at.x, _v.x, 9, dt); V.at.z = damp(V.at.z, _v.z, 9, dt); V.at.y = damp(V.at.y, _v.y, 3.5, dt); }
-    if (fresh) { V.yaw = guest ? this.side : this.toSea(V.at, far); V.y = null; }
+    if (fresh) { V.yaw = guest ? this.side : this.toSea(V.at, far, a); V.y = null; }
     const p = V.pos, hx = Math.sin(V.yaw), hz = Math.cos(V.yaw), y = V.at.y + S * 0.12; p.set(V.at.x - hx * far, y + far * (sea ? T.over : Math.tan(sky - up)), V.at.z - hz * far);
     if (sea) p.y = clamp(p.y, groundHeight(p.x, p.z) + 0.25 + S * 0.2, surfaceHeight(p.x, p.z, G.time) - 0.34 - S * 0.12);
     else {
@@ -168,12 +170,15 @@ export class Caught {
   }
   // how far this thing lies from the line between her and the lens, and how far along it
   between(o, at, f, far) { const x = o.x - at.x, z = o.z - at.z, t = clamp(-(x * Math.sin(f) + z * Math.cos(f)) / far, 0.3, 1.15); return { t, d: Math.hypot(x + Math.sin(f) * far * t, z + Math.cos(f) * far * t) }; }
-  // Out over the sea, with the moon or a low sun nearly behind her; round whatever lies in between
-  toSea(at, far) {
+  // Out over the sea, with the moon or a low sun nearly behind her; round whatever lies in between, and rather not through the middle of her sisters
+  toSea(at, far, she) {
     const G = this.game, L = G.atmos.lightDir, d = wrapAngle(Math.atan2(L.x, L.z) - Math.PI), o = L.y < 0.8 && Math.abs(d) < 1.3 ? clamp(d * 0.9, -0.6, 0.6) : this.cam.pos.x > at.x ? 0.3 : -0.3;
     const free = (f) => { let r = 9; for (const q of G.obstacles || []) if (q.h > 0.13) r = Math.min(r, this.between(q, at, f, far).d - q.r); return r; };
-    let best = Math.PI + o, most = -9; if (this.sea) return best;
-    for (const k of [o, o * 0.3, -o, o + 0.5, o - 0.5, 0.9, -0.9, 1.3, -1.3]) { const f = Math.PI + clamp(k, -1.3, 1.3), r = free(f); if (r > 0.3) return f; if (r > most) { most = r; best = f; } }
+    const alone = (f) => { let r = 9; for (const q of G.crowd.agents) if (q.active && q !== she && Math.abs(q.pos.z - at.z) < 6 && Math.abs(q.pos.x - at.x) < 6) r = Math.min(r, this.between(q.pos, at, f, far).d - q.size * 0.9); return r; };
+    let best = Math.PI + o, most = -99; if (this.sea) return best;
+    for (const k of [o, o * 0.3, -o, o + 0.5, o - 0.5, 0.9, -0.9, 1.3, -1.3]) {
+      const w = clamp(k, -1.3, 1.3), f = Math.PI + w, r = Math.min(free(f), 0.3) * 6 + clamp(alone(f), -0.4, 0.5) * 2 - Math.abs(w - o) * 0.5; if (r > most) { most = r; best = f; }
+    }
     return best;
   }
   // how much of the picture the headline and the tiles leave free (counted from the top)
