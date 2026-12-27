@@ -191,8 +191,9 @@ export class Atmosphere {
     if (under && real && this.firstSwim) {
       const got = clamp(this.sunE * U.uSunEnter.value * 0.55, 0, 1), k = (this.dawnSea = 1 - smoothstep(0.1, 0.75, got));
       if (k > 0) {
-        // (a life that begins in the deep of the night swims out under the moon: the same light, blue and dimmer)
-        this.moonSea = smoothstep(-6.5, -10.5, fx.info.sunEl);
+        // (a life that begins in the deep of the night swims out under the moon: the same light, blue and dimmer. So does one that leaves the beach while
+        // the moon is still the light up there: she dived out of the night into broad day. The morning comes to meet her on the way out to the reef)
+        this.moonSea = Math.max(smoothstep(-6.5, -10.5, fx.info.sunEl), fx.info.useMoon ? 1 - 0.85 * smoothstep(-34, -86, cam.position.z) : 0);
         const dc = _rim.copy(DAWN_SEA).lerp(MOON_SEA, this.moonSea); U.uSunColor.value.lerp(dc, k); sunCol.lerp(dc, k);
         this.lightDir.lerp(DAWN_FROM, k).normalize(); U.uSunDir.value.copy(this.lightDir);
         U.uSunEnter.value = Math.max(U.uSunEnter.value, 0.85 * k);

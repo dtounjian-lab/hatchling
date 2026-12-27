@@ -566,7 +566,8 @@ const FRAG = /* glsl */ `
       float herN = uSee * (1.0 - smoothstep(0.3, 0.6, uDay)) * smoothstep(uBody.z * 2.4, uBody.z * 0.7, length(sw0.xz - uBody.xy));
       // (on her first swim she floats and the lens stays over the water with her. All round her one looks down into it then, onto the sand, the
       // weed and the fish, and not onto the mirror of the sky)
-      float clearN = uClear * (1.0 - smoothstep(3.0, 15.0, length(vW.xz - uBody.xy)));
+      // (it goes over into the open sea by itself, the flatter one looks across it: with an edge fifteen units off she swam in a pool of glass)
+      float clearN = uClear * (1.0 - smoothstep(3.0, 40.0, length(vW.xz - uBody.xy))) * smoothstep(0.0, 0.2, V.y);
       // (what lies right under the skin of it is as bright as what comes out: the top of her shell stood in the lit rest of it as a black patch)
       seen *= mix(vec3(1.0), max(vec3(1.0 + 1.9 * herN), mix(vec3(1.0), vec3(2.7, 3.3, 3.4), clearN)), smoothstep(0.03, 0.5, path));
       vec3 Tv = exp(-uSigma * path * (1.0 - 0.6 * clearN));
