@@ -64,7 +64,7 @@ export class Solids {
   // until now. From the moment its shapes are back those are for everybody else (drawn: 1, or 2 where they go on holding the lens)
   more(list, stood, drawn = () => 1) {
     const jobs = list.map((q) => this.shape(q.name, q.src, true, TUNE.solid.cells[0], 0));
-    this.bake(jobs, () => { for (const q of list) this.place(this.shapes[q.name], { count: q.mats.length, mats: Float32Array.from(q.mats.flatMap((m) => m.elements)) }); for (const c of stood) c.drawn = drawn(c); });
+    this.bake(jobs, () => { for (const q of list) this.place(this.shapes[q.name], { count: q.mats.length, mats: Float32Array.from(q.mats.flatMap((m) => m.elements)) }); for (const c of stood) c.drawn = drawn(c); this.tidy(); });
   }
   bake(jobs, then) {
     let left = jobs.length; const done = (name, g) => { this.shapes[name].g = g; if (--left === 0) then(); };
@@ -90,7 +90,9 @@ export class Solids {
   }
   finish() {
     if (this.mine) for (const c of rocks()) if (this.mine.has(`${c.x} ${c.y} ${c.z} ${c.r}`)) c.drawn = true;
-    this.mine = null; this.ready = true;
+    this.mine = null; this.ready = true; this.tidy();
+  }
+  tidy() {
     // (a meal or a tooth inside a coral could not be reached. The plastic lies in the same places in both windows, so for it only rock counts)
     const F = this.game.food, S = this.game.shells; if (F && F.items) for (const it of F.items) if (it.home && this.free(it.home, 0.3, 8, it.type === 'plastic')) it.pos.copy(it.home);
     if (S && S.items) { const a = S.spark.geometry.attributes.position; S.items.forEach((t, i) => { if (!t.land && this.free(t.pos, 0.35)) { a.setXYZ(i, t.pos.x, a.getY(i) < -9999 ? a.getY(i) : t.pos.y + 0.25, t.pos.z); a.needsUpdate = true; } }); }
@@ -200,6 +202,8 @@ export class Solids {
       }
       if (!any) break;
     }
+    // (a dash up out of a notch: what eases her out came on top of it, and she shot out. The rest of it can wait a frame)
+    if (!far) { const dx = p.x - last.x, dy = p.y - last.y, dz = p.z - last.z, net = Math.sqrt(dx * dx + dy * dy + dz * dz), most = Math.max(went, V * 2 * dt) + T.out * dt; if (net > most) { const k = most / net; p.set(last.x + dx * k, last.y + dy * k, last.z + dz * k); } }
     last.copy(p);
     if (hard > 0) {
       P.bump(hard, hx, hy, hz, V);
@@ -252,7 +256,7 @@ export class Solids {
     if ((this.markT += dt) < 0.6) return;
     const far = this.mark.distanceTo(P.pos); this.markT = 0; this.mark.copy(P.pos);
     if (far > P.size * 0.35 || (this.touch <= 0 && this.rubT <= 0)) { this.slow = 0; return; }
-    this.slow++; this.lead.t = 0;
+    this.slow += far < P.size * 0.1 ? 2 : 1; this.lead.t = 0; // (not getting on at all: at once)
     if (this.slow < 2) return;
     let best = -1e9; const p = P.pos, S = P.size, R = S * 1.3 + 0.4, L = this.gather(this.sight, p.x, p.y, p.z, R * 2);
     for (let k = 0; k < 14; k++) {

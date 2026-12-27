@@ -89,32 +89,32 @@ if (on('wild')) {
   for (const [kind, g] of [['small', 0.03], ['half grown', 0.4], ['grown', 0.97]]) {
     const r = await p.evaluate(async (g, minutes, seed) => {
       const G = game, P = G.player, S = G.solids, R = T.rand(seed * 977 + Math.round(g * 100)), I = G.input, keys = ['KeyA', 'KeyD', 'Space', 'KeyC', 'KeyS']; let freed = 0; const f0 = G.onFreed; G.onFreed = () => { freed++; };
-      const N = Math.round(60 * 60 * minutes), res = { n: 0, held: 0, holds: [], mid: [], lens: [], jump: 0, freed: 0, touch: 0, runs: 0, look: 0 }; let from = P.pos.clone(), clock = 0, hold = {}, inMid = 0, inLens = 0;
+      const N = Math.round(60 * 60 * minutes), res = { n: 0, held: 0, holds: [], mid: [], lens: [], jump: 0, freed: 0, touch: 0, runs: 0, look: 0 }, jumps = []; let from = P.pos.clone(), clock = 0, hold = {}, inMid = 0, inLens = 0;
       const things = T.all.filter((o) => o.z > -420 && o.z < -60);
       for (let k = 0; k < N; k++) {
         if (k % (60 * 20) === 0) { const o = things[Math.floor(R() * things.length)], a = R() * 6.28, x = o.x + Math.sin(a) * (o.r + 1), z = o.z + Math.cos(a) * (o.r + 1); T.put(x, Math.min(-0.8, Math.max(T.top(x, z) + 0.5, o.y)), z, g, a + Math.PI); from.copy(P.pos); clock = 0; hold = {}; res.runs++; for (let i = 0; i < 20; i++) T.step(); from.copy(P.pos); }
         for (const c of keys) if (R() < 0.012) hold[c] = !hold[c] && R() < (c === 'KeyS' ? 0.15 : 0.5); I.keys.clear(); if (!hold.KeyS) I.keys.add('KeyW'); for (const c of keys) if (hold[c]) I.keys.add(c);
         if (R() < 0.004) I.pressed.add('ShiftLeft'); if (R() < 0.01) { P.aimYaw += (R() - 0.5) * 1.6; P.aimPitch = (R() - 0.5) * 1.8; }
         const at = P.pos.clone(), v = P.vel.length(), f1 = freed; T.step(); res.n++; if (S.touch > 0.6) res.touch++;
-        if (P.mode === 'swim' && f1 === freed && at.distanceTo(P.pos) > (Math.max(v, P.maxSpeed * 2.6) + 9) / 60) res.jump++;
+        if (P.mode === 'swim' && f1 === freed && at.distanceTo(P.pos) > (Math.max(v, P.maxSpeed * 2.6) + 9) / 60) { res.jump++; if (jumps.length < 4) jumps.push({ by: +at.distanceTo(P.pos).toFixed(2), v: +v.toFixed(1), now: +P.vel.length().toFixed(1), top: +P.maxSpeed.toFixed(1), at: at.toArray().map((x) => +x.toFixed(1)), to: P.pos.toArray().map((x) => +x.toFixed(1)), touch: +S.touch.toFixed(2), near: S.list.slice(0, 4).map((o) => o.s.name), rip: !!G.currents.rip, river: !!P.inCurrent, k }); }
         // (held: pushing, and in 2 s not half a length from where she was)
         clock += 1 / 60; if (hold.KeyS || P.mode !== 'swim' || from.distanceTo(P.pos) > P.size * 0.5) { if (clock > 2 && !hold.KeyS) { res.holds.push(+clock.toFixed(1)); } from.copy(P.pos); clock = 0; } res.held = Math.max(res.held, clock);
         if (k % 4 === 0) { const c = G.camera.position, m = T.inAny(P.pos), l = c.y < -0.3 ? T.inAny(c) : ''; if (m) { inMid++; if (res.mid.length < 4) res.mid.push([m, [P.pos.x, P.pos.y, P.pos.z].map((v) => +v.toFixed(1))]); } if (l) { inLens++; if (res.lens.length < 4) res.lens.push([l, [c.x, c.y, c.z].map((v) => +v.toFixed(1))]); } res.look++; }
         if (k % 600 === 0) await new Promise((r) => setTimeout(r, 0));
       }
-      G.onFreed = f0; I.keys.clear(); res.freed = freed; res.inMid = inMid; res.inLens = inLens; res.size = P.size; return res;
+      G.onFreed = f0; I.keys.clear(); res.freed = freed; res.inMid = inMid; res.inLens = inLens; res.size = P.size; res.jumps = jumps; return res;
     }, g, long, seed0);
     const t = `${kind}, ${r.size.toFixed(1)} long, ${long} min from ${r.runs} places`;
     check(`keys by chance (${t}): never held for 3 s`, r.held < 3 && !r.holds.some((x) => x > 3), `longest ${Math.max(r.held, ...r.holds, 0).toFixed(1)} s, ${r.holds.length} times over 2 s, let through ${r.freed} times, touching ${(100 * r.touch / r.n).toFixed(0)} % of the time`);
     check(`   nor inside anything`, r.inMid <= r.look * 0.0005, `${r.inMid} of ${r.look} looks ${JSON.stringify(r.mid)}`);
     check(`   nor the lens`, r.inLens <= r.look * 0.001, `${r.inLens} of ${r.look} looks ${JSON.stringify(r.lens)}`);
-    check(`   nor thrown about`, r.jump === 0, `${r.jump} jumps`);
+    check(`   nor thrown about`, r.jump === 0, `${r.jump} jumps ${JSON.stringify(r.jumps)}`);
   }
 }
 // where somebody swims on and is held (longer than 1.2 s within half a length), and how often she had to be put back
 await p.evaluate(() => {
-  const G = game, P = G.player; T.hold = async (secs, keys) => { const r = { holds: [], freed: 0, mid: 0, lens: 0 }, f0 = G.onFreed; G.onFreed = () => { r.freed++; }; let mark = P.pos.clone(), t = 0;
-    for (let k = 0; k < secs * 60; k++) { const K = keys(k); G.input.keys.clear(); for (const c of K) G.input.keys.add(c); T.step(); t += 1 / 60; const w = K.includes('KeyW') && !K.includes('KeyS'); if (!w || mark.distanceTo(P.pos) > P.size * 0.5) { if (w && t > 1.2 && P.pos.z < P.bounds.maxZ - 3) r.holds.push([+t.toFixed(1), ...P.pos.toArray().map((v) => +v.toFixed(1))]); mark.copy(P.pos); t = 0; }
+  const G = game, P = G.player; T.hold = async (secs, keys) => { const r = { holds: [], freed: 0, mid: 0, lens: 0 }, f0 = G.onFreed; G.onFreed = () => { r.freed++; }; let mark = P.pos.clone(), t = 0; const g = P.growth; // (she stays as large as she is: fully grown, the chapter would go on)
+    for (let k = 0; k < secs * 60; k++) { const K = keys(k); G.input.keys.clear(); for (const c of K) G.input.keys.add(c); P.growth = g; T.step(); t += 1 / 60; const w = K.includes('KeyW') && !K.includes('KeyS'); if (!w || mark.distanceTo(P.pos) > P.size * 0.5) { if (w && t > 1.2 && P.pos.z < P.bounds.maxZ - 3) r.holds.push([+t.toFixed(1), ...P.pos.toArray().map((v) => +v.toFixed(1))]); mark.copy(P.pos); t = 0; }
       if (k % 6 === 0) { if (T.inAny(P.pos)) r.mid++; if (G.camera.position.y < -0.3 && T.inAny(G.camera.position)) r.lens++; } if (k % 600 === 0) await new Promise((q) => setTimeout(q, 0)); }
     G.input.keys.clear(); G.onFreed = f0; return r; };
 });
