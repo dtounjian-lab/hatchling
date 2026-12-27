@@ -700,7 +700,7 @@ const FRAG = /* glsl */ `
         if (run * (whiteK + torn.x + torn.y + torn.z + faceK) > 0.01) {
           float th = threads(q / vec2(0.15, 0.085), uTime, foot / 0.085) * grain(q * 105.0, uTime, foot * 105.0), tb = smoothstep(0.42, 0.72, boil * 0.75 + laceRaw * 0.25), soft = smoothstep(5.0, 18.0, dist);
           bg = run * (4.0 * whiteK * (1.0 - whiteK) * (0.12 + 0.9 * th) * (0.35 + tb) + torn.x * (0.25 + 1.1 * tb * tb) + whiteK * tb * (0.1 + 0.25 * soft + th) + torn.y * (0.15 + 0.9 * th) + torn.z * (0.12 + 0.7 * th) + faceK * 0.1 * th);
-          bg *= mix(0.5, 1.0, smoothstep(1.5, 9.0, dist)); // (near the lens it fills the picture)
+          bg *= mix(0.5, 1.7, smoothstep(1.5, 13.0, dist)); // (near the lens it fills the picture)
         }
       }
       // (what is remembered of the water is coarse: it is read softly, and bent, or its squares show)
