@@ -3,6 +3,7 @@
 import { TurtleModel } from '../player/turtleModel.js';
 import { GhostNet } from '../creatures/hazards.js';
 import { SPECIES } from '../species.js';
+import { SIX, dress } from '../creatures/suitors.js';
 import { LightRings } from '../creatures/lightRings.js';
 import { RiverRun } from '../creatures/riverRun.js';
 
@@ -11,7 +12,7 @@ export class Cast {
 
   load() {
     const G = this.game;
-    for (let i = 0; i < 2; i++) this.home(this.suitor(i));
+    for (let i = 0; i < SIX.length; i++) this.home(this.suitor(i));
     this.home(this.ridley());
     this.rescueNet().mesh.visible = false;
     if (!G.ghostNet) { G.ghostNet = new GhostNet(G.scene); G.ghostNet.mesh.visible = false; } // (Growing Up looks for it here)
@@ -21,14 +22,13 @@ export class Cast {
     const n = this.river.nettles; if (G.jellies) G.jellies.addSwarm({ kind: 'nettle', count: 7, center: [n.x, n.z], radius: 3.6, depth: [n.y - 3, n.y + 3], scale: [1.3, 2], seed: 4711 });
   }
 
-  // one of the males who turn toward her: grown, of her own kind, with the long tail the males have
+  // one of the six who come to her: grown, of her own kind, each in his own colors (creatures/suitors.js)
   suitor(i) {
     const G = this.game, sp = G.species;
     let m = this.suitors[i];
     if (!m) { m = this.suitors[i] = new TurtleModel(sp); G.scene.add(m.group); }
     if (m.species !== sp) m.setSpecies(sp);
-    m.setMaturity(1);
-    m.tail.scale.fromArray(m.rig.tail.s); m.tail.scale.z *= 2.2;
+    m.setMaturity(1); dress(m, SIX[i]);
     m.group.visible = true;
     return m;
   }

@@ -36,7 +36,7 @@ import { edgePlace } from './ui/edge.js';
 import { ShellDesigner } from './ui/shelldesign.js';
 import { SixPack } from './play/sixpack.js';
 import { inherit, saveDesign, code as shellCode } from './paint/shellArt.js';
-import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, SITES, SIRES } from './lineage.js';
+import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, bear, SITES, SIRES } from './lineage.js';
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight, drawnSurface } from './world/water.js';
 import { createSky } from './world/sky.js';
@@ -558,7 +558,7 @@ class Game {
     // her mother's choices, if this is her mother's species (another species starts a new line)
     this.heritage = this.lineage && this.lineage.species === this.species.id ? this.lineage : null;
     const sire = this.heritage && SIRES[this.heritage.sire];
-    this.player.trait = { speed: sire ? sire.speed : 1, grit: sire ? sire.grit : 1 };
+    bear(this.player, sire);
     this.stats.clutch = this.heritage ? this.heritage.siblings : 44;
     // which skies this life gets
     if (this.net.active && this.net.seed !== null) {
@@ -1085,13 +1085,13 @@ class Game {
     // what she hands on
     if (s.nested) {
       const siteId = s.site || 'dunes', sib = clutchOf(siteId, s.plastic);
-      const next = { gen: this.heritage ? this.heritage.gen + 1 : 1, mother: name, species: this.species.id, sire: s.sire || 'swift', site: siteId, plastic: s.plastic || 0, siblings: sib, eggs: s.eggs || 108 };
+      const next = { gen: this.heritage ? this.heritage.gen + 1 : 1, mother: name, species: this.species.id, sire: s.sire || null, site: siteId, plastic: s.plastic || 0, siblings: sib, eggs: s.eggs || 108 };
       // (her daughter's shell: part of hers. It is what the title screen shows next, and can be changed there)
       const heir = inherit(this.shellshop.design); if (heir.note) { next.shell = shellCode(heir.d); next.shellNote = heir.note; saveDesign(heir.d); }
       saveLineage(next);
       const why = [];
       why.push(siteId === 'beach' ? 'She nested on the open beach: a short dash for her hatchlings, though the spring tide took part of the clutch' : 'She nested by the dunes: every egg stayed dry, and her hatchlings have a long crawl ahead');
-      why.push(next.sire === 'strong' ? 'Their father was the big old male: they will be hard to hold' : 'Their father was the swift young male: they will be quick');
+      if (SIRES[next.sire]) why.push(SIRES[next.sire].told);
       if (heir.note) why.push(`One daughter wears ${heir.note}`);
       // (the sum has to come out: how many would have come up together, how many the plastic cost, how many are left)
       const lost = plasticCost(next.plastic), all = clutchOf(siteId, 0);

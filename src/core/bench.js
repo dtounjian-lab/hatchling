@@ -212,10 +212,14 @@ const STAGES = [
   async (G, P, I, run, tap, until) => {
     await run(1);
     for (const [z, g] of [[-150, 0.1], [-500, 0.4], [-850, 0.7], [-1150, 0.9]]) { P.placeAt(P.pos.clone().set(0, z < -1000 ? -120 : -8, z), Math.PI, 'swim'); P.growth = g; await run(3); }
-    await until(4, () => { P.growth = 1; });
+    // (fully grown, five of her kind come for her: she goes to the meeting place herself, and E is for two)
+    await until(4, () => { if (G.chapterIndex !== 3) return; P.growth = 1; const M = G.chapter.meet; if (M && M.on && G.chapter.t % 3 < 0.3) P.placeAt(P.pos.clone().set(-90, -13, -926), Math.PI, 'swim'); I.pressed.add('KeyE'); });
   },
-  // V the gathering, then VI the mate
-  async (G, P, I, run, tap, until) => { await run(3); G.goto(5); await until(6, () => { if (G.chapterIndex === 5 && G.chapter.t > 5) { I.pressed.add('KeyA'); I.pressed.add('KeyE'); } }); },
+  // V the gathering, a look at it, then VI the mate: the golden one, and the dance to its end
+  async (G, P, I, run, tap, until) => {
+    await run(3); G.goto(5); let asked = -9;
+    for (let k = 0; k < 4 && G.chapterIndex !== 6; k++) await until(6, () => { const C = G.chapter; if (G.chapterIndex !== 5 || !C.six || C.t < 5) return; I.pressed.add('KeyE'); if (!C.mine && G.time - asked > 3) { asked = G.time; const m = C.six.find((q) => q.owner < 0 && q.id === (G.net.slot ? 'diver' : 'golden')) || C.six.find((q) => q.owner < 0); if (m) C.say('ask', { id: m.id, s: C.me, at: Math.round(G.net.now()) }); } });
+  },
   // VII the journey home
   async (G, P, I, run, tap, until) => { await run(2); await until(7, () => { if (G.chapter.ready) { P.pos.set(0, -5, -21); I.pressed.add('KeyE'); } }); },
   // VIII nesting: crawl up, dig, lay
