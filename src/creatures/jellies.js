@@ -138,11 +138,11 @@ reflectedLight.directSpecular *= uJS.w; reflectedLight.indirectSpecular *= uJS.w
 const GLOW = { value: 0 }; // shared by every glass material
 
 // A glass material over a kit atlas. opts: mode (0 medusa, 1 comb, 2 salp, 3 man o' war, 4 loose film),
-// pulse, trail, bell (kit meters), tint, look [pigment, rim, wall, rainbow], light [scatter, glow, warmth, specular].
+// dye: what its own colors are multiplied by. pulse, trail, bell (kit meters), tint, look [pigment, rim, wall, rainbow], light [scatter, glow, warmth, specular].
 export function glassMaterial(src, o = {}) {
   const look = o.look || [0.6, 1.0, 0.04, 0], light = o.light || [1.0, 1.0, 1.0, 0.15];
   const mat = std({
-    map: src.map, normalMap: src.normalMap || null, color: 0xffffff, roughness: 0.85, metalness: 0,
+    map: src.map, normalMap: src.normalMap || null, color: new THREE.Color().setRGB(...(o.dye || [1, 1, 1])), roughness: 0.85, metalness: 0,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   }, {
     key: 'jelly', caustics: 0.25,
@@ -216,7 +216,7 @@ const KINDS = {
   cannonball: { mesh: 'jelly_cannonball', mode: 0, pulse: 0.5, trail: 0.02, bell: 0.1, size: 0.2, rate: [1.5, 1.0], bob: 0.03, far: 110,
     tint: [0.85, 0.8, 0.62], look: [0.75, 0.8, 0.3, 0], light: [0.7, 0.7, 0.4, 0.2] },
   nettle: { mesh: 'jelly_sea_nettle', mode: 0, pulse: 0.9, trail: 0.3, bell: 0.085, size: 0.17, rate: [0.6, 0.36], bob: 0.05, far: 130,
-    sting: true, tint: [1.0, 0.5, 0.14], look: [1.5, 1.1, 0.24, 0], light: [1.0, 1.0, 0.25, 0.12], paint: [1.0, 0.3, 0.08] }, // (orange from far off: it is told by its color)
+    sting: true, tint: [1.0, 0.5, 0.14], look: [1.5, 1.1, 0.24, 0], light: [0.8, 1.0, 0.25, 0.12], dye: [1.0, 0.36, 0.12], paint: [1.0, 0.26, 0.05] }, // (orange from far off: it is told by its color)
   comb: { mesh: 'jelly_comb', mode: 1, pulse: 0, trail: 0, bell: 0.025, size: 0.06, rate: [0.4, 0.4], bob: 0, far: 46,
     tint: [0.45, 0.8, 1.0], look: [0.5, 1.1, 0.03, 1], light: [1.0, 0.8, 0.5, 0.2] },
   salp: { mesh: 'salp_chain', mode: 2, pulse: 0.5, trail: 0.02, bell: 0.02, size: 0.3, rate: [1.3, 1.0], bob: 0, far: 60,
