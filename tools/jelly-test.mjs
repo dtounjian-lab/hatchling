@@ -64,12 +64,32 @@ if (!room) {
   check('steering for them there makes a real chain', w.steered.most >= 5, JSON.stringify(w.steered));
   check('in a bloom of the open Gulf too', w.bloom.most >= 5, JSON.stringify(w.bloom));
   check('it costs next to nothing', w.us < 60, `${w.us} millionths of a second a frame`);
+  // the count beside her, and what is said at the end of it
+  const n = await p.evaluate(async () => {
+    const G = game, P = G.player, R = G.parts.jelly, S = R.garland, E = document.querySelector('.jride'), o = { shown: [], said: [] }, toast = G.ui.toast; G.ui.toast = (x, k) => { o.said.push(x); return toast.call(G.ui, x, k); };
+    P.growth = 0.3; P.bounds.minZ = -480; T.put(...T.at(S, 0).add(new T.V(3, 0, 3)).toArray()); T.calm(5); R.blank(); R.best = 0; R.met.clear(); o.said.length = 0;
+    for (const i of [...Array(S.n).keys()].filter((i) => S.fade[i] > 0.9 && i % 3 === 0).slice(0, 4)) { T.through(S, i, 0); T.step(); o.shown.push([R.c, E.classList.contains('on') ? E.firstChild.textContent : '']); }
+    const b = E.getBoundingClientRect(); o.box = [b.left, b.top, b.right, b.bottom].map(Math.round); T.calm(6); o.gone = !E.classList.contains('on'); G.ui.toast = toast; return o;
+  });
+  check('from the second one on she sees how many it are, and it goes with the chain', n.shown.every(([c, t]) => t === (c > 1 ? String(c) : '')) && n.gone && n.box[0] > 0 && n.box[2] < 1000 && n.box[1] > 0 && n.box[3] < 600, JSON.stringify(n));
+  check('a chain of three or four is worth a word', n.said.some((x) => /in a row|longest/.test(x)), n.said.join(' / '));
+  // the threads of both kinds sting as far down as they are drawn, but for the last wisp, and each kind is named for what it looks like
+  const th = await p.evaluate(async () => {
+    const G = game, P = G.player, J = G.jellies, R = G.parts.jelly, o = {}, toast = G.ui.toast; let said = []; G.ui.toast = (x, k) => { said.push(x); return toast.call(G.ui, x, k); }; P.growth = 0.3;
+    for (const kind of ['nettle', 'manowar']) { const s = J.swarms.find((s) => s.kind === kind && !s.stream), L = { nettle: 1.067, manowar: 1.345 }[kind] * s.scale[0]; said = []; R.told = {}; P.bounds.minZ = -1040;
+      const at = (part) => { T.put(...T.at(s, 0).add(new T.V(12, -3, 0)).toArray()); T.calm(1); R.restT = 0; P.invuln = 0; P.health = P.maxHealth; const a = T.at(s, 0), y = a.y - L * part; T.put(a.x - 1.6, y, a.z, Math.PI / 2); let hit = false; for (let k = 0; k < 90 && !hit; k++) { P.pos.y = y; P.aimPitch = P.pitch = 0; G.input.keys.add('KeyW'); T.step(); if (R.restT > 3) hit = true; } return hit; };
+      o[kind] = { mid: at(0.4), low: at(0.75), under: at(1.3), said: said.filter((x) => /sting/i.test(x)) }; await new Promise((r) => setTimeout(r, 0)); }
+    G.ui.toast = toast; return o;
+  });
+  for (const k in th) check(`${k}: its threads sting as they are drawn, and below them she is safe`, th[k].mid && th[k].low && !th[k].under, JSON.stringify(th[k]));
+  check('each kind has its own words', /Orange/.test(th.nettle.said[0]) && /man o' war/.test(th.manowar.said[0]), JSON.stringify([th.nettle.said, th.manowar.said]));
   // pictures: before, in, and after one; the orange one as she comes near
   await p.evaluate(() => { const G = game, P = G.player, R = G.parts.jelly, S = R.garland; P.growth = 0.35; P.bounds.minZ = -480; R.blank(); const i = [...Array(S.n).keys()].find((i) => S.fade[i] > 0.9); T.put(...T.at(S, i).add(new T.V(0, 0, 8)).toArray()); T.calm(0.4); T.through(S, i, Math.PI, 2.6, 2); T.i = i; G.rig.snap(P); });
   const shot = async (n) => { await p.evaluate(() => { game.paused = false; }); await wait(50); await p.evaluate(() => { game.paused = true; }); await wait(60); await p.screenshot({ path: `${out}/${q}-${n}.jpg`, type: 'jpeg', quality: 82 }); };
   await p.evaluate(() => { T.step(); T.step(); T.step(); }); await shot('pass-0'); await p.evaluate(() => { for (let k = 0; k < 10; k++) T.step(); }); await shot('pass-1'); await p.evaluate(() => { for (let k = 0; k < 14; k++) T.step(); }); await shot('pass-2');
   await p.evaluate(() => { const G = game, P = G.player, R = G.parts.jelly, S = R.garland, L = [...Array(S.n).keys()].filter((i) => S.fade[i] > 0.9).slice(0, 5); for (const i of L) T.through(S, i, Math.PI, 2.2, 1.5); G.rig.snap(P); for (let k = 0; k < 8; k++) { G.input.keys.add('KeyW'); T.step(); } G.input.keys.clear(); }); await shot('chain-5');
   await p.evaluate(() => { const G = game, P = G.player, N = G.jellies.swarms.find((s) => s.kind === 'nettle' && !s.stream); T.put(...T.at(N, 0).add(new T.V(0, 0, 9)).toArray()); T.calm(0.5); const a = T.at(N, 0); T.put(a.x + 0.7, a.y - 0.8, a.z + 3.4, Math.PI); T.calm(1.2); G.rig.snap(P); T.step(); }); await shot('nettle');
+  await p.evaluate(() => { const G = game, P = G.player, N = G.jellies.swarms.find((s) => s.kind === 'manowar'); P.bounds.minZ = -1040; T.put(...T.at(N, 0).add(new T.V(0, -3, 9)).toArray()); T.calm(0.5); const a = T.at(N, 0); T.put(a.x + 0.9, a.y - 2.6, a.z + 4.2, Math.PI, 0.25); T.calm(1.2); G.rig.snap(P); T.step(); }); await shot('manowar');
 } else {
   const rm = 'jel' + Math.random().toString(36).slice(2, 8), u = (pid, sp, k) => `${base}/?nolock&mute&fresh&q=${k}&ch=3&room=${rm}&pid=${pid}&sp=${sp}`;
   const [a, b] = await Promise.all([open(u('alpha', 'loggerhead', 'low')), open(u('bravo', 'green', 'high'))]); for (const p of [a, b]) { await tools(p); await p.waitForFunction(() => game.coop.partner, { timeout: 60000 }); } await wait(1500);
