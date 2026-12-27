@@ -391,15 +391,18 @@ class Person:
                 continue
             c, r = s.paint_skin(P, N, sh)
             out.append((P, N, c, r, T, 0))
+            if twin and sol is s.arm and getattr(s, "armR", None):  # (a right hand of her own: closed round what it holds)
+                P, N, T, sh = skin(s.armR, hh, int(n * k), box=box)
+                c, r = s.paint_skin(P, N, sh)
             if twin:
                 m = V(-1, 1, 1)
                 out.append((P * m, N * m, c, r, T[:, [0, 2, 1]], 0))
-        share = {"shorts": 1100, "top": 1500, "suit": 500, "cap": 600}
+        share = {"shorts": 1100, "top": 1500, "suit": 500, "cap": 600, "hair": 1100, **getattr(s, "share", {})}
         for name, sol, paint, hh, _ in s.layers:
             P, N, T, sh = skin(sol, hh, int(share[name] * k), relax=0)
             c, r = paint(P, N, sh)
             out.append((P, N, c, r, T, {"shorts": 1, "top": 2, "suit": 4, "cap": 5}[name]))
-        P, N, T, sh = skin(s.hairs, 0.0028, int(1100 * k), relax=0)
+        P, N, T, sh = skin(s.hairs, getattr(s, "hair_h", 0.0028), int(share["hair"] * k), relax=0)
         c, r = s.paint_hair(P, N, sh)
         out.append((P, N, c, r, T, 6))
         out.append(s.eyes(count))
