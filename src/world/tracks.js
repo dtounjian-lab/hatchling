@@ -1,7 +1,7 @@
 // Tracks in the sand: flipper marks and the drag of a plastron, pressed into the
 // persistent deformation map (sand.js), so every crawl stays on the beach for the
-// whole scene. Also lays down what people left the day before: footprints and the
-// turtle patrol's tire tracks, which are real terrain to a hatchling.
+// whole scene. Also lays down what people left the day before, footprints and holes. The
+// tire tracks of the patrol are pressed in while it drives (creatures/beachTraffic.js).
 import { groundHeight } from './terrain.js';
 import { mulberry32 } from '../core/util.js';
 
@@ -28,6 +28,11 @@ export class Tracks {
     M.stamp(pos.x - hx * size * 0.1, pos.z - hz * size * 0.1, yaw, size * 0.27, size * 0.36, depth * 0.45, lip * 0.25, 0);
   }
 
+  // a piece of a tire's rut, 1.6 along: real terrain to a hatchling. The tread repeats every 0.4, so one piece runs into the next
+  rut(x, z, yaw) { if (groundHeight(x, z) > 0.03) this.map.press(260, x, z, yaw, 0.42, 0.86, 0.34, 0.5, 3, 2.15); }
+  // a person's bare foot. s: +1 the left one, -1 the right one
+  foot(x, z, yaw, s) { if (groundHeight(x, z) > 0.03) this.map.stamp(x, z, yaw + s * 0.12, 0.2 * s, 0.5, 0.34, 0.4, 2); }
+
   // a resting hollow or a dug pit
   pit(x, z, r, depth = 0.5, lip = 0.6) { this.map.stamp(x, z, 0, r, r, depth, lip, 0); }
 
@@ -39,16 +44,6 @@ export class Tracks {
     const M = this.map, rnd = mulberry32(seed);
     M.clearStatics();
     const r = (a, b) => a + (b - a) * rnd();
-    // the turtle patrol's ATV: two lugged ruts along the upper beach, with a gentle wander
-    for (const off of [-1.05, 1.05]) {
-      // (each piece is 1.6 m further along the rut and the tread repeats every 0.4 m, so one piece runs into the next without a jump)
-      const at = (x) => 36 + Math.sin(x * 0.045) * 2.2 + Math.sin(x * 0.13 + 1) * 0.6 + off;
-      for (let x = -52; x < 52;) {
-        const k = 1.6 / Math.hypot(1, (at(x + 0.8) - at(x - 0.8)) / 1.6);
-        M.addStatic(x, at(x), Math.atan2(1.6, at(x + 0.8) - at(x - 0.8)), 0.42, 0.86, 0.34, 0.5, 3, 2.15);
-        x += k;
-      }
-    }
     // walkers: a few lines of footprints along the shore and up to the dunes
     const trail = (x, z, yaw, n, stride, wob) => {
       for (let i = 0; i < n; i++) {

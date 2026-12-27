@@ -51,6 +51,7 @@ add('old', 0, [
 ]);
 add('beach', 0, [
   ['squawk', 1.8, (A) => A.squawk(0.7)], ['whistle', 1.4, (A) => A.whistle(0.8, 0.8)], ['flump', 1.2, (A) => A.flump(1)], ['pop', 2.6, (A) => A.pop(1)], ['wriggle', 0.6, (A) => A.wriggle(0.6)], ['topple', 2.4, (A) => A.topple(1)],
+  ['wheels coming', 5, (A) => A.quad(0.46, 1.11, 0.5, 0), { loop: true }], ['wheels here', 5, (A) => A.quad(0.97, 1.05, 0.4, 0.8), { loop: true }], ['board', 4, (A) => A.hiss(0.9), { loop: true }], ['bare feet', 2, (A) => A.slap(0.8)],
 ]);
 add('swim', 1, [
   ['kick', 1, (A) => A.stroke(1.7)], ['bump', 1.2, (A) => A.flump(0.3)], ['dash ready', 0.5, (A) => A.ready_()],
