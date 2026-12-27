@@ -96,7 +96,7 @@ class Thread {
 }
 
 export class FindShow {
-  constructor(game) { this.game = game; this.held = null; this.queue = []; this.who = []; }
+  constructor(game) { this.game = game; this.held = null; this.queue = []; this.rest = 0; this.who = []; }
 
   load() {
     const S = this.game.scene;
@@ -115,16 +115,28 @@ export class FindShow {
 
   // ---------------------------------------------------------------- the first second of a find
   // f: { kind: 'shell' | 'tooth' | 'glass', id, name, rare, pos, quat, len: how it lies there, unit: how much of itself is one length, put(matrix): draws it, end(): it is gone, then(): what it does now }
+  // One thing is held up at a time, whoever has it in hand (the shells have a hand of their own: world/shells.js), and what it does has a moment
+  // to itself before the next one is shown. Until then that one goes along over her back
   moment(f) {
-    if (this.held) { this.queue.push(f); return; }
+    const S = this.game.seashells;
+    if (this.busy || (S && S.showing)) {
+      if (this.queue.some((q) => q.kind === f.kind)) { this.sound(f.kind, f.id, f.rare); f.end(); return; } // (a third of its kind says nothing new)
+      this.queue.push({ ...f, pos: f.pos.clone(), quat: (f.quat || _q.identity()).clone(), w: 0 }); return;
+    }
     this.held = { ...f, t: 0, from: f.pos.clone(), q: (f.quat || _q.identity()).clone() };
     this.sound(f.kind, f.id, f.rare);
-    const S = this.game.seashells; if (S && S.tell && f.name) S.tell(f.name, f.rare, 1.25);
+    if (S && S.tell && f.name) S.tell(f.name, f.rare, 1.25);
     this.game.particles.glow.burst(f.pos, f.rare ? 26 : 14, 1.3, 0.8, 0.045, _c.set(f.kind === 'glass' ? hueOf(f.id) : 0xffe6b0), 0.8);
+  }
+  get busy() { return !!this.held || this.rest > 0; }
+  wait(f, i, dt) {
+    const P = this.game.player; f.w += dt; _p.copy(P.pos).y += P.size * (1.75 + 0.4 * i) + Math.sin(f.w * 4) * 0.01;
+    f.pos.lerp(_p, 1 - Math.exp(-6 * dt)); f.quat.premultiply(_q.setFromAxisAngle(UP, dt * 2.2)); f.put(_m.compose(f.pos, f.quat, _s.setScalar(f.len)));
   }
   // (after the lens has moved)
   carry(dt) {
-    const h = this.held, G = this.game; if (!h) { if (this.queue.length) this.moment(this.queue.shift()); else if (this.halo.scale.x > 1e-4) this.halo.scale.setScalar(1e-5); return; }
+    const h = this.held, G = this.game; this.rest = Math.max(0, this.rest - dt); this.queue.forEach((f, i) => this.wait(f, i, dt));
+    if (!h) { if (this.halo.scale.x > 1e-4) this.halo.scale.setScalar(1e-5); if (this.queue.length && !this.busy && !(G.seashells && G.seashells.showing)) this.moment(this.queue.shift()); return; }
     const cam = G.camera, P = G.player, F = TUNE.shore.finds; h.t += dt * (this.queue.length ? 1.5 : 1);
     const tan = Math.tan((cam.fov * Math.PI) / 360), D = clamp(cam.position.distanceTo(P.pos) * 0.5, 0.35, 3), big = 2 * tan * D;
     _a.set(HOLD[0] * tan * cam.aspect * D, HOLD[1] * tan * D, -D).applyQuaternion(cam.quaternion).add(cam.position);
@@ -137,14 +149,14 @@ export class FindShow {
     this.halo.position.copy(_p).addScaledVector(cam.getWorldDirection(_s), size * 0.7); this.halo.quaternion.copy(cam.quaternion); this.halo.rotateZ(h.t * 0.25);
     this.halo.scale.setScalar(Math.max(1e-5, size * 4.2 * u * (1 - v))); const M = this.halo.material.uniforms; M.uA.value = u * (1 - v) * lerp(0.55, 0.9, U.uDay.value); M.uColor.value.set(h.kind === 'glass' ? hueOf(h.id) : h.kind === 'tooth' ? 0x9fc4ff : 0xffe2a0);
     HELD.value.set(_p.x, _p.y, _p.z, u * (1 - v) * lerp(1, 0.25, U.uDay.value)); // (a light of its own, for as long as it is held up)
-    if (h.t >= end + off) { HELD.value.w = 0; h.end(); this.held = null; if (h.then) h.then(); }
+    if (h.t >= end + off) { HELD.value.w = 0; h.end(); this.held = null; this.rest = F.gap; if (h.then) h.then(); }
   }
 
   // ---------------------------------------------------------------- what it does afterwards. who: 0 her own turtle, 1 her partner's
   shark(who, sec) { const w = this.who[who]; if (!w) return; w.shark = sec; const P = this.turtle(who); if (P) w.yaw = P.yaw; this.drum(who ? 0.45 : 1); }
   glide(who, sec, id) { const w = this.who[who]; if (!w) return; w.glide = sec; w.hue = hueOf(id); w.light = 0; const P = this.turtle(who); if (P) { w.lx = P.pos.x + Math.sin(P.yaw) * P.size * 1.6; w.lz = P.pos.z + Math.cos(P.yaw) * P.size * 1.6; w.lyaw = P.yaw; } }
   turtle(who) { return who ? this.game.players.find((q) => q.remote) : this.game.player; }
-  stop() { for (const w of this.who) { w.shark = w.glide = w.sharkA = 0; w.light = 9; w.shadow.away(); w.patch.away(); w.thread.clear(); } this.queue.length = 0; if (this.held) { HELD.value.w = 0; this.held.end(); this.held = null; } if (this.halo) this.halo.scale.setScalar(1e-5); }
+  stop() { for (const w of this.who) { w.shark = w.glide = w.sharkA = 0; w.light = 9; w.shadow.away(); w.patch.away(); w.thread.clear(); } this.rest = 0; for (const f of this.queue) f.end(); this.queue.length = 0; if (this.held) { HELD.value.w = 0; this.held.end(); this.held = null; } if (this.halo) this.halo.scale.setScalar(1e-5); }
 
   late(dt) {
     this.carry(dt);

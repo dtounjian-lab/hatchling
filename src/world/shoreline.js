@@ -1,33 +1,31 @@
 // The edge of the sea, as whoever walks, wades and swims there needs to know it. Only sums from the one clock and the one wave formula
 // (water.js): two windows of a room get the same answers. All numbers are in tune/shore.js
-import { WAVE, surfaceHeight, surfPhase, surfWave, surfEnvelope, swashFront, setAmp } from './water.js';
+import { surfaceHeight, surfPhase, surfEnvelope, swashFront, setAmp } from './water.js';
 import { beachY, groundHeight } from './terrain.js';
 import { clamp, smoothstep, TAU } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
-export const PERIOD = WAVE.L / WAVE.c; // seconds from one crest to the next
-
 // The height of the water as a body feels it: it follows the real one, a little late and never in a jerk. One for her, one for whoever else asks
 export class Level {
-  constructor() { this.y = null; this.x = this.z = 0; }
+  constructor() { this.y = null; this.x = this.z = this.sand = 0; }
   step(x, z, t, dt) {
-    const L = TUNE.shore.level;
+    const L = TUNE.shore.level, sand = beachY(x, z);
     // (a rising wave takes hold of her a moment before its crest is there: late, she went through every one of them instead of over it)
-    const want = Math.max(surfaceHeight(x, z, t), surfaceHeight(x, z, t + L.lead), beachY(x, z));
-    if (this.y === null || Math.abs(x - this.x) + Math.abs(z - this.z) > L.jump) this.y = want;
-    else { const d = (want - this.y) * (1 - Math.exp(-(want > this.y ? L.up : L.down) * dt)); this.y += clamp(d, -L.most * dt, L.most * dt); }
-    this.x = x; this.z = z;
+    const sea = Math.max(surfaceHeight(x, z, t), surfaceHeight(x, z, t + L.lead)), ease = (want, y) => clamp((want - y) * (1 - Math.exp(-(want > y ? L.up : L.down) * dt)), -L.most * dt, L.most * dt);
+    if (this.y === null || Math.abs(x - this.x) + Math.abs(z - this.z) > L.jump) this.y = Math.max(sea, sand);
+    // (where there is no water it is the sand itself, and only what still stood there runs off. Following the height of the sand as if that
+    // were water, it hung in the air behind whoever ran down the dune: she felt a wave under her up there, and began to paddle)
+    else if (sea <= sand) { const deep = Math.max(0, this.y - this.sand); this.y = sand + Math.max(0, deep + ease(0, deep)); }
+    else this.y += ease(sea, this.y);
+    this.x = x; this.z = z; this.sand = sand;
     return this.y;
   }
 }
 
-export const depthAt = (x, z, t) => surfaceHeight(x, z, t) - beachY(x, z);
+const depthAt = (x, z, t) => surfaceHeight(x, z, t) - beachY(x, z);
 // how deep it is there when the sea lies still
 export const stillDepth = (x, z) => -groundHeight(x, z);
-// seconds until the next crest is here (a turtle swimming out meets it sooner), and the number it has. Every wave keeps its number from
-// far out to the sand, and it is the same in both windows
-export const crestIn = (x, z, t) => surfPhase(x, z, t) * PERIOD;
-export const crestNo = (x, z, t) => surfWave(x, z, t).n;
+// Every wave keeps its number from far out to the sand, and it is the same in both windows. One in five is a big one
 export const isBig = (n) => setAmp(n) > 1.1;
 
 // How the water runs, up the beach (+) or down (-), in units a second. In the wash the sheet runs up and draws back; out among the

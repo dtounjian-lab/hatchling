@@ -37,7 +37,7 @@ export class Run extends Chapter {
     }
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
-    G.ui.setObjective(G.begins.T.goal);
+    this.aim(G.begins.T.goal);
     G.ui.tips('<b>W A S D</b> or <b>arrows</b> crawl<br><b>Mouse</b> look around<br><b>Shift</b> scramble');
     G.later(14, () => G.ui.tips(''));
     for (const l of G.beach.lures) G.beach.setLure(l, G.begins.lamps);
@@ -54,7 +54,7 @@ export class Run extends Chapter {
 
   next() {
     const P = this.game.player; if (this.grab || this.caughtLock) return null;
-    const find = this.game.parts.comb.next(); if (find) return find;
+    const find = this.game.parts.comb.next(); if (find) return find; // (she is about the shells, and knows her way out)
     return { key: this.peace ? 'peace' : 'run', at: { x: P.pos.x, z: Math.min(-8, P.pos.z - 8) }, label: 'The sea', step: this.peace ? 1 : 2, after: this.peace ? 50 : 14, say: this.peace ? 'Shells lie along the wash<br>Crawl into the waves to swim out' : 'Hold <b>W</b> to crawl, turn with the <b>mouse</b><br>The compass points to the sea' };
   }
 
@@ -64,12 +64,8 @@ export class Run extends Chapter {
     this.clutchGoes(dt);
     this.dawn(dt);
     this.wetOrDry(dt);
-    // The last of the clutch is in the water: nothing hunts her any more, and the beach is hers for as long as she likes
-    if (!this.peace && this.t > 12 && !this.grab && !G.crowd.agents.some((a) => a.active && (a.state === 'run' || a.state === 'emerge'))) {
-      this.peace = true;
-      G.ui.setObjective('The beach is yours. Look for shells, or swim out when you are ready');
-      G.ui.tips('');
-    }
+    // The last of the clutch is in the water: the beach is hers for as long as she likes (play/beachcomb.js has the words for it)
+    if (this.t > 12 && this.calmer()) G.ui.tips('');
     // the gulls wake while she is on her way
     G.beachLife.gullsOn = this.t > TUNE.gull.from;
     this.hunters(dt);
@@ -117,7 +113,7 @@ export class Run extends Chapter {
     const S = P.shore, k = S && S.on && P.mode === 'land' && !this.grab ? Math.min(1, Math.max(0, S.deep - 0.15) * 2.5) : 0;
     if (k > 0.05) {
       if (Math.random() < dt * 9 * k * Math.min(1, Math.abs(S.ground || 0))) G.particles.splash.spawn(P.pos.x + rand(-0.2, 0.2), P.pos.y + 0.05, P.pos.z + rand(-0.2, 0.2), rand(-0.4, 0.4), rand(0.6, 1.2), rand(-0.4, 0.4), 0.5, rand(0.02, 0.05));
-      if (!this.wetToast && !this.peace && k > 0.4) { this.wetToast = true; G.ui.toast('A wave lifts you. Let it carry you out!', 'good'); G.audio.splash(0.3); }
+      if (!this.wetToast && !this.peace && k > 0.4 && P.pos.z < 14) { this.wetToast = true; G.ui.toast('A wave lifts you. Let it carry you out!', 'good'); G.audio.splash(0.3); }
     }
     // Out among the waves the next part of her life begins. Nothing stops, nothing goes dark, nobody waits for anybody
     if (P.mode === 'swim' && P.pos.z < -14 && !this.caughtLock) {

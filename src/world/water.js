@@ -107,9 +107,6 @@ function surfShape(x, z, t, env) {
   const A = k * setAmp(n) * crestVar(x, n), B = k * setAmp(n + 1) * crestVar(x, n + 1);
   return A * Math.exp(-u * 16) + B * (Math.exp(-(1 - u) * 3.5) - TAIL) / (1 - TAIL) - 0.35 * (A + (B - A) * u);
 }
-// the breaking waves alone, without the swell: from about -0.4 in a trough to 0.9 on the top of a big one
-export function surfLift(x, z, t) { const env = surfEnvelope(z); return env < 1e-4 ? 0 : surfShape(x, z, t, env); }
-
 const f = (n) => n.toFixed(4);
 const GLSL_WAVES = /* glsl */ `
 float surfEnv(float z){ return smoothstep(-78.0, -26.0, z) * (1.0 - smoothstep(-5.0, 1.5, z)); }

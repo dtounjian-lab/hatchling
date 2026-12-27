@@ -29,7 +29,9 @@ export default {
     },
     // a wave is a choice. Under it: C so many seconds before the crest, so deep (lengths) as it goes over, and she shoots on by so much; a ring
     // under her shows when, for the first waves of a life. Sideways to a big one: a roll of so much, and so far back
-    duck: { from: 0.95, to: 0.12, deep: 0.55, push: 2.5, time: 0.25, rings: 3 },
+    // (one tap is enough: inside those seconds she goes on down by herself until the crest is over her, helped by a pull of so much. The
+    // ring comes for the first few waves, and for some more while she has tried and it has not worked yet)
+    duck: { from: 1.05, to: 0.08, deep: 0.55, push: 2.5, time: 0.25, rings: 3, more: 9, pull: 7, after: 0.12 },
     tumble: { roll: 0.5, back: 3.4 },
     // in on one: nose within so much of the beach (cosine), the crest this near (share of a wave), so far down its face, and how fast she carves along it.
     // A wave that comes up behind her draws her toward it first (from so far off, so much slower), so that hardly anybody swims home without one
@@ -43,7 +45,9 @@ export default {
       glide: 6, fast: 1.6, // sea glass: so many seconds on her belly, so much faster
       worn: 0.46, // a shell on her back, in her lengths
       every: 14, // a big wave leaves something about every so many units along the beach
+      gap: 1.4, // what one of them does has so many seconds to itself before the next one is held up
       seen: 34, // so far off the compass still points at one
+      lost: [3, 20], // ... and no longer at one she has stood by for so long, or crawled about for so long and come no nearer to
     },
     // the lens over shallow water
     lens: {

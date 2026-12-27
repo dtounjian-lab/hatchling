@@ -46,6 +46,7 @@ export function swimAhead(a, dt, G, L) {
 }
 
 export const SWIM_KEYS = '<b>Mouse</b> steer<br><b>W</b> or <b>\u2191</b> swim<br><b>C</b> dive under waves<br><b>Space</b> rise<br><b>Shift</b> dash';
+export const OUT = 'Swim out past the breaking waves';
 // (the hunters may know by themselves what it is to meet a shark, and ask after her shell once they have hold of it: then they are left to it)
 const WISE = 'seize' in Grab;
 const EV = { onCatch() {}, onTelegraph() {}, onMiss() {}, onScene() {}, onGullCry() {}, onCrab() {} };
@@ -65,6 +66,15 @@ export const STRAND = {
     }
     return T;
   },
+
+  // As soon as the last of the clutch is off the sand nobody is after her in earnest any more, and that is how it stays. The same rule in both
+  // parts, looked at again and again: it used to be settled in the moment she swam out, by who happened to be running still
+  calmer() {
+    if (this.peace || this.grab || this.game.crowd.agents.some((a) => a.active && (a.state === 'run' || a.state === 'emerge'))) return false;
+    return (this.peace = true);
+  },
+  // What she is about in this part, in words. While she looks for shells the beach has words of its own up there (play/beachcomb.js)
+  aim(text) { this.aimText = text; if (!this.game.parts.comb.on) this.game.ui.setObjective(text); },
 
   // Something has hold of her. If what she wears or carries saves her, she is free at once and it goes off with that instead
   grabbed(by, t) {
@@ -153,7 +163,7 @@ export const STRAND = {
   // she floats for the first time: what there is to do now, and with which keys
   outward() {
     const G = this.game;
-    G.ui.setObjective('Swim out past the breaking waves');
+    this.aim(OUT);
     G.ui.tips(SWIM_KEYS); G.later(14, () => G.ui.tips(''));
   },
 

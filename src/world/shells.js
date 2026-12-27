@@ -130,6 +130,9 @@ export class Seashells {
     this.lookT = 0;
   }
 
+  // Does this one lie there for her? What is left out is neither drawn nor to be had: nobody may be sent to it, either (play/beachcomb.js)
+  lies(it) { return !it.got && (it.rank < this.tier.part || BY[it.kind].shore !== 'common'); }
+
   // ---------------------------------------------------------------- where they lie, this life
   // others: things of the same life already lying there ({ x, z }: the teeth)
   scatter(seed, others = []) {
@@ -275,8 +278,8 @@ export class Seashells {
       const dx = it.x - P.pos.x, dz = it.z - P.pos.z, r = P.size * 0.46 + it.len * 0.36 + (it.gift ? 0.16 : 0);
       if (dx * dx + dz * dz < r * r) { if (it.gift && this.onGift) this.onGift(it); else this.take(it); }
     }
-    if (this.held.length) { this.metT = 0; if (G.state !== 'play' || G.frozen) this.drop(); else this.carry(dt); }
-    else if (this.metT > 0 && (this.metT -= dt) <= 0) this.name.classList.remove('show');
+    if (this.held.length) { if (G.state !== 'play' || G.frozen) this.drop(); else this.carry(dt); }
+    if (this.showing) this.metT = 0; else if (this.metT > 0 && (this.metT -= dt) <= 0) this.name.classList.remove('show');
   }
   // which shape each needs from here, which are too small to see, and which the last wave has run over
   look(dt) {
@@ -286,7 +289,7 @@ export class Seashells {
     for (const it of this.items) {
       if (it.got && !it.air) { if (it.shown !== false) { M.setVisibleAt(it.i, false); it.shown = false; } continue; }
       const size = it.len * px / Math.max(0.05, Math.hypot(c.x - it.pos.x, c.y - it.pos.y, c.z - it.pos.z));
-      const show = it.air || (size > T.gone && (it.rank < T.part || BY[it.kind].shore !== 'common')), fine = it.air || size > T.near * (it.fine ? 0.85 : 1);
+      const show = it.air || (size > T.gone && this.lies(it)), fine = it.air || size > T.near * (it.fine ? 0.85 : 1);
       if (show !== it.shown) { M.setVisibleAt(it.i, show); it.shown = show; }
       if (fine !== it.fine) { M.setGeometryIdAt(it.i, this.shape[it.kind][fine ? 'near' : 'far']); it.fine = fine; }
       if (it.air || !show) continue;
@@ -310,20 +313,22 @@ export class Seashells {
     if (book) { book.quiet = true; book.earn('s', it.kind, true); book.quiet = false; }
     if (G.treasures && G.home) G.treasures.give(it.kind, { once: `shore.${this.seed}.${it.kind}`, quiet: true });
     if (G.album && G.album.finds) G.album.finds.scale = 0; // (its glint goes out)
-    // one is shown, one may wait; more than that go straight to the count
-    const showing = this.held.filter((h) => h.phase !== 'off').length;
+    // one is shown, one may wait; more than that go straight to the count. (One at a time, whatever it is: the teeth and the glass are held up
+    // in the same place by play/findShow.js, which says when it is busy)
+    const waits = this.held.some((h) => h.phase === 'wait'), free = !this.showing && !(this.busy && this.busy());
     it.air = true; it.fine = null; it.shown = null; this.lookT = 0;
-    this.held.push({ it, phase: showing === 0 ? 'show' : showing === 1 ? 'wait' : 'off', t: 0, n: S.seashells, from: it.pos.clone(), q: it.quat.clone(), len: it.len, wet: it.wet });
-    this.sound(s, showing > 1 ? 0.5 : 1);
-    if (showing === 0) this.say(s);
-    // (one of them she wears: play/beachcomb.js says which)
-    if (showing === 0 && this.wants && this.wants(it.kind)) this.held[this.held.length - 1].back = true;
+    const h = { it, phase: waits ? 'off' : 'wait', t: 0, n: S.seashells, from: it.pos.clone(), q: it.quat.clone(), len: it.len, wet: it.wet };
+    this.held.push(h); this.sound(s, waits ? 0.5 : 1);
+    if (free && !waits) this.hold(h);
   }
+  get showing() { return this.held.some((h) => h.phase === 'show'); }
+  // now it is held up, with its name. (One of them she wears: play/beachcomb.js says which)
+  hold(h) { h.phase = 'show'; h.t = 0; this.say(BY[h.it.kind]); h.back = !!(this.wants && this.wants(h.it.kind)); }
   // somebody else has something to name (a tooth, a piece of glass: play/findShow.js)
-  tell(name, rare, sec) { if (this.held.length) return; this.say({ name, shore: rare ? 'rare' : 'common' }); this.metT = sec; }
+  tell(name, rare, sec) { if (this.showing) return; this.say({ name, shore: rare ? 'rare' : 'common' }); this.metT = sec; }
   // the smaller shells that lie about everywhere (finds.js): the first of each kind says its name, and counts
   met(s, counts) {
-    if (this.held.length || this.metT > 0 || !this.mesh || !this.mesh.visible) return false; // (one name at a time: the next of its kind will do)
+    if (this.held.length || this.metT > 0 || (this.busy && this.busy()) || !this.mesh || !this.mesh.visible) return false; // (one name at a time: the next of its kind will do)
     if (counts) this.game.stats.seashells = (this.game.stats.seashells || 0) + 1;
     this.say({ name: s.name, shore: 'common' }); this.metT = 1.7; this.sound(SHORE[Math.abs(s.name.length) % SHORE.length], 0.6); this.tickSound(); return true;
   }
@@ -344,11 +349,11 @@ export class Seashells {
       const h = H[k], it = h.it, rare = BY[it.kind].shore === 'rare';
       h.t += dt * (h.phase === 'show' && waiting ? 1.45 : 1);
       if (h.phase === 'wait') {
-        // it hangs in the air over the sand until the first one is on its way
+        // it goes along over her back until the one before it is on its way
         const u = smoothstep(0, 0.3, h.t);
-        it.pos.copy(h.from); it.pos.y += u * P.size * 1.1 + Math.sin(h.t * 4) * 0.01;
+        it.pos.copy(h.from); it.pos.y += u * P.size * 1.1 + Math.sin(h.t * 4) * 0.01; _b.copy(P.pos).y += P.size * 1.3; it.pos.lerp(_b, smoothstep(0.25, 0.9, h.t));
         it.quat.copy(h.q).premultiply(_q.setFromAxisAngle(UP, h.t * 2.2)); it.len = h.len;
-        if (!showing) { h.phase = 'show'; h.t = 0; h.from.copy(it.pos); h.q.copy(it.quat); this.say(BY[it.kind]); }
+        if (!showing && !(this.busy && this.busy())) { h.from.copy(it.pos); h.q.copy(it.quat); this.hold(h); }
       } else if (h.phase === 'show') {
         const up = 0.38, stay = rare ? 1.9 : 1.2, end = up + stay, off = 0.42;
         const u = smoothstep(0, up, h.t), v = smoothstep(end, end + off, h.t), size = big * (rare ? 0.34 : 0.28);

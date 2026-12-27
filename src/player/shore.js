@@ -22,7 +22,7 @@ export class Shore {
     this.up = 0; // how much the sea holds her up by itself
     this.flow = 0; // how it carries her (z)
     this.pull = 0; // a wave coming up behind her draws her toward it (play/waves.js)
-    this.deepT = this.thinT = 0; this.slideT = 0;
+    this.deepT = this.thinT = 0; this.slideT = 0; this.duckT = 0;
     this.tilt = this.heel = 0; this.dz = this.dx = 0; // how she lies on the wave
     this.wave = null; // the one she is riding in on (play/waves.js)
     this.tumT = 0; this.tumS = 1; this.tum = 0; // head over heels in a big one
@@ -69,6 +69,8 @@ export class Shore {
   // before she moves
   before(dt, I) {
     const P = this.P, T = TUNE.shore, { x, z } = P.pos;
+    // (a tap of C under a wave: she goes on down by herself until it is over her. play/waves.js says when)
+    if (this.duckT > 0) { this.duckT = P.control ? this.duckT - dt : 0; if (P.control) I.dive = true; }
     this.dive = !!I.dive;
     if (!this.feel(dt)) return;
     const W = T.wade, held = P.grabbed || P.digging || P.entangled;

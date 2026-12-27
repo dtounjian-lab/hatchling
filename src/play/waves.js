@@ -50,8 +50,9 @@ export class Waves {
     // (how fast she goes to meet it: seconds until the crest is over her)
     const vz = dt > 0 && this.z !== undefined ? clamp((z - this.z) / dt, -8, 8) : 0; this.z = z; this.vz = damp(this.vz || 0, vz, 8, dt);
     const into = u * WAVE.L / Math.max(2, WAVE.c - this.vz), sea = -Math.cos(P.yaw), sunk = (S.level.y - P.pos.y) / P.size;
-    if (S.dive && !this.wasDive) this.pressed = { n, into, t };
+    if (S.dive && !this.wasDive) { this.pressed = { n, into, t, late: !!this.over && this.over.n !== n && t - this.over.t < 0.8 }; if (into >= T.duck.to && into <= T.duck.from && sea > 0.3 && env > 0.22 && !ride) S.duckT = into + T.duck.after; if (this.pressed.late && sea > 0.3 && !G.stats.under) { this.tried = true; G.ui.toast('A moment too late', 'meh'); } }
     this.wasDive = !!S.dive;
+    if (S.duckT > 0 && sunk < T.duck.deep + 0.35) P.ext.y -= T.duck.pull; // (a tap late in the ring is deep enough in time as well)
 
     // ---- a crest has gone over her
     if (this.n !== null && n !== this.n && Math.abs(n - this.n) === 1 && env > 0.22 && !ride && this.vz < WAVE.c) this.passed(this.n, env, sea, sunk, t);
@@ -61,7 +62,8 @@ export class Waves {
     // ---- the next one: it hisses, and the first few times a ring under her closes as it comes
     const out = sea > 0.3 && env > 0.22 && z < INNER && !ride, life = G.stats.waves || 0;
     if (out && into < 1.2 && into > 0.3 && this.hissed !== n) { this.hissed = n; this.hiss(isBig(n) ? 1 : 0.65); }
-    const show = out && life < T.duck.rings && into < T.duck.from + 0.25 && into > 0.02 ? smoothstep(T.duck.from + 0.25, T.duck.from, into) : 0;
+    const learn = life < T.duck.rings || (this.tried && !G.stats.under && life < T.duck.more), hit = this.pressed && this.pressed.n === n && S.duckT > 0; // (it has done its work once she is on her way down)
+    const show = out && learn && !hit && into < T.duck.from + 0.25 && into > 0.02 ? smoothstep(T.duck.from + 0.25, T.duck.from, into) * smoothstep(0.75, 0.4, sunk) : 0;
     if (this.ring && (show > 0 || this.mat.uniforms.uA.value > 0.004)) {
       const A = this.mat.uniforms.uA, k = clamp(into / T.duck.from, 0, 1), good = into < T.duck.from && into > T.duck.to;
       A.value = damp(A.value, show * (good ? 0.85 : 0.35) * lerp(0.6, 1, U.uDay.value), 14, dt); this.lay(x, z, P.size * lerp(0.8, 3.2, k), P.size * lerp(0.09, 0.15, k), t, dt);
@@ -82,7 +84,9 @@ export class Waves {
   passed(n, env, sea, sunk, t) {
     const G = this.game, P = G.player, D = TUNE.shore.duck, p = this.pressed, st = G.stats;
     if (sea > 0.3) st.waves = (st.waves || 0) + 1;
-    const deep = sunk > D.deep, timed = p && p.n === n && p.into >= D.to && p.into <= D.from;
+    const deep = sunk > D.deep, timed = p && p.n === n && p.into >= D.to && p.into <= D.from; this.over = { n, t };
+    // (she tried, and it was not the moment: until it has worked once she hears which way it was wrong)
+    if (p && !timed && sea > 0.3 && !st.under && t - p.t < 2.6) { this.tried = true; if (p.n === n) G.ui.toast(p.into > D.from ? 'A moment too soon' : 'A moment too late', 'meh'); }
     if (deep && timed && sea > 0.3) {
       this.row++; this.slip = D.time; P.kickT = 0; P.breath = Math.min(1, P.breath + 0.1);
       st.under = Math.max(st.under || 0, this.row);

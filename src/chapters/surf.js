@@ -7,7 +7,7 @@ import { beachInSight } from '../world/sight.js';
 import { rand, clamp, smoothstep } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 import { GRAB } from '../play/grab.js';
-import { STRAND, PLACE } from './strand.js';
+import { STRAND, PLACE, OUT } from './strand.js';
 
 // ============================================================== III Breaking the Surf
 export class Surf extends Chapter {
@@ -18,7 +18,7 @@ export class Surf extends Chapter {
   enter(soft) {
     const G = this.game, P = G.player;
     G.atmos.firstSwim = true;
-    this.peace = !G.crowd.agents.some((a) => a.active && (a.state === 'run' || a.state === 'emerge')); this.ready = true; this.caughtLock = false;
+    this.ready = true; this.caughtLock = false; this.aimText = OUT;
     this.lastPh = surfPhase(P.pos.x, P.pos.z, G.time);
     this.ripWarned = false;
     this.revealing = false;
@@ -42,7 +42,6 @@ export class Surf extends Chapter {
     G.showCard({ ...Surf.meta, sub: G.begins.swimLine() });
     // a few siblings swim with you
     for (const a of G.crowd.agents) a.active = false;
-    this.peace = true;
     for (let i = 0; i < 6; i++) {
       const a = spawnSibling(G.crowd, G.species, new THREE.Vector3(P.pos.x + PLACE[i][1] * 1.2, -0.3, P.pos.z - PLACE[i][0] * 0.75));
       if (a) { a.state = 'swim'; a.t = rand(0, 3); a.data.place = i; a.yaw = Math.PI + PLACE[i][1] * 0.12; }
@@ -57,6 +56,7 @@ export class Surf extends Chapter {
     if (this.revealing) return this.reveal(dt);
     this.dawn(dt);
     this.wetOrDry(dt);
+    this.calmer(); G.beachLife.gullsOn = true;
     this.hunters(dt);
     this.updateGrab(dt);
     const z = P.pos.z;
@@ -73,7 +73,7 @@ export class Surf extends Chapter {
       P.ext.z -= R.out * pull;
       if (!this.ripWarned && k2 > 0.3) {
         this.ripWarned = true;
-        G.ui.setObjective('A riptide. Just keep swimming out to sea');
+        this.aim('A riptide. Just keep swimming out to sea');
         G.ui.toast('Riptide! It sweeps you sideways', 'meh');
       }
       if (Math.random() < 0.6) {
@@ -81,6 +81,7 @@ export class Surf extends Chapter {
         G.particles.glow.spawn(p.x, Math.min(p.y, -0.1), p.z, rand(6, 9), 0, rand(-0.5, 0.5), 0.9, rand(0.04, 0.08), new THREE.Color(0.55, 0.75, 0.8));
       }
     }
+    else if (z > WORLD.ripStart && this.aimText !== OUT) this.aim(OUT); // (she has turned back out of it, home to the beach)
     if (z < -84 && !this.revealing) this.startReveal();
   }
 
@@ -93,7 +94,7 @@ export class Surf extends Chapter {
     P.control = false;
     P.auto = { forward: true, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
     P.aimPitch = -0.12;
-    G.ui.setObjective('');
+    this.aim('');
     G.ui.tips('');
     G.audio.swell();
     G.dawn = null;
