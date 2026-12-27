@@ -20,6 +20,17 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, HERE)
 from sealife_lib import core, paint, parts, scene  # noqa: E402
 
+_orig_setup_render = scene.setup_render
+
+
+def _safe_setup_render(res, samples):
+    _orig_setup_render(res, samples)
+    if not getattr(bpy.app.build_options, 'openimagedenoise', False):
+        bpy.context.scene.cycles.use_denoising = False
+
+
+scene.setup_render = _safe_setup_render
+
 GROUPS = {
     'A': dict(file='fish_small', module='species_small', cols=4),
     'B': dict(file='fish_large', module='species_large', cols=3),
