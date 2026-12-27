@@ -123,6 +123,16 @@ export class AudioEngine {
     engF.connect(engAmp).connect(this.engGain).connect(this.sfxBus);
     const engN = this.loop(this.brown, 'bandpass', 140, 0, this.engGain, 3);
     engN.gain.value = 0.6;
+
+    // the four wheeler: a small one-cylinder engine that throbs, the tires in the sand, all of it from where the machine is
+    this.quadPan = ctx.createStereoPanner(); this.quadPan.connect(this.sfxBus);
+    this.quadGain = ctx.createGain(); this.quadGain.gain.value = 0; this.quadGain.connect(this.quadPan);
+    this.quadF = ctx.createBiquadFilter(); this.quadF.type = 'lowpass'; this.quadF.frequency.value = 300; this.quadF.Q.value = 0.8;
+    const qAmp = ctx.createGain(); qAmp.gain.value = 0.7; this.quadLfo = ctx.createOscillator(); this.quadLfo.type = 'triangle'; this.quadLfo.frequency.value = 17; const qL = ctx.createGain(); qL.gain.value = 0.32; this.quadLfo.connect(qL).connect(qAmp.gain);
+    this.quadO = [[1, 'sawtooth', 0.55], [2.01, 'square', 0.2], [0.5, 'triangle', 0.7]].map(([k, type, v]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = 52 * k; g.gain.value = v; o.connect(g).connect(this.quadF); o.start(); return [o, k]; });
+    this.quadF.connect(qAmp).connect(this.quadGain); this.quadLfo.start();
+    this.quadSand = this.loop(this.white, 'bandpass', 900, 0, this.quadPan, 0.5);
+    this.boardGain = this.loop(this.white, 'highpass', 2600, 0, this.sfxBus, 0.4);
     this.engO1.start(); this.engO2.start(); this.engLfo.start();
 
     this.nextChord = ctx.currentTime + 0.5;
@@ -351,6 +361,16 @@ export class AudioEngine {
   whistle(v = 0.5, long = 0.8) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 1900, 620, long, 0.07 * v); this.noiseHit(t, long, 'bandpass', 600, 2600, 0.16 * v, 1.4); }
   // face first into the beach
   flump(v = 1) { if (!this.ready) return; v *= this.crowd('flump'); if (!v) return; const t = this.now; this.tone(t, 'sine', 150, 42, 0.22, 0.55 * v); this.noiseHit(t, 0.38, 'bandpass', 1500, 380, 0.5 * v, 0.6); this.noiseHit(t + 0.1, 0.5, 'highpass', 3600, 2600, 0.09 * v); }
+  // the four wheeler: how loud (0..1), how high (1 is as it is), from the left or the right (-1..1), and how near its tires are (0..1)
+  quad(v, pitch = 1, pan = 0, near = 0) {
+    if (!this.ready || (!v && !this.quadOn)) return; this.quadOn = v > 0; const t = this.ctx.currentTime, set = (p, x, k = 0.07) => p.setTargetAtTime(x, t, k);
+    set(this.quadGain.gain, v * 0.62); set(this.quadPan.pan, pan); set(this.quadF.frequency, 160 + 1500 * v * v); set(this.quadLfo.frequency, 17 * pitch); set(this.quadSand.gain, near * near * 0.5);
+    for (const [o, k] of this.quadO) set(o.frequency, 52 * k * pitch);
+  }
+  // a board on a film of water
+  hiss(v) { if (!this.ready || (!v && !this.boardOn)) return; this.boardOn = v > 0; this.boardGain.gain.setTargetAtTime(v * 0.22, this.ctx.currentTime, 0.08); }
+  // a bare foot of somebody large, heard through the sand
+  thump(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 74, 34, 0.16, 0.6 * v); this.noiseHit(t, 0.09, 'lowpass', 520, 160, 0.3 * v); }
   // a wing hauling air, close by
   wing(v = 0.6) { if (!this.ready) return; const t = this.now; this.noiseHit(t, 0.2, 'bandpass', 520, 210, 0.26 * v, 0.9); this.tone(t, 'sine', 120, 70, 0.14, 0.12 * v); }
   // a cork coming out, and a little slide up after it (k: how far through the wriggle she is)
@@ -424,6 +444,14 @@ export class AudioEngine {
     if (!this.ready) return;
     const v = this.crowd('dig', 3, 0.2); if (v) this.noiseHit(this.now, 0.35, 'bandpass', 900, 500, 0.35 * v, 0.8);
   }
+  // the egg tooth going through leather: a dry tick, lower every time, and the rip after it (k 0 to 1). far: from the egg beside hers
+  slit(k = 0, far = false) {
+    if (!this.ready) return; const t = this.now, v = far ? 0.3 : 1;
+    this.tone(t, 'triangle', 980 - 520 * k, 380 - 190 * k, 0.045, 0.2 * v); this.noiseHit(t, 0.05, far ? 'lowpass' : 'bandpass', far ? 700 : 2700 - 1300 * k, 500, 0.5 * v, 1.6);
+    if (!far) { this.noiseHit(t + 0.03, 0.13 + 0.12 * k, 'bandpass', 1900 - 700 * k, 3300 - 900 * k, 0.26, 1.1); this.tone(t, 'sine', 88, 46, 0.12, 0.3); }
+  }
+  // a flap of the shell giving way
+  flap(v = 1) { if (!this.ready) return; const t = this.now; this.noiseHit(t, 0.32, 'bandpass', 700, 1700, 0.3 * v, 0.7); this.tone(t, 'sine', 130, 62, 0.2, 0.22 * v); }
   egg() {
     if (!this.ready) return;
     const t = this.now;
@@ -463,12 +491,12 @@ export class AudioEngine {
     o.start(t); vib.start(t); o.stop(t + 0.7); vib.stop(t + 0.7);
     for (let i = 0; i < 10; i++) this.noiseHit(t + 0.75 + i * 0.035, 0.01, 'highpass', 5000, 4500, 0.12 * v);
   }
-  heartbeat() {
+  heartbeat(v = 1) {
     if (!this.ready) return;
     const t = this.now;
-    this.tone(t, 'sine', 60, 40, 0.15, 0.5);
-    this.tone(t + 0.22, 'sine', 55, 38, 0.15, 0.35);
-    this.knock(t, 0.5); this.knock(t + 0.22, 0.35);
+    this.tone(t, 'sine', 60, 40, 0.15, 0.5 * v);
+    this.tone(t + 0.22, 'sine', 55, 38, 0.15, 0.35 * v);
+    this.knock(t, 0.5 * v); this.knock(t + 0.22, 0.35 * v);
   }
   // the part of a heartbeat that a laptop can say: its speakers have next to nothing under 150 or so, and the warning that
   // her air is running out was not to be heard on one at all. Soft enough that headphones only make it rounder

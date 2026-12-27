@@ -369,20 +369,26 @@ export class TrackMap {
     this.aB.setXYZW(i, halfW, halfL, depth, lip);
     this.aC.setX(i, freq);
   }
-  addStatic(...a) {
-    this.statics.push(a); this.needStill = true;
-    // big static pits also shape the ground for gameplay (see heightAt)
-    const [x, z, yaw, hw, hl, depth, lip, kind = 0, freq = 1] = a;
-    if (kind === 1 || depth * SAND.uTrackAmp.value.x < 0.02) return;
+  addStatic(...a) { this.statics.push(a); this.needStill = true; this.feel(a); }
+  // big pits also shape the ground for gameplay (see heightAt)
+  feel([x, z, yaw, hw, hl, depth, lip, kind = 0, freq = 1]) {
+    if (kind === 1 || depth * SAND.uTrackAmp.value.x < 0.02) return null;
     const r = Math.hypot(hw, hl) * 1.5;
-    const p = { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw, hl, depth, lip, kind, freq };
+    const p = { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw, hl, depth, lip, kind, freq, in: [] };
     const G = 4;
     for (let gx = Math.floor((x - r) / G); gx <= Math.floor((x + r) / G); gx++)
       for (let gz = Math.floor((z - r) / G); gz <= Math.floor((z + r) / G); gz++) {
         const k = gx * 4096 + gz;
-        (this.grid.get(k) || this.grid.set(k, []).get(k)).push(p);
+        const cell = this.grid.get(k) || this.grid.set(k, []).get(k); cell.push(p); p.in.push(cell);
       }
+    return p;
   }
+  // a stamp made during play that is felt as well as seen (a tire's rut): the newest `keep` of them, then the ground forgets
+  press(keep, ...a) {
+    this.stamp(...a); const p = this.feel(a); if (!p) return; const F = (this.fresh ||= []); F.push(p);
+    while (F.length > keep) this.forget(F.shift());
+  }
+  forget(p) { for (const c of p.in) { const i = c.indexOf(p); if (i >= 0) c.splice(i, 1); } }
   // Signed height change (m) from the static stamps at a world point: mirrors STAMP_FRAG.
   heightAt(x, z) {
     const cell = this.grid.get(Math.floor(x / 4) * 4096 + Math.floor(z / 4));
@@ -410,8 +416,8 @@ export class TrackMap {
     const fade = ss(1.0, 4.5, z);
     return (l * A.y - d * A.x) * fade;
   }
-  clear() { this.needClear = true; this.n = 0; }
-  clearStatics() { this.statics.length = 0; this.grid.clear(); this.needStill = true; }
+  clear() { this.needClear = true; this.n = 0; for (const p of this.fresh || []) this.forget(p); this.fresh = []; }
+  clearStatics() { this.fresh = []; this.statics.length = 0; this.grid.clear(); this.needStill = true; }
 
   flush() {
     if (!this.n && !this.needClear && !this.needStill) return;
