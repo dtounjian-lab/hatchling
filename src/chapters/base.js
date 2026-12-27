@@ -11,7 +11,7 @@ export class Chapter {
     this.ready = false;
   }
   enter() {}
-  update(dt) { this.t += dt; }
+  update(dt) { this.t += dt; const I = this.game.input; if (I.keys.size || I.pressed.size) this.keyT = this.t; }
   exit() {}
   // For two: a word to the same chapter in the other window. hear(k, data, from) does it, here at once and over there when it arrives,
   // so alone and together run the same lines. A chapter may also stream a short array five times a second from whoever leads the world:
@@ -19,7 +19,9 @@ export class Chapter {
   say(k, data = {}) { const G = this.game; if (G.coop && G.coop.on) G.net.event('life', { ...data, c: G.chapterIndex, k }); if (this.hear) this.hear(k, data, null); }
   onDeath() { this.game.defaultRespawn(); }
   // stays(from): the other one has gone on to a later part of their life. True: this one is not taken along, for what she is doing here is her
-  // own, and she comes when she is done with it. from: the part the other one set out from, or nothing if she is only to be brought after her
+  // own, and she comes when she is done with it. from: the part the other one set out from, or nothing if she is only to be brought after her.
+  // Somebody who has not touched a key for a minute is in the middle of nothing: she is taken along as always. Asked once and found awake, it stays so
+  wakes() { if (this.keyT !== undefined && this.t - this.keyT < 60) this.woke = true; return !!this.woke; }
 }
 
 // A sibling hatchling scrambling toward the moonlit sea, then swimming away.

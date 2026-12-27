@@ -155,7 +155,7 @@ export class Mate extends Chapter {
       const n = song.notes[d.n]; if (!n) return; this.close[from] = Math.min(1, this.close[from] + 0.12); const both = this.hits[d.n]; this.theirs = d.n; if (G.audio.ready) { const A = G.audio; A.pluck(A.now, mtof(n.f + (both ? 5 : -7)), both ? 0.1 : 0.045); }
       this.flare(from, both ? GOLD : PALE, both ? 1 : 0.5); if (both) this.together(n.n);
     } else if (k === 'breath' && from !== null) this.breathe(this.owner[from], from);
-    else if (k === 'went' && from !== null && !this.locked && this.mate) G.ui.toast(`${this.mate.name} has set out for home. Take your time`, 'good', true); // (whoever dances is told nothing: she sees them go)
+    else if (k === 'went' && from !== null && !this.locked && this.mate && this.stays()) G.ui.toast(`${this.mate.name} has set out for home. Take your time`, 'good', true); // (whoever dances is told nothing: she sees them go)
   }
   // he goes with her
   give(id, s) {
@@ -211,7 +211,7 @@ export class Mate extends Chapter {
     P.stroke = beatsAt(t) * lerp(1, 0.5, this.k4) + 0.5; P.amp = damp(P.amp, lerp(0.95, 0.3, this.k4), 2, dt); P.glide = damp(P.glide, lerp(0.05, 0.6, this.k4), 2, dt);
     this.beats(t); if (t > -1.2 && t < song.long + 0.6) this.keys(t, P, mid); this.lensOf(t, t < 0 ? _d.copy(P.pos).add(m.pos).multiplyScalar(0.5).lerp(mid, ease((t + COME) / COME)) : mid); // (at first it goes by where they really are)
     if (this.close[1 - me]) this.close[1 - me] = clamp(this.close[1 - me] - dt * 0.012, 0, 1);
-    const last = song.parts[2]; G.godrayBoost = 0.4 * smoothstep(last.from - 3, last.to, t); G.audio.intensity = t < DRIFT ? lerp(0.6, 1, smoothstep(0, last.to, t)) : lerp(1, 0.6, smoothstep(DRIFT, DRIFT + 9, t));
+    const last = song.parts[2]; this.light(dt, t, last); G.audio.intensity = t < DRIFT ? lerp(0.6, 1, smoothstep(0, last.to, t)) : lerp(1, 0.6, smoothstep(DRIFT, DRIFT + 9, t));
     // ---- the light round them: a ring that stays, and one that closes on it and touches it on the beat
     const r0 = 1.72 * S * (0.7 + 0.3 * m.size / S); if (t > -0.6 && t < song.long + 0.4) {
       this.glow = damp(this.glow || 0, 0, 3.2, dt); const pulse = 0.5 + 0.5 * Math.cos(beatsAt(t) * TAU), hold = D.held; this.rings.put(mid, r0 * (1 + 0.012 * pulse), hold || this.glow > 0.35 ? GOLD : PALE, 0.3 + 0.12 * pulse + 0.55 * this.glow + (hold ? 0.25 : 0), { thick: 0.022 + 0.016 * this.glow, fill: 0.12 * this.glow });
@@ -223,6 +223,13 @@ export class Mate extends Chapter {
     // ---- the end of the tune, the drifting, and on
     if (t > song.long + 0.3 && !this.told) { this.told = true; G.stats.dance = Math.round(D.score * 100) / 100; G.ui.soft(words(D.score), 2200); G.ui.prompt(''); G.audio.chime(); }
     if (t > DRIFT) this.drift(t);
+  }
+
+  // The light: on the tiers that draw it through the water it stands between the lens and the two of them, and against the sun both were one milky
+  // turquoise. So it steps back while they dance, most in the shots from below, and the water is a little clearer. Elsewhere it grows toward the end
+  light(dt, t, last) {
+    const G = this.game, D = TUNE.mate.dim, k = smoothstep(-COME, 0, t), under = this.shot in { 2: 1, 6: 1, 8: 1, 10: 1 }; if (G.atmos.noShafts) { G.godrayBoost = 0.4 * smoothstep(last.from - 3, last.to, t); return; }
+    const [ray, fog] = under ? D.under : D.side; G.godrayBoost = ray * k; G.atmos.fogBoost = fog * k;
   }
 
   // Which key, and when: said once, and shown in the water
@@ -289,7 +296,7 @@ export class Mate extends Chapter {
     if (this.waitAt === undefined) { this.waitAt = t; document.body.classList.remove('film'); } G.ui.setObjective(`${Q.name} is still ${this.t0[s] || this.owner[s] ? 'dancing' : 'choosing'}. The sea waits for you both`);
     if (t - this.waitAt > 12) { if (!this.askGo) { this.askGo = true; G.ui.prompt('Press E to go home now'); } if (G.input.tap('KeyE')) { this.say('went'); this.end(true); } }
   }
-  stays() { return this.stage !== 'gone' && !(this.mine && this.clock() > DRIFT + TUNE.mate.drift - 1); }
+  stays() { return this.stage !== 'gone' && (this.mine ? this.clock() < DRIFT + TUNE.mate.drift - 1 : this.wakes()); }
   breathe(m, slot) { const G = this.game, A = G.audio, p = slot === this.me ? G.player : this.mate; for (const q of [p, m]) if (q) G.particles.bubbles.burst(_c.copy(q.pos).add(_d.set(Math.sin(q.yaw), 0.1, Math.cos(q.yaw)).multiplyScalar(this.S * 0.6)), 14, 0.7, 2.4, 0.09, null, 0.8); if (A.ready) { A.noiseHit(A.now, 1.1, 'bandpass', 420, 260, 0.12, 0.6); A.pluck(A.now, mtof(62), 0.05); A.pluck(A.now + 0.12, mtof(69), 0.05); } if (slot === this.me) this.rings.open(this.mid.clone(), 1.6 * this.S, 3.4 * this.S, 2, PALE, 0.4, { thick: 0.03 }); }
 
   // (the rest is the way home: flow/passage.js, eggs)
@@ -313,7 +320,7 @@ export class Mate extends Chapter {
   }
 
   exit() {
-    const G = this.game, P = G.player; delete G.input.rise; G.ui.calm = false; if (this.locked) { document.body.classList.remove('film'); G.ui.hush = this.quiet || false; } if (this.pair && G.rig.override === this.pair) G.rig.override = null; this.school.stage = null; if (G.rig.override === this.lens) G.rig.override = null; P.lockAnim = null; P.control = true; if (P.mode === 'locked') P.mode = 'swim'; G.godrayBoost = 0;
+    const G = this.game, P = G.player; delete G.input.rise; G.ui.calm = false; if (this.locked) { document.body.classList.remove('film'); G.ui.hush = this.quiet || false; } if (this.pair && G.rig.override === this.pair) G.rig.override = null; this.school.stage = null; if (G.rig.override === this.lens) G.rig.override = null; P.lockAnim = null; P.control = true; if (P.mode === 'locked') P.mode = 'swim'; G.godrayBoost = 0; G.atmos.fogBoost = 0;
     this.card.remove(); this.rings.rest(); for (const m of this.six) G.cast.home(m.model); this.school.clear(); G.school = null; G.crowd.clear(); G.parts.way.drop('suitor'); G.ui.prompt(''); G.ui.hold(null); if (this.mine && G.stats.dance === undefined) G.stats.dance = Math.round(this.dance.score * 100) / 100;
   }
 }

@@ -51,7 +51,7 @@ export class Gathering extends Chapter {
     G.crowd.clear();
     // (she stays where she is, if she has come to them. Whoever is brought here from somewhere else is set down beside them, or beside the other one)
     // (the other one has gone on with them already: then to her side, wherever they have got to)
-    const Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.distanceTo(P.pos) > 60;
+    const Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.z < -300 && Q.pos.distanceTo(P.pos) > 60;
     if (far) P.placeAt(new THREE.Vector3(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -2), Q.pos.z), Q.yaw, 'swim');
     else if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60) {
       const o = G.passage.opts && G.passage.on && G.passage.opts.place, near = o && Math.hypot(o.x - MEET.x, o.z - MEET.z) < 60, side = (G.net.slot ? 1 : -1) * (G.passage.mate ? 1.8 : 0);
@@ -78,7 +78,7 @@ export class Gathering extends Chapter {
   // the end of the years that went by (flow/passage.js)
   crossing(on) { this.school.crossing(on, this.game.player); if (!on && this.phase === 'wait') this.t0 = this.game.time; }
   // (each comes to them in her own time, and goes on with them at the end. Nobody is fetched out of the middle of it into a later part of their life)
-  stays(from) { return from !== 4; }
+  stays(from) { return from !== 4 && this.wakes(); }
 
   // ---------------------------------------------------------------- small things
   soon(s, fn) { this.later.push([this.game.time + s, fn]); }
@@ -278,7 +278,7 @@ export class Gathering extends Chapter {
   rising(dt, lead, P) {
     const G = this.game, t = this.since, g = this.groups[0], c = this.endAt; if (!c) return;
     if (lead) { g.kind = 'spiral'; g.go(c.x, lerp(c.y, -4.6, smoothstep(0.5, 9, t)), c.z, 4, 1.6, dt); }
-    G.godrayBoost = 1.6 * smoothstep(0, 4, t); G.audio.intensity = lerp(0.8, 1, smoothstep(0, 5, t)); P.breath = Math.max(P.breath, 0.5); G.rig.distScale = damp(G.rig.distScale, 1, 2, dt);
+    G.godrayBoost = (G.atmos.noShafts ? 1.6 : -0.6) * smoothstep(0, 4, t); /* (where the light through the water is really drawn there is plenty of it, and the shells keep their colors) */ G.audio.intensity = lerp(0.8, 1, smoothstep(0, 5, t)); P.breath = Math.max(P.breath, 0.5); G.rig.distScale = damp(G.rig.distScale, 1, 2, dt);
     // she winds up with them, in the middle of it
     if (this.lens) {
       const two = this.folk.length > 1, side = two ? (G.net.slot ? 1 : -1) : 0, a = t * 0.55 + side * 1.57, r = two ? 2.4 : 1.2;

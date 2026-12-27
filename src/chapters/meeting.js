@@ -55,7 +55,7 @@ export class Meeting {
   word(k) {
     const G = this.game, Q = this.mate; if (!Q) return;
     if (k === 'waits') { if (toMeet(G.player.pos) > TUNE.meet.here) G.ui.toast(`${Q.name} is waiting at the gathering`, 'good', true); }
-    else { this.mateWent = true; G.ui.toast(`${Q.name} has gone on with the others. Take your time`, 'good', true); }
+    else { this.mateWent = true; if (this.chapter.stays()) G.ui.toast(`${Q.name} has gone on with the others. Take your time`, 'good', true); }
   }
   // Whoever follows the five and stays with them, with the drop still on the compass, has given her answer: after a moment she is asked, and then
   // the drop lets her be. (Not while she is only passing on her way there: d, how far it still is. The deep stays open to her for years)

@@ -223,7 +223,7 @@ export class Growing extends Chapter {
 
   // (for two: the five are the same five in both windows)
   hear(k, d, from) { if (k === 'five') this.meet.hear(d); else if (k === 'busy' && from !== null) this.meet.mateAt = d.b; else if ((k === 'waits' || k === 'went') && from !== null) this.meet.word(k); }
-  stays(from) { return from !== 3 && this.meet.mateWent; }
+  stays(from) { return from !== 3 && this.meet.mateWent && this.wakes(); }
   packLife() { return this.meet.pack(); }
   applyLife(a, age) { this.meet.apply(a, age); }
   get ring() { return this.grown ? `${eggsSoFar(this.game.stats)} eggs` : null; } // (what the ring says once there is nothing left to grow: every meal counts for her clutch now)

@@ -31,5 +31,6 @@ export default {
     good: 0.17, ok: 0.32, // seconds: how near the beat is together, and how near is nearly
     wait: 20, goes: 45, // for two: seconds after which she may dance without waiting, and after which the dance begins by itself
     drift: 13, // seconds they drift together
+    dim: { side: [-0.5, -0.12], under: [-1.4, -0.3] }, // on High and Medium: how far light and haze step back for them, from the side and against the sun
   },
 };
