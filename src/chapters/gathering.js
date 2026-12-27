@@ -24,19 +24,19 @@ const bez = (k, a, b, c, d) => { const q = 1 - k; return q * q * q * a + 3 * q *
 
 // The way of the tiger round the middle of the school, t seconds into a pass: [x, y, z] from there. a: where it turns in, s: which way round it goes,
 // first: it comes out of the haze. met: null (still coming), true (they held: it slides along the shells and off) or false (straight through)
-const OFF = 52, AWAY = 4.2, LEAD = 2.6, GONE = TUNE.school.warn + TUNE.school.turn + TUNE.school.run + AWAY;
+const OFF = 52, IN = 11, AWAY = 4.2, LEAD = 2.6, GONE = TUNE.school.warn + TUNE.school.turn + TUNE.school.run + AWAY;
 export function tigerAt(t, a, s, met, out, first = false, T = TUNE.school) {
   const come = T.warn + T.turn + T.run, R = T.circle, w = 8.6 / R, f = a + s * 0.55;
   if (t < T.warn) { const q = a + s * (t - T.warn) * w, k = first ? smoothstep(0, -4.5, t) : smoothstep(0, -LEAD, t), r = R + (first ? 40 : OFF - R) * k; return out.set(Math.sin(q) * r, lerp(3.4, -4, k) - 0.7 * Math.max(0, t), Math.cos(q) * r); }
   if (met === null || t < come) {
     const k = clamp((t - T.warn) / (T.turn + T.run), 0, 1), u = k * (0.78 + 0.22 * k * k), px = Math.sin(a) * R, pz = Math.cos(a) * R, tx = s * Math.cos(a) * 10, tz = -s * Math.sin(a) * 10;
-    return out.set(bez(u, px, px + tx, Math.sin(f) * 21, Math.sin(f) * 6.4), lerp(1.3, 0.2, u), bez(u, pz, pz + tz, Math.cos(f) * 21, Math.cos(f) * 6.4));
+    return out.set(bez(u, px, px + tx, Math.sin(f) * 21, Math.sin(f) * IN), lerp(1.3, 0.2, u), bez(u, pz, pz + tz, Math.cos(f) * 21, Math.cos(f) * IN));
   }
   // (and far out it goes on round them, the way it was going, until it comes in again)
   const h = met ? f + s * 1.35 : f + Math.PI + s * 0.5, over = t - come - AWAY; if (over > 0) { const q = h + (s * over * 8.6) / OFF; return out.set(Math.sin(q) * OFF, -4, Math.cos(q) * OFF); }
   const k = clamp((t - come) / AWAY, 0, 1), u = k * (1.25 - 0.25 * k), sx = Math.sin(f), sz = Math.cos(f), tx = s * Math.cos(f), tz = -s * Math.sin(f), ex = Math.sin(h) * OFF, ez = Math.cos(h) * OFF, cx = ex - s * Math.cos(h) * 15, cz = ez + s * Math.sin(h) * 15;
-  if (met) return out.set(bez(u, sx * 6.4, sx * 5.6 + tx * 8, cx, ex), bez(u, 0.2, 1.2, -4, -4), bez(u, sz * 6.4, sz * 5.6 + tz * 8, cz, ez));
-  return out.set(bez(u, sx * 6.4, -sx * 6 + tx * 1.5, cx, ex), bez(u, 0.2, 3.2, 1, -4), bez(u, sz * 6.4, -sz * 6 + tz * 1.5, cz, ez));
+  if (met) return out.set(bez(u, sx * IN, sx * (IN - 1.4) + tx * 8, cx, ex), bez(u, 0.2, 1.2, -4, -4), bez(u, sz * IN, sz * (IN - 1.4) + tz * 8, cz, ez));
+  return out.set(bez(u, sx * IN, -sx * 8 + tx * 1.5, cx, ex), bez(u, 0.2, 3.2, 1, -4), bez(u, sz * IN, -sz * 8 + tz * 1.5, cz, ez));
 }
 
 export class Gathering extends Chapter {
@@ -50,7 +50,10 @@ export class Gathering extends Chapter {
     G.sys.food = true; G.sys.sharks = false; G.sys.currents = true;
     G.crowd.clear();
     // (she stays where she is, if she has come to them. Whoever is brought here from somewhere else is set down beside them, or beside the other one)
-    if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60) {
+    // (the other one has gone on with them already: then to her side, wherever they have got to)
+    const Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.distanceTo(P.pos) > 60;
+    if (far) P.placeAt(new THREE.Vector3(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -2), Q.pos.z), Q.yaw, 'swim');
+    else if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60) {
       const o = G.passage.opts && G.passage.on && G.passage.opts.place, near = o && Math.hypot(o.x - MEET.x, o.z - MEET.z) < 60, side = (G.net.slot ? 1 : -1) * (G.passage.mate ? 1.8 : 0);
       P.placeAt(near ? new THREE.Vector3(o.x + side, o.y, o.z) : new THREE.Vector3(MEET.x + side, MEET.y + 1, MEET.z + 34), Math.PI, 'swim');
     }
@@ -60,10 +63,10 @@ export class Gathering extends Chapter {
     this.school = G.school = new School(G, T.n, (G.skySeed ?? G.worldSeed) + 5, this.groups, (i) => (i < T.wait ? 0 : 1 + Math.min(2, Math.floor((i - T.wait) / T.group)))).spawn();
     this.phase = 'wait'; this.t0 = G.time; this.joined = 0; this.gates = 0; this.shown = T.wait; this.heard = [0, 0, 0, 0]; this.lastJoin = G.time; this.who = null;
     this.callT = -9; this.calls = {}; this.called = 0; this.spaceT = 0; this.tapped = false; this.later = [];
-    this.pass = { n: 0, t0: 0, a: 0, s: 1, met: null, held: 0, tries: 0 }; this.holds = {}; this.holdT = 0; this.restT = 0; this.best = 0;
+    this.pass = { n: 0, t0: 0, a: 0, s: 1, met: null, held: 0, tries: 0 }; this.holds = {}; this.holdT = 0; this.restT = 0; this.turned = -1; this.fetchK = 0; this.outT = 0;
     this.river = G.cast.river; this.rings = G.cast.rings; this.stung = false; this.runT = 0;
     this.tiger = G.sharks.find((s) => s.type === 'tiger' && s.home.z < -900) || G.sharks.find((s) => s.type === 'tiger');
-    G.hud({ meters: true, growth: false, diet: false });
+    G.hud({ meters: true, growth: false, diet: false }); G.ui.calm = true;
     G.ui.setObjective(''); G.ui.tips('');
     G.showCard(Gathering.meta);
     G.audio.intensity = 0.5;
@@ -73,7 +76,9 @@ export class Gathering extends Chapter {
   }
 
   // the end of the years that went by (flow/passage.js)
-  crossing(on) { this.school.crossing(on, this.game.player); if (!on) this.t0 = this.game.time; }
+  crossing(on) { this.school.crossing(on, this.game.player); if (!on && this.phase === 'wait') this.t0 = this.game.time; }
+  // (each comes to them in her own time, and goes on with them at the end. Nobody is fetched out of the middle of it into a later part of their life)
+  stays(from) { return from !== 4; }
 
   // ---------------------------------------------------------------- small things
   soon(s, fn) { this.later.push([this.game.time + s, fn]); }
@@ -81,6 +86,15 @@ export class Gathering extends Chapter {
   slotOf(p) { return p.remote ? p.slot : this.game.net.slot || 0; }
   bySlot(s) { return this.game.players.find((p) => this.slotOf(p) === s) || this.game.player; }
   get since() { return this.game.time - this.t0; }
+  // how far she is from the middle of the school
+  apart(p) { const g = this.groups[0]; return Math.hypot(p.pos.x - g.x, p.pos.y - g.y, p.pos.z - g.z); }
+  // Nobody is left behind: where the others have gone on, a current takes her after them, whatever she does or does not do (k: 0 to 1)
+  fetch(dt, P, to, k) {
+    const G = this.game, I = G.input; this.fetchK = damp(this.fetchK, k, 2, dt); const q = this.fetchK; if (q < 0.02) return;
+    _v.copy(to).sub(P.pos); const l = _v.length(); if (l > 1) P.ext.addScaledVector(_v, (TUNE.school.fetch * q) / l); P.mod = Math.max(P.mod, 1 + q); P.breath = Math.max(P.breath, 0.4); G.rodeAt = G.time;
+    if (!I.left && !I.right) P.aimYaw += clamp(wrapAngle(Math.atan2(_v.x, _v.z) - P.aimYaw), -1, 1) * dt * 1.6 * q;
+    if (Math.random() < dt * 16 * q) { _w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(12).add(P.pos); _v.multiplyScalar(11 / Math.max(l, 1)); G.particles.bubbles.spawn(_w.x, _w.y, _w.z, _v.x, _v.y + 0.3, _v.z, 1.4, 0.05 + Math.random() * 0.07); }
+  }
   count() { return this.school.list.filter((m) => m.g === 0).length; }
 
   begin(phase, t0, from = null) {
@@ -145,8 +159,12 @@ export class Gathering extends Chapter {
     if (P.control && P.alive && G.input.tap('Space') && G.time - this.callT > T.gap && !(G.caught && G.caught.on)) { this.callT = G.time; this.called++; const p = P.pos; this.say('ask', { p: [p.x, p.y, p.z].map((v) => Math.round(v * 10) / 10), t: +G.time.toFixed(2) }); }
     const ask = near < T.call && (this.called < 2 || G.time - this.callT > 7); if (ask !== this.asks) { this.asks = ask; G.ui.prompt(ask ? 'Press Space to call them' : ''); }
     // (nobody has to find them all: after a while they find her. Sooner for somebody who only looks on)
-    const idle = !(G.input.forward || G.input.back || G.input.left || G.input.right || G.input.down('Space')); this.idleT = idle ? (this.idleT || 0) + dt : 0; this.waited = (this.waited || 0) + dt * (this.idleT > 15 ? 2.5 : 1);
-    if (lead && this.waited > T.alone) this.say('join', { g: to, own: 1 });
+    // (for two it is reckoned from both of them, and while one of them is on her last way to a group it hardly goes on: the call is hers)
+    const I = G.input, busy = this.folk.filter((p) => (p === P ? I.forward || I.back || I.left || I.right || I.down('Space') : p.vel.length() > 1.5) || G.time - (this.calls[this.slotOf(p)] ?? -99) < 8), gap = (p, g) => { const q = this.groups[g]; return Math.hypot(q.x - p.pos.x, q.y - p.pos.y, q.z - p.pos.z); };
+    this.idleT = busy.length ? 0 : (this.idleT || 0) + dt; const close = busy.some((p) => lost.some((g) => gap(p, g) < T.near)); this.nearT = close ? (this.nearT || 0) + dt : 0;
+    this.waited = (this.waited || 0) + dt * (this.idleT > 15 ? 2.5 : close && this.nearT < 50 ? 0.2 : 1);
+    // (and it is never the group somebody is just swimming to that comes by itself, as long as there is another)
+    if (lead && this.waited > T.alone) { const away = (g) => Math.min(...busy.map((p) => gap(p, g))); this.say('join', { g: busy.length ? lost.reduce((a, b) => (away(b) > away(a) ? b : a)) : to, own: 1 }); }
     this.tally();
   }
   // the number climbs one by one, with a soft note for each
@@ -175,13 +193,18 @@ export class Gathering extends Chapter {
     // the needle: to the next one, and at first to the place where it begins
     const g = this.nextGate, end = n.s > R.len - 16 && n.d < 40, gate = R.gates[g];
     if (gate) way.offer('gate', { key: g, pos: gate.pos, label: g === 0 ? 'The river' : 'The light', rank: 2.5, patience: 1e9 }); else way.drop('gate');
-    // (nobody is left standing beside it: after a while it reaches for her)
-    if (!inside && n.s < R.len - 20 && this.since > 24) { const k = smoothstep(24, 34, this.since) * 8; _v.copy(n.s < 20 ? R.gates[0].pos : n.c).sub(P.pos); const l = _v.length(); if (l > 3) P.ext.addScaledVector(_v, k / l); }
+    // (nobody is left standing beside it: after a while it reaches for her, sooner if she does nothing. And once the other one is through, it takes her
+    // along with all its strength)
+    const all = this.folk, thru = (p) => { const q = p === P ? n : R.near(p.pos, (this._q ||= { s: 0, d: 0, t: new THREE.Vector3(), c: new THREE.Vector3() })); return q.s > R.len - 16 && q.d < 60; }, there = all.filter(thru), late = there.length > 0 && !there.includes(P);
+    this.outT = !inside && lazy > 0.5 && n.s < R.len - 20 ? this.outT + dt : 0; this.fetchK = damp(this.fetchK, late ? 1 : 0, 1.5, dt);
+    if (!inside && n.s < R.len - 20) { const k = Math.max(smoothstep(24, 34, this.since) * 8, smoothstep(5, 9, this.outT) * 16, this.fetchK * 34); if (k > 0.1) { _v.copy(n.s < 20 ? R.gates[0].pos : n.c).sub(P.pos); const l = _v.length(); if (l > 3) P.ext.addScaledVector(_v, k / l); } }
+    if (this.fetchK > 0.02) { P.ext.addScaledVector(n.t, 22 * this.fetchK * this.inRiver); P.mod = Math.max(P.mod, 1 + this.fetchK); }
     if (lead) {
       // the nettles in the middle of it
       const c = this.groups[0]; if (!this.stung && Math.hypot(c.x - R.nettles.x, c.y - R.nettles.y, c.z - R.nettles.z) < 7) this.say('sting', {});
-      const all = this.folk, there = all.filter((p) => { const q = p === P ? n : R.near(p.pos, (this._q ||= { s: 0, d: 0, t: new THREE.Vector3(), c: new THREE.Vector3() })); return q.s > R.len - 16 && q.d < 60; }).length;
-      if (there) this.runT += dt; if ((there && (there === all.length || this.runT > 9) && this.runT > 0.8) || this.since > 110 || (end && all.length < 2)) this.say('phase', { p: 2, t: G.time + 0.6 });
+      // (the tiger comes for all of them: whoever is through waits for the other one, who is on her way)
+      const most = all.every((p) => thru(p) || this.apart(p) < 60) ? 9 : T.await;
+      if (there.length) this.runT += dt; if ((there.length && (there.length === all.length || this.runT > most) && this.runT > 0.8) || this.since > 110 + (there.length ? T.await : 0) || (end && all.length < 2)) this.say('phase', { p: 2, t: G.time + 0.6 });
     }
   }
 
@@ -204,8 +227,10 @@ export class Gathering extends Chapter {
   }
   letTiger() { const s = this.tiger; if (s && s.script) { s.script = null; s.rush = false; s.fury = 0; s.state = 'patrol'; s.stateT = 0; s.fix.set(0, 0, 0); s.fixYaw = 0; s.pickWaypoint(); } }
 
-  hold_(P, dt) {
+  hold_(P, dt, t) {
     const G = this.game, T = TUNE.school, down = G.input.down('Space') && P.control && P.alive, mine = this.slotOf(P);
+    // (as it turns in, a key that is down counts from the beginning again: whoever has held it since the first word about it is in time as well)
+    if (this.turned !== this.pass.n && t > T.warn) { this.turned = this.pass.n; this.holdT = 0; this.restT = 0; this.spent = this.holding = false; }
     this.restT = Math.max(0, this.restT - dt);
     const on = down && this.restT <= 0 && !this.spent && this.holdT < T.hold;
     if (on) this.holdT += dt; else { if (this.holdT > 0.15 && this.holding) { this.restT = this.holdT > T.hold - 0.05 ? T.rest : Math.min(T.rest, 0.4 + this.holdT * 0.5); } this.holdT = 0; }
@@ -216,20 +241,24 @@ export class Gathering extends Chapter {
   hunted(dt, lead, P) {
     const G = this.game, T = TUNE.school, g = this.groups[0], p = this.pass, s = this.tiger, t = G.time - p.t0, come = T.warn + T.turn + T.run;
     P.breath = Math.max(P.breath, 0.45); // (she does not have to think of air in the middle of it)
-    this.hold_(P, dt);
-    const tight = Object.values(this.holds).some((v) => v), q = g.tight; g.tight = clamp(g.tight + (tight ? dt / T.tight : -dt / 0.9), 0, 1);
+    this.hold_(P, dt, t); const near = this.apart(P) < (this.fetching ? 24 : T.apart); this.fetching = !near; P.mod = 1; this.fetch(dt, P, _w.set(g.x, g.y, g.z), near ? 0 : 1);
+    // (only of those who are here, and near: a window that is closed holds nothing any more. Once it has met them they stay so while it slides along)
+    const holders = this.folk.filter((w) => this.holds[this.slotOf(w)] > G.time && this.apart(w) < T.apart), tight = holders.length > 0 || (p.met === true && t < come + 1.5), q = g.tight; g.tight = clamp(g.tight + (tight ? dt / T.tight : -dt / 0.9), 0, 1);
     if (q < 0.98 && g.tight >= 0.98) G.audio.thud(0.2);
-    G.ui.setObjective(t < -2 ? 'A tiger shark' : 'A tiger shark. Hold Space to draw them close');
+    // (what to do is said when it is time to do it)
+    G.ui.setObjective(!near ? 'A tiger shark. The current carries her to the others' : t < -2 ? 'A tiger shark' : p.met === null && t > T.warn ? 'A tiger shark. Hold Space to draw them close' : 'A tiger shark. Keep it in sight');
     // what the ear and the heart say: slower while it circles, and faster the nearer it comes
     if (p.met === null && t > -3) { this.hbT = (this.hbT ?? 0) - dt; if (this.hbT <= 0) { this.hbT = t < T.warn ? 1.15 : t < T.warn + T.turn ? 0.8 : 0.5; G.audio.heartbeat(); } }
     if (this.told !== p.n && t > T.warn) { this.told = p.n; if (G.audio.ready) G.audio.tone(G.audio.now, 'sawtooth', 48, 84, T.turn + T.run, 0.09); G.audio.swell(); }
-    if (s) this.school.fear = p.met !== null || t < T.warn ? null : { pos: s.pos, r: 6.5 + 2 * (1 - g.tight) };
+    if (s) this.school.fear = p.met !== null || t < T.warn ? null : { pos: s.pos, r: lerp(8.5, 2.9, g.tight) };
+    // (which way the shells close up: toward it. From its way and not from its body, so it is the same in both windows)
+    if (s) { tigerAt(t, p.a, p.s, p.met, _u, p.n === 0); g.face = g.face === undefined || g.tight < 0.02 ? Math.atan2(_u.x, _u.z) : dampAngle(g.face, Math.atan2(_u.x, _u.z), 5, dt); }
     // is she looking at it?
     const off = (w) => Math.abs(wrapAngle(Math.atan2(s.pos.x - w.pos.x, s.pos.z - w.pos.z) - w.yaw)) * 57.3, now = p.met === null && t > T.warn + 0.7 && t < come;
-    let say = ''; if (now && p.n < 3) say = off(P) > T.face ? 'Turn to face it' : tight ? '' : 'Hold Space now'; if (say !== this.saidP) { this.saidP = say; G.ui.prompt(say); }
+    let say = ''; if (now && near && p.n < 3) say = off(P) > T.face ? 'Turn to face it' : tight ? '' : this.spent ? 'Let go, then hold Space' : 'Hold Space now'; if (say !== this.saidP) { this.saidP = say; G.ui.prompt(say); }
     if (!lead || !s) return;
     if (p.met === null && t >= come) {
-      const holders = this.folk.filter((w) => this.holds[this.slotOf(w)]), ok = g.tight > 0.72 && holders.some((w) => off(w) < T.face + 6);
+      const ok = g.tight > 0.72 && holders.some((w) => off(w) < T.face + 6);
       this.say('met', { ok: ok ? 1 : 0, two: ok && holders.length > 1 ? 1 : 0 });
     } else if (p.met !== null && t > come + (p.met ? AWAY : T.back)) {
       const over = p.held >= p.need || p.tries >= T.most; if (over) { this.say('phase', { p: 3, t: G.time }); return; }
@@ -253,7 +282,7 @@ export class Gathering extends Chapter {
     // she winds up with them, in the middle of it
     if (this.lens) {
       const two = this.folk.length > 1, side = two ? (G.net.slot ? 1 : -1) : 0, a = t * 0.55 + side * 1.57, r = two ? 2.4 : 1.2;
-      _v.set(c.x + Math.sin(a) * r, Math.min(g.y + 2.4, -P.size * 0.3), c.z + Math.cos(a) * r).sub(P.pos); const l = _v.length(); P.ext.addScaledVector(_v, clamp(l, 0, 6) * 1.5 / Math.max(l, 0.3)); P.vel.multiplyScalar(1 - Math.min(0.9, dt * 1.2));
+      _v.set(c.x + Math.sin(a) * r, Math.min(g.y + 2.4, -P.size * 0.3), c.z + Math.cos(a) * r).sub(P.pos); const l = _v.length(); P.mod = 1; P.ext.addScaledVector(_v, clamp(l, 0, 6) * 1.5 / Math.max(l, 0.3)); this.fetch(dt, P, _w.copy(_v).add(P.pos), l > 26 ? 1 : 0); P.vel.multiplyScalar(1 - Math.min(0.9, dt * 1.2));
       P.aimYaw = P.yaw + 0.5; P.aimPitch = damp(P.aimPitch, t < 9 ? 0.75 : 0.1, 2, dt); P.auto.forward = t < 9.5;
       // the lens goes down under them and looks up, turning slowly, and comes up to them at the end
       const o = this.lens, q = 0.9 + t * 0.09, up = smoothstep(9.5, 14.5, t); _v.set(c.x + Math.sin(q) * lerp(7.5, 10, up), lerp(g.y - 13.5, -3.2, up), c.z + Math.cos(q) * lerp(7.5, 10, up)); const gh = groundHeight(_v.x, _v.z) + 2; if (_v.y < gh) _v.y = gh;
@@ -293,7 +322,7 @@ export class Gathering extends Chapter {
       this.rings.open(q.pos, 5.5, 13, 1.1, GOLD, 0.9, { thick: 0.05 }); G.audio.note(Math.min(4, n - 1), 0.24); if (n > 2) G.audio.note(Math.min(4, n - 3), 0.14); G.audio.dash(); G.audio.intensity = 0.55 + n * 0.055; this.flash(10);
       G.particles.bubbles.burst(q.pos, 26, 4, 1.4, 0.12); if (n === GATES) { this.soon(0.5, () => { G.ui.toast('Not one left behind', 'gold'); G.audio.chime(); }); }
     } else if (k === 'sting') { this.stung = true; const c = this.river.nettles; this.school.scatter(c, T.nettle, 3); for (let i = 0; i < 3; i++) this.soon(i * 0.12, () => G.audio.chirp()); G.particles.glow.burst(c, 16, 2.4, 1, 0.12); }
-    else if (k === 'hold') { this.holds[d.s] = !!d.on; if (d.on) { G.audio.stroke && G.audio.stroke(1); const w = this.bySlot(d.s); this.rings.open(w.pos.clone(), 15, 6.5, 0.6, PALE, 0.4, { thick: 0.05 }); } }
+    else if (k === 'hold') { this.holds[d.s] = d.on ? G.time + T.hold + 0.5 : 0; if (d.on) { G.audio.stroke && G.audio.stroke(1); const w = this.bySlot(d.s); this.rings.open(w.pos.clone(), 15, 6.5, 0.6, PALE, 0.4, { thick: 0.05 }); } }
     else if (k === 'pass') { const p = this.pass; if (d.n <= p.n) return; p.n = d.n; p.t0 = d.t; p.a = d.a; p.s = d.s; p.met = null; }
     else if (k === 'met') {
       const p = this.pass, s = this.tiger, g = this.groups[0]; if (p.met !== null) return; p.met = !!d.ok; p.tries++; G.ui.prompt(''); this.saidP = ''; const at = s ? s.pos.clone() : new THREE.Vector3(g.x, g.y, g.z);
@@ -330,7 +359,7 @@ export class Gathering extends Chapter {
   exit() {
     const G = this.game, P = G.player; delete G.input.rise; G.ui.hold(null); G.ui.prompt(''); G.ui.tips(''); G.parts.way.drop('lost'); G.parts.way.drop('gate');
     P.mod = 1; G.rig.wide = 0; G.rig.distScale = 1; if (G.rig.override === this.lens) G.rig.override = null; G.godrayBoost = 0; G.sys.currents = false; P.control = true;
-    this.river.hide(); this.rings.rest(); this.letTiger(); this.school.fear = null;
+    this.river.hide(); this.rings.rest(); this.letTiger(); this.school.fear = null; G.ui.calm = false;
     if (G.travelTo !== 5) { this.school.clear(); G.school = null; }
   }
 }

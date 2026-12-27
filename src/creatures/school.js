@@ -11,7 +11,7 @@
 //   spiral  round her and up
 //   ring    far out round two who dance
 //   file    one behind the other, on the way somewhere
-//   tight (0..1) draws `heart` together into two wheels of shells between her and what comes at her
+//   tight (0..1) draws `heart` together into a wall of shells between her and what comes at her (from the side `face`), turning slowly
 import * as THREE from 'three';
 import { SPECIES } from '../species.js';
 import { groundHeight } from '../world/terrain.js';
@@ -94,8 +94,9 @@ export class School {
       x = c * (5.4 + 8.5 * m.r) * w + n0 * 1.1; y = s * lerp(3.2, 5.8, behind) * (0.75 + 0.75 * m.r) + n1 * 0.8; z = ahead + n2 * 1.6;
       if (Math.abs(x) < 4.6 && Math.abs(y) < 4) x = (x < 0 ? -1 : 1) * 4.6; // (over and under her there is room, straight through her there is none)
       if (g.tight > 0.001) {
-        const inner = m.i % 5 < 2, k = m.i / 36 * TAU * 5, R = inner ? 5.3 : 8.3, a = k + (inner ? 1 : -1) * t * (inner ? 1.05 : 0.72), q = g.tight, rr = R * lerp(1.7, 1, q) + n0 * 0.2;
-        x = lerp(x, Math.cos(a) * rr, q); y = lerp(y, Math.sin(a) * rr * 0.92, q); z = lerp(z, (inner ? 8.5 : 4.6) + n2 * 0.3, q);
+        // (a piece of a ball round her, one shell beside the other, and one gap in the middle to see it through, too small for it)
+        const u = 0.95 - ((m.i % 36) + 0.5) / 36 * 0.83, v = Math.sqrt(1 - u * u), a = m.i * 2.39996 + t * 0.42, q = g.tight, R = 5.8, f = wrapAngle((g.face ?? g.yaw) - g.yaw), fc = Math.cos(f), fs = Math.sin(f), sx = Math.cos(a) * v * R, sy = Math.sin(a) * v * R, sz = u * R - sy * 0.14;
+        x = lerp(x, sx * fc + sz * fs, q); y = lerp(y, sy + u * R * 0.14 + n1 * 0.15, q); z = lerp(z, sz * fc - sx * fs, q);
       }
       y += z * Math.sin(g.pitch);
     } else if (g.kind === 'mill' || g.kind === 'stream' || g.kind === 'ring') {
@@ -123,9 +124,9 @@ export class School {
       this.place(m, g, t, _a);
       _c.x = g.x; _c.y = g.y; _c.z = g.z; g.x += g.vx * H; g.y += g.vy * H; g.z += g.vz * H; this.place(m, g, t + H, _b); g.x = _c.x; g.y = _c.y; g.z = _c.z;
       _w.copy(_b).sub(_a).divideScalar(H);
-      const pace = Math.hypot(g.vx, g.vy, g.vz), far = _d.copy(_a).sub(a.pos).length(), most = m.pace * Math.max(slow ? 2 : 7.4, pace + 5) * (far > 20 ? 1.18 : 1);
-      _w.addScaledVector(_d, slow ? 0.35 : lerp(0.62, 2.1, g.tight)).clampLength(0, most);
-      let hard = slow ? 0.8 : lerp(1.9, 4.2, g.tight);
+      const pace = Math.hypot(g.vx, g.vy, g.vz), far = _d.copy(_a).sub(a.pos).length(), most = m.pace * Math.max(slow ? 2 : 7.4, pace + 5) * (far > 20 ? 1.18 : 1) * (1 + 0.9 * g.tight);
+      _w.addScaledVector(_d, slow ? 0.35 : lerp(0.62, 2.8, g.tight)).clampLength(0, most);
+      let hard = slow ? 0.8 : lerp(1.9, 5, g.tight);
       if (m.flee > 0) { m.flee -= dt; const k = smoothstep(0, 1.2, m.flee); _w.lerp(m.away, k); hard = lerp(hard, 5, k); }
       const F = this.fear; if (F) { _d.copy(a.pos).sub(F.pos); const d = _d.length(); if (d < F.r) { _w.addScaledVector(_d, (9 * (1 - d / F.r)) / Math.max(d, 0.4)); hard = 5; } }
       for (const p of folk) { if (!p.visible || p.mode === 'land') continue; _d.copy(a.pos).sub(p.pos); const d = _d.length(), r = p.size * 0.95 + m.size * 0.7; if (d < r) _w.addScaledVector(_d, (15 * (1 - d / r)) / Math.max(d, 0.3)); }
