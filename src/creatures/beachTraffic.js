@@ -213,7 +213,7 @@ export class BeachTraffic extends Part {
   // there is only the sand. From the free side of the wheel, or from the land for a board, a little above, down into the print she lies in
   cut(how, from, dir) {
     const G = this.game, P = G.player, R = G.rig, V = (this.view ||= { hit: true, pos: P.pos.clone(), look: P.pos.clone(), fov: 50, lambda: 9, follow: 14 }), wheel = how === 'wheel';
-    const dx = dir.x, dz = dir.z, side = wheel ? ((P.pos.x - from.x) * -dz + (P.pos.z - from.z) * dx >= 0 ? 1 : -1) : dx >= 0 ? 1 : -1, far = wheel ? 2.5 : 3.1, high = wheel ? 1.35 : 1.3;
+    const dx = dir.x, dz = dir.z, side = wheel ? ((P.pos.x - from.x) * -dz + (P.pos.z - from.z) * dx >= 0 ? 1 : -1) : dx >= 0 ? 1 : -1, far = 2.5, high = wheel ? 1.35 : 1.5;
     let best = null;
     for (const a of [0.3, 0, 0.6, -0.3, 0.9, -0.6]) { // (a little to the back: so it is seen to drive on)
       const c = Math.cos(a) * far, b = Math.sin(a) * far, x = P.pos.x + -dz * side * c - dx * b, z = P.pos.z + dx * side * c - dz * b; let bad = Math.abs(a - 0.3) * 0.2;

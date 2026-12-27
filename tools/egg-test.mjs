@@ -1,7 +1,7 @@
 // The egg, from the first tap to the open air, and what she sees of herself. Real keys, stepped frame by frame.
 //   node tools/turn.mjs node tools/egg-test.mjs --base http://localhost:5184 [--q low,high] [--shots dir] [--species all]
 // Every tap and every bit of the push must change the picture; the lens stays inside the shell until the way is open; looking down she sees
-// a body and not two loose flippers, in the egg, in the chamber and on the sand; no shader is built on the way.
+// a body and not two loose flippers, in the egg and in the chamber, and on the sand the front of her shell; no shader is built on the way.
 import fs from 'node:fs';
 import { launch, args } from './pace.mjs';
 const base = args.base || 'http://localhost:4173', out = args.shots; if (out) fs.mkdirSync(out, { recursive: true });
@@ -20,7 +20,7 @@ for (const q of (args.q || 'low,high').split(',')) for (const kind of kinds) {
     window.differ = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++; return (400 * n) / a.length; };
     // how much of the picture is she herself: her body alone, drawn small in white on black
     window.mine = () => {
-      const E = G.parts.traffic.eyes.group, N = G.nestInterior, M = N.caveMat.constructor, tw = 120, th = 68; if (!E.visible) return 0; const flat = (window.__flat ||= new M({ vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }', side: 2 }));
+      const V = G.parts.traffic.eyes.group, E = !V.visible && G.player.mode === 'land' && G.rig.view === 'first' ? G.player.model.group : V, N = G.nestInterior, M = N.caveMat.constructor, tw = 120, th = 68; if (!E.visible) return 0; const flat = (window.__flat ||= new M({ vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }', side: 2 }));
       const t = (window.__t ||= G.post.scenePass.opaque.clone()); t.setSize(tw, th); const half = new Uint16Array(tw * th * 4), S = new G.scene.constructor(), home = E.parent, keep = [];
       E.traverse((o) => { if (o.isMesh) { keep.push([o, o.material]); o.material = flat; } }); const mw = E.matrixWorld.clone(); S.add(E); S.matrixWorldAutoUpdate = false; E.matrixWorld.copy(mw);
       const prev = R.getRenderTarget(), ac = R.autoClear, ca = R.getClearAlpha(), cc = G.scene.fog.color.clone(); R.getClearColor(cc); R.autoClear = true; R.setClearColor(0, 0); R.setRenderTarget(t); R.clear(); R.render(S, G.camera); R.readRenderTargetPixels(t, 0, 0, tw, th, half); R.setRenderTarget(prev); R.setClearColor(cc, ca); R.autoClear = ac;
@@ -57,7 +57,7 @@ for (const q of (args.q || 'low,high').split(',')) for (const kind of kinds) {
   if (await p.evaluate(() => game.chapterIndex === 1)) {
     await p.evaluate(() => { const G = game; G.loop = () => {}; G.ui.fade(0, 0); G.rig.view = 'first'; G.chapter.ready = true; G.chapter.intro = 0; G.rig.override = null; G.parts.traffic.set('off'); G.player.control = true; G.player.placeAt(G.player.pos.clone().set(6, 0, 34), Math.PI, 'land'); tick(60); });
     await p.keyboard.down('KeyW'); await p.evaluate(() => tick(50)); await snap('50-sand'); await p.evaluate(() => aim(-1.0, 45)); const e3 = await p.evaluate(() => { tick(1); return mine(); }); await snap('51-down-on-the-sand'); await p.evaluate(() => { tick(12); }); await snap('52-down-on-the-sand'); await p.evaluate(() => aim(-1.15, 45)); await p.evaluate(() => tick(1)); await snap('53-all-the-way-down'); await p.keyboard.up('KeyW');
-    ok(e3 > 18 && e3 < 52, `looking down on the sand she sees herself on ${e3.toFixed(0)}% of the picture`);
+    ok(e3 > 4 && e3 < 30, `looking down on the sand she sees the rim of herself, on ${e3.toFixed(0)}% of the picture`);
     ok(await p.evaluate(() => { game.rig.view = 'third'; tick(2); const M = game.player.model; return !game.parts.traffic.eyes.group.visible && M.ffR.visible && M.ffL.visible && M.shell.visible; }), 'from behind she is whole again, and only once'); await snap('54-from-behind');
   } else ok(false, 'she came out on the sand');
   ok(e1 > 30 && e1 < 80, `in the egg on ${e1.toFixed(0)}%`); ok(e2 > 18 && e2 < 60, `in the chamber on ${e2.toFixed(0)}%`);

@@ -51,7 +51,7 @@ export default {
   },
   // Young people with a board in the wash: from first light to last (sun: so high at least, in degrees). They are on the board `there` seconds after
   // they set out, `run` units along; that is when she gets to the wash, give or take `miss` seconds. They wait no longer than `wait` for it
-  skim: { first: 6, every: [40, 75], two: 0.35, sun: -4, foot: 1.05, board: [2.1, 0.95], close: 1.5, lane: [2.4, 4.2], there: 15.9, run: 27, miss: 2.2, wait: 22 },
+  skim: { first: 6, every: [40, 75], two: 0.35, sun: -4, foot: 1.05, board: [2.1, 0.95], close: 1.5, lane: [2.4, 4.2], there: 15.9, run: 27, miss: 4.5, wait: 22 },
   // Her egg (radii of it): the lens so far back from the middle, still inside until she has pushed so far, then out to here. How far she may
   // look about in there: to the sides, down, up; it comes back by itself after a while
   egg: { back: 0.2, leave: 0.62, out: 1.5, side: 0.5, down: -1.0, up: 1.1, rest: 0.9, warm: 2.4, lamp: 0.045 },
