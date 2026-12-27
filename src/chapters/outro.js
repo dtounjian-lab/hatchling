@@ -158,6 +158,6 @@ export class Outro {
   count(t, dt) {
     const G = this.game, r = this.run, e = this.el; if (this.shot === 'last' && r.last.st !== 'sea' && (this.beat = (this.beat || 0) - dt) <= 0) { this.beat = lerp(0.62, 1.15, clamp(r.last.z / 45, 0, 1)); G.audio.heartbeat(0.5); }
     if (r.reached !== this.told) { this.told = r.reached; G.stats.arrived = r.reached; e.firstChild.textContent = `${r.reached} of ${r.P.n} reached the sea`; if (r.reached && r.reached % 5 === 0) G.audio.note(Math.min(9, r.reached / 5), 0.08); }
-    e.classList.toggle('on', G.state === 'play' && t > 4.5); e.classList.toggle('sea', r.reached > 0); e.classList.toggle('call', this.calls < 3 && t > 5.5 && !r.done);
+    e.classList.toggle('on', this.C.stage === 'finale' && t > 4.5); e.classList.toggle('sea', r.reached > 0); e.classList.toggle('call', this.calls < 3 && t > 5.5 && !r.done);
   }
 }
