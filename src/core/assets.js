@@ -102,7 +102,9 @@ export const Assets = {
   model(name) {
     const key = 'm:' + name;
     if (cache.has(key)) return cache.get(key);
-    const p = track(gltf.loadAsync(BASE + 'models/' + name + '.glb'));
+    // (the reader is let go once it has read: with it hung the whole raw file of every model, 60 MB that nobody looks at again, and 50000 small things
+    // the browser had to walk past each time it tidied its memory)
+    const p = track(gltf.loadAsync(BASE + 'models/' + name + '.glb').then((g) => { g.parser = null; return g; }));
     cache.set(key, p);
     return p;
   },

@@ -248,7 +248,7 @@ export class Hatching extends Chapter {
     this.stage = 'chamber';
     this.hatched = 0;
     G.ui.hold(null);
-    G.ui.prompt('Hold W or ↑ to climb');
+    G.ui.prompt('Hold W or Space to climb');
     G.ui.setObjective('Dig up through the sand with your siblings');
     G.ui.tips('<b>Mouse</b> look around<br><b>W</b> or <b>Space</b> climb<br><b>V</b> change view');
     G.audio.chirp();
