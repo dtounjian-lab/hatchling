@@ -212,7 +212,7 @@ export class UI {
   soft(text, ms = 4200) {
     const el = $('softLine'); clearTimeout(this.softT);
     if (!text) { el.classList.remove('show'); return; }
-    el.textContent = text; el.classList.add('show');
+    el.textContent = text; el.classList.toggle('low', document.body.classList.contains('passing')); el.classList.add('show');
     this.softT = setTimeout(() => el.classList.remove('show'), ms);
   }
   async line(text, ms = 3200) {

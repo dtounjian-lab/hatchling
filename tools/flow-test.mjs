@@ -141,7 +141,7 @@ async function two() {
   check('paused: she is taken along behind the panel', s.ch === 3 && t.ch === 3, J([s.ch, t.ch]) ); await b.p.evaluate(() => { game.resume(); }); await wait(500);
   // And when it is the Gathering, 800 units away: beside the other one, not beside the place she left. The same for one who has just been caught
   for (const how of ['paused', 'caught']) {
-    if (how === 'caught') { for (const x of [a, b]) await x.p.evaluate(() => { game.goto(3, { alone: true, hard: true }); }); await wait(7000); }
+    if (how === 'caught') { await a.p.evaluate(() => { game.goto(3, { hard: true }); }); await b.p.evaluate(() => { game.goto(3, { alone: true, hard: true }); }); await wait(9000); }
     for (const x of [a, b]) await x.p.evaluate(() => { game.player.growth = 0.95; game.player.invuln = 999; });
     await b.p.evaluate((how) => { const P = game.player; if (how === 'paused') game.pause(); else { P.invuln = 0; P.hurt(999, null, 'shark'); } }, how); await wait(how === 'paused' ? 500 : 3000);
     const was = await b.p.evaluate(() => [game.paused, game.caught.on]); await a.p.evaluate(() => { game.goto(4); }); await wait(14000); if (how === 'paused') await b.p.evaluate(() => { game.resume(); }); await wait(1500); [s, t] = await both();

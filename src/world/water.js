@@ -501,7 +501,8 @@ const FRAG = /* glsl */ `
       // into view). Eased by where the pixel is, not by where its ray lands, so the mapping never folds back on
       // itself: that fold was a band of vertically smeared sand along the bottom of the frame.
       vec2 es = smoothstep(vec2(0.0), vec2(0.14), suv) * smoothstep(vec2(1.0), vec2(0.86), suv);
-      along *= es.x * es.y;
+      // (in the clear water of the first swim the sides are left to the bounds below: eased there as well, the bed turned up at both edges like the wall of a pool)
+      along *= mix(es.x, 1.0, 0.85 * uClear) * es.y;
       // (and water within a hand's width of the lens is not bent at all: with the lens riding in the surface
       // the lookups there run off in long vertical streaks along the bottom of the frame)
       along *= smoothstep(0.1, 0.55, dist);
