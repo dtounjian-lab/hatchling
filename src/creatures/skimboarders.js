@@ -83,16 +83,54 @@ function buildWakeGeometry(isLow) {
 }
 
 function buildSprayGeometry(isLow) {
-  // Crossed or curved droplet-sheet wisp in meters so spray reads from every camera angle
-  const g = new THREE.PlaneGeometry(0.18, 0.24, isLow ? 1 : 2, isLow ? 2 : 3);
-  const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const yn = y / 0.12;
-    pos.setXYZ(i, x * (1.0 + 0.35 * yn), y, -0.025 * (x * x * 40.0 + yn * yn));
+  // Velocity-aligned (+Y) directional water-spray plume; High uses 2 crossed curved sheets for full 3D volume
+  const sheets = isLow ? [0.0] : [-0.58, 0.58];
+  const segX = isLow ? 1 : 2;
+  const segY = isLow ? 2 : 3;
+  const posArr = [];
+  const nrmArr = [];
+  const uvArr = [];
+  const idxArr = [];
+  let vBase = 0;
+
+  for (let s = 0; s < sheets.length; s++) {
+    const yaw = sheets[s];
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    for (let iy = 0; iy <= segY; iy++) {
+      const v = iy / segY; // 0 = rail jet origin, 1 = atomized mist tip
+      const y = v * 0.34;
+      const halfW = 0.032 + 0.095 * Math.pow(v, 0.72);
+      const arcZ = -0.028 * v * v;
+      for (let ix = 0; ix <= segX; ix++) {
+        const u = ix / segX;
+        const lx = (u - 0.5) * 2.0 * halfW;
+        const lz = arcZ - 0.016 * Math.pow((u - 0.5) * 2.0, 2.0);
+        const rx = lx * cy + lz * sy;
+        const rz = -lx * sy + lz * cy;
+        posArr.push(rx, y, rz);
+        nrmArr.push(sy, 0.15, cy);
+        uvArr.push(u, v);
+      }
+    }
+    const row = segX + 1;
+    for (let iy = 0; iy < segY; iy++) {
+      for (let ix = 0; ix < segX; ix++) {
+        const a = vBase + iy * row + ix;
+        const b = a + 1;
+        const c = a + row;
+        const d = c + 1;
+        idxArr.push(a, b, d, a, d, c);
+      }
+    }
+    vBase += (segY + 1) * (segX + 1);
   }
-  g.computeVertexNormals();
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrmArr, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+  g.setIndex(idxArr);
   return g;
 }
 
@@ -114,9 +152,10 @@ function makeWakeMaterial() {
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
-        // Instance scale encodes wake intensity in Y scale ratio
-        vec3 col1 = vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2]);
-        vFade = clamp(length(col1) * 10.0, 0.0, 1.0);
+        // Scale-independent wake intensity encoded in Y/X column ratio
+        float refX = max(1e-4, length(vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2])));
+        float lenY = length(vec3(instanceMatrix[1][0], instanceMatrix[1][1], instanceMatrix[1][2]));
+        vFade = clamp(lenY / (refX * 0.10), 0.0, 1.0);
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -135,21 +174,21 @@ function makeWakeMaterial() {
       void main() {
         float back = 1.0 - vUv.y;
         float lat = abs(vUv.x - 0.5) * 2.0;
-        // Crisp Kelvin V-wake rail arms + aerated inner wash streaks
-        float armCenter = 0.24 + 0.62 * pow(back, 0.78);
-        float vArm = exp(-pow((lat - armCenter) / (0.085 + 0.09 * back), 2.0));
-        float streak = vnoise(vec2(vUv.x * 16.0, back * 14.0 - uTime * 9.5)) * 0.6
-                     + vnoise(vec2(vUv.x * 34.0, back * 26.0 - uTime * 14.0)) * 0.4;
-        float inner = step(lat, armCenter) * smoothstep(0.32, 0.78, streak) * 0.48 * (1.0 - 0.55 * back);
-        float bow = exp(-pow(back / 0.14, 2.0)) * exp(-pow(lat / 0.36, 2.0)) * 0.65;
-        float foam = (vArm * (0.55 + 0.65 * streak) + inner + bow)
-                   * smoothstep(0.0, 0.06, back)
-                   * (1.0 - smoothstep(0.55, 1.0, back));
+        // Crisp Kelvin V-wake rail arms + bow pressure crescent + aerated wash streaks
+        float armCenter = 0.22 + 0.64 * pow(back, 0.76);
+        float vArm = exp(-pow((lat - armCenter) / (0.075 + 0.085 * back), 2.0));
+        float streak = vnoise(vec2(vUv.x * 18.0, back * 15.0 - uTime * 10.5)) * 0.58
+                     + vnoise(vec2(vUv.x * 38.0, back * 28.0 - uTime * 15.5)) * 0.42;
+        float inner = step(lat, armCenter) * smoothstep(0.28, 0.76, streak) * 0.56 * (1.0 - 0.50 * back);
+        float bow = exp(-pow((back - 0.04) / 0.11, 2.0)) * exp(-pow(lat / 0.40, 2.0)) * 0.85;
+        float foam = (vArm * (0.62 + 0.68 * streak) + inner + bow)
+                   * smoothstep(0.0, 0.045, back)
+                   * (1.0 - smoothstep(0.58, 1.0, back));
         if (foam < 0.015) discard;
-        vec3 dayFoam = mix(vec3(0.84, 0.91, 0.95), vec3(1.0, 0.86, 0.72), uWarm * 0.55);
-        vec3 nightFoam = mix(vec3(0.16, 0.22, 0.31), vec3(0.52, 0.60, 0.72), uMoonK);
-        vec3 col = mix(nightFoam, dayFoam, smoothstep(0.0, 0.65, uDay)) + uSunColor * 0.14 * uDay;
-        gl_FragColor = vec4(col, clamp(foam * 0.82 * vFade, 0.0, 0.88));
+        vec3 dayFoam = mix(vec3(0.88, 0.94, 0.98), vec3(1.0, 0.86, 0.70), uWarm * 0.58);
+        vec3 nightFoam = mix(vec3(0.18, 0.25, 0.35), vec3(0.58, 0.67, 0.80), uMoonK);
+        vec3 col = mix(nightFoam, dayFoam, smoothstep(0.0, 0.62, uDay)) + uSunColor * 0.16 * uDay;
+        gl_FragColor = vec4(col, clamp(foam * 0.88 * vFade, 0.0, 0.92));
         #include <fog_fragment>
       }
     `,
@@ -193,15 +232,20 @@ function makeSprayMaterial() {
       ${GLSL_NOISE}
       #include <fog_pars_fragment>
       void main() {
-        vec2 p = (vUv - 0.5) * 2.0;
-        float r = length(p);
-        float n = vnoise(vUv * 9.0 + uTime * 2.5) * 0.6 + vnoise(vUv * 21.0 - uTime * 4.0) * 0.4;
-        float a = smoothstep(1.0, 0.18, r) * smoothstep(0.20, 0.68, n + 0.25 * (1.0 - r));
+        float lat = abs(vUv.x - 0.5) * 2.0;
+        float along = vUv.y;
+        // Directional streaky sea-spray sheet fanning from dense water-jet root into atomized droplets
+        float jet = vnoise(vec2(vUv.x * 11.0, along * 6.5 - uTime * 4.5)) * 0.58
+                  + vnoise(vec2(vUv.x * 26.0, along * 15.0 - uTime * 7.5)) * 0.42;
+        float edgeMask = smoothstep(1.0, 0.14 + 0.25 * along, lat);
+        float tipMask = smoothstep(0.0, 0.10, along) * (1.0 - smoothstep(0.58, 1.0, along));
+        float breakUp = smoothstep(0.16 + 0.24 * along, 0.68, jet + 0.28 * (1.0 - along));
+        float a = edgeMask * tipMask * breakUp;
         if (a < 0.02) discard;
-        vec3 dayC = mix(vec3(0.88, 0.94, 0.98), vec3(1.0, 0.84, 0.68), uWarm * 0.6);
-        vec3 nightC = mix(vec3(0.18, 0.24, 0.34), vec3(0.58, 0.66, 0.78), uMoonK);
-        vec3 col = mix(nightC, dayC, smoothstep(0.0, 0.6, uDay)) + uSunColor * 0.18 * uDay;
-        gl_FragColor = vec4(col, clamp(a * 0.76, 0.0, 0.85));
+        vec3 dayC = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.85, 0.68), uWarm * 0.62);
+        vec3 nightC = mix(vec3(0.20, 0.27, 0.38), vec3(0.62, 0.71, 0.84), uMoonK);
+        vec3 col = mix(nightC, dayC, smoothstep(0.0, 0.58, uDay)) + uSunColor * 0.20 * uDay;
+        gl_FragColor = vec4(col, clamp(a * 0.82, 0.0, 0.88));
         #include <fog_fragment>
       }
     `,
@@ -237,8 +281,8 @@ function makeContactDecalMaterial() {
         float d = length((vUv - 0.5) * 2.0);
         float a = smoothstep(1.0, 0.12, d);
         if (a < 0.01) discard;
-        float strength = mix(0.16 + 0.14 * uMoonK, 0.28, uDay);
-        gl_FragColor = vec4(vec3(0.02, 0.025, 0.04), a * strength);
+        float strength = mix(0.11 + 0.08 * uMoonK, 0.17, uDay);
+        gl_FragColor = vec4(vec3(0.02, 0.03, 0.05), a * strength);
       }
     `,
   });
@@ -552,8 +596,8 @@ export class Skimboarders {
       perm[j] = tmp;
     }
 
-    // Stagger riders naturally along the swash corridor centered symmetrically around (x, z)
-    const spanM = 10.5;
+    // Stagger riders symmetrically around (x, z) so all 4 share the break on-screen without crowding
+    const spanM = 5.8;
     for (let i = 0; i < MAX_RIDERS; i++) {
       const slot = this._slots[i];
       for (let k = 0; k < MAX_SWERVES; k++) slot.swerves[k].used = false;
@@ -563,14 +607,14 @@ export class Skimboarders {
       slot.modelIdx = mIdx;
       slot.stance = mIdx % 2 === 0 ? 1 : -1;
       slot.carrySide = mIdx % 2 === 0 ? -1 : 1;
-      slot.cycleDur = 19.2 + rnd() * 2.2;
-      slot.timeOffset = ((i / this._count) + (rnd() - 0.5) * 0.08 + 1.0) * slot.cycleDur;
+      slot.cycleDur = 12.8 + rnd() * 1.4;
+      slot.timeOffset = ((i / this._count) + (rnd() - 0.5) * 0.05 + 1.0) * slot.cycleDur;
       const centered = this._count > 1 ? (i / (this._count - 1) - 0.5) : 0;
-      slot.homeAlongM = centered * spanM - 7.4 + (rnd() - 0.5) * 1.1;
-      slot.homeSeaM = -0.32 + (rnd() - 0.5) * 0.22;
-      slot.runSpeedM = 4.35 + rnd() * 0.42;
-      slot.glideDistM = 6.2 + rnd() * 1.3;
-      slot.carveRadM = 2.05 + rnd() * 0.40;
+      slot.homeAlongM = centered * spanM - 4.7 + (rnd() - 0.5) * 0.35;
+      slot.homeSeaM = -0.44 + (rnd() - 0.5) * 0.14;
+      slot.runSpeedM = 4.15 + rnd() * 0.32;
+      slot.glideDistM = 3.85 + rnd() * 0.55;
+      slot.carveRadM = 0.56 + rnd() * 0.12;
       slot.seedMix = ((this._seed * 13 + i * 7 + mIdx * 3) & 0xffff);
 
       const st = this.state[i];
@@ -623,6 +667,17 @@ export class Skimboarders {
     }
   }
 
+  // Closed-form per-cycle shoreline waterline Z timed to the live swashFront at each rider's board-drop moment
+  _cycleWaterlineZ(slot, cyc) {
+    const S = this.scale;
+    const jit = (hash01(this._seed, slot.index, cyc) - 0.5) * 0.55;
+    const uDropApprox = slot.homeAlongM + jit + slot.runSpeedM * 1.48 * 0.70 + slot.runSpeedM * 0.24;
+    const wxDrop = this._originX + this._alongX * (uDropApprox * S);
+    const tDrop = this._t0 - slot.timeOffset + cyc * slot.cycleDur + 1.72;
+    const swF = swashFront(wxDrop, tDrop).f;
+    return clamp(lerp(this._originZ, swF, 0.74), 0.1, 4.4);
+  }
+
   // Closed-form evaluation of rider slot's world XZ position, phase, progress, and board XZ at exact clock `t`
   _evalKinematics(slot, t, out) {
     const S = this.scale;
@@ -636,15 +691,15 @@ export class Skimboarders {
     const wipeout = hMod < 3;
 
     // Per-cycle subtle seeded variation (pure function of cyc)
-    const jitterAlong = (hash01(this._seed, slot.index, cyc) - 0.5) * 0.9;
+    const jitterAlong = (hash01(this._seed, slot.index, cyc) - 0.5) * 0.55;
     const vRun = slot.runSpeedM * (0.96 + 0.08 * hash01(this._seed + 19, slot.index, cyc));
 
     // Phase durations (seconds)
-    const dRun = 1.85;
-    const dDrop = 0.52;
-    const dGlide = wipeout ? 1.95 : 2.25;
-    const dCarve = wipeout ? 0.96 : 1.92;
-    const dFall = wipeout ? 3.10 : 0.0;
+    const dRun = 1.48;
+    const dDrop = 0.48;
+    const dGlide = wipeout ? 1.65 : 1.92;
+    const dCarve = wipeout ? 0.88 : 1.68;
+    const dFall = wipeout ? 2.90 : 0.0;
     const tDrop0 = dRun;
     const tGlide0 = tDrop0 + dDrop;
     const tCarve0 = tGlide0 + dGlide;
@@ -652,13 +707,16 @@ export class Skimboarders {
     const tWalk0 = tAfterCarve + dFall;
     const dWalk = Math.max(4.0, T - tWalk0);
 
-    // Distances in real meters along corridor (`uM`) and seaward (`wM`, + into wash, - up dry sand)
+    // Distances in real meters along corridor (`uM`) and seaward (`wM`, + into water sheet, - up damp sand)
     const u0 = slot.homeAlongM + jitterAlong;
-    const wHome = slot.homeSeaM; // ~ -0.35 m (damp firm upper swash)
-    const wSkim = 0.34;          // +0.34 m seaward of tracked swash edge (thin mirror water film!)
+    const wHome = slot.homeSeaM;   // ~ -0.44 m (damp firm upper swash sand)
+    const wDrop0 = 0.12;           // +0.12 m (thin mirror water edge)
+    const wDrop1 = 0.34;           // +0.34 m (planing film)
+    const wGlideEnd = 1.06;        // +1.06 m (glassy ankle-deep turquoise shallows!)
+    const alpha0 = 0.15;           // entry seaward angle into wrap carve (C1 tangent match with glide!)
 
-    const distRun = vRun * dRun * 0.72; // smooth acceleration integral
-    const distDrop = vRun * 1.02 * dDrop;
+    const distRun = vRun * dRun * 0.70;
+    const distDrop = vRun * 1.01 * dDrop;
     const distGlide = slot.glideDistM;
     const uDropStart = u0 + distRun;
     const uGlideStart = uDropStart + distDrop;
@@ -673,27 +731,32 @@ export class Skimboarders {
     let p = 0;
     let boardOnWater = 0;
 
-    // Carve turning direction: hooks from seaward (+wM) back landward (-wM) and reverse-along (-uM)
-    const maxTurnAngle = wipeout ? 1.32 : 2.68; // ~75 deg before wipeout slip, ~154 deg full clean wrap carve
-    const endCarveU = uCarveStart + R * Math.sin(maxTurnAngle);
-    const endCarveW = wSkim - R * (1.0 - Math.cos(maxTurnAngle));
+    // Shorebreak wrap carve: glides seaward to wGlideEnd (+1.06m) then hooks shoreward back to waterline (~0.0m)!
+    const maxTurnAngle = wipeout ? 1.16 : 2.64;
+    const endAng = maxTurnAngle - alpha0;
+    const endCarveU = uCarveStart + R * (Math.sin(alpha0) + Math.sin(endAng));
+    const endCarveW = wGlideEnd - R * (Math.cos(alpha0) - Math.cos(endAng));
 
-    // Wipeout slide offsets (meters)
-    const fallSlideU = 0.75 * Math.cos(maxTurnAngle);
-    const fallSlideW = -0.65 * Math.sin(maxTurnAngle);
-    const boardSlipU = 1.45 * Math.cos(maxTurnAngle * 0.85);
-    const boardSlipW = -1.15 * Math.sin(maxTurnAngle * 0.85) + 0.25;
+    // Wipeout slide stays in shallow ankle-deep surf wash (w ~ +0.20..+0.55 m), never up on dry sand!
+    const tanEndU = Math.cos(endAng);
+    const tanEndW = -Math.sin(endAng);
+    const fallSlideU = 0.58 * tanEndU;
+    const fallSlideW = 0.42 * tanEndW;
+    const boardSlipU = 1.05 * tanEndU;
+    const boardSlipW = 0.62 * tanEndW;
 
     const walkStartU = wipeout ? (endCarveU + boardSlipU) : endCarveU;
     const walkStartW = wipeout ? (endCarveW + boardSlipW) : endCarveW;
 
+    const zLineCur = this._cycleWaterlineZ(slot, cyc);
+    let swAnchorZ = zLineCur;
+
     if (tc < tDrop0) {
       phase = 'run';
       p = tc / dRun;
-      // Smooth acceleration curve: u'(0) ~ 0.25*vRun, u'(1) ~ 1.02*vRun
       const sAcc = 0.30 * p + 0.70 * (p * p * (2.0 - 0.57 * p)) / 1.43;
       uM = u0 + distRun * clamp(sAcc, 0, 1);
-      wM = lerp(wHome, wSkim * 0.82, smoothstep(0.05, 0.98, p));
+      wM = lerp(wHome, wDrop0, smoothstep(0.05, 0.98, p));
       buM = uM;
       bwM = wM;
       boardOnWater = 0;
@@ -701,59 +764,57 @@ export class Skimboarders {
       phase = 'drop';
       p = (tc - tDrop0) / dDrop;
       uM = uDropStart + distDrop * p;
-      wM = lerp(wSkim * 0.82, wSkim, smoothstep(0.0, 0.75, p));
-      // Board is thrown slightly ahead onto the water film during first half, rider catches up on step 1-2
-      const leadM = Math.sin(p * Math.PI) * 0.38;
+      wM = lerp(wDrop0, wDrop1, p);
+      // Board tossed flat ahead onto water film during first half, rider mounts on 1-2 step
+      const leadM = Math.sin(p * Math.PI) * 0.36;
       buM = uM + leadM;
-      bwM = wM + leadM * 0.08;
-      boardOnWater = smoothstep(0.18, 0.48, p);
+      bwM = wM + leadM * 0.12;
+      boardOnWater = smoothstep(0.16, 0.46, p);
     } else if (tc < tCarve0) {
       phase = 'glide';
       p = (tc - tGlide0) / dGlide;
-      // Slight hydroplaning drag deceleration (fast entry, smooth glide)
       const sGlide = p * (1.12 - 0.12 * p);
       uM = uGlideStart + distGlide * sGlide;
-      wM = wSkim + 0.06 * Math.sin(p * Math.PI);
+      wM = lerp(wDrop1, wGlideEnd, p * (1.08 - 0.08 * p));
       buM = uM;
       bwM = wM;
       boardOnWater = 1;
     } else if (tc < tAfterCarve) {
       phase = 'carve';
       p = (tc - tCarve0) / dCarve;
-      // Smoothly decelerating angular sweep through the arcing turn
-      const sTurn = wipeout ? p : (p * (1.28 - 0.28 * p));
+      const sTurn = wipeout ? p : (p * (1.26 - 0.26 * p));
       const ang = maxTurnAngle * clamp(sTurn, 0, 1);
-      uM = uCarveStart + R * Math.sin(ang);
-      wM = wSkim - R * (1.0 - Math.cos(ang));
+      uM = uCarveStart + R * (Math.sin(alpha0) + Math.sin(ang - alpha0));
+      wM = wGlideEnd - R * (Math.cos(alpha0) - Math.cos(ang - alpha0));
       buM = uM;
       bwM = wM;
-      boardOnWater = wipeout ? 1 : (1.0 - smoothstep(0.84, 0.99, p));
+      boardOnWater = wipeout ? 1 : (1.0 - smoothstep(0.86, 0.99, p));
     } else if (wipeout && tc < tWalk0) {
       phase = 'fall';
       p = (tc - tAfterCarve) / dFall;
-      // 0..0.42: rider slides in shallow wash while board shoots further out; 0.76..1.0: walks to retrieve board
-      const slideK = 1.0 - Math.pow(1.0 - clamp(p / 0.44, 0, 1), 2.4);
-      const bSlideK = 1.0 - Math.pow(1.0 - clamp(p / 0.52, 0, 1), 2.6);
+      const slideK = 1.0 - Math.pow(1.0 - clamp(p / 0.42, 0, 1), 2.3);
+      const bSlideK = 1.0 - Math.pow(1.0 - clamp(p / 0.50, 0, 1), 2.5);
       const fallU = endCarveU + fallSlideU * slideK;
       const fallW = endCarveW + fallSlideW * slideK;
       buM = endCarveU + boardSlipU * bSlideK;
       bwM = endCarveW + boardSlipW * bSlideK;
-      const retrieveK = smoothstep(0.76, 0.97, p);
+      const retrieveK = smoothstep(0.74, 0.96, p);
       uM = lerp(fallU, buM, retrieveK);
       wM = lerp(fallW, bwM, retrieveK);
-      boardOnWater = 1.0 - smoothstep(0.86, 0.98, p);
+      boardOnWater = 1.0 - smoothstep(0.85, 0.97, p);
     } else {
       phase = 'walk';
       p = clamp((tc - tWalk0) / dWalk, 0, 1);
-      // Next cycle's u0 so loop seam at p=1 -> next run p=0 is 100% C1 seamless!
-      const nextJitter = (hash01(this._seed, slot.index, cyc + 1) - 0.5) * 0.9;
+      const nextJitter = (hash01(this._seed, slot.index, cyc + 1) - 0.5) * 0.55;
       const nextU0 = slot.homeAlongM + nextJitter;
-      // Smooth return path slightly higher up the damp beach, curving around at p > 0.90 to face next sprint
-      const walkEase = smoothstep(0.0, 0.06, p) * lerp(p, smoothstep(0.0, 1.0, p), 0.22);
-      const turnHook = Math.sin(smoothstep(0.88, 1.0, p) * Math.PI) * 0.28;
+      const zLineNext = this._cycleWaterlineZ(slot, cyc + 1);
+      swAnchorZ = lerp(zLineCur, zLineNext, smoothstep(0.08, 0.92, p));
+
+      const walkEase = smoothstep(0.0, 0.05, p) * lerp(p, smoothstep(0.0, 1.0, p), 0.20);
+      const turnHook = Math.sin(smoothstep(0.88, 1.0, p) * Math.PI) * 0.26;
       uM = lerp(walkStartU, nextU0, walkEase) - turnHook;
-      const midDryBow = Math.sin(p * Math.PI) * 0.52; // walks comfortably up the wet sand away from incoming wash
-      wM = lerp(walkStartW, wHome, smoothstep(0.0, 0.94, p)) - midDryBow;
+      const midDryBow = Math.sin(p * Math.PI) * 0.36;
+      wM = lerp(walkStartW, wHome, smoothstep(0.0, 0.92, p)) - midDryBow;
       buM = uM;
       bwM = wM;
       boardOnWater = 0;
@@ -768,20 +829,14 @@ export class Skimboarders {
       if (dtSw > 0 && dtSw < SWERVE_DUR) {
         const uSw = dtSw / SWERVE_DUR;
         const bell = Math.pow(Math.sin(Math.PI * Math.pow(uSw, 0.68)), 2.0);
-        swerveCrossM += sw.side * sw.amount * 0.92 * bell;
+        swerveCrossM += sw.side * sw.amount * 0.72 * bell;
       }
     }
     wM += swerveCrossM;
     bwM += swerveCrossM;
 
-    // Map (uM, wM) to world (x, z), tracking the live swashFront(x, t) along the shoreline!
     const baseWx = this._originX + this._alongX * (uM * S);
     const baseWz = this._originZ + this._alongZ * (uM * S);
-
-    // Smooth swash tracking: blend live swashFront with originZ so riders run right along the wet mirror sheet
-    const swF = swashFront(baseWx, t).f;
-    // Clamp tracked swash anchor so riders stay on the foreshore sheet (z in [-0.8, +8.5])
-    const swAnchorZ = clamp(lerp(this._originZ, swF, 0.68), -0.6, 8.2);
     const shoreShift = (swAnchorZ - this._originZ) * Math.abs(this._seaZ);
 
     out.x = baseWx + this._seaX * (wM * S);
@@ -818,8 +873,8 @@ export class Skimboarders {
     const { rig, board, bones } = actor;
     const phase = kin.phase;
     const p = kin.p;
-    const st = slot.stance;       // +1 regular (left foot fwd), -1 goofy (right foot fwd)
-    const cs = slot.carrySide;    // -1 right hand/arm (.R), +1 left hand/arm (.L)
+    const st = slot.stance;       // +1 regular, -1 goofy
+    const cs = slot.carrySide;    // -1 right arm (.R), +1 left arm (.L)
     const H = actor.heightM;
 
     this._resetBones(bones);
@@ -844,21 +899,22 @@ export class Skimboarders {
     let pelvisFwdM = 0;
     let rigY = groundY;
     let rigYaw = yaw;
+    let rigRoll = 0;
 
-    // Board local offset in rider space when carried, or world placement when on water/sand
     let boardCarried = false;
     let bLocX = 0, bLocY = 0, bLocZ = 0;
     let bRotX = 0, bRotY = 0, bRotZ = 0;
 
     if (phase === 'run') {
       // Sprinting diagonally into the wet wash carrying board with BOTH hands (back hand on tail, front hand on rail)
-      const strideHz = clamp(speedM / 2.28, 1.1, 2.25);
+      const strideHz = clamp(speedM / 2.24, 1.15, 2.25);
       const cycAng = time * strideHz * TAU + slot.index * 1.7;
       const sn = Math.sin(cycAng);
       const csA = Math.cos(cycAng);
-      const bobM = Math.abs(Math.cos(cycAng)) * 0.042 * clamp(speedM / 4.0, 0.3, 1.1);
-      rigY = surfY * 0.35 + groundY * 0.65 + bobM * S;
-      pelvisDropM = -0.035 * H;
+      // Flight apex occurs at |sin(cycAng)| = 1; mid-stance ground contact occurs at sn = 0!
+      const bobM = Math.abs(sn) * 0.036 * clamp(speedM / 4.0, 0.35, 1.05);
+      rigY = surfY * 0.30 + groundY * 0.70 + bobM * S;
+      pelvisDropM = -0.022 * H;
 
       const fwdLean = 0.24 + 0.08 * clamp(speedM / 4.5, 0, 1);
       this._setBoneDelta(bones, 'pelvis', fwdLean * 0.45, -0.14 * cs + sn * 0.07, swerveBank * 0.35);
@@ -867,47 +923,46 @@ export class Skimboarders {
       this._setBoneDelta(bones, 'neck', -fwdLean * 0.35, 0.10 * cs, 0);
       this._setBoneDelta(bones, 'head', -fwdLean * 0.48, 0.18 * cs, -swerveBank * 0.2);
 
-      // Hair bounce & trail during sprint
       const hairBounce = Math.sin(cycAng * 2.0 - 0.6) * 0.16;
       this._setBoneDelta(bones, 'hair_a', -0.34 + hairBounce, 0, -sn * 0.08);
       this._setBoneDelta(bones, 'hair_b', -0.28 + hairBounce * 1.1, 0, -sn * 0.12);
 
-      // Left & Right sprinting legs + boardshorts hem flare
       const swingL = sn;
       const swingR = -sn;
       const liftL = Math.max(0, csA);
       const liftR = Math.max(0, -csA);
-      this._setBoneDelta(bones, 'thigh_L', -0.82 * swingL - 0.22 * liftL, 0, 0.03);
-      this._setBoneDelta(bones, 'shin_L', 0.22 + 0.95 * liftL + 0.35 * Math.max(0, -swingL), 0, 0);
-      this._setBoneDelta(bones, 'foot_L', 0.25 * swingL - 0.22 * liftL, 0, 0);
-      this._setBoneDelta(bones, 'toes_L', -0.35 * Math.max(0, -swingL), 0, 0);
+      this._setBoneDelta(bones, 'thigh_L', -0.80 * swingL - 0.20 * liftL, 0, 0.03);
+      this._setBoneDelta(bones, 'shin_L', 0.20 + 0.92 * liftL + 0.32 * Math.max(0, -swingL), 0, 0);
+      this._setBoneDelta(bones, 'foot_L', 0.24 * swingL - 0.20 * liftL, 0, 0);
+      this._setBoneDelta(bones, 'toes_L', -0.34 * Math.max(0, -swingL), 0, 0);
       this._setBoneDelta(bones, 'hem_L', 0.20 * swingL, 0, 0.06 + 0.05 * liftL);
 
-      this._setBoneDelta(bones, 'thigh_R', -0.82 * swingR - 0.22 * liftR, 0, -0.03);
-      this._setBoneDelta(bones, 'shin_R', 0.22 + 0.95 * liftR + 0.35 * Math.max(0, -swingR), 0, 0);
-      this._setBoneDelta(bones, 'foot_R', 0.25 * swingR - 0.22 * liftR, 0, 0);
-      this._setBoneDelta(bones, 'toes_R', -0.35 * Math.max(0, -swingR), 0, 0);
+      this._setBoneDelta(bones, 'thigh_R', -0.80 * swingR - 0.20 * liftR, 0, -0.03);
+      this._setBoneDelta(bones, 'shin_R', 0.20 + 0.92 * liftR + 0.32 * Math.max(0, -swingR), 0, 0);
+      this._setBoneDelta(bones, 'foot_R', 0.24 * swingR - 0.20 * liftR, 0, 0);
+      this._setBoneDelta(bones, 'toes_R', -0.34 * Math.max(0, -swingR), 0, 0);
       this._setBoneDelta(bones, 'hem_R', 0.20 * swingR, 0, -0.06 - 0.05 * liftR);
 
-      // Carrying skimboard on carrySide: back hand on tail, front (across-body) hand guiding forward rail!
       const backSide = cs < 0 ? 'R' : 'L';
       const frontSide = cs < 0 ? 'L' : 'R';
       const bs = cs < 0 ? -1 : 1;
       const fs = -bs;
-      this._setBoneDelta(bones, `upper_arm_${backSide}`, 0.34, 0, bs * 0.16);
-      this._setBoneDelta(bones, `forearm_${backSide}`, -0.78, -bs * 0.25, -bs * 0.22);
+      this._setBoneDelta(bones, `clavicle_${backSide}`, 0.06, 0, bs * 0.04);
+      this._setBoneDelta(bones, `upper_arm_${backSide}`, 0.30, 0, bs * 0.18);
+      this._setBoneDelta(bones, `forearm_${backSide}`, -0.76, -bs * 0.24, -bs * 0.22);
       this._setBoneDelta(bones, `hand_${backSide}`, -0.15, 0, -bs * 0.25);
       this._setBoneDelta(bones, `fingers_${backSide}`, 0, 0, -bs * 0.85);
 
-      this._setBoneDelta(bones, `upper_arm_${frontSide}`, -0.68, fs * 0.32, -fs * 0.44);
-      this._setBoneDelta(bones, `forearm_${frontSide}`, -0.62, fs * 0.25, -fs * 0.36);
+      this._setBoneDelta(bones, `clavicle_${frontSide}`, -0.14, fs * 0.08, -fs * 0.08);
+      this._setBoneDelta(bones, `upper_arm_${frontSide}`, -0.66, fs * 0.30, -fs * 0.42);
+      this._setBoneDelta(bones, `forearm_${frontSide}`, -0.62, fs * 0.24, -fs * 0.34);
       this._setBoneDelta(bones, `hand_${frontSide}`, -0.12, 0, -fs * 0.18);
       this._setBoneDelta(bones, `fingers_${frontSide}`, 0, 0, -fs * 0.82);
 
       boardCarried = true;
-      bLocX = cs * 0.23 * H;
-      bLocY = 0.47 * H + sn * 0.015;
-      bLocZ = 0.16 * H;
+      bLocX = cs * 0.22 * H;
+      bLocY = 0.48 * H + sn * 0.014;
+      bLocZ = 0.15 * H;
       bRotX = -0.16;
       bRotY = -cs * 0.12;
       bRotZ = -cs * 0.98;
@@ -915,33 +970,39 @@ export class Skimboarders {
       const throwK = smoothstep(0.0, 0.46, p);
       const mountK = smoothstep(0.42, 1.0, p);
       const strideAng = p * Math.PI * 2.0;
-      const hop = Math.sin(mountK * Math.PI) * 0.055 * H;
-      const deckY = bSurfY + 0.024 * S;
+      const hop = Math.sin(mountK * Math.PI) * 0.048 * H;
+      const deckY = bSurfY + 0.022 * S;
       rigY = lerp(surfY, deckY, mountK) + hop * S;
-      pelvisDropM = lerp(-0.03, -0.075, mountK) * H;
+      pelvisDropM = lerp(-0.022, -0.048, mountK) * H;
 
       const surfYaw = st * 1.16 * mountK;
       this._setBoneDelta(bones, 'pelvis', lerp(0.24, 0.12, mountK), surfYaw, 0);
-      this._setBoneDelta(bones, 'spine', 0.22, -0.14 * st * mountK, 0);
-      this._setBoneDelta(bones, 'chest', 0.18, -0.20 * st * mountK, 0);
-      this._setBoneDelta(bones, 'head', -0.34, -0.68 * st * mountK, 0);
+      this._setBoneDelta(bones, 'spine', 0.20, -0.14 * st * mountK, 0);
+      this._setBoneDelta(bones, 'chest', 0.16, -0.20 * st * mountK, 0);
+      this._setBoneDelta(bones, 'head', -0.30, -0.68 * st * mountK, 0);
       this._setBoneDelta(bones, 'hair_a', -0.36, 0, 0.20 * st * mountK);
       this._setBoneDelta(bones, 'hair_b', -0.30, 0, 0.22 * st * mountK);
 
       const sL = Math.sin(strideAng);
-      this._setBoneDelta(bones, 'thigh_L', lerp(-0.62 * sL, -0.64, mountK), 0, lerp(0.04, 0.22, mountK));
-      this._setBoneDelta(bones, 'shin_L', lerp(0.65, 0.76, mountK), 0, 0);
+      this._setBoneDelta(bones, 'thigh_L', lerp(-0.60 * sL, -0.62, mountK), 0, lerp(0.04, 0.22, mountK));
+      this._setBoneDelta(bones, 'shin_L', lerp(0.62, 0.74, mountK), 0, 0);
       this._setBoneDelta(bones, 'foot_L', lerp(0.10, -0.12, mountK), 0, 0);
-      this._setBoneDelta(bones, 'thigh_R', lerp(0.55 * sL, -0.60, mountK), 0, lerp(-0.04, -0.22, mountK));
-      this._setBoneDelta(bones, 'shin_R', lerp(0.55, 0.72, mountK), 0, 0);
+      this._setBoneDelta(bones, 'thigh_R', lerp(0.54 * sL, -0.58, mountK), 0, lerp(-0.04, -0.22, mountK));
+      this._setBoneDelta(bones, 'shin_R', lerp(0.54, 0.70, mountK), 0, 0);
       this._setBoneDelta(bones, 'foot_R', lerp(0.12, -0.12, mountK), 0, 0);
 
-      this._setBoneDelta(bones, 'upper_arm_L', lerp(-0.78, -0.36, mountK), 0, lerp(-0.15, 0.68, mountK));
+      const uaLx = lerp(-0.74, -0.36, mountK);
+      const uaLz = lerp(-0.14, 0.68, mountK);
+      const uaRx = lerp(-0.52, 0.24, mountK);
+      const uaRz = lerp(0.14, -0.64, mountK);
+      this._setBoneDelta(bones, 'clavicle_L', uaLx * 0.20, 0, Math.max(0, uaLz) * 0.22);
+      this._setBoneDelta(bones, 'upper_arm_L', uaLx, 0, uaLz);
       this._setBoneDelta(bones, 'forearm_L', lerp(-0.35, -0.40, mountK), 0, 0.12);
-      this._setBoneDelta(bones, 'upper_arm_R', lerp(-0.55, 0.22, mountK), 0, lerp(0.15, -0.66, mountK));
+      this._setBoneDelta(bones, 'clavicle_R', uaRx * 0.20, 0, Math.min(0, uaRz) * 0.22);
+      this._setBoneDelta(bones, 'upper_arm_R', uaRx, 0, uaRz);
       this._setBoneDelta(bones, 'forearm_R', lerp(-0.42, -0.36, mountK), 0, -0.12);
 
-      const handWorldPos = _v1.set(cs * 0.16 * H, 0.36 * H * (1.0 - throwK), (0.24 + 0.14 * throwK) * H).multiplyScalar(S);
+      const handWorldPos = _v1.set(cs * 0.16 * H, 0.36 * H * (1.0 - throwK), (0.22 + 0.14 * throwK) * H).multiplyScalar(S);
       handWorldPos.applyAxisAngle(_up, yaw);
       const bxW = lerp(kin.x + handWorldPos.x, kin.bx, throwK);
       const bzW = lerp(kin.z + handWorldPos.z, kin.bz, throwK);
@@ -951,113 +1012,133 @@ export class Skimboarders {
       board.quaternion.setFromEuler(_e0);
     } else if (phase === 'glide' || phase === 'carve') {
       const isCarve = phase === 'carve';
-      const carveK = isCarve ? Math.sin(clamp(p * 1.12, 0, 1) * Math.PI) : 0;
+      const carveK = isCarve ? Math.sin(clamp(p * 1.10, 0, 1) * Math.PI) : 0;
       const dismountK = (isCarve && !kin.wipeout) ? smoothstep(0.84, 1.0, p) : 0;
-      const totalBank = clamp(bankRoll * 1.35 + swerveBank * 0.85, -0.56, 0.56) * (1.0 - dismountK);
+      const totalBank = clamp(bankRoll * 1.32 + swerveBank * 0.85, -0.52, 0.52) * (1.0 - dismountK);
 
       const boardY = bSurfY + 0.004 * S;
-      const deckOffset = 0.023 * S;
+      const deckOffset = 0.021 * S;
       rigY = lerp(boardY + deckOffset, groundY, dismountK);
+      // Pivot body lean from the board deck so bare feet stay centered on stringer & rear EVA traction pad!
+      rigRoll = totalBank * 0.46;
 
-      // Exact kinematic crouch drop so flexed legs keep bare feet planted directly on deck & rear EVA pad
-      const crouch = lerp(0.088 + 0.042 * carveK, 0.02, dismountK);
-      pelvisDropM = -crouch * H;
-      pelvisLatM = -totalBank * 0.22 * H;
+      const balanceBob = Math.sin(time * 5.2 + slot.index * 2.1) * 0.020;
+      const kneeBendL = lerp(0.74 + 0.16 * carveK + balanceBob, 0.20, dismountK);
+      const kneeBendR = lerp(0.70 + 0.15 * carveK - balanceBob, 0.20, dismountK);
+      const abAngle = lerp(0.22, 0.04, dismountK);
+      const avgShin = 0.5 * (kneeBendL + kneeBendR);
+      const avgThigh = avgShin * 0.82 - 0.08;
+      // Exact trigonometric leg shortening keeps bare soles planted flush on the skimboard deck!
+      const vertLegFrac = (0.244 * Math.cos(avgThigh) + 0.230 * Math.cos(avgShin - avgThigh)) * Math.cos(abAngle) + 0.046;
+      pelvisDropM = (vertLegFrac - 0.520) * H;
+      pelvisLatM = -totalBank * 0.032 * H;
 
-      const balanceBob = Math.sin(time * 5.4 + slot.index * 2.1) * 0.022;
-      const surfYaw = st * (1.16 - 0.08 * carveK) * (1.0 - dismountK);
+      const surfYaw = st * (1.16 - 0.06 * carveK) * (1.0 - dismountK);
 
-      this._setBoneDelta(bones, 'pelvis', 0.12 + 0.05 * carveK, surfYaw, totalBank * 0.65);
-      this._setBoneDelta(bones, 'spine', 0.18 + 0.06 * carveK, -0.18 * st * (1.0 - dismountK), totalBank * 0.25);
-      this._setBoneDelta(bones, 'chest', 0.14 + 0.04 * carveK, -0.24 * st * (1.0 - dismountK), totalBank * 0.15);
-      this._setBoneDelta(bones, 'neck', -0.12, -0.22 * st * (1.0 - dismountK), -totalBank * 0.25);
-      this._setBoneDelta(bones, 'head', -0.24, -0.52 * st * (1.0 - dismountK), -totalBank * 0.35);
+      this._setBoneDelta(bones, 'pelvis', 0.12 + 0.04 * carveK, surfYaw, totalBank * 0.24);
+      this._setBoneDelta(bones, 'spine', 0.16 + 0.05 * carveK, -0.18 * st * (1.0 - dismountK), totalBank * 0.20);
+      this._setBoneDelta(bones, 'chest', 0.14 + 0.04 * carveK, -0.24 * st * (1.0 - dismountK), totalBank * 0.14);
+      this._setBoneDelta(bones, 'neck', -0.12, -0.22 * st * (1.0 - dismountK), -totalBank * 0.22);
+      this._setBoneDelta(bones, 'head', -0.22, -0.52 * st * (1.0 - dismountK), -totalBank * 0.34);
 
-      this._setBoneDelta(bones, 'hair_a', -0.34 - 0.12 * carveK, -0.15 * st, 0.28 * st - totalBank * 0.55);
-      this._setBoneDelta(bones, 'hair_b', -0.28 - 0.10 * carveK, 0, 0.24 * st - totalBank * 0.45);
+      this._setBoneDelta(bones, 'hair_a', -0.34 - 0.12 * carveK, -0.15 * st, 0.28 * st - totalBank * 0.50);
+      this._setBoneDelta(bones, 'hair_b', -0.28 - 0.10 * carveK, 0, 0.24 * st - totalBank * 0.42);
 
-      const kneeBendL = lerp(0.76 + 0.18 * carveK + balanceBob, 0.22, dismountK);
-      const kneeBendR = lerp(0.72 + 0.16 * carveK - balanceBob, 0.22, dismountK);
-      this._setBoneDelta(bones, 'thigh_L', -kneeBendL * 0.84, 0, lerp(0.22, 0.04, dismountK));
+      this._setBoneDelta(bones, 'thigh_L', -kneeBendL * 0.83, 0, abAngle);
       this._setBoneDelta(bones, 'shin_L', kneeBendL, 0, 0);
-      this._setBoneDelta(bones, 'foot_L', -kneeBendL * 0.16, 0, -totalBank * 0.22);
-      this._setBoneDelta(bones, 'hem_L', 0.12, 0, 0.10 - totalBank * 0.15);
+      this._setBoneDelta(bones, 'foot_L', -kneeBendL * 0.17, 0, 0);
+      this._setBoneDelta(bones, 'hem_L', 0.12, 0, 0.10 - totalBank * 0.12);
 
-      this._setBoneDelta(bones, 'thigh_R', -kneeBendR * 0.84, 0, lerp(-0.22, -0.04, dismountK));
+      this._setBoneDelta(bones, 'thigh_R', -kneeBendR * 0.83, 0, -abAngle);
       this._setBoneDelta(bones, 'shin_R', kneeBendR, 0, 0);
-      this._setBoneDelta(bones, 'foot_R', -kneeBendR * 0.16, 0, -totalBank * 0.22);
-      this._setBoneDelta(bones, 'hem_R', 0.12, 0, -0.10 - totalBank * 0.15);
+      this._setBoneDelta(bones, 'foot_R', -kneeBendR * 0.17, 0, 0);
+      this._setBoneDelta(bones, 'hem_R', 0.12, 0, -0.10 - totalBank * 0.12);
 
       const armWave = Math.sin(time * 4.6 + slot.index) * 0.06;
-      this._setBoneDelta(bones, 'upper_arm_L', lerp(-0.38 - 0.18 * carveK, 0.10, dismountK), 0, lerp(0.74 + 0.18 * carveK + armWave, 0.15, dismountK));
-      this._setBoneDelta(bones, 'forearm_L', -0.40 + 0.08 * armWave, 0, 0.16);
+      const uaLx = lerp(-0.36 - 0.16 * carveK, 0.08, dismountK);
+      const uaLz = lerp(0.70 + 0.16 * carveK + armWave, 0.16, dismountK);
+      const uaRx = lerp(0.24 + 0.10 * carveK, -0.06, dismountK);
+      const uaRz = lerp(-0.66 - 0.14 * carveK + armWave, -0.22, dismountK);
+
+      this._setBoneDelta(bones, 'clavicle_L', uaLx * 0.20, 0, Math.max(0, uaLz) * 0.23);
+      this._setBoneDelta(bones, 'upper_arm_L', uaLx, 0, uaLz);
+      this._setBoneDelta(bones, 'forearm_L', -0.38 + 0.08 * armWave, 0, 0.14);
       this._setBoneDelta(bones, 'fingers_L', 0, 0, -0.18);
 
-      this._setBoneDelta(bones, 'upper_arm_R', lerp(0.26 + 0.12 * carveK, -0.15, dismountK), 0, lerp(-0.70 - 0.16 * carveK + armWave, -0.22, dismountK));
-      this._setBoneDelta(bones, 'forearm_R', lerp(-0.38, -0.72, dismountK), 0, -0.16);
-      this._setBoneDelta(bones, 'fingers_R', 0, 0, 0.18);
+      this._setBoneDelta(bones, 'clavicle_R', uaRx * 0.20, 0, Math.min(0, uaRz) * 0.23);
+      this._setBoneDelta(bones, 'upper_arm_R', uaRx, 0, uaRz);
+      this._setBoneDelta(bones, 'forearm_R', lerp(-0.36, -0.22, dismountK), 0, lerp(-0.14, 0.16, dismountK));
+      this._setBoneDelta(bones, 'fingers_R', 0, 0, lerp(0.18, 0.85, dismountK));
 
-      if (dismountK > 0.55) {
-        const pickK = smoothstep(0.55, 1.0, dismountK);
+      if (dismountK > 0.52) {
+        const pickK = smoothstep(0.52, 1.0, dismountK);
         boardCarried = false;
-        const carryPos = _v1.set(cs * 0.23 * H * S, (0.48 * H) * S, 0.04 * H * S).applyAxisAngle(_up, yaw);
+        const carryPos = _v1.set(cs * 0.195 * H * S, 0.595 * H * S, 0.03 * H * S).applyAxisAngle(_up, yaw);
         board.position.set(
           lerp(kin.bx, kin.x + carryPos.x, pickK),
           lerp(boardY, rigY + carryPos.y, pickK),
           lerp(kin.bz, kin.z + carryPos.z, pickK)
         );
-        _e0.set(lerp(slopePitch - 0.02, 0.10, pickK), yaw, lerp(totalBank * 1.1, -cs * 1.38, pickK), 'YXZ');
+        _e0.set(lerp(slopePitch - 0.02, 0.18, pickK), yaw, lerp(totalBank * 1.05, -cs * 1.72, pickK), 'YXZ');
         board.quaternion.setFromEuler(_e0);
       } else {
-        const noseTrim = -0.022 - 0.018 * carveK;
-        board.position.set(kin.bx, boardY + Math.abs(totalBank) * 0.05 * S, kin.bz);
-        _e0.set(slopePitch + noseTrim, yaw, totalBank * 1.12, 'YXZ');
+        const noseTrim = -0.022 - 0.016 * carveK;
+        board.position.set(kin.bx, boardY + Math.abs(totalBank) * 0.035 * S, kin.bz);
+        _e0.set(slopePitch + noseTrim, yaw, totalBank * 1.05, 'YXZ');
         board.quaternion.setFromEuler(_e0);
       }
     } else if (phase === 'fall') {
       const downK = smoothstep(0.0, 0.24, p) * (1.0 - smoothstep(0.52, 0.80, p));
       const sitK = smoothstep(0.22, 0.36, p) * (1.0 - smoothstep(0.56, 0.78, p));
-      const pickK = smoothstep(0.80, 0.94, p) * (1.0 - smoothstep(0.94, 1.0, p));
-      const tuckK = smoothstep(0.90, 1.0, p);
+      const pickK = smoothstep(0.78, 0.92, p) * (1.0 - smoothstep(0.92, 1.0, p));
+      const tuckK = smoothstep(0.88, 1.0, p);
 
-      rigY = lerp(groundY, surfY, 0.55 * downK);
-      pelvisDropM = (-0.40 * downK - 0.16 * pickK) * H;
-      pelvisLatM = st * 0.08 * downK * H;
+      rigY = lerp(groundY, surfY, 0.45 * downK);
+      pelvisDropM = (-0.38 * downK - 0.15 * pickK) * H;
+      pelvisLatM = st * 0.07 * downK * H;
 
-      this._setBoneDelta(bones, 'pelvis', -0.35 * downK + 0.32 * pickK, st * 0.65 * downK, st * 0.52 * downK);
-      this._setBoneDelta(bones, 'spine', 0.22 * sitK + 0.38 * pickK, -st * 0.18 * downK, -st * 0.22 * downK);
-      this._setBoneDelta(bones, 'chest', 0.18 * sitK + 0.28 * pickK, 0, -st * 0.15 * downK);
-      this._setBoneDelta(bones, 'head', -0.15 * sitK - 0.30 * pickK, Math.sin(p * 14.0) * 0.18 * sitK, -st * 0.25 * downK);
-      this._setBoneDelta(bones, 'hair_a', -0.25 * downK + 0.35 * pickK, 0, st * 0.35 * downK);
+      this._setBoneDelta(bones, 'pelvis', -0.34 * downK + 0.30 * pickK, st * 0.62 * downK, st * 0.48 * downK);
+      this._setBoneDelta(bones, 'spine', 0.22 * sitK + 0.36 * pickK, -st * 0.18 * downK, -st * 0.20 * downK);
+      this._setBoneDelta(bones, 'chest', 0.18 * sitK + 0.26 * pickK, 0, -st * 0.14 * downK);
+      this._setBoneDelta(bones, 'head', -0.15 * sitK - 0.28 * pickK, Math.sin(p * 14.0) * 0.18 * sitK, -st * 0.22 * downK);
+      this._setBoneDelta(bones, 'hair_a', -0.25 * downK + 0.34 * pickK, 0, st * 0.32 * downK);
 
-      this._setBoneDelta(bones, 'thigh_L', -0.88 * downK - 0.52 * pickK, 0, 0.22 * downK);
-      this._setBoneDelta(bones, 'shin_L', 0.92 * downK + 0.64 * pickK, 0, 0);
-      this._setBoneDelta(bones, 'thigh_R', -0.58 * downK - 0.48 * pickK, 0, -0.28 * downK);
-      this._setBoneDelta(bones, 'shin_R', 0.62 * downK + 0.56 * pickK, 0, 0);
+      const wadeK = smoothstep(0.54, 0.70, p) * (1.0 - smoothstep(0.84, 0.96, p));
+      const wSn = Math.sin(time * 6.2 + slot.index * 1.9) * wadeK;
 
-      this._setBoneDelta(bones, 'upper_arm_L', -0.45 * downK - 0.65 * pickK, 0, 0.58 * downK + 0.12);
-      this._setBoneDelta(bones, 'forearm_L', -0.35 * downK - 0.40 * pickK, 0, 0);
-      this._setBoneDelta(bones, 'upper_arm_R', 0.25 * downK - 0.68 * pickK - 0.12 * tuckK, 0, -0.52 * downK - 0.22 * tuckK);
-      this._setBoneDelta(bones, 'forearm_R', -0.25 * downK - 0.45 * pickK - 0.75 * tuckK, 0, -0.32 * tuckK);
+      this._setBoneDelta(bones, 'thigh_L', -0.86 * downK - 0.50 * pickK - 0.42 * wSn, 0, 0.22 * downK + 0.03 * wadeK);
+      this._setBoneDelta(bones, 'shin_L', 0.90 * downK + 0.62 * pickK + 0.48 * Math.max(0, -wSn) + 0.14 * wadeK, 0, 0);
+      this._setBoneDelta(bones, 'thigh_R', -0.56 * downK - 0.46 * pickK + 0.42 * wSn, 0, -0.26 * downK - 0.03 * wadeK);
+      this._setBoneDelta(bones, 'shin_R', 0.60 * downK + 0.54 * pickK + 0.48 * Math.max(0, wSn) + 0.14 * wadeK, 0, 0);
 
-      const spinYaw = yaw + st * 1.15 * smoothstep(0.0, 0.48, p);
+      const uaLz = 0.56 * downK + 0.12;
+      const uaRz = -0.50 * downK - 0.24 * tuckK;
+      this._setBoneDelta(bones, 'clavicle_L', -0.10 * downK, 0, uaLz * 0.22);
+      this._setBoneDelta(bones, 'upper_arm_L', -0.44 * downK - 0.62 * pickK + 0.26 * wSn, 0, uaLz);
+      this._setBoneDelta(bones, 'forearm_L', -0.34 * downK - 0.38 * pickK - 0.18 * wadeK, 0, 0);
+      this._setBoneDelta(bones, 'clavicle_R', 0, 0, uaRz * 0.22);
+      this._setBoneDelta(bones, 'upper_arm_R', 0.24 * downK - 0.64 * pickK - 0.04 * tuckK - 0.26 * wSn, 0, uaRz);
+      this._setBoneDelta(bones, 'forearm_R', -0.24 * downK - 0.42 * pickK - 0.18 * tuckK - 0.18 * wadeK, 0, 0.16 * tuckK);
+
+      const spinYaw = yaw + st * 1.10 * smoothstep(0.0, 0.48, p);
       const bGroundY = bSurfY + 0.004 * S;
-      const carryOffset = _v1.set(cs * 0.23 * H * S, 0.49 * H * S, 0.04 * H * S).applyAxisAngle(_up, yaw);
+      const carryOffset = _v1.set(cs * 0.195 * H * S, 0.595 * H * S, 0.03 * H * S).applyAxisAngle(_up, yaw);
       board.position.set(
         lerp(kin.bx, kin.x + carryOffset.x, tuckK),
         lerp(bGroundY, rigY + carryOffset.y, tuckK),
         lerp(kin.bz, kin.z + carryOffset.z, tuckK)
       );
-      _e0.set(lerp(0.01, 0.12, tuckK), lerp(spinYaw, yaw, tuckK), lerp(st * 0.06, -cs * 1.38, tuckK), 'YXZ');
+      _e0.set(lerp(0.01, 0.18, tuckK), lerp(spinYaw, yaw, tuckK), lerp(st * 0.06, -cs * 1.72, tuckK), 'YXZ');
       board.quaternion.setFromEuler(_e0);
     } else {
-      const walkHz = clamp(speedM / 1.52, 0.65, 1.15);
+      const walkHz = clamp(speedM / 1.50, 0.65, 1.15);
       const cycAng = time * walkHz * TAU + slot.index * 2.3;
       const sn = Math.sin(cycAng);
       const csA = Math.cos(cycAng);
-      const bobM = Math.abs(Math.cos(cycAng)) * 0.018;
+      // Mid-stance ground plant at sn = 0; gentle stride rise at |sn| = 1
+      const bobM = Math.abs(sn) * 0.016;
       rigY = groundY + bobM * S;
-      pelvisDropM = -0.012 * H;
+      pelvisDropM = -0.010 * H;
 
       this._setBoneDelta(bones, 'pelvis', 0.03, sn * 0.06, sn * 0.03 + swerveBank * 0.2);
       this._setBoneDelta(bones, 'spine', 0.04, -sn * 0.05, -sn * 0.02);
@@ -1085,32 +1166,34 @@ export class Skimboarders {
       const bs = cs < 0 ? -1 : 1;
       const fs = -bs;
 
-      this._setBoneDelta(bones, `upper_arm_${cArm}`, -0.08, 0, bs * 0.24);
-      this._setBoneDelta(bones, `forearm_${cArm}`, -0.68, -bs * 0.18, -bs * 0.34);
-      this._setBoneDelta(bones, `hand_${cArm}`, 0, 0, -bs * 0.42);
-      this._setBoneDelta(bones, `fingers_${cArm}`, 0, 0, -bs * 0.85);
+      // Underarm ribcage tuck: bottom rail cants inward against hip so outer arm & hand wrap visibly outside!
+      this._setBoneDelta(bones, `clavicle_${cArm}`, 0, 0, bs * 0.07);
+      this._setBoneDelta(bones, `upper_arm_${cArm}`, -0.04, 0, bs * 0.34);
+      this._setBoneDelta(bones, `forearm_${cArm}`, -0.18, 0, -bs * 0.24);
+      this._setBoneDelta(bones, `hand_${cArm}`, 0, 0, -bs * 0.58);
+      this._setBoneDelta(bones, `fingers_${cArm}`, 0, 0, -bs * 0.94);
 
       const freeSwing = (cs < 0 ? -sn : sn) * 0.28;
+      this._setBoneDelta(bones, `clavicle_${fArm}`, freeSwing * 0.12, 0, fs * 0.02);
       this._setBoneDelta(bones, `upper_arm_${fArm}`, freeSwing, 0, fs * 0.10);
       this._setBoneDelta(bones, `forearm_${fArm}`, -0.18 + Math.min(0, freeSwing) * 0.3, 0, 0);
 
       boardCarried = true;
-      bLocX = cs * 0.225 * H;
-      bLocY = 0.495 * H + bobM * 0.4;
-      bLocZ = 0.03 * H;
-      bRotX = 0.11;
+      bLocX = cs * 0.185 * H;
+      bLocY = 0.585 * H + bobM * 0.35;
+      bLocZ = 0.035 * H;
+      bRotX = 0.18;
       bRotY = cs * 0.05;
-      bRotZ = -cs * 1.40;
+      bRotZ = -cs * 1.72;
     }
 
-    // Apply pelvis local translation offset in pelvis bone's parent (rig) space
     if (bones.pelvis) {
       _v0.set(pelvisLatM, pelvisDropM, pelvisFwdM).applyQuaternion(bones.pelvis.invParentRest);
       bones.pelvis.bone.position.copy(bones.pelvis.restPos).add(_v0);
     }
 
     rig.position.set(kin.x, rigY, kin.z);
-    _e0.set(slopePitch * 0.45, rigYaw, 0, 'YXZ');
+    _e0.set(slopePitch * 0.45, rigYaw, rigRoll, 'YXZ');
     rig.quaternion.setFromEuler(_e0);
 
     if (boardCarried) {
@@ -1122,21 +1205,21 @@ export class Skimboarders {
     }
   }
 
-  _updateWaterFx(slotIdx, slot, actor, kin, time, yaw, speedM, bankRoll, camera) {
+  _updateWaterFx(slotIdx, slot, actor, kin, time, yaw, speedM, bankRoll, _camera) {
     const S = this.scale;
 
     // 1. V-Wake under hydroplaning skimboard during drop/glide/carve
-    const wakeActive = (kin.phase === 'glide' || kin.phase === 'carve' || (kin.phase === 'drop' && kin.p > 0.35))
-      ? kin.boardOnWater * clamp(speedM / 2.2, 0, 1.15)
+    const wakeActive = (kin.phase === 'glide' || kin.phase === 'carve' || (kin.phase === 'drop' && kin.p > 0.32))
+      ? kin.boardOnWater * clamp(speedM / 2.1, 0, 1.15)
       : 0;
     if (wakeActive > 0.02) {
       const wy = surfaceAt(kin.bx, kin.bz, time, S) + 0.005 * S;
       _v0.set(kin.bx, wy, kin.bz);
       _e0.set(0, yaw, 0, 'YXZ');
       _q0.setFromEuler(_e0);
-      const wWid = S * (0.85 + 0.30 * Math.abs(bankRoll));
-      const wLen = S * clamp(speedM / 3.8, 0.55, 1.25);
-      _v1.set(wWid, wakeActive * 0.1 * S, wLen);
+      const wWid = S * (0.92 + 0.34 * Math.abs(bankRoll));
+      const wLen = S * clamp(speedM / 3.5, 0.62, 1.32);
+      _v1.set(wWid, wakeActive * 0.10 * wWid, wLen);
       _m0.compose(_v0, _q0, _v1);
       this._wakeMesh.setMatrixAt(slotIdx, _m0);
     } else {
@@ -1149,7 +1232,8 @@ export class Skimboarders {
     _v0.set(kin.x, ry, kin.z);
     _e0.set(0, yaw, 0, 'YXZ');
     _q0.setFromEuler(_e0);
-    _v1.set(0.62 * S, 1, 0.62 * S);
+    const rDec = (kin.boardOnWater > 0.25 ? 0.34 : 0.56) * S;
+    _v1.set(rDec, 1, rDec);
     _m0.compose(_v0, _q0, _v1);
     this._decalMesh.setMatrixAt(slotIdx * 2, _m0);
 
@@ -1161,20 +1245,19 @@ export class Skimboarders {
       _e0.x = 0;
       _e0.z = 0;
       _q0.setFromEuler(_e0);
-      _v1.set(0.56 * S, 1, actor.boardLenM * 0.96 * S);
+      _v1.set(0.42 * S, 1, actor.boardLenM * 0.76 * S);
       _m0.compose(_v0, _q0, _v1);
     } else {
       _m0.makeScale(0, 0, 0);
     }
     this._decalMesh.setMatrixAt(slotIdx * 2 + 1, _m0);
 
-    // 3. Closed-form ballistic spray / carve fan / wipeout splash wisps (pure function of `time`!)
+    // 3. Closed-form velocity-aligned directional water-spray plumes, carve rooster-tails & wipeout splash fans
     const K = this._sprayPerRider;
     const baseIdx = slotIdx * K;
-    const camYaw = camera ? Math.atan2(camera.position.x - kin.bx, camera.position.z - kin.bz) : yaw + 0.8;
 
     for (let k = 0; k < K; k++) {
-      const life = 0.34 + (k % 5) * 0.055;
+      const life = 0.28 + (k % 5) * 0.045;
       const age = fract(time / life + k / K + slotIdx * 0.27);
       const dtP = age * life;
       const tBirth = time - dtP;
@@ -1183,7 +1266,6 @@ export class Skimboarders {
       const ph = _kinSp.phase;
       const bp = _kinSp.p;
 
-      // Determine emission strength & velocity from phase at exact birth timestamp tBirth!
       let emit = 0;
       let upVelM = 0;
       let outVelM = 0;
@@ -1191,38 +1273,35 @@ export class Skimboarders {
       let sizeM = 0.9;
       let sideSgn = (k % 2 === 0) ? 1 : -1;
 
-      if (ph === 'glide' || (ph === 'drop' && bp > 0.42)) {
-        emit = 0.85;
-        upVelM = 0.85 + 0.65 * hash01(k, slotIdx, 1);
-        outVelM = 1.15 + 0.75 * hash01(k, slotIdx, 2);
-        backVelM = -0.65;
-        sizeM = 0.75;
+      if (ph === 'glide' || (ph === 'drop' && bp > 0.38)) {
+        emit = 0.92;
+        upVelM = 0.72 + 0.52 * hash01(k, slotIdx, 1);
+        outVelM = 1.25 + 0.65 * hash01(k, slotIdx, 2);
+        backVelM = -1.35;
+        sizeM = 0.92;
       } else if (ph === 'carve') {
-        // Tall arcing fan of water spray kicked off the outside of the carving rail!
         emit = 1.0 - smoothstep(0.85, 0.99, bp);
-        sideSgn = bankRoll >= 0 ? -1 : 1; // spray shoots outward from loaded inside rail
-        upVelM = 1.65 + 1.35 * hash01(k, slotIdx, 3);
-        outVelM = 1.85 + 1.25 * hash01(k, slotIdx, 4);
-        backVelM = -0.85;
-        sizeM = 1.28;
-      } else if (ph === 'fall' && bp < 0.42) {
-        // Shallow-wash wipeout splash burst!
-        emit = 1.0 - smoothstep(0.18, 0.42, bp);
+        sideSgn = bankRoll >= 0 ? -1 : 1;
+        upVelM = 1.55 + 1.20 * hash01(k, slotIdx, 3);
+        outVelM = 2.05 + 1.15 * hash01(k, slotIdx, 4);
+        backVelM = -1.45;
+        sizeM = 1.38;
+      } else if (ph === 'fall' && bp < 0.44) {
+        emit = 1.0 - smoothstep(0.18, 0.44, bp);
         const splashAz = (k / K) * TAU + slotIdx;
         sideSgn = Math.cos(splashAz);
-        upVelM = 2.05 + 1.45 * hash01(k, slotIdx, 5);
-        outVelM = 1.65 + 1.15 * hash01(k, slotIdx, 6);
-        backVelM = Math.sin(splashAz) * 1.45;
-        sizeM = 1.42;
+        upVelM = 1.95 + 1.35 * hash01(k, slotIdx, 5);
+        outVelM = 1.75 + 1.05 * hash01(k, slotIdx, 6);
+        backVelM = Math.sin(splashAz) * 1.55;
+        sizeM = 1.48;
       } else if (ph === 'run' && (k % 3 === 0)) {
-        // Wet footstep splashes while sprinting into the shallow wash
         const sw = swashFront(_kinSp.x, tBirth).f;
-        if (_kinSp.z < sw + 0.15 * S) {
-          emit = 0.65;
-          upVelM = 1.05 + 0.55 * hash01(k, slotIdx, 7);
-          outVelM = 0.65;
-          backVelM = -0.95;
-          sizeM = 0.62;
+        if (_kinSp.z < sw + 0.18 * S) {
+          emit = 0.68;
+          upVelM = 0.95 + 0.50 * hash01(k, slotIdx, 7);
+          outVelM = 0.72;
+          backVelM = -1.15;
+          sizeM = 0.72;
         }
       }
 
@@ -1232,39 +1311,50 @@ export class Skimboarders {
         continue;
       }
 
-      // Compute birth tangent direction from short lookahead
-      const fwdX = this._alongX * (ph === 'carve' ? Math.cos(bp * 2.2) : 1.0);
-      const fwdZ = this._alongZ * (ph === 'carve' ? Math.cos(bp * 2.2) : 1.0) + this._seaZ * (ph === 'carve' ? -Math.sin(bp * 2.2) : 0.0);
+      const turnAng = ph === 'carve' ? (bp * 2.3 - 0.15) : 0.0;
+      const cT = Math.cos(turnAng);
+      const sT = Math.sin(turnAng);
+      const fwdX = this._alongX * cT + this._seaX * (-sT);
+      const fwdZ = this._alongZ * cT + this._seaZ * (-sT);
       const fl = Math.hypot(fwdX, fwdZ) || 1.0;
       const tx = fwdX / fl;
       const tz = fwdZ / fl;
       const rx = -tz;
       const rz = tx;
 
-      const railOff = sideSgn * 0.23 * S;
-      const noseJit = ((k % 7) / 6.0 - 0.5) * 0.78 * S;
+      const railOff = sideSgn * 0.21 * S;
+      const noseJit = ((k % 7) / 6.0 - 0.5) * 0.72 * S;
       const bx0 = (ph === 'run' ? _kinSp.x : _kinSp.bx) + rx * railOff + tx * noseJit;
       const bz0 = (ph === 'run' ? _kinSp.z : _kinSp.bz) + rz * railOff + tz * noseJit;
-      const by0 = surfaceAt(bx0, bz0, tBirth, S) + 0.02 * S;
+      const by0 = surfaceAt(bx0, bz0, tBirth, S) + 0.012 * S;
 
-      const gAcc = 9.2 * S;
-      const px = bx0 + (rx * sideSgn * outVelM + tx * backVelM) * S * dtP;
-      const pz = bz0 + (rz * sideSgn * outVelM + tz * backVelM) * S * dtP;
-      const py = by0 + upVelM * S * dtP - 0.5 * gAcc * dtP * dtP;
+      const gAccM = 9.2;
+      const vxM = rx * sideSgn * outVelM + tx * backVelM;
+      const vzM = rz * sideSgn * outVelM + tz * backVelM;
+      const vyM = upVelM - gAccM * dtP;
 
-      const floorY = beachY(px, pz) - 0.02 * S;
+      const px = bx0 + vxM * S * dtP;
+      const pz = bz0 + vzM * S * dtP;
+      const py = by0 + (upVelM * dtP - 0.5 * gAccM * dtP * dtP) * S;
+
+      const floorY = beachY(px, pz) - 0.015 * S;
       if (py < floorY) {
         _m0.makeScale(0, 0, 0);
         this._sprayMesh.setMatrixAt(baseIdx + k, _m0);
         continue;
       }
 
-      const env = Math.sin(Math.pow(age, 0.55) * Math.PI) * emit;
+      const env = Math.sin(Math.pow(age, 0.50) * Math.PI) * emit;
       _v0.set(px, py, pz);
-      _e0.set(0, camYaw + (k % 2) * 0.55, (age - 0.3) * sideSgn * 0.85, 'YXZ');
-      _q0.setFromEuler(_e0);
-      const sc = S * sizeM * (0.55 + 0.85 * age) * env;
-      _v1.set(sc, sc * (1.15 - 0.3 * age), sc);
+      _v2.set(vxM, vyM, vzM);
+      const vMag = _v2.length();
+      if (vMag > 1e-4) _v2.multiplyScalar(1.0 / vMag);
+      else _v2.set(0, 1, 0);
+      _q0.setFromUnitVectors(_up, _v2);
+
+      const sc = S * sizeM * (0.65 + 0.75 * age) * env;
+      const lenSc = sc * (1.35 + 0.55 * clamp(vMag / 2.6, 0, 1.4));
+      _v1.set(sc, lenSc, sc);
       _m0.compose(_v0, _q0, _v1);
       this._sprayMesh.setMatrixAt(baseIdx + k, _m0);
     }

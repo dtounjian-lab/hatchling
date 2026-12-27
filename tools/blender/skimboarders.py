@@ -235,15 +235,35 @@ class SkinnedBuilder:
         for i in range(ni):
             row = []
             collapse = (i == 0 and weld_start) or (i == ni - 1 and weld_end)
-            for j in range(nj):
-                w = Wg if isinstance(Wg, (str, dict)) else (Wg[i] if isinstance(Wg[i], (str, dict)) else Wg[i][j])
-                c = (0.0, 0.0, 0.0, 0.0) if Cg is None else (
-                    Cg if isinstance(Cg, tuple) and len(Cg) == 4 and isinstance(Cg[0], (int, float))
-                    else (Cg[i] if isinstance(Cg[i], tuple) and len(Cg[i]) == 4 and isinstance(Cg[i][0], (int, float)) else Cg[i][j])
-                )
-                if collapse and j > 0:
-                    row.append(row[0])
+            if collapse:
+                c_pt = sum((P[i][k] for k in range(nj)), Vector()) / max(1, nj)
+                if isinstance(Wg, (str, dict)):
+                    w_cap = Wg
+                elif isinstance(Wg[i], (str, dict)):
+                    w_cap = Wg[i]
                 else:
+                    w_acc = {}
+                    for k in range(nj):
+                        wk = Wg[i][k]
+                        if isinstance(wk, str):
+                            w_acc[wk] = w_acc.get(wk, 0.0) + 1.0
+                        else:
+                            for bk, vk in wk.items():
+                                w_acc[bk] = w_acc.get(bk, 0.0) + vk
+                    w_cap = w_acc
+                c_col = (0.0, 0.0, 0.0, 0.0) if Cg is None else (
+                    Cg if isinstance(Cg, tuple) and len(Cg) == 4 and isinstance(Cg[0], (int, float))
+                    else (Cg[i] if isinstance(Cg[i], tuple) and len(Cg[i]) == 4 and isinstance(Cg[i][0], (int, float)) else Cg[i][0])
+                )
+                cap_vid = self.vert(c_pt, w_cap, c_col)
+                row = [cap_vid] * nj
+            else:
+                for j in range(nj):
+                    w = Wg if isinstance(Wg, (str, dict)) else (Wg[i] if isinstance(Wg[i], (str, dict)) else Wg[i][j])
+                    c = (0.0, 0.0, 0.0, 0.0) if Cg is None else (
+                        Cg if isinstance(Cg, tuple) and len(Cg) == 4 and isinstance(Cg[0], (int, float))
+                        else (Cg[i] if isinstance(Cg[i], tuple) and len(Cg[i]) == 4 and isinstance(Cg[i][0], (int, float)) else Cg[i][j])
+                    )
                     row.append(self.vert(P[i][j], w, c))
             ids.append(row)
 
@@ -327,8 +347,9 @@ class SkinnedBuilder:
 # ----------------------------------------------------------------------------- Rig Proportions & Armature
 def rider_joints(cfg):
     H = cfg['height']
-    sh_x = cfg['shoulder_w'] * 0.455
-    hip_x = cfg['hip_w'] * 0.32
+    # Glenohumeral ball center sits right at lateral ribcage wall beneath acromion (zero puffy shoulder bump!)
+    sh_x = cfg['chest_w'] - 0.002
+    hip_x = cfg['hip_w'] * 0.54
     return {
         'H': H,
         'sh_x': sh_x,
@@ -339,14 +360,14 @@ def rider_joints(cfg):
         'y_hip': 0.520 * H,
         'y_waist': 0.595 * H,
         'y_chest': 0.695 * H,
-        'y_sh': 0.812 * H,
-        'y_neck': 0.838 * H,
-        'y_head': 0.875 * H,
+        'y_sh': 0.796 * H,
+        'y_neck': 0.836 * H,
+        'y_head': 0.866 * H,
         'y_eye': 0.936 * H,
-        'y_elb': 0.632 * H,
-        'y_wrist': 0.488 * H,
-        'y_knuckle': 0.444 * H,
-        'y_ftip': 0.396 * H,
+        'y_elb': 0.628 * H,
+        'y_wrist': 0.484 * H,
+        'y_knuckle': 0.440 * H,
+        'y_ftip': 0.392 * H,
     }
 
 
@@ -357,23 +378,23 @@ def build_rider_armature(idx, cfg):
         {'name': 'pelvis', 'parent': None, 'head': V(0, J['y_hip'], 0), 'tail': V(0, J['y_waist'], 0)},
         {'name': 'spine', 'parent': 'pelvis', 'head': V(0, J['y_waist'], 0), 'tail': V(0, J['y_chest'], -0.004 * H)},
         {'name': 'chest', 'parent': 'spine', 'head': V(0, J['y_chest'], -0.004 * H), 'tail': V(0, J['y_neck'], 0.002 * H)},
-        {'name': 'neck', 'parent': 'chest', 'head': V(0, J['y_neck'], 0.002 * H), 'tail': V(0, J['y_head'], 0.010 * H)},
-        {'name': 'head', 'parent': 'neck', 'head': V(0, J['y_head'], 0.010 * H), 'tail': V(0, H, 0.010 * H)},
+        {'name': 'neck', 'parent': 'chest', 'head': V(0, J['y_neck'], 0.002 * H), 'tail': V(0, J['y_head'], 0.008 * H)},
+        {'name': 'head', 'parent': 'neck', 'head': V(0, J['y_head'], 0.008 * H), 'tail': V(0, H, 0.008 * H)},
         {'name': 'hair_a', 'parent': 'head', 'head': V(0, 0.935 * H, -0.052 * H), 'tail': V(0, 0.880 * H, -0.088 * H)},
         {'name': 'hair_b', 'parent': 'hair_a', 'head': V(0, 0.880 * H, -0.088 * H), 'tail': V(0, 0.805 * H, -0.105 * H)},
     ]
     for side, s in (('L', 1.0), ('R', -1.0)):
         sh_x = s * J['sh_x']
-        el_x = s * (J['sh_x'] + 0.030 * H)
-        wr_x = s * (J['sh_x'] + 0.052 * H)
-        kn_x = s * (J['sh_x'] + 0.060 * H)
-        ft_x = s * (J['sh_x'] + 0.066 * H)
+        el_x = s * (J['sh_x'] + 0.026 * H)
+        wr_x = s * (J['sh_x'] + 0.044 * H)
+        kn_x = s * (J['sh_x'] + 0.046 * H)
+        ft_x = s * (J['sh_x'] + 0.048 * H)
         bones.extend([
-            {'name': f'clavicle_{side}', 'parent': 'chest', 'head': V(s * 0.022 * H, J['y_sh'] + 0.006 * H, 0.010 * H), 'tail': V(sh_x, J['y_sh'], -0.004 * H)},
+            {'name': f'clavicle_{side}', 'parent': 'chest', 'head': V(s * 0.020 * H, J['y_sh'] + 0.022 * H, 0.010 * H), 'tail': V(sh_x, J['y_sh'], -0.004 * H)},
             {'name': f'upper_arm_{side}', 'parent': f'clavicle_{side}', 'head': V(sh_x, J['y_sh'], -0.004 * H), 'tail': V(el_x, J['y_elb'], -0.010 * H)},
             {'name': f'forearm_{side}', 'parent': f'upper_arm_{side}', 'head': V(el_x, J['y_elb'], -0.010 * H), 'tail': V(wr_x, J['y_wrist'], 0.006 * H)},
-            {'name': f'hand_{side}', 'parent': f'forearm_{side}', 'head': V(wr_x, J['y_wrist'], 0.006 * H), 'tail': V(kn_x, J['y_knuckle'], 0.012 * H)},
-            {'name': f'fingers_{side}', 'parent': f'hand_{side}', 'head': V(kn_x, J['y_knuckle'], 0.012 * H), 'tail': V(ft_x, J['y_ftip'], 0.016 * H)},
+            {'name': f'hand_{side}', 'parent': f'forearm_{side}', 'head': V(wr_x, J['y_wrist'], 0.006 * H), 'tail': V(kn_x, J['y_knuckle'], 0.008 * H)},
+            {'name': f'fingers_{side}', 'parent': f'hand_{side}', 'head': V(kn_x, J['y_knuckle'], 0.008 * H), 'tail': V(ft_x, J['y_ftip'], 0.010 * H)},
         ])
         hx = s * J['hip_x']
         bones.extend([
@@ -413,12 +434,28 @@ def blend_weights(*pairs):
     return out
 
 
+def head_height_and_dome(v_el, hy0, hh):
+    # Anatomical head profile from bottom chin/submental shelf (v_el=0) to spherical cranium crown (v_el=1)
+    if v_el <= 0.14:
+        ang = (v_el / 0.14) * 0.5 * math.pi
+        y = hy0 + hh * 0.055 * (1.0 - math.cos(ang))
+        dome = math.sin(ang)
+    elif v_el <= 0.58:
+        u = (v_el - 0.14) / 0.44
+        y = hy0 + hh * (0.055 + 0.515 * u)
+        dome = 1.0
+    else:
+        ang = ((v_el - 0.58) / 0.42) * 0.5 * math.pi
+        y = hy0 + hh * (0.570 + 0.430 * math.sin(ang))
+        dome = math.cos(ang)
+    return y, dome
+
+
 def build_rider_mesh(idx, cfg, lod='hi'):
     is_hi = (lod == 'hi')
     mb = SkinnedBuilder()
     J = rider_joints(cfg)
     H = J['H']
-    bld = cfg['build']
 
     r_face = R_FACE[idx]
     r_eye = R_EYE[idx]
@@ -427,40 +464,42 @@ def build_rider_mesh(idx, cfg, lod='hi'):
     r_short = R_SHORT[idx]
     r_hair = R_HAIR[idx]
 
-    # 1. TORSO + TRAPEZIUS + NECK (smooth anatomical shoulder slope, zero flat shelf)
+    # 1. TORSO + ROUNDED TRAPEZIUS SLOPE + NATURAL NECK COLUMN TUCKED INTO SKULL BASE
     nj_torso = 24 if is_hi else 12
     cw, cd, ww, hw = cfg['chest_w'], cfg['chest_d'], cfg['waist_w'], cfg['hip_w']
-    shw = cfg['shoulder_w']
     bust = cfg['bust']
-    nr = 0.030 * H * (0.96 if cfg['sex'] == 'F' else 1.03)
+    nr = 0.030 * H * (0.93 if cfg['sex'] == 'F' else 1.04)
+    sh_torso = J['sh_x'] + 0.022 * H
     torso_stations = [
         (0.470, hw * 0.42, 0.045 * H, 0.052 * H, -0.002 * H, 'short'),
-        (0.495, hw * 0.92, 0.058 * H, 0.072 * H, -0.004 * H, 'short'),
+        (0.495, hw * 0.94, 0.058 * H, 0.072 * H, -0.004 * H, 'short'),
         (0.525, hw * 1.00, 0.060 * H, 0.076 * H, -0.005 * H, 'short'),
         (0.555, lerp(hw, ww, 0.55), 0.057 * H, 0.066 * H, -0.003 * H, 'waistband'),
         (0.595, ww * 1.00, 0.055 * H, 0.060 * H, -0.002 * H, 'top'),
-        (0.645, lerp(ww, cw, 0.50), 0.060 * H, 0.065 * H, -0.002 * H, 'top'),
-        (0.700, cw * 0.97, cd * 0.55 + bust, cd * 0.54, 0.001 * H, 'top'),
-        (0.750, cw * 1.03, cd * 0.55 + bust * 0.50, cd * 0.56, -0.001 * H, 'top'),
-        (0.792, shw * 0.49, 0.052 * H, 0.056 * H, -0.003 * H, 'top'),
-        (0.812, shw * 0.39, 0.044 * H, 0.047 * H, -0.002 * H, 'top'),
-        (0.828, lerp(shw * 0.39, nr, 0.62), 0.036 * H, 0.038 * H, 0.001 * H, 'collar'),
-        (0.848, nr * 1.02, nr * 0.98, nr * 1.04, 0.005 * H, 'neck'),
-        (0.872, nr * 0.97, nr * 0.95, nr * 1.00, 0.008 * H, 'neck'),
+        (0.648, lerp(ww, cw, 0.52), 0.060 * H, 0.065 * H, -0.002 * H, 'top'),
+        (0.706, cw * 0.99, cd * 0.55 + bust, cd * 0.54, 0.001 * H, 'top'),
+        (0.760, lerp(cw, sh_torso, 0.58), cd * 0.54 + bust * 0.42, cd * 0.55, -0.002 * H, 'top'),
+        (0.804, sh_torso * 0.98, 0.052 * H, 0.056 * H, -0.004 * H, 'top'),
+        (0.824, lerp(sh_torso, nr, 0.54), 0.043 * H, 0.046 * H, -0.004 * H, 'top'),
+        (0.839, nr * 1.14, 0.035 * H, 0.038 * H, -0.004 * H, 'collar'),
+        (0.858, nr * 0.99, nr * 0.95, nr * 1.02, -0.005 * H, 'neck'),
+        (0.880, nr * 0.95, nr * 0.92, nr * 0.98, -0.006 * H, 'neck'),
+        (0.898, nr * 0.62, nr * 0.60, nr * 0.65, -0.006 * H, 'neck_top'),
     ]
     if not is_hi:
-        torso_stations = [torso_stations[k] for k in (0, 2, 3, 4, 6, 8, 10, 11, 12)]
+        torso_stations = [torso_stations[k] for k in (0, 2, 3, 4, 6, 8, 10, 11, 13)]
 
-    def add_torso_band(st_list, rect, is_cloth_top=False, is_shorts=False):
+    def add_torso_band(st_list, rect, is_cloth_top=False, is_shorts=False, cap_top=False):
         P, UVg, Wg, Cg = [], [], [], []
         for idx_s, (yf, rx, rz_f, rz_b, zc, kind) in enumerate(st_list):
             y = yf * H
             v_param = idx_s / max(1, len(st_list) - 1)
             row_p, row_uv, row_w, row_c = [], [], [], []
             w_pel = fsstep(0.58, 0.50, yf)
-            w_nk = fsstep(0.815, 0.86, yf)
-            w_ch = fsstep(0.63, 0.72, yf) * (1.0 - w_nk)
-            w_sp = max(0.0, 1.0 - w_pel - w_ch - w_nk)
+            w_hd = fsstep(0.865, 0.898, yf) * 0.85
+            w_nk = fsstep(0.828, 0.856, yf) * (1.0 - w_hd)
+            w_ch = fsstep(0.63, 0.72, yf) * max(0.0, 1.0 - w_nk - w_hd)
+            w_sp = max(0.0, 1.0 - w_pel - w_ch - w_nk - w_hd)
 
             for j in range(nj_torso + 1):
                 phi = -math.pi + 2.0 * math.pi * (j / nj_torso)
@@ -472,10 +511,9 @@ def build_rider_mesh(idx, cfg, lod='hi'):
                     rz = rz_f if cs >= 0 else rz_b
                     x = rx * ex
                     z = zc + rz * ez
-                    # Natural trapezius shoulder slope (lateral sides dip slightly relative to neck root)
                     y_loc = y
-                    if 0.77 < yf < 0.83:
-                        y_loc -= 0.008 * H * (abs(sn) ** 1.6) * math.sin((yf - 0.77) / 0.06 * math.pi)
+                    if 0.79 < yf < 0.836:
+                        y_loc -= 0.008 * H * (abs(sn) ** 1.4) * math.sin((yf - 0.79) / 0.046 * math.pi)
                     if cs > 0.2 and 0.67 < yf < 0.77:
                         pec = math.sin((yf - 0.67) / 0.10 * math.pi) * (abs(sn) ** 0.6) * (1.0 - abs(sn) * 0.45)
                         z += pec * (0.011 * H + bust * 0.45)
@@ -485,14 +523,15 @@ def build_rider_mesh(idx, cfg, lod='hi'):
                         gl = math.sin((yf - 0.47) / 0.08 * math.pi) * max(0.0, -cs) * (0.4 + 0.6 * abs(sn))
                         z -= gl * 0.016 * H
 
-                    w_clav_l = fsstep(0.75, 0.82, yf) * fsstep(0.35, 0.95, sn) * 0.38
-                    w_clav_r = fsstep(0.75, 0.82, yf) * fsstep(0.35, 0.95, -sn) * 0.38
+                    w_clav_l = fsstep(0.75, 0.825, yf) * (1.0 - fsstep(0.835, 0.855, yf)) * fsstep(0.32, 0.92, sn) * 0.44
+                    w_clav_r = fsstep(0.75, 0.825, yf) * (1.0 - fsstep(0.835, 0.855, yf)) * fsstep(0.32, 0.92, -sn) * 0.44
                     k_core = max(0.01, 1.0 - w_clav_l - w_clav_r)
                     w = blend_weights(
                         ('pelvis', w_pel * k_core),
                         ('spine', w_sp * k_core),
                         ('chest', w_ch * k_core),
                         ('neck', w_nk * k_core),
+                        ('head', w_hd * k_core),
                         ('clavicle_L', w_clav_l),
                         ('clavicle_R', w_clav_r),
                     )
@@ -506,166 +545,165 @@ def build_rider_mesh(idx, cfg, lod='hi'):
             UVg.append(row_uv)
             Wg.append(row_w)
             Cg.append(row_c)
-        mb.grid(P, UVg, Wg, Cg, closed=True, weld_start=(st_list[0][0] < 0.48))
+        mb.grid(P, UVg, Wg, Cg, closed=True, weld_start=(st_list[0][0] < 0.48), weld_end=cap_top)
 
     i_wb = next(i for i, s in enumerate(torso_stations) if s[5] == 'waistband')
     i_col = next(i for i, s in enumerate(torso_stations) if s[5] == 'collar')
     add_torso_band(torso_stations[:i_wb + 1], r_short, is_shorts=True)
     top_rect = r_skin if cfg['top_type'] == 'bare' else r_top
     add_torso_band(torso_stations[i_wb:i_col + 1], top_rect, is_cloth_top=(cfg['top_type'] != 'bare'))
-    add_torso_band(torso_stations[i_col:], r_skin)
+    add_torso_band(torso_stations[i_col:], r_skin, cap_top=True)
 
-    # 2. SEAMLESS ANATOMICAL HEAD + FACE + EARS + EYEBALLS (lofted continuously from upper neck ring!)
+    # 2. CLOSED ANATOMICAL CRANIUM + MANDIBLE/CHIN OVOID (true submental shelf overhanging front neck!)
     nj_head = 28 if is_hi else 16
-    ni_head = 22 if is_hi else 12
-    head_y0 = 0.868 * H   # overlaps 4 mm into upper neck cylinder (0.872*H) so zero gap ever!
+    ni_head = 23 if is_hi else 13
+    head_y0 = 0.869 * H
     head_y1 = 1.000 * H
     head_h = head_y1 - head_y0
-    head_w = 0.043 * H * (0.97 if cfg['sex'] == 'F' else 1.02)
-    head_d = 0.054 * H
+    head_w = 0.0445 * H * (0.97 if cfg['sex'] == 'F' else 1.02)
+    head_d = 0.056 * H
     head_zc = 0.008 * H
+    eye_u_off = 0.064
+    eye_v = 0.535
 
     P_hd, UV_hd, W_hd, C_hd = [], [], [], []
     for i in range(ni_head):
-        v_el = i / (ni_head - 1)  # 0 = neck join, 0.16 = chin/jaw, 0.31 = mouth, 0.43 = nose, 0.54 = eyes, 1.0 = crown
-        # Smooth anatomical profile curve: starts at neck radius at v_el=0, full cranium breadth across 0.35..0.78, rounded dome at 1.0
-        neck_blend = fsstep(0.0, 0.16, v_el)
-        crown_dome = math.sqrt(max(0.0, 1.0 - max(0.0, (v_el - 0.56) / 0.44) ** 2.1))
-        y_base = head_y0 + head_h * (v_el * 0.94 + 0.06 * fsstep(0.0, 0.22, v_el))
-        if v_el > 0.82:
-            y_base = lerp(y_base, head_y1, fsstep(0.82, 1.0, v_el))
+        v_el = i / (ni_head - 1)
+        y_base, dome = head_height_and_dome(v_el, head_y0, head_h)
 
         row_p, row_uv, row_w, row_c = [], [], [], []
-        w_nk = fsstep(0.18, 0.0, v_el) * 0.75
-        w_hd = 1.0 - w_nk
+        w_nk_back = fsstep(0.18, 0.0, v_el) * 0.28
 
         for j in range(nj_head + 1):
             u_az = j / nj_head
-            phi = -math.pi + 2.0 * math.pi * u_az  # 0 = +Z face center
+            phi = -math.pi + 2.0 * math.pi * u_az
             if j < nj_head:
                 sn, cs = math.sin(phi), math.cos(phi)
-                jaw_w = 0.74 + 0.26 * fsstep(0.12, 0.46, v_el)
-                rx_full = head_w * jaw_w * crown_dome
-                rz_full = head_d * (0.86 + 0.14 * fsstep(0.14, 0.55, v_el)) * crown_dome
-                rx = lerp(nr * 0.96, rx_full, neck_blend)
-                rz = lerp(nr * 0.96, rz_full, neck_blend)
+                # Tapered lower jaw width vs full parietal cranium breadth
+                jaw_w = (0.72 if cfg['sex'] == 'F' else 0.77) + (0.28 if cfg['sex'] == 'F' else 0.23) * fsstep(0.12, 0.48, v_el)
+                depth_k = 0.90 + 0.10 * fsstep(0.14, 0.54, v_el)
+                rx = head_w * jaw_w * dome
+                rz = head_d * depth_k * dome
 
                 x = rx * sn
                 z = head_zc + rz * cs
-                y = y_base
+                # Natural upward mandible angle from anterior chin (0.869*H) to occipital skull base (0.883*H)
+                occ_lift = 0.014 * H * max(0.0, -cs) * (1.0 - fsstep(0.08, 0.46, v_el))
+                y = y_base + occ_lift
 
-                # Chin & mandible definition (front face expands forward cleanly above neck_blend)
-                if cs > -0.1 and 0.06 < v_el < 0.34:
-                    jaw_proj = math.sin(clamp((v_el - 0.06) / 0.26, 0.0, 1.0) * math.pi) * max(0.0, cs) ** 1.3
-                    z += jaw_proj * 0.012 * H
-                    # Under-chin angle so jaw sits above front neck
-                    if v_el < 0.16 and cs > 0.2:
-                        y += 0.009 * H * (cs ** 1.4) * fsstep(0.04, 0.15, v_el)
+                # Forward chin & lower jaw projection creating crisp under-chin shadow over neck
+                if cs > -0.15 and v_el < 0.34:
+                    chin_nar = 0.55 + 0.45 * math.exp(-((sn / 0.38) ** 2))
+                    jaw_proj = math.sin(clamp(v_el / 0.32, 0.0, 1.0) * math.pi) * (max(0.0, cs + 0.15) ** 1.15) * chin_nar
+                    z += jaw_proj * 0.0105 * H
 
-                # Cheekbones (zygomatic arch)
-                if cs > 0.15:
-                    cheek = math.exp(-((v_el - 0.45) / 0.10) ** 2) * math.exp(-((abs(sn) - 0.48) / 0.20) ** 2)
-                    z += cheek * 0.0042 * H
-                    x += math.copysign(cheek * 0.0028 * H, sn)
+                # Zygomatic cheekbones
+                if cs > 0.12:
+                    cheek = math.exp(-((v_el - 0.445) / 0.095) ** 2) * math.exp(-((abs(sn) - 0.50) / 0.20) ** 2)
+                    z += cheek * 0.0044 * H
+                    x += math.copysign(cheek * 0.0030 * H, sn)
 
-                # Realistic human eye spacing: u_az = 0.5 +- 0.052 (~+-18.7 deg), v_el = 0.545
-                if cs > 0.35:
-                    brow = math.exp(-((v_el - 0.615) / 0.040) ** 2) * math.exp(-((sn / 0.48) ** 4))
-                    z += brow * (0.0045 * H if cfg['sex'] == 'M' else 0.0028 * H)
+                # Supraorbital brow ridge, orbital socket recess, and almond eyelid folds
+                if cs > 0.30:
+                    brow = math.exp(-((v_el - 0.612) / 0.038) ** 2) * math.exp(-((sn / 0.54) ** 4))
+                    z += brow * (0.0044 * H if cfg['sex'] == 'M' else 0.0026 * H)
                     for es in (-1.0, 1.0):
-                        du = (u_az - (0.5 + es * 0.052)) / 0.036
-                        dv = (v_el - 0.545) / 0.044
+                        uc = 0.5 + es * eye_u_off
+                        du = (u_az - uc) / 0.040
+                        dv = (v_el - eye_v) / 0.042
                         orb = math.exp(-(du * du + dv * dv))
-                        z -= orb * 0.0062 * H
+                        z -= orb * 0.0068 * H
+                        if is_hi:
+                            lid_lat = math.exp(-(((u_az - uc) / 0.033) ** 2))
+                            u_lid = math.exp(-(((v_el - (eye_v + 0.025)) / 0.011) ** 2)) * lid_lat
+                            l_lid = math.exp(-(((v_el - (eye_v - 0.023)) / 0.010) ** 2)) * lid_lat
+                            z += (u_lid * 0.0026 + l_lid * 0.0018) * H
 
-                # Nose bridge, dorsum, tip, and nostrils (v_el = 0.40..0.60, u_az = 0.5)
+                # Nose bridge, dorsum, tip, and nostrils
                 if cs > 0.45:
-                    n_lat = (u_az - 0.5) / 0.028
-                    n_bridge = math.exp(-(n_lat * n_lat)) * fsstep(0.38, 0.44, v_el) * fsstep(0.63, 0.54, v_el)
-                    n_tip = math.exp(-(((u_az - 0.5) / 0.026) ** 2 + ((v_el - 0.425) / 0.040) ** 2))
+                    n_lat = (u_az - 0.5) / 0.027
+                    n_bridge = math.exp(-(n_lat * n_lat)) * fsstep(0.37, 0.44, v_el) * fsstep(0.62, 0.53, v_el)
+                    n_tip = math.exp(-(((u_az - 0.5) / 0.025) ** 2 + ((v_el - 0.420) / 0.038) ** 2))
                     n_ala = 0.0
                     for asgn in (-1.0, 1.0):
-                        n_ala += math.exp(-(((u_az - (0.5 + asgn * 0.021)) / 0.015) ** 2 + ((v_el - 0.415) / 0.026) ** 2))
-                    z += (n_bridge * 0.0085 + n_tip * 0.0125 + n_ala * 0.0042) * H
+                        n_ala += math.exp(-(((u_az - (0.5 + asgn * 0.021)) / 0.014) ** 2 + ((v_el - 0.410) / 0.025) ** 2))
+                    z += (n_bridge * 0.0085 + n_tip * 0.0128 + n_ala * 0.0042) * H
 
-                # Upper & lower lips + philtrum (v_el ~ 0.28..0.35)
+                # Upper & lower lips + philtrum
                 if cs > 0.50 and is_hi:
-                    m_lat = math.exp(-(((u_az - 0.5) / 0.046) ** 2))
-                    u_lip = math.exp(-(((v_el - 0.328) / 0.018) ** 2)) * m_lat
-                    l_lip = math.exp(-(((v_el - 0.292) / 0.020) ** 2)) * m_lat
-                    cleft = math.exp(-(((v_el - 0.311) / 0.008) ** 2)) * m_lat
+                    m_lat = math.exp(-(((u_az - 0.5) / 0.048) ** 2))
+                    u_lip = math.exp(-(((v_el - 0.322) / 0.017) ** 2)) * m_lat
+                    l_lip = math.exp(-(((v_el - 0.286) / 0.019) ** 2)) * m_lat
+                    cleft = math.exp(-(((v_el - 0.305) / 0.008) ** 2)) * m_lat
                     z += (u_lip * 0.0042 + l_lip * 0.0040 - cleft * 0.0026) * H
 
+                w_n_loc = w_nk_back * fsstep(0.4, -0.4, cs)
                 row_p.append(V(x, y, z))
-                row_w.append(blend_weights(('head', w_hd), ('neck', w_nk)))
+                row_w.append(blend_weights(('head', 1.0 - w_n_loc), ('neck', w_n_loc)))
                 row_c.append((0.0, 0.0, 0.06, 0.0))
             row_uv.append(r_face.uv(u_az, v_el))
         P_hd.append(row_p)
         UV_hd.append(row_uv)
         W_hd.append(row_w)
         C_hd.append(row_c)
-    mb.grid(P_hd, UV_hd, W_hd, C_hd, closed=True, weld_end=True)
+    mb.grid(P_hd, UV_hd, W_hd, C_hd, closed=True, weld_start=True, weld_end=True)
 
-    # Eyeballs aligned to exact socket centers (u_az = 0.5 +- 0.052, v_el = 0.545)
-    eye_v = 0.545
-    eye_y = head_y0 + head_h * (eye_v * 0.94 + 0.06)
-    eye_r = 0.0068 * H
+    # Recessed anatomical eyeballs aligned to exact socket centers (u_az = 0.5 +- 0.064, v_el = 0.535)
+    eye_y, eye_dome = head_height_and_dome(eye_v, head_y0, head_h)
+    eye_r = 0.0063 * H
     n_eu = 10 if is_hi else 6
-    n_ev = 7 if is_hi else 4
+    n_ev = 6 if is_hi else 4
     for es in (-1.0, 1.0):
-        phi_e = 2.0 * math.pi * (es * 0.052)
-        ex_c = head_w * 0.96 * math.sin(phi_e)
-        ez_c = head_zc + head_d * 0.94 * math.cos(phi_e) - 0.0032 * H
+        phi_e = 2.0 * math.pi * (es * eye_u_off)
+        ex_c = head_w * eye_dome * 0.94 * math.sin(phi_e)
+        ez_c = head_zc + head_d * eye_dome * 0.91 * math.cos(phi_e) - 0.0044 * H
         Pe, UVe = [], []
         for iv in range(n_ev):
             fv = iv / (n_ev - 1)
-            ang_r = fv * 0.52 * math.pi
+            ang_r = fv * 0.46 * math.pi
             sr, cr = math.sin(ang_r), math.cos(ang_r)
             rp, ruv = [], []
             for iu in range(n_eu + 1):
                 ang_a = 2.0 * math.pi * (iu / n_eu)
                 ca, sa = math.cos(ang_a), math.sin(ang_a)
                 if iu < n_eu:
-                    rp.append(V(ex_c + eye_r * sr * ca, eye_y + eye_r * sr * sa, ez_c + eye_r * cr))
+                    rp.append(V(ex_c + eye_r * sr * ca, eye_y + eye_r * 0.88 * sr * sa, ez_c + eye_r * cr))
                 ruv.append(r_eye.uv(0.5 + 0.46 * fv * ca, 0.5 + 0.46 * fv * sa))
             Pe.append(rp)
             UVe.append(ruv)
         mb.grid(Pe, UVe, 'head', (0.0, 0.0, 1.0, 1.0), closed=True, weld_start=True)
 
-    # Sculpted Left & Right Ears
+    # Sculpted ears aligned naturally between eye level and nose base
     for es in (-1.0, 1.0):
         ear_y = eye_y - 0.007 * H
         ear_x = es * (head_w * 0.95)
-        ear_z = head_zc - 0.003 * H
+        ear_z = head_zc - 0.004 * H
         ne_i = 6 if is_hi else 4
         ne_j = 6 if is_hi else 4
         Pea, UVea = [], []
         for ie in range(ne_i):
             ve = ie / (ne_i - 1)
             ang_v = (ve - 0.5) * math.pi
-            eh = 0.016 * H * math.cos(ang_v)
-            ey = ear_y + 0.017 * H * math.sin(ang_v)
+            cv = math.cos(ang_v)
+            ey = ear_y + 0.0165 * H * math.sin(ang_v)
             rp, ruv = [], []
             for je in range(ne_j + 1):
                 ue = je / ne_j
                 ang_u = ue * 2.0 * math.pi
                 if je < ne_j:
-                    out_w = (0.0062 * H) * (0.5 + 0.5 * math.cos(ang_u))
-                    back_z = -0.0055 * H * math.cos(ang_u) + 0.0045 * H * math.sin(ang_u)
-                    rp.append(V(ear_x + es * out_w * (0.4 + 0.6 * math.cos(ang_v)), ey, ear_z + back_z * (eh / (0.016 * H + 1e-6))))
+                    out_w = (0.0064 * H) * (0.5 + 0.5 * math.cos(ang_u)) * (0.25 + 0.75 * cv)
+                    back_z = (-0.0055 * H * math.cos(ang_u) + 0.0042 * H * math.sin(ang_u)) * cv
+                    rp.append(V(ear_x + es * out_w, ey, ear_z + back_z))
                 ruv.append(r_skin.uv(0.15 + 0.1 * ue, 0.75 + 0.1 * ve))
             Pea.append(rp)
             UVea.append(ruv)
         mb.grid(Pea, UVea, 'head', (0.0, 0.0, 0.06, 0.0), closed=True, weld_start=True, weld_end=True)
 
-    # 3. FOUR DISTINCT HAIRSTYLES
     build_hair(mb, cfg, H, head_y0, head_h, head_w, head_d, head_zc, r_hair, is_hi)
 
-    # 4. ARMS, SMOOTH DELTOIDS, FOREARMS & REAL HANDS WITH ARTICULATED FINGERS
     for side, s in (('L', 1.0), ('R', -1.0)):
         build_arm_and_hand(mb, cfg, J, side, s, r_skin, r_top, is_hi)
 
-    # 5. SHORTS LEGS, SEAMLESS THIGHS, KNEES, CALVES, ANKLES & BARE FEET WITH TOES
     for side, s in (('L', 1.0), ('R', -1.0)):
         build_leg_and_foot(mb, cfg, J, side, s, r_skin, r_short, is_hi)
 
@@ -675,35 +713,35 @@ def build_rider_mesh(idx, cfg, lod='hi'):
 def build_hair(mb, cfg, H, hy0, hh, hw, hd, hzc, r_hair, is_hi):
     ht = cfg['hair_type']
     nj = 22 if is_hi else 12
-    ni = 10 if is_hi else 6
-    # Base scalp hair cap uses upper UV band v in [0.22, 0.98] (avoids ponytail tie band at v < 0.18!)
+    ni = 11 if is_hi else 7
     Pc, UVc, Wc, Cc = [], [], [], []
     for i in range(ni):
         vf = i / (ni - 1)
         v_el = 0.28 + 0.72 * vf
-        crown_dome = math.sqrt(max(0.0, 1.0 - max(0.0, (v_el - 0.56) / 0.44) ** 2.1))
-        jaw_w = 0.74 + 0.26 * fsstep(0.12, 0.46, v_el)
-        y = lerp(hy0 + hh * (v_el * 0.94 + 0.06), hy0 + hh, fsstep(0.82, 1.0, v_el)) + 0.003 * H * vf
+        y_h, crown_dome = head_height_and_dome(v_el, hy0, hh)
+        jaw_w = (0.72 if cfg['sex'] == 'F' else 0.77) + (0.28 if cfg['sex'] == 'F' else 0.23) * fsstep(0.12, 0.48, v_el)
+        loft_thick = (0.0038 if ht == 'crop' else (0.0074 if ht == 'curls' else 0.0052)) * H
+        y = y_h + loft_thick * (0.30 + 0.70 * vf)
         rp, ruv, rw, rc = [], [], [], []
         for j in range(nj + 1):
             uf = j / nj
             phi = -math.pi + 2.0 * math.pi * uf
             if j < nj:
                 sn, cs = math.sin(phi), math.cos(phi)
-                forehead = 0.77 if ht in ('ponytail', 'crop') else 0.72
-                front_mask = fsstep(0.18, 0.68, cs) * fsstep(forehead + 0.07, forehead - 0.10, v_el)
-                loft_thick = (0.0040 if ht == 'crop' else (0.0080 if ht == 'curls' else 0.0055)) * H
+                forehead = 0.79 if ht in ('ponytail', 'crop') else 0.76
+                front_mask = fsstep(0.12, 0.65, cs) * fsstep(forehead + 0.06, forehead - 0.10, v_el)
                 if ht == 'curls':
-                    bump = 0.0035 * H * (0.5 + 0.5 * math.sin(phi * 9.0 + vf * 11.0) * math.cos(phi * 5.0 - vf * 7.0))
+                    bump = 0.0032 * H * (0.5 + 0.5 * math.sin(phi * 9.0 + vf * 11.0) * math.cos(phi * 5.0 - vf * 7.0))
                 elif ht == 'crop':
-                    bump = 0.0016 * H * fsstep(0.55, 0.82, v_el) * (0.5 + 0.5 * math.sin(phi * 14.0) * math.sin(vf * 14.0))
+                    bump = 0.0015 * H * fsstep(0.55, 0.82, v_el) * (0.5 + 0.5 * math.sin(phi * 14.0) * math.sin(vf * 14.0))
                 else:
                     bump = 0.0010 * H * math.sin(phi * 8.0)
                 rad_off = (loft_thick + bump) * (1.0 - 0.96 * front_mask)
-                tuck_z = -0.013 * H * front_mask
-                rx = hw * jaw_w * crown_dome + rad_off
-                rz = hd * (0.86 + 0.14 * fsstep(0.14, 0.55, v_el)) * crown_dome + rad_off
-                rp.append(V(rx * sn, y, hzc + rz * cs + tuck_z))
+                tuck_z = -0.015 * H * front_mask
+                occ_lift = 0.014 * H * max(0.0, -cs) * (1.0 - fsstep(0.08, 0.46, v_el))
+                rx = (hw * jaw_w + rad_off) * crown_dome
+                rz = (hd * (0.90 + 0.10 * fsstep(0.14, 0.54, v_el)) + rad_off) * crown_dome
+                rp.append(V(rx * sn, y + occ_lift, hzc + rz * cs + tuck_z))
                 rw.append('head')
                 rc.append((0.0, 0.15 if ht == 'curls' else 0.04, 0.35, 0.0))
             ruv.append(r_hair.uv(uf, 0.24 + 0.74 * vf))
@@ -746,16 +784,16 @@ def build_hair(mb, cfg, H, hy0, hh, hw, hd, hzc, r_hair, is_hi):
         n_seg = 6 if is_hi else 4
         for lk in range(n_locks):
             u_lk = lk / (n_locks - 1)
-            az = math.pi + (u_lk - 0.5) * 1.34 * math.pi
+            az = math.pi + (u_lk - 0.5) * 1.30 * math.pi
             sn_a, cs_a = math.sin(az), math.cos(az)
             Pl, UVl, Wl, Cl = [], [], [], []
             for i in range(n_st):
                 t = i / (n_st - 1)
-                flare = 1.0 + 0.30 * (t ** 1.4) + 0.05 * math.sin(t * 9.0 + lk)
-                cx = hw * 0.94 * sn_a * flare
-                cz = hzc + hd * 0.94 * cs_a * (1.0 + 0.15 * t) - 0.010 * H * t
-                cy = (0.942 - 0.148 * t) * H
-                rx_l = (0.0135 * (1.0 - 0.65 * (t ** 1.6)) + 0.002) * H
+                flare = 1.0 + 0.26 * (t ** 1.4) + 0.04 * math.sin(t * 9.0 + lk)
+                cx = hw * 0.95 * sn_a * flare
+                cz = hzc + hd * 0.95 * cs_a * (1.0 + 0.14 * t) - 0.010 * H * t
+                cy = (0.942 - 0.138 * t) * H
+                rx_l = (0.0130 * (1.0 - 0.65 * (t ** 1.6)) + 0.002) * H
                 rz_l = rx_l * 0.48
                 w_hd = fsstep(0.32, 0.05, t)
                 w_hb = fsstep(0.45, 0.92, t)
@@ -779,28 +817,29 @@ def build_hair(mb, cfg, H, hy0, hh, hw, hd, hzc, r_hair, is_hi):
             mb.grid(Pl, UVl, Wl, Cl, closed=True, weld_start=True, weld_end=True)
 
     elif ht == 'curls':
+        # Frame temples, sides & nape naturally outside hair cap so forehead skin is 100% clean
         curl_specs = [
-            (0.0, 0.76, 0.036), (0.22, 0.74, 0.040), (-0.22, 0.74, 0.040),
-            (0.58, 0.66, 0.046), (-0.58, 0.66, 0.046),
-            (1.12, 0.54, 0.052), (-1.12, 0.54, 0.052),
-            (2.55, 0.44, 0.058), (-2.55, 0.44, 0.058), (3.14, 0.42, 0.060),
+            (0.92, 0.72, 0.028), (-0.92, 0.72, 0.028),
+            (1.32, 0.62, 0.038), (-1.32, 0.62, 0.038),
+            (1.76, 0.54, 0.046), (-1.76, 0.54, 0.046),
+            (2.28, 0.46, 0.052), (-2.28, 0.46, 0.052),
+            (2.74, 0.43, 0.055), (-2.74, 0.43, 0.055), (3.14, 0.42, 0.056),
         ]
         if not is_hi:
             curl_specs = curl_specs[::2]
         n_st = 6 if is_hi else 4
         n_seg = 5 if is_hi else 4
         for phi_c, vel_c, len_c in curl_specs:
-            crown_dome = math.sqrt(max(0.0, 1.0 - max(0.0, (vel_c - 0.56) / 0.44) ** 2.1))
-            y0 = hy0 + hh * (vel_c * 0.94 + 0.06)
-            x0 = hw * 0.98 * crown_dome * math.sin(phi_c)
-            z0 = hzc + hd * 0.98 * crown_dome * math.cos(phi_c)
+            y0, crown_dome = head_height_and_dome(vel_c, hy0, hh)
+            x0 = (hw + 0.005 * H) * crown_dome * math.sin(phi_c)
+            z0 = hzc + (hd + 0.005 * H) * crown_dome * math.cos(phi_c)
             Pc2, UVc2, Wc2, Cc2 = [], [], [], []
             for i in range(n_st):
                 t = i / (n_st - 1)
-                rad = (0.0080 * math.sin(0.15 + t * 2.6) + 0.0015) * H
-                curl_wob = 0.0035 * H * math.sin(t * 5.2 + phi_c)
-                cx = x0 + math.sin(phi_c) * (0.006 * H * t) + math.cos(phi_c) * curl_wob
-                cz = z0 + math.cos(phi_c) * (0.005 * H * t) - math.sin(phi_c) * curl_wob
+                rad = (0.0068 * math.sin(0.18 + t * 2.55) + 0.0014) * H
+                curl_wob = 0.0026 * H * math.sin(t * 5.0 + phi_c)
+                cx = x0 + math.sin(phi_c) * (0.004 * H * t) + math.cos(phi_c) * curl_wob
+                cz = z0 + math.cos(phi_c) * (0.004 * H * t) - math.sin(phi_c) * curl_wob
                 cy = y0 - len_c * H * t
                 back_k = fsstep(0.2, -0.5, math.cos(phi_c))
                 w_ha = t * 0.65 * back_k
@@ -823,46 +862,66 @@ def build_arm_and_hand(mb, cfg, J, side, s, r_skin, r_top, is_hi):
     H = J['H']
     bld = cfg['build']
     nj = 14 if is_hi else 8
-    # Root socket tucked cleanly INSIDE upper ribcage below shoulder slope (eliminates shoulder spikes!)
-    sock = Vector((s * (J['sh_x'] - 0.038 * H), J['y_sh'] - 0.014 * H, -0.003 * H))
-    sh = Vector((s * (J['sh_x'] + 0.002 * H), J['y_sh'] - 0.004 * H, -0.004 * H))
-    el = Vector((s * (J['sh_x'] + 0.030 * H), J['y_elb'], -0.010 * H))
-    wr = Vector((s * (J['sh_x'] + 0.052 * H), J['y_wrist'], 0.006 * H))
+
+    # Glenohumeral ball-joint center tucked naturally under acromion slope
+    sh = Vector((s * J['sh_x'], J['y_sh'], -0.004 * H))
+    el = Vector((s * (J['sh_x'] + 0.026 * H), J['y_elb'], -0.010 * H))
+    wr = Vector((s * (J['sh_x'] + 0.044 * H), J['y_wrist'], 0.006 * H))
+    palm_len = J['y_wrist'] - J['y_knuckle']
+    kn_end = Vector((wr.x + s * 0.002 * H, wr.y - palm_len, wr.z + 0.002 * H))
+
+    u_upper = (el - sh).normalized()
+    r_cap_len = 0.022 * H * bld
 
     top_t = cfg['top_type']
     sleeve_end = 0.0 if top_t == 'bare' else (0.36 if top_t == 'short_rash' else 0.96)
 
+    palm_z_w = 0.023 * H
+    palm_x_t = 0.0088 * H
+
+    # Stations t: [-0.15..0.00] compact deltoid dome flush with acromion -> [0.08..0.53] upper arm & elbow -> [0.63..0.96] forearm & wrist -> [1.04..1.25] palm
     arm_prof = [
-        (-0.10, 0.032, 0.034),  # internal axillary root tucked inside torso
-        (0.00, 0.035, 0.036),   # rounded deltoid shoulder cap
-        (0.08, 0.033, 0.034),   # lateral deltoid sweep
-        (0.20, 0.027, 0.029),   # biceps / triceps belly
-        (0.35, 0.025, 0.027),   # mid upper arm / short-sleeve cuff
-        (0.48, 0.023, 0.024),   # distal upper arm
-        (0.53, 0.024, 0.023),   # elbow joint + olecranon
-        (0.63, 0.025, 0.024),   # forearm brachioradialis fullness
-        (0.80, 0.020, 0.018),   # mid-distal forearm
-        (0.96, 0.017, 0.013),   # wrist oval
-        (1.03, 0.016, 0.012),   # overlaps cleanly into proximal palm carpus!
+        (-0.15, 0.005, 0.005),              # dome pole tucked inside lateral shoulder
+        (-0.10, 0.021, 0.022),              # upper medial deltoid dome
+        (-0.04, 0.029, 0.031),              # upper lateral deltoid roundness
+        (0.01, 0.033, 0.034),               # deltoid equator at sh joint
+        (0.10, 0.031, 0.032),               # lateral deltoid taper
+        (0.22, 0.027, 0.028),               # biceps / triceps belly
+        (0.36, 0.025, 0.026),               # mid-distal upper arm / short-sleeve cuff
+        (0.48, 0.023, 0.024),               # above elbow
+        (0.53, 0.024, 0.023),               # elbow + olecranon
+        (0.63, 0.025, 0.024),               # forearm brachioradialis fullness
+        (0.80, 0.019, 0.018),               # mid-distal forearm
+        (0.96, 0.015, 0.017),               # wrist carpus (continuous into palm!)
+        (1.04, 0.012, 0.020),               # proximal palm base
+        (1.13, palm_x_t / (H * bld) * 1.04, palm_z_w / (H * bld) * 0.96),
+        (1.21, palm_x_t / (H * bld) * 0.94, palm_z_w / (H * bld) * 1.02),
+        (1.26, palm_x_t / (H * bld) * 0.80, palm_z_w / (H * bld) * 0.96),
     ]
     if not is_hi:
-        arm_prof = [arm_prof[k] for k in (0, 1, 3, 4, 6, 7, 9, 10)]
+        arm_prof = [arm_prof[k] for k in (0, 2, 3, 5, 6, 8, 9, 11, 13, 15)]
 
     def eval_arm_center(t):
         if t < 0.0:
-            return sock.lerp(sh, clamp((t + 0.10) / 0.10, 0.0, 1.0))
+            u_cap = clamp(-t / 0.15, 0.0, 1.0)
+            return sh - u_upper * (r_cap_len * u_cap) + Vector((-s * 0.014 * H * (u_cap ** 1.3), 0.0, 0.0))
         if t <= 0.52:
             return sh.lerp(el, clamp(t / 0.52, 0.0, 1.0))
-        return el.lerp(wr, clamp((t - 0.52) / 0.48, 0.0, 1.08))
+        if t <= 0.98:
+            return el.lerp(wr, clamp((t - 0.52) / 0.46, 0.0, 1.0))
+        return wr.lerp(kn_end, clamp((t - 0.98) / 0.28, 0.0, 1.0))
 
-    def add_arm_segment(st_sub, rect, is_sleeve):
+    def add_arm_segment(st_sub, rect, is_sleeve, cap_start=False, cap_end=False):
         Pa, UVa, Wa, Ca = [], [], [], []
         for idx_a, (t, rx0, rz0) in enumerate(st_sub):
             c = eval_arm_center(t)
-            rx = rx0 * H * bld * (1.05 if is_sleeve else 1.0)
-            rz = rz0 * H * bld * (1.05 if is_sleeve else 1.0)
-            # Smooth downward tangent for tube rings (never flips vertical on inward socket!)
-            d_axis = (el - sh).normalized() if t < 0.05 else (eval_arm_center(min(1.03, t + 0.05)) - eval_arm_center(max(0.0, t - 0.05))).normalized()
+            sl_mul = 1.045 if is_sleeve else 1.0
+            rx = rx0 * H * bld * sl_mul
+            rz = rz0 * H * bld * sl_mul
+
+            d_axis = u_upper if t < 0.04 else (
+                eval_arm_center(min(1.26, t + 0.05)) - eval_arm_center(max(0.0, t - 0.05))
+            ).normalized()
             fwd_axis = Vector((0.0, 0.0, 1.0))
             lat_axis = d_axis.cross(fwd_axis).normalized()
             if lat_axis.x * s < 0:
@@ -871,83 +930,57 @@ def build_arm_and_hand(mb, cfg, J, side, s, r_skin, r_top, is_hi):
             if ant_axis.z < 0:
                 ant_axis = -ant_axis
 
-            w_cl = fsstep(0.12, -0.10, t) * 0.52
-            w_ch = fsstep(0.02, -0.10, t) * 0.30
-            w_wr = fsstep(0.90, 1.03, t) * 0.45
-            w_fa = fsstep(0.45, 0.58, t) * (1.0 - w_wr)
-            w_ua = max(0.0, 1.0 - w_cl - w_ch - w_fa - w_wr)
+            w_cl = fsstep(0.08, -0.15, t) * 0.36
+            w_ch = fsstep(-0.04, -0.15, t) * 0.16
+            w_fg = fsstep(1.16, 1.26, t) * 0.26
+            w_hd = fsstep(0.91, 1.04, t) * (1.0 - w_fg)
+            w_fa = fsstep(0.46, 0.58, t) * max(0.0, 1.0 - w_hd - w_fg)
+            w_ua = max(0.0, 1.0 - w_cl - w_ch - w_fa - w_hd - w_fg)
             w = blend_weights(
                 ('chest', w_ch),
                 (f'clavicle_{side}', w_cl),
                 (f'upper_arm_{side}', w_ua),
                 (f'forearm_{side}', w_fa),
-                (f'hand_{side}', w_wr),
+                (f'hand_{side}', w_hd),
+                (f'fingers_{side}', w_fg),
             )
-            cuff_flutter = 0.22 if (is_sleeve and idx_a == len(st_sub) - 1 and top_t == 'short_rash') else 0.0
-            wet_v = 0.32 if is_sleeve else 0.14
+            cuff_flutter = 0.20 if (is_sleeve and idx_a == len(st_sub) - 1 and top_t == 'short_rash') else 0.0
+            wet_v = 0.32 if is_sleeve else (0.18 if t > 0.95 else 0.14)
+            is_palm = (t > 0.98)
             rp, ruv = [], []
-            v_uv = idx_a / max(1, len(st_sub) - 1)
+            v_uv = (0.15 + 0.20 * clamp((t - 0.98) / 0.28, 0.0, 1.0)) if is_palm else (0.35 + 0.55 * (idx_a / max(1, len(st_sub) - 1)))
+            if is_sleeve:
+                v_uv = idx_a / max(1, len(st_sub) - 1)
             for j in range(nj + 1):
                 ang = 2.0 * math.pi * (j / nj)
                 if j < nj:
                     ca, sa = math.cos(ang), math.sin(ang)
-                    olec = (-0.004 * H * math.exp(-((t - 0.52) / 0.05) ** 2)) if sa < -0.3 else 0.0
-                    # Round deltoid dome smoothly over shoulder cap
-                    delt_dome = (0.007 * H * math.exp(-((t - 0.01) / 0.07) ** 2) * max(0.0, ca)) if t < 0.14 else 0.0
-                    pt = c + lat_axis * (rx * ca) + ant_axis * (rz * sa + olec) + Vector((0.0, delt_dome, 0.0))
+                    if is_palm:
+                        ex = math.copysign(abs(ca) ** 0.78, ca)
+                        ez = math.copysign(abs(sa) ** 0.82, sa)
+                        pt = c + lat_axis * (rx * ex) + ant_axis * (rz * ez)
+                    else:
+                        olec = (-0.004 * H * math.exp(-((t - 0.52) / 0.05) ** 2)) if sa < -0.3 else 0.0
+                        pt = c + lat_axis * (rx * ca) + ant_axis * (rz * sa + olec)
                     rp.append(V(pt.x, pt.y, pt.z))
                 ruv.append(rect.uv(j / nj, v_uv))
             Pa.append(rp)
             UVa.append(ruv)
             Wa.append(w)
             Ca.append((cuff_flutter, 0.0, wet_v, 0.0))
-        mb.grid(Pa, UVa, Wa, Ca, closed=True, weld_start=(st_sub[0][0] < -0.05))
+        mb.grid(Pa, UVa, Wa, Ca, closed=True, weld_start=cap_start, weld_end=cap_end)
 
     if sleeve_end > 0.01:
         sl_list = [st for st in arm_prof if st[0] <= sleeve_end + 0.02]
-        sk_list = [sl_list[-1]] + [st for st in arm_prof if st[0] > sleeve_end - 0.01]
-        add_arm_segment(sl_list, r_top, True)
-        if len(sk_list) >= 2:
-            add_arm_segment(sk_list, r_skin, False)
+        t_last = sl_list[-1][0]
+        tuck_ring = (t_last - 0.03, sl_list[-1][1] * 0.86, sl_list[-1][2] * 0.86)
+        sk_list = [tuck_ring] + [st for st in arm_prof if st[0] >= t_last - 0.005]
+        add_arm_segment(sl_list, r_top, True, cap_start=True, cap_end=False)
+        add_arm_segment(sk_list, r_skin, False, cap_start=True, cap_end=True)
     else:
-        add_arm_segment(arm_prof, r_skin, False)
+        add_arm_segment(arm_prof, r_skin, False, cap_start=True, cap_end=True)
 
-    # REAL HAND: Seamless overlap at wrist (tp = -0.15) into palm + thumb + 4 fingers!
-    palm_len = (J['y_wrist'] - J['y_knuckle'])
-    palm_z_w = 0.023 * H
-    palm_x_t = 0.0085 * H
-    nj_p = 12 if is_hi else 8
-    palm_st = [
-        (-0.16, 0.013 * H, 0.014 * H, -0.001 * H),  # tucked inside distal wrist!
-        (0.04, 0.014 * H, 0.017 * H, 0.0),
-        (0.40, palm_x_t * 1.05, palm_z_w * 0.94, 0.002 * H),
-        (0.78, palm_x_t * 0.95, palm_z_w * 1.02, 0.003 * H),
-        (1.00, palm_x_t * 0.82, palm_z_w * 0.98, 0.003 * H),
-    ]
-    Pp, UVp, Wp = [], [], []
-    for ip, (tp, tx, tz, z_off) in enumerate(palm_st):
-        cy = wr.y - palm_len * tp
-        cx = wr.x + s * 0.007 * H * max(0.0, tp)
-        cz = wr.z + z_off
-        w_fa = fsstep(0.05, -0.16, tp) * 0.55
-        w_fg = 0.25 * fsstep(0.75, 1.0, tp)
-        w_hd = max(0.0, 1.0 - w_fa - w_fg)
-        w = blend_weights((f'forearm_{side}', w_fa), (f'hand_{side}', w_hd), (f'fingers_{side}', w_fg))
-        rp, ruv = [], []
-        for j in range(nj_p + 1):
-            ang = 2.0 * math.pi * (j / nj_p)
-            if j < nj_p:
-                ca, sa = math.cos(ang), math.sin(ang)
-                ex = math.copysign(abs(ca) ** 0.78, ca)
-                ez = math.copysign(abs(sa) ** 0.80, sa)
-                rp.append(V(cx + s * tx * ex, cy, cz + tz * ez))
-            ruv.append(r_skin.uv(0.2 + 0.6 * (j / nj_p), 0.15 + 0.2 * (ip / 4.0)))
-        Pp.append(rp)
-        UVp.append(ruv)
-        Wp.append(w)
-    mb.grid(Pp, UVp, Wp, (0.0, 0.0, 0.18, 0.0), closed=True, weld_start=True, weld_end=(not is_hi))
-
-    kn_base = Vector((wr.x + s * 0.007 * H, wr.y - palm_len, wr.z + 0.003 * H))
+    kn_base = kn_end
     finger_len = J['y_knuckle'] - J['y_ftip']
 
     if is_hi:
@@ -960,7 +993,7 @@ def build_arm_and_hand(mb, cfg, J, side, s, r_skin, r_top, is_hi):
         for z_frac, l_mul, r_f in f_specs:
             fz0 = kn_base.z + z_frac * palm_z_w * 0.86
             Pf, UVf, Wf = [], [], []
-            for tf, r_mul, curl_x in ((-0.08, 1.05, 0.0), (0.34, 0.94, -0.002), (0.68, 0.84, -0.006), (1.0, 0.55, -0.010)):
+            for tf, r_mul, curl_x in ((-0.10, 1.04, 0.0), (0.34, 0.94, -0.002), (0.68, 0.84, -0.005), (1.0, 0.55, -0.008)):
                 fy = kn_base.y - finger_len * l_mul * tf
                 fx = kn_base.x + s * curl_x * H
                 rad = r_f * H * r_mul
@@ -975,12 +1008,12 @@ def build_arm_and_hand(mb, cfg, J, side, s, r_skin, r_top, is_hi):
                 Pf.append(rp)
                 UVf.append(ruv)
                 Wf.append(w)
-            mb.grid(Pf, UVf, Wf, (0.0, 0.0, 0.22, 0.0), closed=True, weld_end=True)
+            mb.grid(Pf, UVf, Wf, (0.0, 0.0, 0.22, 0.0), closed=True, weld_start=True, weld_end=True)
     else:
         for z_frac, zw_m, l_mul in ((0.46, 0.42, 0.98), (-0.46, 0.40, 0.86)):
             fz0 = kn_base.z + z_frac * palm_z_w * 0.86
             Pf, UVf, Wf = [], [], []
-            for tf, r_mul, curl_x in ((-0.08, 1.0, 0.0), (0.55, 0.88, -0.004), (1.0, 0.55, -0.009)):
+            for tf, r_mul, curl_x in ((-0.10, 1.0, 0.0), (0.55, 0.88, -0.004), (1.0, 0.55, -0.008)):
                 fy = kn_base.y - finger_len * l_mul * tf
                 fx = kn_base.x + s * curl_x * H
                 rx_g = 0.0055 * H * r_mul
@@ -995,11 +1028,11 @@ def build_arm_and_hand(mb, cfg, J, side, s, r_skin, r_top, is_hi):
                 Pf.append(rp)
                 UVf.append(ruv)
                 Wf.append(blend_weights((f'hand_{side}', 1.0 - wf_k), (f'fingers_{side}', wf_k)))
-            mb.grid(Pf, UVf, Wf, (0.0, 0.0, 0.22, 0.0), closed=True, weld_end=True)
+            mb.grid(Pf, UVf, Wf, (0.0, 0.0, 0.22, 0.0), closed=True, weld_start=True, weld_end=True)
 
-    # Opposable Thumb
-    th_base = Vector((wr.x + s * 0.002 * H, wr.y - palm_len * 0.32, wr.z + palm_z_w * 0.80))
-    th_tip = Vector((wr.x - s * 0.005 * H, wr.y - palm_len * 1.05, wr.z + palm_z_w * 1.36))
+    # Opposable Thumb anchored seamlessly into radial palm edge
+    th_base = Vector((wr.x + s * 0.001 * H, wr.y - palm_len * 0.36, wr.z + palm_z_w * 0.48))
+    th_tip = Vector((wr.x - s * 0.001 * H, wr.y - palm_len * 1.02, wr.z + palm_z_w * 1.16))
     Pt, UVt, Wt = [], [], []
     n_tseg = 6 if is_hi else 5
     t_steps = ((0.0, 0.0072), (0.45, 0.0060), (0.80, 0.0052), (1.0, 0.0036)) if is_hi else ((0.0, 0.0070), (0.55, 0.0056), (1.0, 0.0036))
@@ -1015,7 +1048,7 @@ def build_arm_and_hand(mb, cfg, J, side, s, r_skin, r_top, is_hi):
         Pt.append(rp)
         UVt.append(ruv)
         Wt.append(blend_weights((f'hand_{side}', 1.0 - 0.45 * tt), (f'fingers_{side}', 0.45 * tt)))
-    mb.grid(Pt, UVt, Wt, (0.0, 0.0, 0.22, 0.0), closed=True, weld_end=True)
+    mb.grid(Pt, UVt, Wt, (0.0, 0.0, 0.22, 0.0), closed=True, weld_start=True, weld_end=True)
 
 
 def build_leg_and_foot(mb, cfg, J, side, s, r_skin, r_short, is_hi):
@@ -1025,28 +1058,29 @@ def build_leg_and_foot(mb, cfg, J, side, s, r_skin, r_short, is_hi):
     hip = Vector((s * J['hip_x'], J['y_hip'], -0.004 * H))
     kn = Vector((s * J['hip_x'] * 0.96, J['y_knee'], 0.006 * H))
     ank = Vector((s * J['hip_x'] * 0.92, J['y_ankle'], -0.012 * H))
+    fx_c = ank.x + s * 0.002 * H
 
-    # 1. Boardshorts / Athletic Swim Shorts Leg Sleeve
+    # 1. Boardshorts / Swim Shorts Leg Sleeve (top ring tucked & welded cleanly inside pelvis so hips never split!)
     sh_len = cfg['short_len']
     nj_sh = 14 if is_hi else 8
     short_st = [
-        (0.00, 0.052, 0.058, 0.00),
-        (0.14, 0.051, 0.056, 0.15),
-        (sh_len * 0.65, 0.049, 0.053, 0.48),
-        (sh_len, 0.048, 0.051, 1.00),
-        (sh_len - 0.035, 0.039, 0.041, 0.70),
+        (-0.07, 0.038, 0.042, 0.00),
+        (0.02, 0.050, 0.056, 0.02),
+        (0.14, 0.050, 0.055, 0.16),
+        (sh_len * 0.65, 0.048, 0.052, 0.48),
+        (sh_len, 0.047, 0.050, 1.00),
+        (sh_len - 0.035, 0.038, 0.040, 0.70),
     ]
     if not is_hi:
-        short_st = [short_st[0], short_st[2], short_st[3], short_st[4]]
+        short_st = [short_st[0], short_st[1], short_st[3], short_st[4], short_st[5]]
 
     Psh, UVsh, Wsh, Csh = [], [], [], []
     for idx_s, (tl, rx0, rz0, hem_k) in enumerate(short_st):
-        u_th = clamp(tl / 0.50, 0.0, 1.0)
-        c = hip.lerp(kn, u_th)
+        c = hip + (kn - hip) * (tl / 0.50)
         rx = rx0 * H * bld
         rz = rz0 * H * bld
-        w_pel = fsstep(0.18, 0.0, tl) * 0.55
-        w_hem = hem_k * 0.68
+        w_pel = fsstep(0.16, -0.05, tl) * 0.88
+        w_hem = hem_k * 0.68 * (1.0 - w_pel)
         w_th = max(0.0, 1.0 - w_pel - w_hem)
         w = blend_weights(('pelvis', w_pel), (f'thigh_{side}', w_th), (f'hem_{side}', w_hem))
         rp, ruv = [], []
@@ -1054,99 +1088,90 @@ def build_leg_and_foot(mb, cfg, J, side, s, r_skin, r_short, is_hi):
             ang = 2.0 * math.pi * (j / nj_sh)
             if j < nj_sh:
                 ca, sa = math.cos(ang), math.sin(ang)
-                hem_lift = (0.010 * H * hem_k * max(0.0, s * ca)) if cfg['short_len'] < 0.30 else 0.0
+                hem_lift = (0.009 * H * hem_k * max(0.0, s * ca)) if cfg['short_len'] < 0.30 else 0.0
                 rp.append(V(c.x + rx * ca, c.y + hem_lift, c.z + rz * sa))
             ruv.append(r_short.uv(j / nj_sh, idx_s / max(1, len(short_st) - 1)))
         Psh.append(rp)
         UVsh.append(ruv)
         Wsh.append(w)
         Csh.append((hem_k * 0.95, 0.0, 0.38 + 0.25 * hem_k, 0.0))
-    mb.grid(Psh, UVsh, Wsh, Csh, closed=True)
+    mb.grid(Psh, UVsh, Wsh, Csh, closed=True, weld_start=True, weld_end=True)
 
-    # 2. Continuous Bare Anatomical Leg starting high up inside upper shorts (tl = 0.08 -> 1.03, ZERO thigh gap!)
-    leg_st = [
-        (0.08, 0.036, 0.038, 0.000),  # welded deep inside pelvis/shorts!
-        (0.18, 0.043, 0.046, 0.000),  # full upper quadriceps/hamstrings filling shorts cuff
-        (0.28, 0.040, 0.043, 0.001),  # mid thigh (exposed on athletic swim shorts!)
-        (0.39, 0.036, 0.039, 0.002),  # distal quadriceps
-        (0.47, 0.032, 0.034, 0.003),  # above knee
-        (0.51, 0.032, 0.034, 0.004),  # patella / knee joint
-        (0.57, 0.029, 0.031, 0.001),  # upper tibia
-        (0.67, 0.034, 0.038, -0.007), # gastrocnemius calf belly
-        (0.78, 0.030, 0.034, -0.007), # lower calf taper
-        (0.90, 0.021, 0.024, -0.004), # Achilles tendon
-        (0.98, 0.022, 0.025, -0.002), # ankle malleoli
-        (1.03, 0.019, 0.023, 0.002),  # extends seamlessly into foot talus/heel!
+    # 2. ONE Seamless Continuous Anatomical Leg -> Ankle -> Sculpted Heel -> Arched Sole -> Forefoot Loft!
+    # Tuple format: (mode, param, rx0, r_ant, r_post, y_foot, z_foot, pitch, w_toe)
+    leg_foot_st = [
+        ('leg', 0.08, 0.036, 0.038, 0.038, 0.0, 0.000, 0.0, 0.0),   # welded high inside shorts
+        ('leg', 0.18, 0.043, 0.045, 0.046, 0.0, 0.000, 0.0, 0.0),   # upper thigh
+        ('leg', 0.28, 0.040, 0.042, 0.043, 0.0, 0.001, 0.0, 0.0),   # mid thigh
+        ('leg', 0.39, 0.036, 0.038, 0.039, 0.0, 0.002, 0.0, 0.0),   # distal thigh
+        ('leg', 0.48, 0.032, 0.034, 0.033, 0.0, 0.003, 0.0, 0.0),   # above knee
+        ('leg', 0.51, 0.032, 0.035, 0.033, 0.0, 0.004, 0.0, 0.0),   # patella / knee joint
+        ('leg', 0.58, 0.029, 0.030, 0.032, 0.0, 0.001, 0.0, 0.0),   # upper shin
+        ('leg', 0.67, 0.034, 0.032, 0.042, 0.0, -0.004, 0.0, 0.0),  # gastrocnemius calf belly
+        ('leg', 0.79, 0.029, 0.028, 0.036, 0.0, -0.004, 0.0, 0.0),  # lower calf taper
+        ('leg', 0.91, 0.021, 0.022, 0.025, 0.0, -0.003, 0.0, 0.0),  # Achilles tendon
+        ('leg', 0.98, 0.022, 0.023, 0.025, 0.0, -0.001, 0.14, 0.0), # ankle malleoli
+        ('foot', 1.04, 0.021, 0.024, 0.031, 0.031, -0.002, 0.62, 0.00),  # ankle-to-heel bend (calcaneus)
+        ('foot', 1.10, 0.021, 0.023, 0.024, 0.019, 0.014, 1.18, 0.00),   # talus instep & plantar heel pad
+        ('foot', 1.16, 0.023, 0.019, 0.019, 0.016, 0.038, 1.50, 0.06),   # medial arch / midfoot
+        ('foot', 1.22, 0.027, 0.013, 0.013, 0.012, 0.068, 1.5708, 0.32), # forefoot widen
+        ('foot', 1.28, 0.027, 0.010, 0.010, 0.009, 0.090, 1.5708, 0.68), # metatarsal ball
+        ('foot', 1.32, 0.024, 0.007, 0.007, 0.007, 0.098, 1.5708, 0.88), # toe base cap
     ]
     if not is_hi:
-        leg_st = [leg_st[k] for k in (0, 1, 3, 5, 7, 9, 10, 11)]
+        leg_foot_st = [leg_foot_st[k] for k in (0, 1, 3, 5, 7, 9, 10, 11, 13, 15, 16)]
 
     Pl, UVl, Wl, Cl = [], [], [], []
-    for idx_l, (tl, rx0, rz0, z_shift) in enumerate(leg_st):
-        if tl <= 0.50:
-            c = hip.lerp(kn, clamp(tl / 0.50, 0.0, 1.0))
+    n_lf = len(leg_foot_st)
+    for idx_l, (mode, tl, rx0, r_ant0, r_post0, yf0, zf0, pitch, w_toe) in enumerate(leg_foot_st):
+        if mode == 'leg':
+            if tl <= 0.50:
+                c = hip.lerp(kn, clamp(tl / 0.50, 0.0, 1.0))
+            else:
+                c = kn.lerp(ank, clamp((tl - 0.50) / 0.50, 0.0, 1.0))
+            cx, cy, cz = c.x, c.y, c.z + zf0 * H
+            rx = rx0 * H * bld
+            r_ant = r_ant0 * H * bld
+            r_post = r_post0 * H * bld
         else:
-            c = kn.lerp(ank, clamp((tl - 0.50) / 0.50, 0.0, 1.07))
-        rx = rx0 * H * bld
-        rz = rz0 * H * bld
-        w_ft = fsstep(0.93, 1.03, tl) * 0.55
-        w_shn = fsstep(0.45, 0.56, tl) * (1.0 - w_ft)
-        w_thg = max(0.0, 1.0 - w_shn - w_ft)
-        wet_leg = fsstep(0.54, 0.92, tl) * 0.95
+            cx = fx_c
+            cy = yf0 * H
+            cz = ank.z + zf0 * H
+            rx = rx0 * H * (0.95 + 0.05 * bld)
+            r_ant = r_ant0 * H
+            r_post = r_post0 * H
+
+        sp, cp = math.sin(pitch), math.cos(pitch)
+        w_to = w_toe
+        w_fo = fsstep(0.95, 1.08, tl) * (1.0 - w_to)
+        w_shn = fsstep(0.45, 0.56, tl) * max(0.0, 1.0 - w_fo - w_to)
+        w_thg = max(0.0, 1.0 - w_shn - w_fo - w_to)
+        wet_leg = clamp(fsstep(0.54, 0.92, tl), 0.0, 1.0)
+
         rp, ruv = [], []
+        v_uv = 0.35 + 0.62 * (idx_l / max(1, n_lf - 1))
         for j in range(nj + 1):
             ang = 2.0 * math.pi * (j / nj)
             if j < nj:
                 ca, sa = math.cos(ang), math.sin(ang)
-                patella = (0.0035 * H * math.exp(-((tl - 0.505) / 0.035) ** 2)) if sa > 0.35 else 0.0
-                rp.append(V(c.x + rx * ca, c.y, c.z + z_shift * H + rz * sa + patella))
-            ruv.append(r_skin.uv(j / nj, 0.35 + 0.55 * (idx_l / max(1, len(leg_st) - 1))))
+                rad_s = r_ant if sa >= 0.0 else r_post
+                patella = (0.0035 * H * math.exp(-((tl - 0.51) / 0.035) ** 2)) if (mode == 'leg' and sa > 0.35) else 0.0
+                heel_bulge = (-0.009 * H * (-sa) ** 1.4) if (1.00 < tl < 1.13 and sa < -0.1) else 0.0
+                px = cx + rx * ca
+                py = cy + (rad_s * sa) * sp
+                pz = cz + (rad_s * sa + patella) * cp + heel_bulge
+                if mode == 'foot' and sa < 0.0:
+                    arch = (0.0045 * H * max(0.0, -s * ca)) if (1.12 < tl < 1.23) else 0.0
+                    py = max(0.001 * H + arch, py)
+                rp.append(V(px, py, pz))
+            ruv.append(r_skin.uv(j / nj, v_uv))
         Pl.append(rp)
         UVl.append(ruv)
-        Wl.append(blend_weights((f'thigh_{side}', w_thg), (f'shin_{side}', w_shn), (f'foot_{side}', w_ft)))
+        Wl.append(blend_weights((f'thigh_{side}', w_thg), (f'shin_{side}', w_shn), (f'foot_{side}', w_fo), (f'toes_{side}', w_to)))
         Cl.append((0.0, 0.0, wet_leg, 0.0))
     mb.grid(Pl, UVl, Wl, Cl, closed=True, weld_start=True, weld_end=True)
 
-    # 3. BARE FOOT: Raised ankle collar seamlessly bridged into distal shin, heel, arch, forefoot & toes!
-    fx_c = ank.x + s * 0.002 * H
-    foot_st = [
-        (-0.034, 0.020, 0.016, 0.020, 0.00, 0.012),  # calcaneus heel back
-        (-0.010, 0.028, 0.021, 0.028, 0.00, 0.024),  # ankle talus dome overlapping distal shin!
-        (0.018, 0.021, 0.021, 0.021, 0.00, 0.008),   # instep / medial arch waist
-        (0.052, 0.014, 0.025, 0.014, 0.12, 0.000),   # midfoot widen
-        (0.082, 0.010, 0.028, 0.010, 0.48, 0.000),   # metatarsal ball
-        (0.098, 0.008, 0.027, 0.008, 0.82, 0.000),   # toe base
-    ]
-    if not is_hi:
-        foot_st = [foot_st[0], foot_st[1], foot_st[3], foot_st[4], foot_st[5]]
-
-    nj_f = 12 if is_hi else 8
-    Pf, UVf, Wf = [], [], []
-    for idx_f, (zr, yc, fw, fh, w_toe, top_dome) in enumerate(foot_st):
-        cz = ank.z + zr * H
-        cy = yc * H
-        hw_f = fw * H * (0.95 + 0.05 * bld)
-        hh_f = fh * H
-        w_sh = fsstep(0.02, -0.02, zr) * 0.42
-        w_to = w_toe * (1.0 - w_sh)
-        w_fo = max(0.0, 1.0 - w_sh - w_to)
-        rp, ruv = [], []
-        for j in range(nj_f + 1):
-            ang = 2.0 * math.pi * (j / nj_f)
-            if j < nj_f:
-                ca, sa = math.cos(ang), math.sin(ang)
-                px = fx_c + hw_f * ca
-                py = cy + hh_f * sa + (top_dome * H * (sa ** 2) if sa > 0 else 0.0)
-                if sa < 0:
-                    arch = (0.004 * H * max(0.0, -s * ca)) if (0.00 < zr < 0.06) else 0.0
-                    py = max(0.001 * H + arch, cy + hh_f * 0.88 * sa)
-                rp.append(V(px, py, cz))
-            ruv.append(r_skin.uv(0.15 + 0.7 * (j / nj_f), 0.85 + 0.12 * (idx_f / max(1, len(foot_st) - 1))))
-        Pf.append(rp)
-        UVf.append(ruv)
-        Wf.append(blend_weights((f'shin_{side}', w_sh), (f'foot_{side}', w_fo), (f'toes_{side}', w_to)))
-    mb.grid(Pf, UVf, Wf, (0.0, 0.0, 1.0, 0.0), closed=True, weld_start=True, weld_end=(not is_hi))
-
+    # 3. Five Articulated Bare Toes (High) / Two Grouped Toe Clusters (Low)
     z_t0 = ank.z + 0.094 * H
     if is_hi:
         toe_specs = [
@@ -1159,7 +1184,7 @@ def build_leg_and_foot(mb, cfg, J, side, s, r_skin, r_short, is_hi):
         for lat_f, t_len, tr_x, tr_y in toe_specs:
             tx0 = fx_c + s * lat_f * (0.024 * H)
             Pto, UVto = [], []
-            for tt, rm in ((-0.08, 1.0), (0.50, 0.92), (1.0, 0.62)):
+            for tt, rm in ((-0.10, 1.0), (0.50, 0.92), (1.0, 0.62)):
                 tz = z_t0 + t_len * H * tt
                 ty = 0.0062 * H * (1.0 - 0.18 * max(0.0, tt))
                 rp, ruv = [], []
@@ -1171,12 +1196,12 @@ def build_leg_and_foot(mb, cfg, J, side, s, r_skin, r_short, is_hi):
                     ruv.append(r_skin.uv(0.3 + 0.3 * (j / 6), 0.92 + 0.06 * max(0.0, tt)))
                 Pto.append(rp)
                 UVto.append(ruv)
-            mb.grid(Pto, UVto, f'toes_{side}', (0.0, 0.0, 1.0, 0.0), closed=True, weld_end=True)
+            mb.grid(Pto, UVto, f'toes_{side}', (0.0, 0.0, 1.0, 0.0), closed=True, weld_start=True, weld_end=True)
     else:
         for lat_f, t_len, tr_x, tr_y in ((-0.62, 0.027, 0.0076, 0.0062), (0.28, 0.021, 0.0145, 0.0052)):
             tx0 = fx_c + s * lat_f * (0.023 * H)
             Pto, UVto = [], []
-            for tt, rm in ((-0.08, 1.0), (1.0, 0.65)):
+            for tt, rm in ((-0.10, 1.0), (1.0, 0.65)):
                 tz = z_t0 + t_len * H * tt
                 ty = 0.006 * H
                 rp, ruv = [], []
@@ -1188,7 +1213,7 @@ def build_leg_and_foot(mb, cfg, J, side, s, r_skin, r_short, is_hi):
                     ruv.append(r_skin.uv(0.3 + 0.3 * (j / 6), 0.92 + 0.06 * max(0.0, tt)))
                 Pto.append(rp)
                 UVto.append(ruv)
-            mb.grid(Pto, UVto, f'toes_{side}', (0.0, 0.0, 1.0, 0.0), closed=True, weld_end=True)
+            mb.grid(Pto, UVto, f'toes_{side}', (0.0, 0.0, 1.0, 0.0), closed=True, weld_start=True, weld_end=True)
 
 
 # ----------------------------------------------------------------------------- Four Distinct Teardrop Skimboards
@@ -1335,75 +1360,79 @@ def build_pbr_atlas():
             pore = hash_noise(u, v, 95.0, 110.0, idx + 1.0)
             c *= (0.96 + 0.08 * pore)[..., None]
 
-            # Orbital eye-socket & upper-lash shadow around u = 0.5 +- 0.052, v = 0.545
+            # Orbital eye-socket, almond lash line & arched brows registered to u = 0.5 +- 0.064, v = 0.535
             orb = np.zeros_like(u)
             lash = np.zeros_like(u)
             brow_m = np.zeros_like(u)
             for es in (-1.0, 1.0):
-                uc = 0.5 + es * 0.052
-                du = (u - uc) / 0.035
-                dv = (v - 0.545) / 0.042
+                uc = 0.5 + es * 0.064
+                du = (u - uc) / 0.038
+                dv = (v - 0.535) / 0.040
                 orb += np.exp(-(du * du + dv * dv))
-                lash += np.exp(-(((u - uc) / 0.028) ** 2 + ((v - 0.568) / 0.010) ** 2))
-                # Natural arched eyebrow
-                arch_v = 0.616 + 0.011 * np.sin((u - uc) * es * 32.0)
+                lash += np.exp(-(((u - uc) / 0.030) ** 2 + ((v - 0.558) / 0.009) ** 2))
+                lash += 0.35 * np.exp(-(((u - uc) / 0.028) ** 2 + ((v - 0.514) / 0.008) ** 2))
+                arch_v = 0.610 + 0.011 * np.sin((u - uc) * es * 30.0)
                 bw_thick = 0.014 if sex == 'M' else 0.010
-                brow_m += np.exp(-(((u - uc) / 0.038) ** 2 + ((v - arch_v) / bw_thick) ** 2))
+                brow_m += np.exp(-(((u - uc) / 0.040) ** 2 + ((v - arch_v) / bw_thick) ** 2))
 
-            c *= (1.0 - 0.20 * np.clip(orb, 0.0, 1.0))[..., None]
+            c *= (1.0 - 0.19 * np.clip(orb, 0.0, 1.0))[..., None]
             brow_col = hr * 0.85 + sk * 0.15
             bm = np.clip(brow_m, 0.0, 1.0)[..., None]
             c = c * (1.0 - 0.84 * bm) + brow_col * (0.84 * bm)
             lm = np.clip(lash, 0.0, 1.0)[..., None]
-            c = c * (1.0 - 0.72 * lm) + (hr * 0.45)[None, None, :] * (0.72 * lm)
+            c = c * (1.0 - 0.68 * lm) + (hr * 0.42)[None, None, :] * (0.68 * lm)
 
             # Nostril shading & nose bridge highlight
-            nost = np.exp(-(((u - 0.483) / 0.010) ** 2 + ((v - 0.408) / 0.013) ** 2)) + \
-                   np.exp(-(((u - 0.517) / 0.010) ** 2 + ((v - 0.408) / 0.013) ** 2))
-            bridge_hi = np.exp(-(((u - 0.5) / 0.015) ** 2)) * sstep(0.41, 0.47, v) * sstep(0.61, 0.53, v)
-            c *= (1.0 - 0.52 * np.clip(nost, 0.0, 1.0) + 0.08 * bridge_hi)[..., None]
+            nost = np.exp(-(((u - 0.483) / 0.010) ** 2 + ((v - 0.404) / 0.012) ** 2)) + \
+                   np.exp(-(((u - 0.517) / 0.010) ** 2 + ((v - 0.404) / 0.012) ** 2))
+            bridge_hi = np.exp(-(((u - 0.5) / 0.015) ** 2)) * sstep(0.40, 0.46, v) * sstep(0.60, 0.52, v)
+            c *= (1.0 - 0.50 * np.clip(nost, 0.0, 1.0) + 0.08 * bridge_hi)[..., None]
 
-            # Natural coastal lips + mouth commissure line (v ~ 0.29..0.33)
-            m_lat = np.exp(-(((u - 0.5) / 0.045) ** 2))
-            lips = np.exp(-(((v - 0.311) / 0.025) ** 2)) * m_lat
-            cleft = np.exp(-(((v - 0.311) / 0.006) ** 2)) * np.exp(-(((u - 0.5) / 0.040) ** 2))
-            lip_rgb = sk * np.array([0.96, 0.66, 0.64], dtype=np.float32)
+            # Natural coastal lips + mouth commissure line (v ~ 0.285..0.325)
+            m_lat = np.exp(-(((u - 0.5) / 0.048) ** 2))
+            lips = np.exp(-(((v - 0.305) / 0.024) ** 2)) * m_lat
+            cleft = np.exp(-(((v - 0.305) / 0.006) ** 2)) * np.exp(-(((u - 0.5) / 0.042) ** 2))
+            lip_rgb = sk * np.array([0.96, 0.67, 0.64], dtype=np.float32)
             lk = np.clip(lips * 0.72, 0.0, 1.0)[..., None]
             c = c * (1.0 - lk) + lip_rgb * lk
-            c *= (1.0 - 0.48 * np.clip(cleft, 0.0, 1.0))[..., None]
+            c *= (1.0 - 0.46 * np.clip(cleft, 0.0, 1.0))[..., None]
+
+            # Submental under-chin ambient shadow (v < 0.13) so jawline separates cleanly from throat
+            submental = sstep(0.14, 0.02, v) * np.exp(-(((u - 0.5) / 0.24) ** 2))
+            c *= (1.0 - 0.18 * submental)[..., None]
 
             # Subtle stubble shadow on Rider 2 (24yo male)
             if idx == 2:
-                jaw_st = sstep(0.36, 0.18, v) * np.exp(-(((u - 0.5) / 0.14) ** 2)) * pore
+                jaw_st = sstep(0.35, 0.16, v) * sstep(0.06, 0.14, v) * np.exp(-(((u - 0.5) / 0.15) ** 2)) * pore
                 c *= (1.0 - 0.12 * jaw_st)[..., None]
 
             h_map = 0.5 + 0.06 * pore + 0.10 * brow_m - 0.12 * cleft - 0.15 * nost
             r_map = 0.44 - 0.10 * bridge_hi - 0.12 * lips + 0.16 * brow_m
-            ao_map = 1.0 - 0.22 * orb - 0.45 * nost - 0.30 * cleft
+            ao_map = 1.0 - 0.22 * orb - 0.45 * nost - 0.30 * cleft - 0.22 * submental
             return c, h_map, r_map, ao_map
 
         paint_rect(base, height, rough, ao, R_FACE[idx], fn_face)
 
-        # 2. Eyeball Atlas (sclera, limbal ring, radial iris fibers, dark pupil, upper lid AO)
-        def fn_eye(u, v, ir=ir):
+        # 2. Eyeball Atlas (warm sclera, limbal ring, radial iris fibers, dark pupil, almond eyelid AO)
+        def fn_eye(u, v, ir=ir, sk=sk):
             dx = (u - 0.5) / 0.46
             dy = (v - 0.5) / 0.46
             r = np.sqrt(dx * dx + dy * dy)
             ang = np.arctan2(dy, dx)
-            sclera = np.array([0.93, 0.91, 0.89], dtype=np.float32)[None, None, :] * (0.94 + 0.06 * (1.0 - np.clip(r, 0.0, 1.0)))[..., None]
-            # Radial iris fibers
+            sclera = np.array([0.90, 0.87, 0.84], dtype=np.float32)[None, None, :] * (0.90 + 0.10 * (1.0 - np.clip(r, 0.0, 1.0)))[..., None]
             fib = 0.82 + 0.28 * np.sin(ang * 22.0 + r * 8.0) * np.cos(ang * 13.0)
             iris_c = ir[None, None, :] * fib[..., None]
-            # Dark limbal ring around iris edge (r ~ 0.46)
-            limbal = sstep(0.36, 0.47, r) * sstep(0.53, 0.45, r)
+            limbal = sstep(0.38, 0.49, r) * sstep(0.56, 0.47, r)
             iris_c *= (1.0 - 0.55 * limbal)[..., None]
-            iris_mask = sstep(0.50, 0.44, r)[..., None]
-            pupil_mask = sstep(0.21, 0.16, r)[..., None]
+            iris_mask = sstep(0.53, 0.46, r)[..., None]
+            pupil_mask = sstep(0.23, 0.17, r)[..., None]
             c = sclera * (1.0 - iris_mask) + iris_c * iris_mask
             c = c * (1.0 - pupil_mask) + np.array([0.02, 0.02, 0.025], dtype=np.float32) * pupil_mask
-            # Subtle upper eyelid shadow across top of cornea
-            lid_ao = 1.0 - 0.28 * sstep(0.15, 0.75, dy)
+            # Almond palpebral shadow at top & outer rim so sclera never reads as a round white disc
+            lid_ao = (1.0 - 0.36 * sstep(0.10, 0.72, dy)) * (1.0 - 0.24 * sstep(0.68, 1.0, r))
             c *= lid_ao[..., None]
+            rim_skin = sstep(0.84, 1.02, r)[..., None]
+            c = c * (1.0 - rim_skin) + (sk * 0.72)[None, None, :] * rim_skin
             return c, np.full_like(u, 0.5), np.full_like(u, 0.08), lid_ao
 
         paint_rect(base, height, rough, ao, R_EYE[idx], fn_eye)
@@ -1659,60 +1688,67 @@ def apply_check_pose(arm_ob, board_ob, phase_name, stance=1.0):
         set_b('thigh_R', rx=0.52)
         set_b('shin_R', rx=0.45)
         set_b('foot_R', rx=0.35)
-        set_b('upper_arm_R', rx=0.25, rz=0.18)
-        set_b('forearm_R', rx=-0.72, rz=-0.25)
-        set_b('fingers_R', rz=-0.8)
-        set_b('upper_arm_L', rx=-0.52, rz=-0.28)
-        set_b('forearm_L', rx=-0.65, rz=-0.32)
-        set_b('fingers_L', rz=0.8)
+        set_b('clavicle_R', rx=0.05, rz=0.04)
+        set_b('upper_arm_R', rx=0.25, rz=-0.18)
+        set_b('forearm_R', rx=-0.72, rz=0.22)
+        set_b('fingers_R', rz=0.85)
+        set_b('clavicle_L', rx=-0.12, rz=-0.06)
+        set_b('upper_arm_L', rx=-0.58, ry=0.25, rz=-0.38)
+        set_b('forearm_L', rx=-0.62, ry=0.20, rz=-0.32)
+        set_b('fingers_L', rz=-0.82)
         if board_ob:
-            board_ob.location = arm_ob.location + V(-0.22, 0.88, 0.14)
-            board_ob.rotation_euler = gltf_euler_to_blender_mat(-0.18, 0.10, 1.18).to_euler()
+            board_ob.location = arm_ob.location + V(-0.34, 0.88, 0.24)
+            board_ob.rotation_euler = gltf_euler_to_blender_mat(-0.16, 0.12, 0.98).to_euler()
 
     elif phase_name == 'glide':
-        sy = 1.18 * stance
-        set_b('pelvis', rx=0.12, ry=sy, rz=-0.06 * stance)
-        set_b('spine', rx=0.18, ry=-0.16 * stance)
+        sy = 1.16 * stance
+        set_b('pelvis', rx=0.12, ry=sy, rz=-0.05 * stance)
+        set_b('spine', rx=0.16, ry=-0.18 * stance)
         set_b('chest', rx=0.14, ry=-0.22 * stance)
-        set_b('head', rx=-0.24, ry=-0.72 * stance)
+        set_b('head', rx=-0.22, ry=-0.68 * stance)
         set_b('hair_a', rx=-0.28, rz=0.25 * stance)
-        set_b('thigh_L', rx=-0.64, rz=0.22)
-        set_b('shin_L', rx=0.76)
+        set_b('thigh_L', rx=-0.62, rz=0.22)
+        set_b('shin_L', rx=0.74)
         set_b('foot_L', rx=-0.12)
-        set_b('thigh_R', rx=-0.58, rz=-0.24)
-        set_b('shin_R', rx=0.72)
+        set_b('thigh_R', rx=-0.58, rz=-0.22)
+        set_b('shin_R', rx=0.70)
         set_b('foot_R', rx=-0.12)
-        arm_ob.pose.bones['pelvis'].location = R_rest['pelvis'].inverted() @ V(0, -0.09, 0)
+        arm_ob.pose.bones['pelvis'].location = R_rest['pelvis'].inverted() @ V(0, -0.062, 0)
+        set_b('clavicle_L', rx=-0.08, rz=0.15)
         set_b('upper_arm_L', rx=-0.35, rz=0.68)
-        set_b('forearm_L', rx=-0.42, rz=0.15)
-        set_b('upper_arm_R', rx=0.25, rz=-0.65)
-        set_b('forearm_R', rx=-0.38, rz=-0.15)
+        set_b('forearm_L', rx=-0.40, rz=0.14)
+        set_b('clavicle_R', rx=0.05, rz=-0.14)
+        set_b('upper_arm_R', rx=0.24, rz=-0.64)
+        set_b('forearm_R', rx=-0.36, rz=-0.14)
         if board_ob:
-            board_ob.location = arm_ob.location + V(0, 0.0, 0.04)
+            board_ob.location = arm_ob.location + V(0, 0.0, 0.03)
             board_ob.rotation_euler = (0, 0, 0)
 
     elif phase_name == 'carve':
         sy = 1.12 * stance
-        set_b('pelvis', rx=0.15, ry=sy, rz=-0.30 * stance)
-        set_b('spine', rx=0.22, ry=-0.25 * stance, rz=-0.10 * stance)
-        set_b('chest', rx=0.16, ry=-0.28 * stance)
-        set_b('head', rx=-0.28, ry=-0.62 * stance, rz=0.18 * stance)
+        set_b('pelvis', rx=0.14, ry=sy, rz=-0.22 * stance)
+        set_b('spine', rx=0.18, ry=-0.24 * stance, rz=-0.08 * stance)
+        set_b('chest', rx=0.15, ry=-0.26 * stance)
+        set_b('head', rx=-0.26, ry=-0.60 * stance, rz=0.15 * stance)
         set_b('hair_a', rx=-0.42, rz=0.45 * stance)
         set_b('hair_b', rx=-0.35, rz=0.35 * stance)
-        set_b('thigh_L', rx=-0.78, rz=0.24)
-        set_b('shin_L', rx=0.92)
+        set_b('thigh_L', rx=-0.72, rz=0.23)
+        set_b('shin_L', rx=0.86)
         set_b('foot_L', rx=-0.14)
-        set_b('thigh_R', rx=-0.72, rz=-0.24)
-        set_b('shin_R', rx=0.86)
+        set_b('thigh_R', rx=-0.68, rz=-0.23)
+        set_b('shin_R', rx=0.82)
         set_b('foot_R', rx=-0.14)
-        arm_ob.pose.bones['pelvis'].location = R_rest['pelvis'].inverted() @ V(-0.12 * stance, -0.13, 0)
-        set_b('upper_arm_L', rx=-0.55, rz=0.88)
+        # Keep feet centered on board deck & EVA pad while body banks inward!
+        arm_ob.pose.bones['pelvis'].location = R_rest['pelvis'].inverted() @ V(-0.03 * stance, -0.082, 0)
+        set_b('clavicle_L', rx=-0.12, rz=0.20)
+        set_b('upper_arm_L', rx=-0.50, rz=0.82)
         set_b('forearm_L', rx=-0.35)
-        set_b('upper_arm_R', rx=0.35, rz=-0.78)
-        set_b('forearm_R', rx=-0.48)
+        set_b('clavicle_R', rx=0.08, rz=-0.18)
+        set_b('upper_arm_R', rx=0.32, rz=-0.74)
+        set_b('forearm_R', rx=-0.44)
         if board_ob:
-            board_ob.location = arm_ob.location + V(0.03 * stance, 0.02, 0.02)
-            board_ob.rotation_euler = gltf_euler_to_blender_mat(-0.06, 0.16 * stance, -0.28 * stance).to_euler()
+            board_ob.location = arm_ob.location + V(0.0, 0.015, 0.02)
+            board_ob.rotation_euler = gltf_euler_to_blender_mat(-0.04, 0.0, -0.22 * stance).to_euler()
 
     elif phase_name == 'walk':
         set_b('pelvis', ry=0.05)
@@ -1722,13 +1758,16 @@ def apply_check_pose(arm_ob, board_ob, phase_name, stance=1.0):
         set_b('shin_L', rx=0.24)
         set_b('thigh_R', rx=0.24)
         set_b('shin_R', rx=0.18)
-        set_b('upper_arm_R', rx=-0.12, rz=0.22)
-        set_b('forearm_R', rx=-0.78, rz=0.38)
+        set_b('clavicle_R', rz=-0.05)
+        set_b('upper_arm_R', rx=-0.04, rz=-0.24)
+        set_b('forearm_R', rx=-0.18, rz=0.16)
+        set_b('hand_R', rz=0.55)
+        set_b('fingers_R', rz=0.92)
         set_b('upper_arm_L', rx=0.22, rz=0.10)
         set_b('forearm_L', rx=-0.22)
         if board_ob:
-            board_ob.location = arm_ob.location + V(-0.23, 0.92, 0.04)
-            board_ob.rotation_euler = gltf_euler_to_blender_mat(0.12, 0.04, 1.38).to_euler()
+            board_ob.location = arm_ob.location + V(-0.22, 1.02, 0.05)
+            board_ob.rotation_euler = gltf_euler_to_blender_mat(0.18, -0.05, 1.35).to_euler()
 
     for pb in arm_ob.pose.bones:
         D = deltas.get(pb.name)
@@ -1816,20 +1855,25 @@ def render_check_sheets(rigs, riders_hi, riders_lo, boards_hi, boards_lo):
         apply_check_pose(rigs[i], None, 'rest')
         boards_hi[i].location = V(xs[i] + 0.38, 0.66, 0.08)
         boards_hi[i].rotation_euler = gltf_euler_to_blender_mat(1.48, 0.08, 0.0).to_euler()
-    aim_cam((0.25, 1.22, 4.45), (0.0, 0.92, 0.0), lens=43.0)
+    aim_cam((0.18, 1.18, 4.95), (0.12, 0.90, 0.0), lens=36.0)
     sc.render.filepath = os.path.join(OUT, 'check_lineup_front.jpg')
     bpy.ops.render.render(write_still=True)
 
-    aim_cam((0.10, 1.56, 2.35), (0.0, 1.50, 0.0), lens=60.0)
+    for i in range(4):
+        rigs[i].location = V((-0.96, -0.32, 0.32, 0.96)[i], 0, 0)
+        boards_hi[i].hide_render = True
+    aim_cam((0.06, 1.56, 2.25), (0.0, 1.50, 0.0), lens=38.0)
     sc.render.filepath = os.path.join(OUT, 'check_faces_close.jpg')
     bpy.ops.render.render(write_still=True)
+    for i in range(4):
+        boards_hi[i].hide_render = False
 
     # Sheet 3: Action poses check (0: run carrying board, 1: goofy glide crouch, 2: regular deep carve, 3: walk tucked board)
     poses = [('run', 1.0), ('glide', -1.0), ('carve', 1.0), ('walk', -1.0)]
     for i, (pname, st) in enumerate(poses):
-        rigs[i].location = V(xs[i] * 1.15, 0, 0)
+        rigs[i].location = V(xs[i] * 1.10, 0, 0)
         apply_check_pose(rigs[i], boards_hi[i], pname, stance=st)
-    aim_cam((0.85, 1.30, 4.45), (0.0, 0.85, 0.0), lens=42.0)
+    aim_cam((0.65, 1.25, 5.15), (-0.05, 0.85, 0.0), lens=36.0)
     sc.render.filepath = os.path.join(OUT, 'check_action_poses.jpg')
     bpy.ops.render.render(write_still=True)
 

@@ -83,7 +83,7 @@ if (!['day', 'sunset', 'moonlight'].includes(curLight)) curLight = 'day';
 let curTier = (params.get('tier') || 'high').toLowerCase() === 'low' ? 'low' : 'high';
 let curScale = Number(params.get('scale')) || 6.8;
 let focusMode = params.get('focus') ?? 'wide';
-let simTime = Number(params.get('time')) || 3.4;
+let simTime = Number(params.get('time')) || 6.3;
 let playing = params.get('play') !== '0';
 
 const errors = [];
@@ -333,9 +333,10 @@ let skim = new Skimboarders(scene, { scale: curScale });
 function setCameraForMode(snap = false) {
   const S = skim.scale;
   if (focusMode === 'wide') {
-    const dist = S * 10.8;
-    controls.target.set(0, S * 0.70, 2.5);
-    camera.position.set(0, S * 2.35, 2.5 + dist);
+    const dist = S * 11.8;
+    const cx = S * 1.8;
+    controls.target.set(cx, S * 0.70, 2.2);
+    camera.position.set(cx, S * 2.40, 2.2 + dist);
   } else {
     const idx = Number(focusMode) || 0;
     const st = skim.state[idx];
