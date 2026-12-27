@@ -90,7 +90,10 @@ export class ShoreLens {
 
   // What else goes with the lens, and would jump with her from land to swim (main.js knows only the one or the other): how far the shadows
   // reach, how soft the far picture is, the fine sand under the thin water, the foam she parts. Called after everything (play/beachcomb.js)
-  picture(G) {
+  picture(G, dt = 1 / 60) {
+    // (the first swim: one sees down into the water round her. A little of it over the bare sand, where the sky on the water is the picture, all of it over the weed)
+    const clear = G.water.uniforms.uClear, z = G.player.pos.z, first = this.on && G.atmos.firstSwim && G.player.mode !== 'land';
+    clear.value = damp(clear.value, first ? this.share * this.top * smoothstep(-3, -9, z) * lerp(0.35, 1, smoothstep(-26, -40, z)) : 0, first ? 2 : 3, dt);
     if (!this.on) return;
     const P = G.player, size = P.size, k = this.share, cam = G.camera.position, under = G.atmos.underwater, D = G.post.dof;
     const small = clamp(1 - (size - 0.34) / 1.2, 0, 1), rad = lerp(clamp(size * 14, 4.5, 24), clamp(4 + size * 16, 5, 28), k);

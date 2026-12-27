@@ -67,7 +67,7 @@ export class Beachcomb extends Part {
     this.hud();
   }
   late(dt) {
-    this.game.rig.shore.picture(this.game); // (the picture where the beach meets the sea: player/shoreLens.js)
+    this.game.rig.shore.picture(this.game, dt); // (the picture where the beach meets the sea: player/shoreLens.js)
     if (this.el) { this.show.late(dt); this.waves.late(); }
   }
 

@@ -223,7 +223,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
-  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uSunEnter;
+  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uClear; uniform float uSunEnter;
   #include <fog_pars_fragment>
   ${GLSL_WAVES}
   ${GLSL_SWASH}
@@ -564,8 +564,12 @@ const FRAG = /* glsl */ `
       }
       // (by night the sea is a black mirror, and she was lost in it from above: where she swims just under it one sees in)
       float herN = uSee * (1.0 - smoothstep(0.3, 0.6, uDay)) * smoothstep(uBody.z * 2.4, uBody.z * 0.7, length(sw0.xz - uBody.xy));
-      seen *= 1.0 + 1.9 * herN;
-      vec3 Tv = exp(-uSigma * path);
+      // (on her first swim she floats and the lens stays over the water with her. All round her one looks down into it then, onto the sand, the
+      // weed and the fish, and not onto the mirror of the sky)
+      float clearN = uClear * (1.0 - smoothstep(3.0, 15.0, length(vW.xz - uBody.xy)));
+      // (what lies right under the skin of it is as bright as what comes out: the top of her shell stood in the lit rest of it as a black patch)
+      seen *= mix(vec3(1.0), max(vec3(1.0 + 1.9 * herN), mix(vec3(1.0), vec3(2.7, 3.3, 3.4), clearN)), smoothstep(0.03, 0.5, path));
+      vec3 Tv = exp(-uSigma * path * (1.0 - 0.6 * clearN));
       // (where the bent ray had to be cut short, what it found is not what lies under that water: in deep water
       // let the sea's own color stand in for the bed, or the stand-in shows as green streaks down the frame)
       // (only where the water is deep: over the shallows the shortened ray still lands on bed close to the true spot,
@@ -589,7 +593,7 @@ const FRAG = /* glsl */ `
       under += through / (1.0 + lowSun * 1.6 * dot(through, vec3(0.3, 0.6, 0.1)) / max(dot(refl, vec3(0.3, 0.6, 0.1)), 1e-4));
       // thin water at the shore reflects less of the sky
       float thin = smoothstep(0.0, 0.08, path);
-      col = mix(under, refl, F * mix(0.45, 1.0, thin) * (1.0 - 0.7 * herN));
+      col = mix(under, refl, F * mix(0.45, 1.0, thin) * (1.0 - 0.7 * max(herN, clearN)));
       // ---- the sun and the moon: sharp GGX glints with soft halos
       // far off, the sun's path is not a bar of light but a field of separate flashes: each one a facet
       // that happens to face the sun for an instant
@@ -737,7 +741,7 @@ export function createWater(scene) {
     uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
-    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 },
+    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 }, uClear: { value: 0 },
   });
   for (const k of ['uTime', 'uDay', 'uRain', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);
