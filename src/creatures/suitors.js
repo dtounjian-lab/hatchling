@@ -52,7 +52,7 @@ export class Suitor {
     const G = this.game, t = G.time; this.dipT += dt; if (!her && !to) this.s += dt;
     this.place(c, R, this.s, _p); if (to) { const d = 2.1 * to.size; _p.set(to.pos.x + Math.sin(to.yaw + 0.42) * d, to.pos.y + 0.1 * to.size, to.pos.z + Math.cos(to.yaw + 0.42) * d); }
     if (her) {
-      _w.copy(_p).sub(this.pos).multiplyScalar(0.25).clampLength(0, 0.7); this.vel.lerp(_w, 1 - Math.exp(-1.6 * dt)); this.pos.addScaledVector(this.vel, dt);
+      _w.copy(_p).sub(this.pos).multiplyScalar(0.25).clampLength(0, 0.7); _w.y = clamp((her.pos.y - this.pos.y) * 0.8, -1.6, 1.6); /* (level with her) */ this.vel.lerp(_w, 1 - Math.exp(-1.6 * dt)); this.pos.addScaledVector(this.vel, dt);
       const y0 = this.yaw, to = Math.atan2(her.pos.x - this.pos.x, her.pos.z - this.pos.z); this.yaw = dampAngle(this.yaw, to, 1.7, dt); const turn = wrapAngle(this.yaw - y0) / Math.max(dt, 1e-4);
       this.turn = damp(this.turn, clamp(turn * 0.35, -1, 1), 4, dt); this.roll = damp(this.roll, clamp(-turn * 0.2, -0.4, 0.4) + show * (0.42 + 0.2 * Math.sin(t * 0.9 + this.i)), 1.6, dt); this.pitch = damp(this.pitch, clamp((her.pos.y - this.pos.y) * 0.06, -0.3, 0.3) + Math.sin(t * 0.7) * 0.04, 2, dt);
       this.headYaw = damp(this.headYaw, clamp(wrapAngle(to - this.yaw), -0.6, 0.6), 3, dt); this.amp = damp(this.amp, 0.4 + 0.3 * Math.min(1, Math.abs(turn)), 3, dt); this.glide = damp(this.glide, 0.35, 2, dt); this.phase += dt * 0.42;
@@ -69,7 +69,7 @@ export class Suitor {
     this.bound(t);
   }
   // he gives way to somebody who swims into him: a body is not something to swim through
-  room(p, dt) { _w.copy(this.pos).sub(p.pos); const d = Math.max(0.05, _w.length()), r = 0.5 * (this.size + p.size), soft = r * 1.7; if (d >= soft) return; _w.multiplyScalar(1 / d); this.vel.addScaledVector(_w, 3 * (1 - d / soft) * dt); if (d < r * 1.24) this.pos.addScaledVector(_w, (r * 1.24 - d) * (1 - Math.exp(-7 * dt))); }
+  room(p, dt) { _w.copy(this.pos).sub(p.pos); const d = Math.max(0.05, _w.length()), r = 0.5 * (this.size + p.size), keep = r * (this.with ? 1.42 : 1.24), soft = r * (this.with ? 1.9 : 1.7); if (d >= soft) return; _w.multiplyScalar(1 / d); this.vel.addScaledVector(_w, 3 * (1 - d / soft) * dt); if (d < keep) this.pos.addScaledVector(_w, (keep - d) * (1 - Math.exp(-7 * dt))); }
   // out of the way of a dance: p the middle of it, lens where it is looked at from
   clear(p, lens, r, dt) { _w.copy(p).sub(lens); const u = clamp(_q.copy(this.pos).sub(lens).dot(_w) / Math.max(1, _w.lengthSq()), 0, 1); _q.addScaledVector(_w, -u); r *= 0.45 + 0.55 * u; const d = _q.length(); if (d < r) this.vel.addScaledVector(_q, (20 * (1 - d / r) * dt) / Math.max(d, 0.3)); }
   bound(t) { const top = surfaceHeight(this.pos.x, this.pos.z, t) - this.size * 0.14, g = groundHeight(this.pos.x, this.pos.z) + this.size * 0.6; if (this.pos.y > top) this.pos.y = top; if (this.pos.y < g) this.pos.y = g; }

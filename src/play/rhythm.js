@@ -31,13 +31,14 @@ export const song = (() => {
 export function beatsAt(t) { const B = song.beats; if (t <= 0) return t / T.beat; let i = B.length - 1; while (i > 0 && B[i].t > t) i--; const next = i + 1 < B.length ? B[i + 1].t : B[i].t + T.slow; return i + (t - B[i].t) / (next - B[i].t); }
 
 export class Dance {
-  constructor() { this.got = song.notes.map(() => null); this.next = 0; this.held = null; this.off = []; this.late = 0; }
+  constructor() { this.got = song.notes.map(() => null); this.next = 0; this.held = null; this.off = []; this.late = 0; this.empty = 0; }
   // Space goes down at t: { q: 'together' | 'near', note } or null (no beat of hers was near). (Whoever hammers away is always a little early: near, and
   // no more than that)
   press(t) {
     t -= this.late; let best = null, bd = 1e9;
     for (const n of song.notes) { if (this.got[n.n] !== null) continue; const d = t - n.t; if (d < -T.ok) break; if (d > T.ok) continue; if (Math.abs(d) < bd) { bd = Math.abs(d); best = n; } }
-    if (!best) return null; const d = t - best.t, q = Math.abs(d) <= T.good ? 'together' : 'near';
+    // (a key on no beat at all: a few are nothing. Whoever only hammers does not dance with him, though nobody fails for it)
+    if (!best) { if (t > song.start - T.ok && t < song.long) this.empty++; return null; } const d = t - best.t, q = Math.abs(d) <= T.good ? 'together' : 'near';
     // (sound that comes late over the air: whoever is behind the beat by the same little every time is met there)
     this.off.push(d + this.late); if (this.off.length > 8) this.off.shift(); if (this.off.length > 4) this.late = Math.max(0, Math.min(0.12, this.off.reduce((a, b) => a + b, 0) / this.off.length));
     this.got[best.n] = q === 'together' ? 1 : 0.6; if (best.end) this.held = best; return { q, note: best, d };
@@ -46,6 +47,6 @@ export class Dance {
   release(t) { const h = this.held; if (!h) return null; this.held = null; const k = Math.max(0, Math.min(1, (t - this.late - h.t) / (h.end - h.t - 0.35))); this.got[h.n] *= 0.4 + 0.6 * k; return { note: h, k }; }
   // the time goes by: what was let go by is told once, and a tone held to its end is done
   step(t) { const out = []; while (this.next < song.notes.length && t - this.late > song.notes[this.next].t + T.ok) { const n = song.notes[this.next++]; if (this.got[n.n] === null) { this.got[n.n] = 0; out.push(n); } } if (this.held && t - this.late >= this.held.end) { this.done = this.held; this.held = null; } return out; }
-  get score() { return this.got.reduce((a, b) => a + (b || 0), 0) / this.got.length; }
+  get score() { const k = this.got.reduce((a, b) => a + (b || 0), 0) / this.got.length; return Math.max(Math.min(k, 0.2), k - 0.009 * Math.max(0, this.empty - 6)); }
 }
 export const words = (s) => (s > 0.75 ? 'They moved as one' : s > 0.35 ? "They found each other's rhythm" : 'A shy dance');
