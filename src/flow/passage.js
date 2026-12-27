@@ -362,7 +362,8 @@ export class Passage {
           under: sky, after: sky };
       },
       // ---- the water line. (The beach and the first swim are one: whoever swims out goes on in play. This is for the one who is sent there at once)
-      wash: () => ({ cover: 'foam', at: 0.4, close: 0.38, open: 0.7, back: 0.25, hush: false, start: () => this.tint('foam') }),
+      wash: () => ({ cover: 'foam', at: 0.4, close: 0.38, open: 0.7, back: 0.25, hush: false, start: () => this.tint('foam'),
+        swapped: () => G.rig.snap(P) }), // (the lens is there already when the foam opens: it used to come flying in from the beach behind it)
       // ---- the sea opens: under her, looking up, while the morning comes
       reef: () => {
         const now = this.ms, segs = course(now, LIGHT.growing[0], 0), night = segs.length > 1, run = night ? 5 : 3, at = night ? 2.9 : 2.5, two = !!this.mate;
@@ -420,7 +421,7 @@ export class Passage {
         return { cover, cut: true, peak: 0.97, hold: 0.25, close: sea ? 0.6 : 0.45, at: sea ? 1.15 : 0.5, open: 0.9, back: sea ? 0.5 : 0.3, ease: 1.1, hands: to === 0 || to === 5 ? 'chapter' : 'mine',
           start: () => this.tint(cover),
           lead: (t) => { if (sea) { this.rowOn(0.1); this.lookUp(ease(t / 1.15) * 0.9); } },
-          swapped: () => { G.skyfx.cutCube(); G.atmos.grade.cut = 2; } };
+          swapped: () => { G.skyfx.cutCube(); G.atmos.grade.cut = 2; if (!G.rig.override) G.rig.snap(P); } };
       },
     };
   }

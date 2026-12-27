@@ -33,7 +33,7 @@ while (T() < maxSec) {
     const G = game, P = G.player, C = G.chapter; if (G.state !== 'play') return { state: G.state };
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const to = (q) => { const dx = q.x - P.pos.x, dy = q.y - P.pos.y, dz = q.z - P.pos.z, h = Math.hypot(dx, dz); return { yaw: wrap(Math.atan2(dx, dz) - P.aimYaw), pitch: Math.atan2(dy, h) - P.aimPitch, d: Math.hypot(h, dy) }; };
-    const o = { state: 'play', ch: G.chapterIndex, frozen: G.frozen, fade: G.ui.fadeValue, stage: C && C.stage, pos: [P.pos.x, P.pos.y, P.pos.z], growth: P.growth, breath: P.breath, health: P.health, control: P.control, obj: document.getElementById('hudObjective')?.textContent || G.ui.objText || '', prompt: G.ui.promptText || '', surf: P.atSurface, yaw: P.aimYaw, locked: G.input.locked, paused: G.paused, mode: P.mode, cam: G.camera.position.distanceTo(P.pos), size: P.size, view: G.rig.view };
+    const o = { state: 'play', caught: !!(G.caught && G.caught.on), ch: G.chapterIndex, frozen: G.frozen, fade: G.ui.fadeValue, stage: C && C.stage, pos: [P.pos.x, P.pos.y, P.pos.z], growth: P.growth, breath: P.breath, health: P.health, control: P.control, obj: document.getElementById('hudObjective')?.textContent || G.ui.objText || '', prompt: G.ui.promptText || '', surf: P.atSurface, yaw: P.aimYaw, locked: G.input.locked, paused: G.paused, mode: P.mode, cam: G.camera.position.distanceTo(P.pos), size: P.size, view: G.rig.view };
     if (o.ch === 1) o.go = { yaw: wrap(Math.PI - P.aimYaw), pitch: 0.08 - P.aimPitch };
     if (o.ch === 2) { o.go = { yaw: wrap(Math.PI - P.aimYaw), pitch: (P.breath < 0.3 ? 0.4 : P.pos.y > -1.2 ? -0.35 : 0) - P.aimPitch }; }
     if (o.ch === 3) {
@@ -55,6 +55,7 @@ while (T() < maxSec) {
     return o;
   });
   if (s.state !== 'play') { say('state: ' + s.state); break; }
+  if (s.caught) { say('   caught, and on as the next one'); await p.keyboard.up('Space'); await wait(1200); await p.keyboard.press("Enter"); await wait(2500); continue; }
   if (s.ch !== ch) { if (ch >= 0) spent[ch] = +(T() - chT).toFixed(0); say(`chapter ${s.ch + 1}`); ch = s.ch; chT = T(); prev = null; still = 0; }
   if (args.until && ch >= +args.until) break;
   if (T() - lastShot > every) { lastShot = T(); await p.screenshot({ path: `${out}/${String(++n).padStart(3, '0')}-c${ch + 1}-${Math.round(T())}s.jpg`, type: 'jpeg', quality: 72 }); }
