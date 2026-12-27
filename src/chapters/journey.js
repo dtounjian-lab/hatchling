@@ -106,7 +106,7 @@ export class Journey extends Chapter {
     if (B.hullHit) { P.vel.y -= 20 * dt; P.ext.y -= 10; }
     // nets
     const net = G.nets.update(dt, G.time, P);
-    if (net && !P.entangled && P.invuln <= 0) {
+    if (net && !P.entangled && P.alive && P.invuln <= 0) {
       P.entangled = net;
       this.netTaps = 0; G.parts.tangle.tear = 0;
       this.netSide = Math.sign(P.pos.z - net.z) || -1;
@@ -114,6 +114,7 @@ export class Journey extends Chapter {
       G.audio.hurt();
       G.stats.nets++;
     }
+    if (P.entangled && !P.alive) { P.entangled = null; G.ui.prompt(''); } // (she is lost: nobody is asked to tap any more)
     if (P.entangled) {
       G.ui.prompt('Tap Space to break free');
       P.health -= 5 * dt;

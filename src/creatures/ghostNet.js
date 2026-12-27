@@ -3,6 +3,7 @@
 // other, so what comes drifting is what closes round her; it jerks as she fights it, tears open along her back, and floats off with the hole.
 //   pose(dt, { pos, size, on, tear })   every frame: on is the group of whoever is in it (or null), tear 0 to 1
 //   tug()                               she pulls at it
+//   adrift(dt, game)                    every frame once it has let go (before pose): off to one side and down, out of the lens's way
 // The rest of the game knows mesh, and the uniforms uTime, uLit (light left down there) and uA.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, TAU } from '../core/util.js';
@@ -157,7 +158,7 @@ export class Tangle extends Part {
   tug() { if (this.nets) this.nets[0].tug(); }
   late(dt) {
     if (!this.nets) return; const G = this.game, P = G.player, o = G.coop && G.coop.on && G.coop.partner;
-    this.one(this.nets[0], P.entangled && !P.entangled.ghost && P.alive ? P : null, P, dt, P.entangled ? (this.tear || 0) : 1);
+    this.one(this.nets[0], P.entangled && !P.entangled.ghost && P.alive ? P : null, P, dt, P.entangled || !P.alive ? this.tear || 0 : 1);
     this.one(this.nets[1], o && o.entangled && o.alive && o.visible ? o : null, o, dt, o && o.entangled ? 0.12 : 1);
   }
   one(n, who, last, dt, tear) {
