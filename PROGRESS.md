@@ -5,7 +5,7 @@ Branch `next`. Deploy only with `npm run build && npx --yes wrangler@latest depl
 Reference shots live in `.ref/` (gitignored, never commit or ship).
 
 If context was reset: read this file top to bottom, then `git log --oneline | head -30`, then continue
-with the first unchecked item under "Next".
+with the newest round below (search for "Big overnight round") and its status line.
 
 ## Repair job (2026-12-24, after Devon played it: "a downgrade, very buggy, not smooth")
 
@@ -174,6 +174,26 @@ Numbers that decide how things feel are in `src/tuning.js` (beach) and `src/play
   finished build; `?check` turns it on, `tools/looks.mjs --extra "&check"` goes through every chapter with it. Cold, new against 47f0eda: title 13.2 s against 13.0, into the egg 15.3 against 15.2, dark 12.3 against 12.5.
 - *Still weak:* a breaking wave now and then ends in a hard edge; Low water is a deeper blue than High in the open Gulf, and its clouds are not the same clouds; dots where things touch the lens; the log on the straight way
   up the nesting beach; who reaches the reef first waits there for some seconds with nothing said.
+
+## Big overnight round of 2026-12-27 (Devon after playing 1cd7897: "looks great", then a list of 14 steps)
+
+**The good version is `1cd7897`.** If a step makes the game worse or slower and cannot be fixed, it comes out. Devon's order of importance: 1 shallow water, 2 no black screens and new chapter numbers, 3 one caught screen, 4 beach
+dangers, 5 solid coral, 6 one steady compass, 7 jellyfish speed, 8 the Gathering, 9 her mate, 10 nesting, 11 the outro, 12 beauty (glow, stars, net, fish), 13 the egg, 14 the stick on the title.
+
+*How the code is laid out since this round (groundwork, commit e36d111):*
+- One file for each part of a life: `src/chapters/{hatching,run,surf,growing,gathering,mate,journey,nesting}.js`. Being held by a gull or crab: `src/play/grab.js`. `extras.js` became `eggs.js`, `beachfinds.js`, `currents.js`.
+- `src/chapters/acts.js`: the ids 0 to 8 stay inside (saves, `?ch=`, the room, tests). Shown are four chapters: I Hatching (0, 1, 2), II Growing Up (3), III The Gathering (4, 5), IV The Journey Home (6, 7). III and IV are the builders' choice, one line to change.
+- `Game.change(i, { soft })` is the middle of `Game.goto`: a change of chapter in plain sight calls it alone.
+- `src/core/parts.js`: larger systems hang on the game from there (`game.parts.traffic`, `comb`, `jelly`, `glow`, `way`), with their own words between two windows (`say`, `hear`). `main.js` knows none of them by name.
+- Chapters may talk to the same chapter in the other window: `say`, `hear`, `packLife`, `applyLife` (`chapters/base.js`).
+- Numbers of this round: `src/tune/{shore,danger,flow,sea,life}.js`, part of `TUNE`.
+- `node tools/undef.mjs $(git ls-files src | grep '\.js$')`: names used but never declared. The bundler does not tell; run it after every merge.
+- `coop-test.mjs` is run one part at a time (`features`, `play`, `hunt`, `world`, `today`): without a part its second half cannot press a button.
+
+*How the work is done:* plans with causes and numbers lie in the notes folder of the session (`plan-a-beach`, `plan-b-flow`, `plan-c-sea`, `plan-d-life`, `builders`, `gemini-interface`). Four tracks in worktrees under
+`.claude/worktrees/` on branches `night/shore`, `night/flow`, `night/sea`, `night/danger`, each built, then attacked by a fresh reviewer, then repaired; merged into `next` one at a time by the lead. After them the track for steps 8 to 12.
+
+*Status:* 14 done (bc17989). Groundwork done. Tracks running.
 
 ## How to run and capture
 
