@@ -84,6 +84,7 @@ uniform vec4 uJL;     // pigment opacity, rim opacity, wall opacity, rainbow com
 uniform vec4 uJS;     // sun scatter, glow strength, warmth of glowing pigment, specular kept
 uniform vec3 uJTint;  // the color it glows
 uniform vec3 uJPaint; // the color its milk scatters (white, but for the ones she can eat)
+uniform vec4 uJThr;   // beads of light down what hangs from it, and how strong (the man o' war: seen from below its threads were nothing but a few hairs)
 uniform float uJGlow; // how dark the water around the camera is: 0 by day, 1 deep in the trench
 float jFres = 0.0;
 vec3 jHue(float h){ return clamp(abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
@@ -124,7 +125,13 @@ const FRAG_EMISSIVE = /* glsl */ `
     a += dot(g, vec3(0.3, 0.5, 0.2)) * 0.45;
   }
   // a touch lights her up for a moment, even by day
-  totalEmissiveRadiance += uJTint * vJFx.x * 0.12 * (0.3 + jFres);
+  totalEmissiveRadiance += uJTint * vJFx.x * 0.3 * (0.3 + jFres);
+  a += vJFx.x * 0.22 * (0.3 + jFres);
+  if (uJThr.w > 0.0) { // (brighter the nearer she is)
+    float hang = smoothstep(0.12, 0.4, vJW.r), bead = 0.4 + 0.6 * smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(vObj.y * 95.0 + vJs.x * 9.0)), th = uJThr.w * hang * bead * (0.75 + 1.25 * vJFx.x);
+    diffuseColor.rgb *= mix(vec3(1.0), uJThr.rgb * 0.7, hang);
+    totalEmissiveRadiance = totalEmissiveRadiance * mix(vec3(1.0), uJThr.rgb, hang) + uJThr.rgb * th * (0.2 + 0.8 * uDay); a = max(a, min(1.0, th * 1.4));
+  }
   diffuseColor.a = clamp(a, 0.0, 1.0) * vJFx.z;
 }
 `;
@@ -152,6 +159,7 @@ export function glassMaterial(src, o = {}) {
       uJS: { value: new THREE.Vector4(...light) },
       uJTint: { value: new THREE.Color().setRGB(...(o.tint || [0.55, 0.92, 1.0])) },
       uJPaint: { value: new THREE.Color().setRGB(...(o.paint || [1, 1, 1])) },
+      uJThr: { value: new THREE.Vector4(...(o.beads || [0, 0, 0, 0])) },
       uJGlow: GLOW,
     },
     vertexHead: VERT_HEAD, vertexNormal: VERT_NORMAL, vertexTransform: VERT_BODY,
@@ -207,22 +215,33 @@ export function glassGeometry(src, cap) {
   return g;
 }
 
+// The threads of the man o' war are strips three millimeters wide: a pixel at arm's length, and gone beyond. Here they are made broader:
+// whatever hangs down is pushed apart across its narrow side, k times as wide. Once, when the kit is loaded
+function broaden(src, k) {
+  const p = src.attributes.position, w = src.attributes.color, ix = src.index, n = p.count, P = new Float32Array(n * 3), to = new Int32Array(n).fill(-1), most = new Float32Array(n).fill(0.012);
+  for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i); P[i * 3 + 1] = p.getY(i); P[i * 3 + 2] = p.getZ(i); }
+  const gap = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]), tie = (a, b) => { const d = gap(a, b); if (d > 1e-5 && d < most[a]) { most[a] = d; to[a] = b; } };
+  for (let i = 0; i < ix.count; i += 3) for (let j = 0; j < 3; j++) { const a = ix.getX(i + j), b = ix.getX(i + ((j + 1) % 3)); tie(a, b); tie(b, a); }
+  const Q = P.slice(); for (let i = 0; i < n; i++) if (to[i] >= 0 && w.getX(i) > 0.2) for (let j = 0; j < 3; j++) Q[i * 3 + j] += (P[i * 3 + j] - P[to[i] * 3 + j]) * 0.5 * (k - 1);
+  const g = src.clone(); g.setAttribute('position', new THREE.BufferAttribute(Q, 3)); return g;
+}
+
 // ---------------------------------------------------------------- the kinds
 // size: bell width in kit meters. rate: beats per second, small animal to large. bob: lift per beat (kit meters).
-// far: how far it is drawn. near: within this the full mesh replaces the cheap one.
+// hang: how far below its middle its threads sting (kit meters: four fifths of what is drawn, the last wisp does nothing). far: how far it is drawn. near: within this the full mesh replaces the cheap one.
 const KINDS = {
   moon: { mesh: 'jelly_moon', lod: 'jelly_moon_small', mode: 0, pulse: 1, trail: 0.07, bell: 0.125, size: 0.25, rate: [0.95, 0.5], bob: 0.045, far: 150, near: 15, full: 32,
     tint: [0.5, 0.9, 1.0], look: [1.0, 1.3, 0.22, 0], light: [1.0, 0.75, 0.85, 0.12] },
   cannonball: { mesh: 'jelly_cannonball', mode: 0, pulse: 0.5, trail: 0.02, bell: 0.1, size: 0.2, rate: [1.5, 1.0], bob: 0.03, far: 110,
     tint: [0.85, 0.8, 0.62], look: [0.75, 0.8, 0.3, 0], light: [0.7, 0.7, 0.4, 0.2] },
   nettle: { mesh: 'jelly_sea_nettle', mode: 0, pulse: 0.9, trail: 0.3, bell: 0.085, size: 0.17, rate: [0.6, 0.36], bob: 0.05, far: 130,
-    sting: true, tint: [1.0, 0.5, 0.14], look: [1.5, 1.1, 0.24, 0], light: [0.8, 1.0, 0.25, 0.12], dye: [1.0, 0.36, 0.12], paint: [1.0, 0.26, 0.05] }, // (orange from far off: it is told by its color)
+    sting: true, hang: 0.85, tint: [1.0, 0.5, 0.14], look: [1.5, 1.1, 0.24, 0], light: [0.8, 1.0, 0.25, 0.12], dye: [1.0, 0.36, 0.12], paint: [1.0, 0.26, 0.05] }, // (orange from far off: it is told by its color)
   comb: { mesh: 'jelly_comb', mode: 1, pulse: 0, trail: 0, bell: 0.025, size: 0.06, rate: [0.4, 0.4], bob: 0, far: 46,
     tint: [0.45, 0.8, 1.0], look: [0.5, 1.1, 0.03, 1], light: [1.0, 0.8, 0.5, 0.2] },
   salp: { mesh: 'salp_chain', mode: 2, pulse: 0.5, trail: 0.02, bell: 0.02, size: 0.3, rate: [1.3, 1.0], bob: 0, far: 60,
     tint: [1.0, 0.62, 0.3], look: [0.8, 1.2, 0.05, 0], light: [1.0, 0.6, 0.6, 0.25] },
   manowar: { mesh: 'portuguese_man_o_war', mode: 3, pulse: 0, trail: 0.5, bell: 0.11, size: 0.22, rate: [0.3, 0.3], bob: 0, far: 140,
-    sting: true, tint: [1.0, 0.42, 0.72], look: [0.85, 0.9, 0.3, 0], light: [0.9, 0.5, 0.3, 0.3] },
+    sting: true, hang: 1.07, broad: 4, beads: [1.0, 0.13, 0.42, 1.1], tint: [1.0, 0.42, 0.72], look: [0.85, 0.9, 0.3, 0], light: [0.9, 0.5, 0.3, 0.3] },
 };
 
 export const JELLY_KINDS = KINDS; // (the food module draws its edible jellies with these)
@@ -349,7 +368,7 @@ class Swarm {
     }
     // meshes: the cheap one for every animal, and the full one for the few nearest
     const mk = (name, cap, order, depth) => {
-      const geo = glassGeometry(J.kit[name].geometry, cap);
+      const geo = glassGeometry(J.broad[name] || J.kit[name].geometry, cap);
       const mesh = new THREE.InstancedMesh(geo, depth ? J.depthMaterial(o.kind) : J.material(o.kind), cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
@@ -605,6 +624,7 @@ export class Jellies {
   // The default sea. tier: the quality tier (Medium draws about 60 percent, Low about 30). seed: the world seed.
   async load(tier, seed = 1) {
     this.kit = await Assets.meshes('reef_drifters');
+    this.broad = {}; for (const K of Object.values(KINDS)) if (K.broad) this.broad[K.mesh] = broaden(this.kit[K.mesh].geometry, K.broad);
     const id = tier && tier.id;
     this.low = id === 'low';
     this.tierK = id === 'low' ? 0.3 : id === 'medium' ? 0.6 : 1;

@@ -1,6 +1,6 @@
 // Solid coral (world/solids.js): she cannot get into what is drawn, she slides along it, she is never stuck, and the lens stays outside.
 // Whether a place is inside a thing is judged here by its own triangles, not by what the game believes.
-//   node tools/turn.mjs node tools/solid-test.mjs [base] [--q low|high] [--only shapes,into,past,wild,arch,reach,cost] [--long minutes] [--seed n] [--shots dir] [--rows]
+//   node tools/turn.mjs node tools/solid-test.mjs [base] [--q low|high] [--only shapes,into,past,wild,cove,ship,arch,reach,cost] [--long minutes] [--seed n] [--shots dir] [--rows]
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 const A = process.argv, base = A[2] && !A[2].startsWith('--') ? A[2] : 'http://localhost:4173', arg = (n, d) => { const i = A.indexOf('--' + n); return i > 0 ? A[i + 1] : d; };
@@ -17,7 +17,7 @@ await p.evaluate(() => {
   T.step = (dt = 1 / 60) => { P.breath = 1; P.health = P.maxHealth; P.invuln = 1; G.paused = false; G.update(dt); G.input.endFrame(); G.paused = true; };
   T.put = (x, y, z, g, yaw = Math.PI) => { P.growth = g; P.entangled = null; P.placeAt(new V(x, y, z), yaw, 'swim'); P.vel.set(0, 0, 0); P.ext.set(0, 0, 0); G.rig.snap(P); G.input.keys.clear(); };
   T.st = Object.fromEntries(G.reef.streams.map((s) => [s.name, s])); T.flat = {};
-  const flat = (name) => { if (T.flat[name]) return T.flat[name]; const g = T.st[name].src, a = g.attributes.position, ix = g.index, n = ix ? ix.count : a.count, F = new Float32Array(n * 3); for (let k = 0; k < n; k++) { const v = ix ? ix.getX(k) : k; F[k * 3] = a.getX(v); F[k * 3 + 1] = a.getY(v); F[k * 3 + 2] = a.getZ(v); } return (T.flat[name] = F); };
+  const flat = (name) => { if (T.flat[name]) return T.flat[name]; const g = (T.st[name] || S.shapes[name]).src, a = g.attributes.position, ix = g.index, n = ix ? ix.count : a.count, F = new Float32Array(n * 3); for (let k = 0; k < n; k++) { const v = ix ? ix.getX(k) : k; F[k * 3] = a.getX(v); F[k * 3 + 1] = a.getY(v); F[k * 3 + 2] = a.getZ(v); } return (T.flat[name] = F); };
   // by counting how often a line from there goes through its skin, along three lines (a skin with a hole in it fools one of them)
   const cross = (F, x, y, z, dx, dy, dz) => { let c = 0; for (let k = 0; k < F.length; k += 9) {
     const ax = F[k + 3] - F[k], ay = F[k + 4] - F[k + 1], az = F[k + 5] - F[k + 2], bx = F[k + 6] - F[k], by = F[k + 7] - F[k + 1], bz = F[k + 8] - F[k + 2], px = dy * bz - dz * by, py = dz * bx - dx * bz, pz = dx * by - dy * bx, det = ax * px + ay * py + az * pz; if (Math.abs(det) < 1e-12) continue;
@@ -89,27 +89,43 @@ if (on('wild')) {
   for (const [kind, g] of [['small', 0.03], ['half grown', 0.4], ['grown', 0.97]]) {
     const r = await p.evaluate(async (g, minutes, seed) => {
       const G = game, P = G.player, S = G.solids, R = T.rand(seed * 977 + Math.round(g * 100)), I = G.input, keys = ['KeyA', 'KeyD', 'Space', 'KeyC', 'KeyS']; let freed = 0; const f0 = G.onFreed; G.onFreed = () => { freed++; };
-      const N = Math.round(60 * 60 * minutes), res = { n: 0, held: 0, holds: [], mid: [], lens: [], jump: 0, freed: 0, touch: 0, runs: 0, look: 0 }; let from = P.pos.clone(), clock = 0, hold = {}, inMid = 0, inLens = 0;
+      const N = Math.round(60 * 60 * minutes), res = { n: 0, held: 0, holds: [], mid: [], lens: [], jump: 0, freed: 0, touch: 0, runs: 0, look: 0 }, jumps = []; let from = P.pos.clone(), clock = 0, hold = {}, inMid = 0, inLens = 0;
       const things = T.all.filter((o) => o.z > -420 && o.z < -60);
       for (let k = 0; k < N; k++) {
         if (k % (60 * 20) === 0) { const o = things[Math.floor(R() * things.length)], a = R() * 6.28, x = o.x + Math.sin(a) * (o.r + 1), z = o.z + Math.cos(a) * (o.r + 1); T.put(x, Math.min(-0.8, Math.max(T.top(x, z) + 0.5, o.y)), z, g, a + Math.PI); from.copy(P.pos); clock = 0; hold = {}; res.runs++; for (let i = 0; i < 20; i++) T.step(); from.copy(P.pos); }
         for (const c of keys) if (R() < 0.012) hold[c] = !hold[c] && R() < (c === 'KeyS' ? 0.15 : 0.5); I.keys.clear(); if (!hold.KeyS) I.keys.add('KeyW'); for (const c of keys) if (hold[c]) I.keys.add(c);
         if (R() < 0.004) I.pressed.add('ShiftLeft'); if (R() < 0.01) { P.aimYaw += (R() - 0.5) * 1.6; P.aimPitch = (R() - 0.5) * 1.8; }
         const at = P.pos.clone(), v = P.vel.length(), f1 = freed; T.step(); res.n++; if (S.touch > 0.6) res.touch++;
-        if (P.mode === 'swim' && f1 === freed && at.distanceTo(P.pos) > (Math.max(v, P.maxSpeed * 2.6) + 9) / 60) res.jump++;
+        if (P.mode === 'swim' && f1 === freed && at.distanceTo(P.pos) > (Math.max(v, P.maxSpeed * 2.6) + 9) / 60) { res.jump++; if (jumps.length < 4) jumps.push({ by: +at.distanceTo(P.pos).toFixed(2), v: +v.toFixed(1), now: +P.vel.length().toFixed(1), top: +P.maxSpeed.toFixed(1), at: at.toArray().map((x) => +x.toFixed(1)), to: P.pos.toArray().map((x) => +x.toFixed(1)), touch: +S.touch.toFixed(2), near: S.list.slice(0, 4).map((o) => o.s.name), rip: !!G.currents.rip, river: !!P.inCurrent, k }); }
         // (held: pushing, and in 2 s not half a length from where she was)
         clock += 1 / 60; if (hold.KeyS || P.mode !== 'swim' || from.distanceTo(P.pos) > P.size * 0.5) { if (clock > 2 && !hold.KeyS) { res.holds.push(+clock.toFixed(1)); } from.copy(P.pos); clock = 0; } res.held = Math.max(res.held, clock);
         if (k % 4 === 0) { const c = G.camera.position, m = T.inAny(P.pos), l = c.y < -0.3 ? T.inAny(c) : ''; if (m) { inMid++; if (res.mid.length < 4) res.mid.push([m, [P.pos.x, P.pos.y, P.pos.z].map((v) => +v.toFixed(1))]); } if (l) { inLens++; if (res.lens.length < 4) res.lens.push([l, [c.x, c.y, c.z].map((v) => +v.toFixed(1))]); } res.look++; }
         if (k % 600 === 0) await new Promise((r) => setTimeout(r, 0));
       }
-      G.onFreed = f0; I.keys.clear(); res.freed = freed; res.inMid = inMid; res.inLens = inLens; res.size = P.size; return res;
+      G.onFreed = f0; I.keys.clear(); res.freed = freed; res.inMid = inMid; res.inLens = inLens; res.size = P.size; res.jumps = jumps; return res;
     }, g, long, seed0);
     const t = `${kind}, ${r.size.toFixed(1)} long, ${long} min from ${r.runs} places`;
     check(`keys by chance (${t}): never held for 3 s`, r.held < 3 && !r.holds.some((x) => x > 3), `longest ${Math.max(r.held, ...r.holds, 0).toFixed(1)} s, ${r.holds.length} times over 2 s, let through ${r.freed} times, touching ${(100 * r.touch / r.n).toFixed(0)} % of the time`);
     check(`   nor inside anything`, r.inMid <= r.look * 0.0005, `${r.inMid} of ${r.look} looks ${JSON.stringify(r.mid)}`);
     check(`   nor the lens`, r.inLens <= r.look * 0.001, `${r.inLens} of ${r.look} looks ${JSON.stringify(r.lens)}`);
-    check(`   nor thrown about`, r.jump === 0, `${r.jump} jumps`);
+    check(`   nor thrown about`, r.jump === 0, `${r.jump} jumps ${JSON.stringify(r.jumps)}`);
   }
+}
+// where somebody swims on and is held (longer than 1.2 s within half a length), and how often she had to be put back
+await p.evaluate(() => {
+  const G = game, P = G.player; T.hold = async (secs, keys) => { const r = { holds: [], freed: 0, mid: 0, lens: 0 }, f0 = G.onFreed; G.onFreed = () => { r.freed++; }; let mark = P.pos.clone(), t = 0; const g = P.growth; // (she stays as large as she is: fully grown, the chapter would go on)
+    for (let k = 0; k < secs * 60; k++) { const K = keys(k); G.input.keys.clear(); for (const c of K) G.input.keys.add(c); P.growth = g; T.step(); t += 1 / 60; const w = K.includes('KeyW') && !K.includes('KeyS'); if (!w || mark.distanceTo(P.pos) > P.size * 0.5) { if (w && t > 1.2 && P.pos.z < P.bounds.maxZ - 3) r.holds.push([+t.toFixed(1), ...P.pos.toArray().map((v) => +v.toFixed(1))]); mark.copy(P.pos); t = 0; }
+      if (k % 6 === 0) { if (T.inAny(P.pos)) r.mid++; if (G.camera.position.y < -0.3 && T.inAny(G.camera.position)) r.lens++; } if (k % 600 === 0) await new Promise((q) => setTimeout(q, 0)); }
+    G.input.keys.clear(); G.onFreed = f0; return r; };
+});
+const held = (n, r, most) => { const H = r.flatMap((x) => x.holds).sort((a, b) => b[0] - a[0]), put = r.reduce((a, x) => a + x.freed, 0); check(`${n}: nothing holds her for ${most} s, and she is never put back`, !put && !(H[0] && H[0][0] > most), `${r.length} runs, held longer than 1.2 s ${H.length} times, the longest ${H[0] ? H[0][0] : 0} s, put back ${put} times ${JSON.stringify(H.slice(0, 2))}`); const m = r.reduce((a, x) => a + x.mid, 0), l = r.reduce((a, x) => a + x.lens, 0); check(`   and neither she nor the lens gets into anything`, !m && !l, `${m} and ${l} looks`); };
+if (on('cove')) for (const g of [0.05, 0.3, 0.95]) {
+  // the stones round the cove: across them from the shore side, and out of the ring to all sides
+  held(`the cove, size ${g}`, await p.evaluate(async (g) => { const o = [], P = game.player; for (let x = -96; x <= -28; x += 8.5) { T.put(x, 0, -110, g, Math.PI); P.pos.y = T.top(x, -110) + 0.6 + P.size * 0.5; o.push(await T.hold(14, () => ['KeyW'])); } for (let a = 0; a < 10; a++) { T.put(-62, 0, -104, g, a * 0.628); P.pos.y = T.top(-62, -104) + 1.2 + P.size * 0.5; o.push(await T.hold(14, (k) => (a % 2 && k % 90 < 30 ? ['KeyW', 'KeyC'] : ['KeyW']))); } return o; }, g), 2.5);
+}
+if (on('ship')) for (const g of [0.35, 0.9]) {
+  // in and round the freighter with keys by chance
+  held(`the ship, size ${g}`, await p.evaluate(async (g, seed) => { const o = [], P = game.player, c = { x: 64, z: -668 }; P.bounds.minZ = -1040; for (let j = 0; j < 8; j++) { const R = T.rand(j * 31 + seed * 7), on = {}, a = j * 1.05, x = c.x + Math.sin(a) * 14, z = c.z + Math.cos(a) * 14; T.put(x, T.top(x, z) + 3.5, z, g, a + Math.PI); o.push(await T.hold(30, () => { for (const k of ['KeyA', 'KeyD', 'KeyC', 'Space', 'KeyS']) if (R() < 0.015) on[k] = !on[k] && R() < (k === 'KeyS' ? 0.2 : 0.45); if (R() < 0.004) game.input.pressed.add('ShiftLeft'); return ['KeyW', ...Object.keys(on).filter((k) => on[k])]; })); } return o; }, g, seed0), 2.5);
 }
 if (on('arch')) {
   const r = await p.evaluate(async () => {

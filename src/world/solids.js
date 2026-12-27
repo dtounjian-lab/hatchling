@@ -10,9 +10,9 @@
 // the same on every tier and a coral may stand in one window only.
 import * as THREE from 'three';
 import { TUNE } from '../tuning.js';
-import { clamp, wrapAngle } from '../core/util.js';
+import { clamp, lerp, wrapAngle } from '../core/util.js';
 import { bedY } from './terrain.js';
-import { setField, balls, rocks } from './colliders.js';
+import { setField, balls, rocks, gap } from './colliders.js';
 
 const ROCK = ['slab0', 'slab1', 'slab2', 'arch', 'rock_a', 'rock_c', 'pinnacle'];
 const LUMPS = ['coral_brain', 'coral_brain_b', 'coral_maze', 'coral_star', 'sponge_barrel', 'sponge_tube_yellow', 'sponge_vase_azure'];
@@ -23,15 +23,18 @@ const _v = new THREE.Vector3(), _f = new THREE.Vector3();
 export class Solids {
   constructor(game) {
     this.game = game; this.ready = false; this.on = true;
-    this.shapes = {}; this.waiting = 0; this.grid = new Map(); this.count = 0;
+    this.shapes = {}; this.grid = new Map(); this.count = 0;
     this.n = { x: 0, y: 0, z: 0 }; // which way out, of the last thing asked
     this.m = { x: 0, y: 0, z: 0 }; this.wall = { x: 0, y: 1, z: 0 }; this.list = []; this.sight = []; this.stamp = 1;
-    this.at = new THREE.Vector3(1e9, 0, 0); this.lead = { x: 0, y: 0, z: 0, t: 0 }; this.slow = 0; this.mark = new THREE.Vector3(); this.markT = 0; this.brushT = 0; this.touch = 0;
+    this.at = new THREE.Vector3(1e9, 0, 0); this.lead = { x: 0, y: 0, z: 0, t: 0 }; this.slow = 0; this.mark = new THREE.Vector3(); this.markT = 0; this.brushT = 0; this.touch = 0; this.rubT = 0;
     this.lens = false; this.dt = 1 / 60;
     setField(this);
     game.reef.onBuilt = () => this.start(game.reef);
     // (while the lens looks for free water it is not her who asks)
     const rig = game.rig, look = rig.free.bind(rig); rig.free = (...a) => { this.lens = this.on; const r = look(...a); this.lens = false; return r; };
+    // (the plates of the ship stop her by themselves, wreck.js. Whatever she runs into there leads her on, as a coral does)
+    const W = game.wreck, hold = W && W.collide.bind(W), v0 = new THREE.Vector3(), n = { x: 0, y: 0, z: 0 };
+    if (W) W.collide = (pos, r, vel, prev) => { const P = game.player; if (!vel || !P || pos !== P.pos || !this.ready) return hold(pos, r, vel, prev); v0.copy(vel); const hit = hold(pos, r, vel, prev); if (hit) { const k = v0.distanceTo(vel); if (k > 1e-5) { n.x = (vel.x - v0.x) / k; n.y = (vel.y - v0.y) / k; n.z = (vel.z - v0.z) / k; this.rub(P, n, k); } } return hit; };
   }
 
   // ------------------------------------------------------------ what there is
@@ -42,20 +45,33 @@ export class Solids {
     for (const st of reef.streams) {
       const rock = ROCK.includes(st.name), open = BRANCHED.includes(st.name);
       if (!st.count || !(rock || open || LUMPS.includes(st.name))) continue;
-      const p = st.src.attributes.position, ix = st.src.index, pos = new Float32Array(p.count * 3);
-      if (p.isInterleavedBufferAttribute || p.normalized || !(p.array instanceof Float32Array)) for (let k = 0; k < p.count; k++) { pos[k * 3] = p.getX(k); pos[k * 3 + 1] = p.getY(k); pos[k * 3 + 2] = p.getZ(k); } else pos.set(p.array.subarray(0, p.count * 3));
-      const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < pos.length; k++) { const j = k % 3; if (pos[k] < b[j]) b[j] = pos[k]; if (pos[k] > b[j + 3]) b[j + 3] = pos[k]; }
-      const shape = (this.shapes[st.name] = { name: st.name, rock, g: null, cx: (b[0] + b[3]) / 2, cy: (b[1] + b[4]) / 2, cz: (b[2] + b[5]) / 2, w: [b[3] - b[0], b[4] - b[1], b[5] - b[2]] });
-      this.place(shape, st);
-      jobs.push({ name: st.name, pos, index: ix ? Uint32Array.from(ix.array) : null, cells: T.fine[st.name] || T.cells[rock ? 0 : 1], close: open ? T.close : 0 });
+      jobs.push(this.shape(st.name, st.src, rock, T.fine[st.name] || T.cells[rock ? 0 : 1], open ? T.close : 0));
+      this.place(this.shapes[st.name], st);
     }
     // (the balls of this rock are for everybody else from now on)
-    const mine = new Set((reef.solids || []).map((c) => `${c.x} ${c.y} ${c.z} ${c.r}`)); this.mine = mine; this.jobs = jobs; this.waiting = jobs.length;
-    const done = (name, g) => { this.shapes[name].g = g; if (--this.waiting === 0) this.finish(); };
+    const mine = new Set((reef.solids || []).map((c) => `${c.x} ${c.y} ${c.z} ${c.r}`)); this.mine = mine;
+    this.bake(jobs, () => this.finish());
+  }
+  // one drawn shape: noted down here, and what the baker needs to know of it
+  shape(name, src, rock, cells, close) {
+    const p = src.attributes.position, ix = src.index, pos = new Float32Array(p.count * 3);
+    if (p.isInterleavedBufferAttribute || p.normalized || !(p.array instanceof Float32Array)) for (let k = 0; k < p.count; k++) { pos[k * 3] = p.getX(k); pos[k * 3 + 1] = p.getY(k); pos[k * 3 + 2] = p.getZ(k); } else pos.set(p.array.subarray(0, p.count * 3));
+    const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < pos.length; k++) { const j = k % 3; if (pos[k] < b[j]) b[j] = pos[k]; if (pos[k] > b[j + 3]) b[j + 3] = pos[k]; }
+    this.shapes[name] = { name, rock, src, g: null, cx: (b[0] + b[3]) / 2, cy: (b[1] + b[4]) / 2, cz: (b[2] + b[5]) / 2, w: [b[3] - b[0], b[4] - b[1], b[5] - b[2]] };
+    return { name, pos, index: ix ? Uint32Array.from(ix.array) : null, cells, close };
+  }
+  // Rock that is not the reef's and is built later (the stones of the cove). list: [{ name, src, mats: [Matrix4] }]. balls: what stood for it
+  // until now. From the moment its shapes are back those are for everybody else (drawn: 1, or 2 where they go on holding the lens)
+  more(list, stood, drawn = () => 1) {
+    const jobs = list.map((q) => this.shape(q.name, q.src, true, TUNE.solid.cells[0], 0));
+    this.bake(jobs, () => { for (const q of list) this.place(this.shapes[q.name], { count: q.mats.length, mats: Float32Array.from(q.mats.flatMap((m) => m.elements)) }); for (const c of stood) c.drawn = drawn(c); this.tidy(); });
+  }
+  bake(jobs, then) {
+    let left = jobs.length; const done = (name, g) => { this.shapes[name].g = g; if (--left === 0) then(); };
     const here = async () => { const { bake } = await import('./solid-bake.js'); for (const j of jobs) if (!this.shapes[j.name].g) { done(j.name, bake(j)); await new Promise((r) => setTimeout(r, 0)); } };
     try {
       const w = new Worker(new URL('./solid-bake.js', import.meta.url), { type: 'module' });
-      w.onmessage = (e) => { done(e.data.name, e.data.g); if (!this.waiting) w.terminate(); };
+      w.onmessage = (e) => { done(e.data.name, e.data.g); if (!left) w.terminate(); };
       w.onerror = (e) => { e.preventDefault && e.preventDefault(); w.terminate(); here(); };
       for (const j of jobs) w.postMessage(j);
     } catch (e) { here(); }
@@ -74,7 +90,9 @@ export class Solids {
   }
   finish() {
     if (this.mine) for (const c of rocks()) if (this.mine.has(`${c.x} ${c.y} ${c.z} ${c.r}`)) c.drawn = true;
-    this.mine = this.jobs = null; this.ready = true;
+    this.mine = null; this.ready = true; this.tidy();
+  }
+  tidy() {
     // (a meal or a tooth inside a coral could not be reached. The plastic lies in the same places in both windows, so for it only rock counts)
     const F = this.game.food, S = this.game.shells; if (F && F.items) for (const it of F.items) if (it.home && this.free(it.home, 0.3, 8, it.type === 'plastic')) it.pos.copy(it.home);
     if (S && S.items) { const a = S.spark.geometry.attributes.position; S.items.forEach((t, i) => { if (!t.land && this.free(t.pos, 0.35)) { a.setXYZ(i, t.pos.x, a.getY(i) < -9999 ? a.getY(i) : t.pos.y + 0.25, t.pos.z); a.needsUpdate = true; } }); }
@@ -132,6 +150,8 @@ export class Solids {
     const L = this.gather(this.sight, p.x, p.y, p.z, r + 0.5, null, rock); if (!L.length) return false;
     let moved = false;
     for (let k = 0; k < rounds; k++) { const d = this.dist(L, p.x, p.y, p.z); if (d >= r - 1e-3) break; const g = (r - d) * 1.02 + 1e-3; p.x += this.n.x * g; p.y += this.n.y * g; p.z += this.n.z * g; moved = true; }
+    // (wedged between two of them, each of which only hands it to the other: straight up until there is room)
+    if (moved && rounds >= 8) for (let k = 0; k < 24 && p.y < -0.9 && this.dist(this.gather(L, p.x, p.y, p.z, r + 0.5, null, rock), p.x, p.y, p.z) < 0; k++) p.y += 0.4;
     return moved;
   }
   // what the race asks: is she touching rock? Which way is out, or null. (p, r: a ball of hers, for what is still a ball)
@@ -163,10 +183,10 @@ export class Solids {
     const T = TUNE.solid, S = P.size, p = P.pos, v = P.vel, f = P.forward(_f), V = P.maxSpeed, skin = T.skin * S, last = this.at;
     const went = Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z), far = went > 3 + V * 4 * dt; // (she has been put somewhere: there and then out of it)
     const l = this.gather(this.list, p.x, p.y, p.z, S * 0.62 + skin + 0.2);
-    this.brushT -= dt; this.touch = 0;
-    if (!l.length) { last.copy(p); this.lead.t = 0; this.calm(P, dt); return; }
+    this.brushT -= dt; this.rubT -= dt; this.touch = 0;
+    if (!l.length) { last.copy(p); if (this.rubT <= 0) this.lead.t = 0; this.calm(P, dt); return; }
     if (far) this.free(p, S * 0.3 + 0.02, 24);
-    const sin = Math.sqrt(1 - f.y * f.y), rest = far ? 1e9 : went + T.out * dt; let moved = 0, hx = 0, hy = 0, hz = 0, hard = 0, turn = 0;
+    const rest = far ? 1e9 : went + T.out * dt; let moved = 0, hx = 0, hy = 0, hz = 0, hard = 0, turn = 0;
     const body = this.body || (this.body = [[0, 0], [0, 0], [0, 0]]); body[0][0] = T.nose[0] * S; body[0][1] = T.nose[1] * S; body[1][0] = 0; body[1][1] = T.middle * S; body[2][0] = T.tail[0] * S; body[2][1] = T.tail[1] * S;
     for (let round = 0; round < 6; round++) {
       let any = false;
@@ -184,17 +204,36 @@ export class Solids {
       }
       if (!any) break;
     }
+    // (a dash up out of a notch: what eases her out came on top of it, and she shot out. The rest of it can wait a frame)
+    if (!far) { const dx = p.x - last.x, dy = p.y - last.y, dz = p.z - last.z, net = Math.sqrt(dx * dx + dy * dy + dz * dz), most = Math.max(went, V * 2 * dt) + T.out * dt; if (net > most) { const k = most / net; p.set(last.x + dx * k, last.y + dy * k, last.z + dz * k); } }
     last.copy(p);
     if (hard > 0) {
       P.bump(hard, hx, hy, hz, V);
       if (P.pushing && P.control) this.along(P, dt, hx, hy, hz, hard, V, S, l);
       // her nose follows the wall, unless she is steering herself
-      const side = f.x * hz - f.z * hx, on = clamp(-(f.x * hx + f.z * hz) * 1.6, 0, 1) * (this.lead.t > 0 ? 1 - Math.abs(this.lead.y) : 1), mine = P.keyTurn || Math.abs(P.aimYaw - P.yaw) > 0.5;
-      if (turn > 0 && P.pushing && !mine && !P.fair && sin > 0.3 && Math.abs(side) > 0.12 && Math.abs(hy) < 0.75) { const by = -Math.sign(side) * T.steer * turn * on * Math.min(1, Math.abs(side) * 1.6) * dt; P.yaw += by; P.aimYaw += by; }
-      this.brush(P, hx, hy, hz);
-    } else this.lead.t = Math.max(0, this.lead.t - dt * 2);
+      if (turn > 0 && P.pushing) this.veer(P, dt, f, hx, hy, hz, turn);
+      if (this.touch >= 0.5) this.brush(P);
+    } else if (this.rubT <= 0) this.lead.t = Math.max(0, this.lead.t - dt * 2);
     this.calm(P, dt);
   }
+  veer(P, dt, f, nx, ny, nz, turn) {
+    const side = f.x * nz - f.z * nx, on = clamp(-(f.x * nx + f.z * nz) * 1.6, 0, 1) * (this.lead.t > 0 ? 1 - Math.abs(this.lead.y) : 1);
+    if (P.keyTurn || Math.abs(P.aimYaw - P.yaw) > 0.5 || P.fair || Math.abs(f.y) > 0.95 || Math.abs(side) <= 0.12 || Math.abs(ny) >= 0.75) return;
+    const by = -Math.sign(side) * TUNE.solid.steer * turn * on * Math.min(1, Math.abs(side) * 1.6) * dt; P.yaw += by; P.aimYaw += by;
+  }
+  // The same for what stopped her elsewhere: a plate of the ship, a stone that is still a ball. n: which way it pushes her, hard: how much of her
+  // speed it took. (These used to hold whoever swam on at them, until after five seconds she was put back where she had come from)
+  rub(P, n, hard) {
+    if (P.mode !== 'swim' || P.entangled) return;
+    this.rubT = 0.25; if (!P.pushing || !P.control) return;
+    // (in the rooms of the ship more gently: there the lens has no way back, and led on fast she turned into it)
+    const W = this.game.wreck, k = W && W.ready && W.roomAt(P.pos) ? TUNE.solid.ship : 1;
+    this.along(P, this.dt, n.x, n.y, n.z, hard * k, P.maxSpeed * k, P.size, this.list);
+    this.veer(P, this.dt, P.forward(_f), n.x, n.y, n.z, 1); this.brush(P);
+  }
+  stopped(P, n) { const v = P.vel, vn = v.x * n.x + v.y * n.y + v.z * n.z; if (vn >= 0) return; P.bump(-vn, n.x, n.y, n.z, P.maxSpeed); v.x -= n.x * vn; v.y -= n.y * vn; v.z -= n.z * vn; this.rub(P, n, -vn); }
+  // how much room there is round a place: rock and coral, what is still a ball, and the plates of the ship
+  room(l, x, y, z) { const W = this.game.wreck; let d = Math.min(this.dist(l, x, y, z), gap(x, y, z)); if (W && W.ready && W.gap) d = Math.min(d, W.gap(x, y, z)); return d; }
   // some of the speed that went into it comes back along it. With nothing to go along (nose on), toward the side with the most room
   along(P, dt, nx, ny, nz, hard, V, S, l) {
     const T = TUNE.solid, v = P.vel, L = this.lead, p = P.pos, sp = Math.hypot(v.x, v.y, v.z);
@@ -205,7 +244,7 @@ export class Solids {
       for (let k = 0; k < 8; k++) {
         const c = Math.cos(k * 0.7854), s = Math.sin(k * 0.7854); let x = sx * c + (ux / ul) * s, y = (uy / ul) * s, z = sz * c + (uz / ul) * s; const e = Math.hypot(x, y, z) || 1; x /= e; y /= e; z /= e;
         const R = S * 1.1 + 0.5, qx = p.x + x * R, qy = p.y + y * R, qz = p.z + z * R, fw = this.fw || (this.fw = new THREE.Vector3()); P.forward(fw);
-        let room = Math.min(this.dist(l, qx, qy, qz), S) + 0.7 * Math.min(S, this.dist(l, qx + fw.x * R, qy + fw.y * R, qz + fw.z * R));
+        let room = Math.min(this.room(l, qx, qy, qz), S) + 0.7 * Math.min(S, this.room(l, qx + fw.x * R, qy + fw.y * R, qz + fw.z * R));
         room += S * (0.35 * y + (sp > 0.1 ? (0.5 * (x * v.x + y * v.y + z * v.z)) / Math.max(sp, V * 0.3) : 0)); if (qy < bedY(qx, qz) + S * 0.4 || qy > -S * 0.2) room -= S * 2;
         if (room > best) { best = room; L.x = x; L.y = y; L.z = z; }
       }
@@ -213,20 +252,20 @@ export class Solids {
     } else L.t -= dt;
     // (along the wall as it is here)
     const d = L.x * nx + L.y * ny + L.z * nz; let x = L.x - nx * d, y = L.y - ny * d, z = L.z - nz * d; const e = Math.hypot(x, y, z); if (e < 0.05) { L.t = 0; return; } x /= e; y /= e; z /= e;
-    const has = v.x * x + v.y * y + v.z * z, want = V * T.along * (1 + this.slow); if (has < want) { const g = Math.min(want - has, hard + V * 1.6 * dt); v.x += x * g; v.y += y * g; v.z += z * g; }
+    const has = v.x * x + v.y * y + v.z * z, want = V * Math.min(1, lerp(T.along[0], T.along[1], clamp((S - 0.4) / 1.6, 0, 1)) * (1 + this.slow)); if (has < want) { const g = Math.min(want - has, hard + V * T.quick * dt); v.x += x * g; v.y += y * g; v.z += z * g; }
   }
   // Swimming and not getting on (a notch between two of them): another way is taken, back out if there is no better one, long before anybody would call it stuck
   calm(P, dt) {
     if (!P.pushing || !P.control || P.grabbed) { this.markT = 0; this.slow = 0; this.mark.copy(P.pos); return; }
     if ((this.markT += dt) < 0.6) return;
     const far = this.mark.distanceTo(P.pos); this.markT = 0; this.mark.copy(P.pos);
-    if (far > P.size * 0.35 || this.touch <= 0) { this.slow = 0; return; }
-    this.slow++; this.lead.t = 0;
+    if (far > P.size * 0.35 || (this.touch <= 0 && this.rubT <= 0)) { this.slow = 0; return; }
+    this.slow += far < P.size * 0.1 ? 2 : 1; this.lead.t = 0; // (not getting on at all: at once)
     if (this.slow < 2) return;
     let best = -1e9; const p = P.pos, S = P.size, R = S * 1.3 + 0.4, L = this.gather(this.sight, p.x, p.y, p.z, R * 2);
     for (let k = 0; k < 14; k++) {
       const up = k < 8 ? 0 : k < 12 ? 0.8 : k === 12 ? 1 : -1, a = k * 0.7854 + this.slow, h = Math.sqrt(1 - up * up), x = Math.sin(a) * h, y = up, z = Math.cos(a) * h; let room = 1e9;
-      for (let q = 1; q <= 3; q++) { const t = (R * q) / 2; room = Math.min(room, this.dist(L, p.x + x * t, p.y + y * t, p.z + z * t) + (q - 1) * S * 0.15); if (p.y + y * t < bedY(p.x + x * t, p.z + z * t) + S * 0.4 || p.y + y * t > -S * 0.15) room -= S; }
+      for (let q = 1; q <= 3; q++) { const t = (R * q) / 2; room = Math.min(room, this.room(L, p.x + x * t, p.y + y * t, p.z + z * t) + (q - 1) * S * 0.15); if (p.y + y * t < bedY(p.x + x * t, p.z + z * t) + S * 0.4 || p.y + y * t > -S * 0.15) room -= S; }
       room += S * 0.2 * up; if (room > best) { best = room; _v.set(x, y, z); }
     }
     P.vel.addScaledVector(_v, P.maxSpeed * 0.8); this.lead.x = _v.x; this.lead.y = _v.y; this.lead.z = _v.z; this.lead.t = 0.9;
@@ -234,8 +273,8 @@ export class Solids {
     if (!P.fair) { const by = wrapAngle(Math.atan2(_v.x, _v.z) - P.yaw); if (Math.abs(_v.y) < 0.95) P.aimYaw = P.yaw + clamp(by, -0.6, 0.6); P.aimPitch += (Math.asin(clamp(_v.y, -1, 1)) * 0.7 - P.aimPitch) * 0.6; }
   }
   // a soft brush as she slides along
-  brush(P, nx, ny, nz) {
-    const v = P.vel.length(); if (this.brushT > 0 || v < 1 || this.touch < 0.5) return;
+  brush(P) {
+    const v = P.vel.length(); if (this.brushT > 0 || v < 1) return;
     this.brushT = 0.38; const A = this.game.audio, k = clamp(v / P.maxSpeed, 0, 1);
     if (A && A.ready && A.noiseHit) A.noiseHit(A.now, 0.22, 'bandpass', 620, 380, 0.045 * k, 0.7);
   }

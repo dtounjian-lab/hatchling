@@ -22,7 +22,7 @@ const FOOT = [[-6, 6, -33.6, -2.5], [-8, 4, 3, 33.9]];
 const KIND_I = { hatch: 1.0, side: 0.55, lattice: 0.26, pinhole: 0.4 };
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
-const _l = new THREE.Vector3(), _l0 = new THREE.Vector3(), _dl = new THREE.Vector3();
+const _l = new THREE.Vector3(), _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3(), _dl = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -587,6 +587,17 @@ export class Wreck {
       if (dx * dx + dy * dy + dz * dz < r * r) return false;
     }
     return true;
+  }
+
+  // how far a place in the sea is from the nearest of her plates (minus: inside one), or from the sand banked against her. As far as r
+  gap(x, y, z, r = 3) {
+    const p = _l1.set(x, y, z).applyMatrix4(this.matLocal); if (!this._near(p, r)) return 1e9;
+    const B = this.boxes, cnt = this._gather(p, r); let best = p.y < 6 ? y - this.bankAt(p.x, p.z) : 1e9;
+    for (let k = 0; k < cnt; k++) {
+      const o = this._cand[k] * 6, ax = Math.max(B[o] - p.x, p.x - B[o + 3]), ay = Math.max(B[o + 1] - p.y, p.y - B[o + 4]), az = Math.max(B[o + 2] - p.z, p.z - B[o + 5]), m = Math.max(ax, ay, az);
+      best = Math.min(best, m < 0 ? m : Math.hypot(Math.max(ax, 0), Math.max(ay, 0), Math.max(az, 0)));
+    }
+    return best;
   }
 
   _near(p, pad) {

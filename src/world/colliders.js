@@ -17,6 +17,7 @@ export function addCollider(x, y, z, r, squash = 1) {
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push(c);
   }
+  return c;
 }
 
 // Push point p (Vector3) out of any collider, with an extra margin. Returns the
@@ -24,20 +25,22 @@ export function addCollider(x, y, z, r, squash = 1) {
 const _n = { x: 0, y: 0, z: 0 };
 export function resolve(p, margin) {
   if (field) {
-    if (field.isHer(p)) { field.slide(field.game.player, field.dt); return balls(p, margin, true); }
-    if (field.isLens(p)) { if (field.game.rig.view !== 'first') field.free(p, margin, 5); return balls(p, margin, true); }
+    if (field.isHer(p)) { field.slide(field.game.player, field.dt); const hit = balls(p, margin, true); if (hit) field.stopped(field.game.player, hit); return hit; }
+    if (field.isLens(p)) { if (field.game.rig.view !== 'first') field.free(p, margin, 5); return balls(p, margin, LENS); }
   }
   return balls(p, margin, false);
 }
 // where something may lie: out of the balls, and out of what is drawn there too (rock: of rock only, for what lies in the same place in both windows)
 export function clearOf(p, margin, rock = false) { const hit = balls(p, margin, false); return (field && field.free(p, margin, 8, rock)) || !!hit; }
-// (rest: without those that stand for rock that is solid by itself)
+// (rest: without those that stand for rock that is solid by itself. Some of them still hold the lens: drawn = HERS)
+const LENS = 2;
+export const HERS = 2;
 export function balls(p, margin, rest = false) {
   const list = grid.get(key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
   if (!list) return null;
   let hit = null;
   for (const c of list) {
-    if (rest && c.drawn) continue;
+    if (rest && c.drawn && !(rest === LENS && c.drawn === HERS)) continue;
     const dx = p.x - c.x, dy = (p.y - c.y) / c.sq, dz = p.z - c.z;
     const R = c.r + margin;
     const d2 = dx * dx + dy * dy + dz * dz;
@@ -61,7 +64,7 @@ export function clearLine(a, b, margin) {
     if (!list || list === last) continue;
     last = list;
     for (const c of list) {
-      if (rest && c.drawn) continue;
+      if (rest && c.drawn && c.drawn !== HERS) continue;
       const R = c.r + margin, ex = a.x - c.x, ey = (a.y - c.y) / c.sq, ez = a.z - c.z, uy = dy / c.sq;
       const C = ex * ex + ey * ey + ez * ez - R * R;
       if (C < 0) continue; // (she is touching it herself)
@@ -71,6 +74,13 @@ export function clearLine(a, b, margin) {
       if (t > 0 && t < best) best = t;
     }
   }
+  return best;
+}
+
+// how far a place is from the nearest of those that are not solid by themselves (minus: inside)
+export function gap(x, y, z) {
+  const list = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); let best = 1e9; if (!list) return best;
+  for (const c of list) if (!c.drawn) best = Math.min(best, (Math.hypot(x - c.x, (y - c.y) / c.sq, z - c.z) - c.r) * Math.min(1, c.sq));
   return best;
 }
 

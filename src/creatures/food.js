@@ -522,7 +522,9 @@ export class Food {
     const Z = ZONE_TABLE[zoneId];
     if (!Z || !types.length) return;
     const pp = player.pos;
-    const R2 = 42 * 42;
+    // (in the open Gulf they lie as far apart as they do there by chance, so that growing up in it is a swim through it. On the journey home as everywhere)
+    const wide = zoneId === 'open' && want > 4; if (wide) want = 5;
+    const R2 = wide ? 75 * 75 : 42 * 42;
     let near = 0;
     for (const it of this.items) {
       if (!it.alive) continue;
@@ -532,7 +534,7 @@ export class Food {
     const fwd = player.forward(_p).setY(0).normalize();
     const place = (it) => {
       const a = Math.atan2(fwd.x, fwd.z) + rand(-1.9, 1.9);
-      const d = rand(16, 38) * Math.max(1, Z.sizeK * 0.8);
+      const d = wide ? rand(42, 70) : rand(16, 38) * Math.max(1, Z.sizeK * 0.8);
       const x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d));
       const z = Math.min(Z.z[0], Math.max(Z.z[1], player.bounds ? player.bounds.minZ + 7 : -1e9, pp.z + Math.cos(a) * d));
       const g = bedY(x, z);
@@ -586,12 +588,14 @@ export class Food {
 
   // The meal that costs her least: how far, how much of a turn, how much deeper or higher (TUNE.way). She is led on, not to and fro.
   // Only between shoreward and seaward. not: one she did not get to just now
-  bestMeal(player, types, maxD, shoreward, seaward, not = null) {
-    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9;
+  // (blue: in the open Gulf. There she is led on and out, and not down to the sand far below: that is where the warning of the deep comes)
+  bestMeal(player, types, maxD, shoreward, seaward, not = null, blue = false) {
+    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9; const out = blue && pp.z > T.blue ? T.out : 0;
     for (const it of this.items) {
+      if (blue && it.pos.y < T.low) continue;
       if (!it.alive || it.pos.z < seaward || it.pos.z > shoreward || !types.includes(it.type) || !this.feeds(it)) continue;
       const dx = it.pos.x - pp.x, dy = it.pos.y - pp.y, dz = it.pos.z - pp.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, dy); if (d > maxD) continue;
-      const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0);
+      const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz;
       if (c < bc) { bc = c; best = it; }
     }
     return best;

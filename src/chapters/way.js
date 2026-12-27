@@ -16,7 +16,7 @@
 //
 // More of what an offer may have: key (another key under the same id is another target: a hand over) · there (units, or a function (distance)
 // that says whether she has arrived; without it the owner drops it) · onLead, onThere, onLeft · path [[x, z], ...] with the way counted along it ·
-// y (how high it lies, if pos has none) · by {x, z} (the way there leads past this) · meal (above and below are said in words, near by) ·
+// y (how high it lies, if pos has none. For a path also a function (x, z): how high it runs there) · by {x, z} (the way there leads past this) · meal (above and below are said in words, near by) ·
 // after (the id it follows on from without a pause) · pair (for two: whoever comes to it first names it, and the other one hears it) · own (she
 // has picked it herself: no pause, and no net takes it away) · yields (the id of a better way to the same place, which may take its place) ·
 // words (the whole line, ready made)
@@ -102,12 +102,14 @@ export class Way extends Part {
         if (d < bd) { bd = d; bi = i; bu = u; }
       }
       let left = Math.sqrt(bd), go = TUNE.way.ahead, seen = false; const len = (i) => Math.hypot(L[i + 1][0] - L[i][0], L[i + 1][1] - L[i][1]);
-      A.x = L[L.length - 1][0]; A.z = L[L.length - 1][1]; A.y = q.y ?? null;
+      A.x = L[L.length - 1][0]; A.z = L[L.length - 1][1];
       for (let i = bi; i < L.length - 1; i++) {
         const l = len(i), from = i === bi ? bu * l : 0, rest = l - from; left += rest;
         if (!seen && go <= rest) { const u = (from + go) / l; A.x = L[i][0] + (L[i + 1][0] - L[i][0]) * u; A.z = L[i][1] + (L[i + 1][1] - L[i][1]) * u; seen = true; } else go -= rest;
       }
-      q.d = left; q.flat = Math.hypot(L[L.length - 1][0] - P.x, L[L.length - 1][1] - P.z); q.dy = q.y === undefined ? 0 : q.y - P.y;
+      q.d = left; q.flat = Math.hypot(L[L.length - 1][0] - P.x, L[L.length - 1][1] - P.z); 
+      // (a way that runs far below her is one she cannot see: then an arrow, and the word)
+      A.y = typeof q.y === 'function' ? q.y(A.x, A.z) : q.y ?? null; q.dy = A.y === null ? 0 : A.y - P.y; q.under = q.dy < -TUNE.way.under * (q.under ? 0.6 : q.wasIn ? 1.5 : 1); if (A.y !== null && !q.under) q.wasIn = true;
       this.want = Math.atan2(A.x - P.x, A.z - P.z); return;
     }
     A.x = q.pos.x; A.z = q.pos.z; A.y = q.y ?? q.pos.y ?? null;
@@ -176,9 +178,10 @@ export class Way extends Part {
       if (q.d < P.size * 0.75) return `${q.label}${DOT}here`;
       if (q.d < TUNE.way.near) return `${q.label}${DOT}${Math.max(1, meters(q.d))} m${this.lift ? DOT + (this.lift > 0 ? 'above' : 'below') : ''}`;
     }
+    if (q.path) return `${q.label}${DOT}${meters(q.d)} m${q.under ? DOT + 'below' : ''}`;
     // (a compass knows no depth: right over a thing it read nought, and there was nothing to see)
     if (Math.abs(q.dy) > 3 + P.size && Math.abs(q.dy) > q.flat * 1.3) return `${q.label}${DOT}${meters(Math.abs(q.dy))} m ${q.dy < 0 ? 'below' : 'above'} her`;
-    return `${q.label}${DOT}${meters(q.path ? q.d : q.flat)} m`;
+    return `${q.label}${DOT}${meters(q.flat)} m`;
   }
 
   draw(dt, q, P, T) {
@@ -196,7 +199,7 @@ export class Way extends Part {
     const pale = !q ? 0 : Math.abs(off) > 0.5 ? PALE : 1; E.pale += (pale - E.pale) * Math.min(1, dt * 9);
     if (q && id === E.id) {
       // above or below: at once a word and an arrow, and let go of a little later
-      const reach = P.size * 0.6 + 0.4, d = q.up ? 9 : q.dy, near = (q.meal && q.d < T.near) || (Math.abs(d) > 3 + P.size && Math.abs(d) > q.flat * 1.3);
+      const reach = P.size * 0.6 + 0.4, d = q.up ? 9 : q.dy, near = (q.meal && q.d < T.near) || q.under || (!q.path && Math.abs(d) > 3 + P.size && Math.abs(d) > q.flat * 1.3);
       this.lift = q.up || (near && Math.abs(d) > reach * (this.lift && Math.sign(d) === this.lift ? 0.7 : 1)) ? Math.sign(d) : 0;
       const w = this.words(q, P); if (w !== E.w) { E.w = w; this.label.textContent = w; }
       this.setLift(q.state === 'here' ? 0 : this.lift, Math.abs(d) > T.big && !q.up);
