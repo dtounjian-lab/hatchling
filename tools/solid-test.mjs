@@ -31,11 +31,16 @@ await p.evaluate(() => {
   T.pick = (name, want) => { const L = T.all.filter((o) => o.s.name === name && o.z > -400 && o.z < -45).sort((a, b) => b.r - a.r), o = []; for (let k = 0; k < want && L.length; k++) o.push(L[Math.floor((k / want) * L.length * 0.6)]); return [...new Set(o)]; };
 });
 
+// pictures first: later on she is grown up, and the chapter would go on
+if (arg('shots', '')) for (const [n, g] of [['coral_brain', 0.2], ['coral_elkhorn', 0.3], ['sponge_barrel', 0.2], ['slab0', 0.5], ['coral_maze', 0.6]]) {
+  await p.evaluate((n, g) => { const G = game, P = G.player, o = T.pick(n, 1)[0]; if (!o) return; let a = 0, top = -1e9; for (let k = 0; k < 8; k++) { const x = o.x - Math.sin(k * 0.785) * (o.r + 3), z = o.z - Math.cos(k * 0.785) * (o.r + 3), f = -T.top(x, z); if (f > top) { top = f; a = k * 0.785; } } T.put(o.x - Math.sin(a) * (o.r + 1.5), Math.max(o.y, T.top(o.x - Math.sin(a) * (o.r + 1.5), o.z - Math.cos(a) * (o.r + 1.5)) + 0.6), o.z - Math.cos(a) * (o.r + 1.5), g, a); for (let i = 0; i < 70; i++) { G.input.keys.add('KeyW'); T.step(); } G.input.keys.clear(); G.paused = false; }, n, g);
+  await wait(120); await p.evaluate(() => { game.paused = true; }); await p.screenshot({ path: `${out}/${q}-at-${n}.jpg`, type: 'jpeg', quality: 80 });
+}
 if (on('shapes')) {
   const r = await p.evaluate(() => {
-    const S = game.solids, o = {}; let bytes = 0; for (const n in S.shapes) { const g = S.shapes[n].g; bytes += g.D.length; o[n] = g.d.join('x'); }
-    // does the grid agree with the triangles? places in the box, by chance
-    const R = T.rand(5), bad = {}; for (const n in S.shapes) { const o = T.all.find((q) => q.s.name === n); if (!o) continue; let w = 0, worst = 0; for (let k = 0; k < 160; k++) { const p = new T.V(o.x + (R() - 0.5) * o.r * 1.6, o.y + (R() - 0.5) * o.r * 1.6, o.z + (R() - 0.5) * o.r * 1.6), t = T.inThing(o, p), d = S.one(o, p.x, p.y, p.z); if (t && d > 0) { w++; worst = Math.max(worst, d); } } bad[n] = [w, +worst.toFixed(3)]; }
+    const G = game, S = G.solids, o = {}; let bytes = 0; for (const n in S.shapes) { const g = S.shapes[n].g; bytes += g.D.length; o[n] = g.d.join('x'); }
+    // does the grid agree with the triangles? places in the box, by chance (above the sand: below it the rocks are open)
+    const R = T.rand(5), bad = {}; for (const n in S.shapes) { const o = T.all.find((q) => q.s.name === n); if (!o) continue; let w = 0, worst = 0; for (let k = 0; k < 160; k++) { const p = new T.V(o.x + (R() - 0.5) * o.r * 1.6, o.y + (R() - 0.5) * o.r * 1.6, o.z + (R() - 0.5) * o.r * 1.6), t = p.y > G.reef.surface(p.x, p.z) && T.inThing(o, p), d = S.one(o, p.x, p.y, p.z); if (t && d > 0) { w++; worst = Math.max(worst, d); } } bad[n] = [w, +worst.toFixed(3)]; }
     return { n: Object.keys(S.shapes).length, count: S.count, bytes, bad };
   });
   const worst = Object.entries(r.bad).sort((a, b) => b[1][1] - a[1][1]);
@@ -121,10 +126,6 @@ if (on('reach')) {
 if (on('cost')) {
   const r = await p.evaluate(() => { const G = game, P = G.player, S = G.solids, o = T.pick('coral_brain', 1)[0]; T.put(o.x + o.r + 0.5, o.y, o.z, 0.3, -Math.PI / 2); for (let i = 0; i < 30; i++) { G.input.keys.add('KeyW'); T.step(); } G.input.keys.clear(); const n = 4000, t0 = performance.now(), a = P.pos.clone(), v = P.vel.clone(), des = G.rig.pos.clone(); for (let i = 0; i < n; i++) { P.pos.copy(a); P.vel.copy(v); S.at.copy(a); S.slide(P, 1 / 60); S.clear(a, des, 0.35); S.clear(a, des, 0.35); S.free(des, 0.35, 5); } P.pos.copy(a); return (performance.now() - t0) / n; });
   check('it costs next to nothing', r < 0.08, `${(r * 1000).toFixed(0)} millionths of a second each frame, beside a brain coral`);
-}
-if (arg('shots', '')) for (const [n, g] of [['coral_brain', 0.2], ['coral_elkhorn', 0.3], ['sponge_barrel', 0.2], ['slab0', 0.5], ['coral_maze', 0.9]]) {
-  await p.evaluate((n, g) => { const G = game, P = G.player, o = T.pick(n, 1)[0]; if (!o) return; let a = 0, top = -1e9; for (let k = 0; k < 8; k++) { const x = o.x - Math.sin(k * 0.785) * (o.r + 3), z = o.z - Math.cos(k * 0.785) * (o.r + 3), f = -T.top(x, z); if (f > top) { top = f; a = k * 0.785; } } T.put(o.x - Math.sin(a) * (o.r + 1.5), Math.max(o.y, T.top(o.x - Math.sin(a) * (o.r + 1.5), o.z - Math.cos(a) * (o.r + 1.5)) + 0.6), o.z - Math.cos(a) * (o.r + 1.5), g, a); for (let i = 0; i < 70; i++) { G.input.keys.add('KeyW'); T.step(); } G.input.keys.clear(); G.paused = false; }, n, g);
-  await wait(120); await p.evaluate(() => { game.paused = true; }); await p.screenshot({ path: `${out}/${q}-at-${n}.jpg`, type: 'jpeg', quality: 80 });
 }
 check('no errors', !errs.length, errs.slice(0, 3).join(' | '));
 console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);

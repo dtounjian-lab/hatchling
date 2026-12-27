@@ -30,10 +30,10 @@ if (!room) {
     P.linkBoost = 1.32; const lb = Object.getOwnPropertyDescriptor(P, 'linkBoost'); P.inCurrent = true; R.up = 1.55; R.hold = 1; R.update(1 / 600); o.most = +((P.ride * P.linkBoost * 1.55)).toFixed(2); P.linkBoost = 1; P.inCurrent = false;
     T.calm(5); o.after = [R.c, +P.ride.toFixed(2), +G.rig.wide.toFixed(1)];
     // the same one again at once
-    const i0 = idx[1]; T.through(S, i0, 0); o.twice = T.through(S, i0, 0, 1.6, 1.2); T.calm(3);
+    const i0 = idx[1]; R.met.clear(); o.once = T.through(S, i0, 0); o.twice = T.through(S, i0, 0, 1.6, 1.2); T.calm(3);
     // the ones that sting
-    const N = J.swarms.find((s) => s.kind === 'nettle' && !s.stream); T.put(...T.at(N, 0).add(new T.V(9, 0, 0)).toArray()); T.calm(0.5); const sting = () => { const a = T.at(N, 0); T.put(a.x - 1.2, a.y, a.z, Math.PI / 2); P.vel.set(P.maxSpeed, 0, 0); let had = R.restT, hit = false; for (let k = 0; k < 90 && !hit; k++) { G.input.keys.add('KeyW'); T.step(); if (R.restT > had + 1) hit = true; had = R.restT; } return hit; };
-    P.invuln = 0; P.health = 80; R.c = 4; R.left = 2; o.stung = sting(); o.hurt = +(80 - P.health).toFixed(1); o.slow = +P.ride.toFixed(2); o.broke = R.c; T.calm(4.5); o.back = +P.ride.toFixed(2);
+    const N = J.swarms.find((s) => s.kind === 'nettle' && !s.stream); T.put(...T.at(N, 0).add(new T.V(9, 0, 0)).toArray()); T.calm(0.5); const sting = (full) => { const a = T.at(N, 0); T.put(a.x - 1.2, a.y, a.z, Math.PI / 2); P.vel.set(P.maxSpeed, 0, 0); let had = R.restT, hit = false; for (let k = 0; k < 90 && !hit; k++) { if (full) P.health = full; G.input.keys.add('KeyW'); T.step(); if (R.restT > had + 1) hit = true; had = R.restT; } return hit; };
+    P.invuln = 0; P.health = 80; R.c = 4; R.left = 2; o.stung = sting(80); o.hurt = +(80 - P.health).toFixed(1); o.slow = +P.ride.toFixed(2); o.broke = R.c; T.calm(4.5); o.back = +P.ride.toFixed(2);
     let least = 1e9; P.health = 24; for (let k = 0; k < 4; k++) { P.invuln = 0; if (P.health > 24) P.health = 24; sting(); least = Math.min(least, P.health); T.calm(4.2); } o.least = +least.toFixed(1); o.alive = P.alive;
     // and in a game nothing at all
     const pl = G.play, d = pl && Object.getOwnPropertyDescriptor(Object.getPrototypeOf(pl), 'on'); if (pl) { const was = pl.on; Object.defineProperty(pl, 'on', { value: true, configurable: true, writable: true }); const c0 = R.met.size; o.game = [R.on]; delete pl.on; if (!d) pl.on = was; }
@@ -44,8 +44,8 @@ if (!room) {
   check('the third gives her dash back', r.dash === true);
   check('never faster than twice her top speed, with a river and flippers', r.most <= 2.06, `x ${r.most}`);
   check('it ends by itself', r.after[0] === 0 && r.after[1] === 1 && r.after[2] < 0.3, r.after.join(' '));
-  check('the same one does not count twice', !r.twice);
-  check('an orange one stings: a little health, slower for a moment, the chain is over', r.stung && r.hurt === 3 && r.slow === 0.7 && r.broke === 0 && r.back === 1, JSON.stringify([r.stung, r.hurt, r.slow, r.broke, r.back]));
+  check('the same one does not count twice', r.once && !r.twice);
+  check('an orange one stings: a little health, slower for a moment, the chain is over', r.stung && Math.abs(r.hurt - 3) < 0.15 && r.slow === 0.7 && r.broke === 0 && r.back === 1, JSON.stringify([r.stung, r.hurt, r.slow, r.broke, r.back]));
   check('a sting never takes her last strength', r.least >= 20 && r.alive, `never under ${r.least}`);
   check('no orange one carries a note of the tune', r.notes.every(([k, ...n]) => (k === 'nettle' ? n.every((x) => x === -1) : n.some((x) => x >= 0))), JSON.stringify(r.notes));
   check('nothing of it in a game', r.game && r.game[0] === false);

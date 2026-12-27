@@ -28,7 +28,7 @@ export default {
     nose: [0.42, 0.16], middle: 0.3, tail: [-0.34, 0.15], // she is three balls: how far before her middle, how wide
     skin: 0.12, out: 7, // so near to a surface her speed into it fades; and at most so many units a second she is eased out of it
     along: 0.35, steer: 0.9, // swimming straight at it she goes along it at this share of her speed, and her nose is turned by it (radians a second)
-    cells: [24, 16], close: 1.5, // how finely rock and coral are measured, along their longest side, and how wide a gap between branches is shut (cells)
+    cells: [24, 16], fine: { arch: 48, pinnacle: 48 }, close: 1.5, // how finely rock and coral are measured, along their longest side (the two largest things finer), and how wide a gap between branches is shut (cells)
   },
   // Passing through jellyfish (play/jelly-ride.js)
   jelly: {
@@ -39,7 +39,7 @@ export default {
     two: 14, // a chain counts for both of them within this
     lens: [2, 8], // degrees wider with each link, and at most
     sting: { slow: 0.7, for: 1.4, hurt: 3, least: 20, rest: 4, warn: 5 }, // so slow for so long, so much health but never below that, so long until the next; from so near on they flare and hum
-    garland: { groups: 5, each: [4, 5], gap: 7.5, scale: [0.9, 1.5], speed: 0.8 }, // strung along each rip: so many groups, so many in each (Low, else), so far apart
+    garland: { groups: 3, each: [7, 8], gap: 7, scale: [0.9, 1.5], speed: 0.8 }, // strung along each rip: so many groups, so many in each (Low, else), so far apart
   },
   // What a meal in the weed and in the open Gulf is worth, next to what it was (with rips and no dead meals she was through both of them in no time)
   grow: { weed: 0.72, open: 0.6 },

@@ -47,7 +47,7 @@ export class Solids {
       const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < pos.length; k++) { const j = k % 3; if (pos[k] < b[j]) b[j] = pos[k]; if (pos[k] > b[j + 3]) b[j + 3] = pos[k]; }
       const shape = (this.shapes[st.name] = { name: st.name, rock, g: null, cx: (b[0] + b[3]) / 2, cy: (b[1] + b[4]) / 2, cz: (b[2] + b[5]) / 2, w: [b[3] - b[0], b[4] - b[1], b[5] - b[2]] });
       this.place(shape, st);
-      jobs.push({ name: st.name, pos, index: ix ? Uint32Array.from(ix.array) : null, cells: T.cells[rock ? 0 : 1], close: open ? T.close : 0 });
+      jobs.push({ name: st.name, pos, index: ix ? Uint32Array.from(ix.array) : null, cells: T.fine[st.name] || T.cells[rock ? 0 : 1], close: open ? T.close : 0 });
     }
     // (the balls of this rock are for everybody else from now on)
     const mine = new Set((reef.solids || []).map((c) => `${c.x} ${c.y} ${c.z} ${c.r}`)); this.mine = mine; this.jobs = jobs; this.waiting = jobs.length;

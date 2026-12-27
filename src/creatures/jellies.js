@@ -216,7 +216,7 @@ const KINDS = {
   cannonball: { mesh: 'jelly_cannonball', mode: 0, pulse: 0.5, trail: 0.02, bell: 0.1, size: 0.2, rate: [1.5, 1.0], bob: 0.03, far: 110,
     tint: [0.85, 0.8, 0.62], look: [0.75, 0.8, 0.3, 0], light: [0.7, 0.7, 0.4, 0.2] },
   nettle: { mesh: 'jelly_sea_nettle', mode: 0, pulse: 0.9, trail: 0.3, bell: 0.085, size: 0.17, rate: [0.6, 0.36], bob: 0.05, far: 130,
-    sting: true, tint: [1.0, 0.58, 0.2], look: [0.8, 1.0, 0.05, 0], light: [1.0, 1.0, 0.25, 0.12] },
+    sting: true, tint: [1.0, 0.5, 0.14], look: [1.5, 1.1, 0.24, 0], light: [1.0, 1.0, 0.25, 0.12], paint: [1.0, 0.3, 0.08] }, // (orange from far off: it is told by its color)
   comb: { mesh: 'jelly_comb', mode: 1, pulse: 0, trail: 0, bell: 0.025, size: 0.06, rate: [0.4, 0.4], bob: 0, far: 46,
     tint: [0.45, 0.8, 1.0], look: [0.5, 1.1, 0.03, 1], light: [1.0, 0.8, 0.5, 0.2] },
   salp: { mesh: 'salp_chain', mode: 2, pulse: 0.5, trail: 0.02, bell: 0.02, size: 0.3, rate: [1.3, 1.0], bob: 0, far: 60,
@@ -377,7 +377,7 @@ class Swarm {
     for (const C of L) for (const s of C.samples) { b[0] = Math.min(b[0], s.x); b[1] = Math.min(b[1], s.z); b[2] = Math.max(b[2], s.x); b[3] = Math.max(b[3], s.z); }
     this.center.set((b[0] + b[2]) / 2, -6, (b[1] + b[3]) / 2); this.radius = Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 + 6;
     for (let i = 0; i < n; i++) {
-      const c = i % L.length, k = Math.floor(i / L.length), g = Math.floor(k / each), j = k % each, a = j * 1.9 + g; // (they wind about the middle of it, so that a chain has to be steered a little)
+      const c = i % L.length, k = Math.floor(i / L.length), g = Math.floor(k / each), j = k % each, a = j * 0.85 + g * 2.1; // (they wind about the middle of it, so that a chain has to be steered a little)
       this.home[i * 3] = ((g + 0.35) / o.groups) * L[c].len + j * o.gap; this.home[i * 3 + 1] = Math.sin(a) * 1.3 + (R() - 0.5) * 0.5; this.home[i * 3 + 2] = Math.cos(a) * 0.8 + (R() - 0.5) * 0.4; this.speed[i] = o.speed;
     }
   }

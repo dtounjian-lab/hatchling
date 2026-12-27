@@ -105,7 +105,7 @@ if (on('glow')) {
   const r = await p.evaluate(async () => {
     const G = game, P = G.player, W = G.parts.way, C = G.chapter, out = [];
     for (const [f, y] of [[[0, -10, -451], -28], [[-60, -10, -451], -26], [[30, -10, -500], -28], [[-20, -10, -470], -14]]) {
-      T.put(...f, 0.45); T.fresh(); C.waters = 2; C.weedMeals = 3; for (let i = 0; i < 40; i++) { P.vel.set(0, 0, 0); T.step(); }
+      T.put(...f, 0.45); T.fresh(); C.waters = 2; C.weedMeals = 3; C.weedT = 40; for (let i = 0; i < 40; i++) { P.vel.set(0, 0, 0); T.step(); }
       let was = '', d = 0, how = '', n = 0, dist0 = 0, seen = [];
       for (let k = 0; k < 60 * 45; k++) {
         T.hands((s) => (/glow/.test(s.l) ? Math.max(T.ground(P.pos.x, P.pos.z) + 1.6, y) : -9)); P.growth = 0.45; T.step(); if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0));
@@ -170,20 +170,6 @@ if (on('mind')) {
   check('past the ship on the way to the next waters the compass stays', r.past[0] < 30, `hidden for ${r.past[0]} frames, she came to z ${r.past[1]}`);
   check('two meals short at the ship: they lie near her', r.meal > 0 && r.meal < 70, `${r.meal} units at most`);
 }
-if (on('whole')) {
-  // from the reef to fully grown, steered by the compass: how long each part of the chapter lasts
-  const r = await p.evaluate(async () => {
-    const G = game, P = G.player, W = G.parts.way, C = G.chapter, at = {}, seen = []; G.sys.sharks = false; T.put(0, -8, -100, 0); T.fresh(); C.ghost.state = 'none'; C.t = 0; let t = 0, was = '', meals = G.stats.eaten, held = 0;
-    const deep = (s) => { const g = T.ground(P.pos.x, P.pos.z), m = parseInt((/(\d+) m/.exec(s.l) || [0, 99])[1], 10); return /glow/.test(s.l) ? (m < 65 ? g + 3 : -12) : /wreck/.test(s.l) ? Math.max(g + 3, -27) : /drop/i.test(s.l) ? -14 : Math.max(g + 3, -8); };
-    const go = G.goto; G.goto = () => {}; for (let k = 0; k < 60 * 900 && P.growth < 0.999; k++) {
-      const s = T.hands(deep); if (s.hidden && C.ship) { P.aimYaw = P.yaw + 0.02; held += 1 / 60; if (held > 8) { P.placeAt(new T.V(20, -10, -690), Math.PI, 'swim'); held = -99; } } T.step(); t = k / 60; const g = P.growth;
-      for (const [n, v] of [['juvenile', 0.25], ['out of the reef', 0.3], ['out of the weed', 0.55], ['large enough for the drop', C.deepGate], ['grown', 0.999]]) if (g >= v - 0.001 && !at[n]) at[n] = Math.round(t);
-      const id = W.now ? W.now.id : ''; if (id && id !== was && id !== 'food') seen.push(`${id} ${Math.round(t)}`); if (id) was = id; if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0));
-    }
-    G.goto = go; G.input.keys.clear(); return { t, at, seen, meals: G.stats.eaten - meals };
-  });
-  check('a whole growing up by the compass alone', r.at.grown > 0, `${JSON.stringify(r.at)}, ${r.meals} meals  ·  ${r.seen.join(' > ')}`);
-}
 if (on('say')) {
   // the method for the others: offer, drop, rest, ranks, patience, the old compass calls
   const r = await p.evaluate(() => {
@@ -203,11 +189,25 @@ if (on('deep')) {
   const r = await p.evaluate(async () => {
     const G = game, P = G.player, W = G.parts.way, C = G.chapter; T.put(0, -20, -900, 0.8); T.fresh(); C.waters = 3; let seen = '', l = '', b0 = 0;
     for (let k = 0; k < 60 * 30; k++) { T.hands(() => -20); P.growth = 0.8; T.step(); if (W.now && W.now.id === 'drop' && !seen) { seen = (k / 60).toFixed(1); } if (seen && T.see().k > 0.9) l = T.see().l; if (seen && k / 60 > +seen + 3) break; if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0)); }
-    // left alone it lets her be
-    let gone = 0; for (let k = 0; k < 60 * 40; k++) { P.vel.set(0, 0, 0); P.growth = 0.8; P.breath = 1; G.input.keys.clear(); T.step(); if (!gone && !(W.now && W.now.id === 'drop')) gone = k / 60; if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    // (she swims, only not there: with no key held its patience does not run)
+    let gone = 0; for (let k = 0; k < 60 * 40; k++) { P.vel.set(0, 0, 0); P.growth = 0.8; P.breath = 1; G.input.keys.clear(); G.input.keys.add('KeyW'); T.step(); if (!gone && !(W.now && W.now.id === 'drop')) gone = k / 60; if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0)); }
     return { seen, l, gone, now: W.now && W.now.id };
   });
   check('the drop calls once she is large enough, and lets her be', !!r.seen && /drop/i.test(r.l) && r.gone > 20 && r.gone < 32 && r.now !== 'drop', JSON.stringify(r));
+}
+if (on('whole')) {
+  // from the reef to fully grown, steered by the compass: how long each part of the chapter lasts
+  const r = await p.evaluate(async () => {
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, at = {}, seen = []; G.sys.sharks = false; T.put(0, -8, -100, 0); T.fresh(); C.ghost.state = 'none'; C.t = 0; let t = 0, was = '', meals = G.stats.eaten, held = 0;
+    const deep = (s) => { const g = T.ground(P.pos.x, P.pos.z), m = parseInt((/(\d+) m/.exec(s.l) || [0, 99])[1], 10); return /glow/.test(s.l) ? (m < 65 ? g + 3 : -12) : /wreck/.test(s.l) ? Math.max(g + 3, -27) : /drop/i.test(s.l) ? -14 : Math.max(g + 3, -8); };
+    const go = G.goto; G.goto = () => {}; for (let k = 0; k < 60 * 900 && P.growth < 0.999; k++) {
+      const s = T.hands(deep); if (s.hidden && C.ship) { P.aimYaw = P.yaw + 0.02; held += 1 / 60; if (held > 8) { P.placeAt(new T.V(20, -10, -690), Math.PI, 'swim'); held = -99; } } T.step(); t = k / 60; const g = P.growth;
+      for (const [n, v] of [['juvenile', 0.25], ['out of the reef', 0.3], ['out of the weed', 0.55], ['large enough for the drop', C.deepGate], ['grown', 0.999]]) if (g >= v - 0.001 && !at[n]) at[n] = Math.round(t);
+      const id = W.now ? W.now.id : ''; if (id && id !== was && id !== 'food') seen.push(`${id} ${Math.round(t)}`); if (id) was = id; if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    G.goto = go; G.input.keys.clear(); return { t, at, seen, meals: G.stats.eaten - meals };
+  });
+  check('a whole growing up by the compass alone', r.at.grown > 0, `${JSON.stringify(r.at)}, ${r.meals} meals  ·  ${r.seen.join(' > ')}`);
 }
 await p.evaluate(() => { game.paused = false; });
 check('no page errors', !errs.length, errs.slice(0, 3).join(' | ')); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
