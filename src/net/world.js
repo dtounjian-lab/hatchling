@@ -29,7 +29,10 @@ const ADOPT = 1200; // ms a host waits for her partner's world before she begins
 const SIB = ['emerge', 'run', 'lured', 'swim', 'taken'];
 // the chapters whose crowd is the room's clutch (elsewhere the crowd is each player's own: the egg chamber, the gathering)
 const CLUTCH = [1, 2, 7];
-const SEA = [2, 3, 4, 5, 6, TODAY]; // (today's outing is a sea like the others)
+const SEA = [1, 2, 3, 4, 5, 6, TODAY]; // (today's outing is a sea like the others; from the beach one sees the boats)
+// The beach and the first water are one place. One of them may still be on the sand while the other swims: whoever decided goes on deciding,
+// and what she tells counts for both. Everywhere else a part of her life is a place of its own
+const place = (ch) => (ch === 2 ? 1 : ch);
 const WHALE = ['loop', 'approach', 'pass'];
 const _v = new THREE.Vector3();
 const r = Math.round;
@@ -66,7 +69,7 @@ export class World {
   get follows() {
     const G = this.game, N = this.net;
     if (G.state !== 'play' || !N.active || !N.peers.size) return false;
-    const now = performance.now(), ch = G.chapterIndex;
+    const now = performance.now(), ch = place(G.chapterIndex);
     if (this.roleCh === ch && now - this.lastTick < GAP) return !this.leads;
     // not settled for this chapter yet: she follows if her partner is already sending it
     return this.peerCh === ch && now - this.peerAt < STALE;
@@ -74,7 +77,7 @@ export class World {
 
   // ---------------------------------------------------------------- who decides
   decide(now) {
-    const G = this.game, N = this.net, ch = G.chapterIndex;
+    const G = this.game, N = this.net, ch = place(G.chapterIndex);
     let role;
     if (!N.active || !N.peers.size) role = 'solo';
     else {
@@ -127,7 +130,7 @@ export class World {
   onWorld(d) {
     if (!d || typeof d.c !== 'number' || !Array.isArray(d.k)) return;
     const now = performance.now();
-    this.peerAt = now; this.peerCh = d.c;
+    this.peerAt = now; this.peerCh = place(d.c);
     d.at = now;
     this.inbox.push(d);
     if (this.inbox.length > 30) this.inbox.shift();
@@ -138,7 +141,7 @@ export class World {
     if (kind === 'need') { if (this.role === 'lead') this.all = true; }
     else if (kind === 'grab') {
       // a hunter in the leader's window has this turtle: her own grab handling runs, as if it had happened here
-      const can = G.state === 'play' && G.chapterIndex === 1 && !this.leads && C.grabbed && !C.grab && !C.caughtLock && P.invuln <= 0 && P.mode === 'land';
+      const can = G.state === 'play' && place(G.chapterIndex) === 1 && !this.leads && C.grabbed && !C.grab && !C.caughtLock && P.invuln <= 0 && P.mode === 'land';
       if (can) C.grabbed(d && d.by === 'gull' ? 'gull' : 'crab', { pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => true, invuln: () => P.invuln > 0 });
       // (she cannot be taken just now, or is held already: that hunter is told to let go)
       if (!can || !C.grab) this.net.event('w:free', d);
@@ -183,12 +186,12 @@ export class World {
       if (this.role === 'lead') {
         // how many of the clutch got to the sea is told once, when the run ends, by whoever decides then
         // (she may not have been the one who stepped into the water first)
-        if (this.wasCh === 1 && ch !== 1 && (G.stats.siblingsSaved || 0) === this.savedMark) G.stats.siblingsSaved = this.savedNow;
+        if (place(this.wasCh) === 1 && place(ch) !== 1 && (G.stats.siblingsSaved || 0) === this.savedMark) G.stats.siblingsSaved = this.savedNow;
         this.keep(ch);
         this.send(now, ch);
       }
     } else {
-      for (const d of this.inbox) if (d.c === ch) this.take(d, now, ch);
+      for (const d of this.inbox) if (place(d.c) === place(ch)) this.take(d, now, ch);
       this.inbox.length = 0;
       this.ease(dt, now, ch);
     }
@@ -206,7 +209,7 @@ export class World {
       if (a.active && !a.data.rid) a.data.rid = ++this.rid * 2 + (this.net.slot & 1);
       if (a.data.reached || (a.active && a.state === 'run')) saved++;
     }
-    if (ch === 1) { this.savedNow = saved; this.savedMark = G.stats.siblingsSaved || 0; }
+    if (place(ch) === 1) { this.savedNow = saved; this.savedMark = G.stats.siblingsSaved || 0; }
   }
 
   crowdChanged() {
@@ -221,7 +224,7 @@ export class World {
   send(now, ch) {
     const G = this.game, B = G.beachLife, N = this.net, S = G.skyClock;
     const since = now - this.sentAt, due = since >= ROUND, all = this.all;
-    const beach = ch === 1 && B.group.visible, crowd = CLUTCH.includes(ch), sea = SEA.includes(ch);
+    const beach = place(ch) === 1 && B.group.visible, crowd = CLUTCH.includes(ch), sea = SEA.includes(ch);
     // the clutch's tally: how many hatched, were lost, reached the sea, and hatched from her own nest at the end
     const st = [G.stats.siblingsTotal || 0, G.stats.siblingsLost || 0, G.stats.siblingsSaved || 0, G.stats.hatchlings || 0], ss = st.join();
     // between rounds only a change of mind goes out
@@ -253,7 +256,8 @@ export class World {
     this.sentAt = now;
   }
 
-  lureOf(a) { return a.state === 'lured' && a.data.lure ? Math.max(0, this.game.beach.lures.findIndex((l) => l.pos === a.data.lure)) : 0; }
+  // (which porch light draws her, or which place she has among those who swim ahead: chapters/strand.js)
+  lureOf(a) { return a.state === 'swim' ? (a.data.place ?? -1) + 1 : a.state === 'lured' && a.data.lure ? Math.max(0, this.game.beach.lures.findIndex((l) => l.pos === a.data.lure)) : 0; }
 
   // The clutch. r: a sibling the other window has not met (who she is, and where); s: where one is now
   // (a third of them each round, and any whose state changed); m: who is alive, one bit each.
@@ -321,13 +325,13 @@ export class World {
     const old = G.time - d.k[0] / 1000, age = clamp(old, 0, 0.25);
     if (d.y) { G.skyfx.setSkyType(d.y[0], [d.y[1], d.y[2]]); G.skyfx.flashOn = !!d.y[3]; }
     if (d.st) this.tally = d.st;
-    if (d.l && G.chapter && G.chapter.applyLife) G.chapter.applyLife(d.l, age);
+    if (d.l && d.c === ch && G.chapter && G.chapter.applyLife) G.chapter.applyLife(d.l, age);
     if (CLUTCH.includes(ch)) {
       if (d.r || d.f) this.takeRoster(d.r || [], !!d.f, d.rc, clamp(old, 0, 1));
       if (d.m) this.takeMask(d.m, now);
       if (d.s) this.takeSiblings(d.s, age);
     }
-    if (ch === 1) {
+    if (place(ch) === 1) {
       G.beachLife.apply(d, age);
       if (d.lu !== undefined) this.takeLures(d.lu);
     }
@@ -365,6 +369,7 @@ export class World {
   setState(a, st, lure) {
     const L = this.game.beach.lures;
     if (st === 'lured' && L.length) a.data.lure = (L[lure] || L[0]).pos;
+    else if (st === 'swim') a.data.place = (lure || 0) - 1;
     a.state = st;
   }
 
@@ -442,9 +447,10 @@ export class World {
         const ahead = a.t < 1 && ((st === 'emerge' && a.state === 'run') || (st === 'run' && a.state === 'swim'));
         if (!ahead) { this.setState(a, st, s[k + 1] >> 3); a.t = 0; if (st === 'swim') a.data.reached = true; }
       }
+      if (a.state === 'swim') a.data.place = (s[k + 1] >> 3) - 1;
       if (a.state === 'taken' || a.state === 'emerge') continue;
       // where the leader has her now: where she was, and on at her pace for as long as the word took
-      const sp = a.state === 'swim' ? 2.4 : a.state === 'lured' ? (a.data.speed || 0) * 0.8 : Math.hypot(a.vel.x, a.vel.z);
+      const sp = a.state === 'swim' ? (a.data.place >= 0 ? a.data.v ?? 1.6 : 2.4) : a.state === 'lured' ? (a.data.speed || 0) * 0.8 : Math.hypot(a.vel.x, a.vel.z);
       const yaw = s[k + 4] / 100;
       a.fx = s[k + 2] / 100 + Math.sin(yaw) * sp * age - a.pos.x; a.fz = s[k + 3] / 100 + Math.cos(yaw) * sp * age - a.pos.z;
       if (a.fx * a.fx + a.fz * a.fz > 9) { a.pos.x += a.fx; a.pos.z += a.fz; a.fx = a.fz = 0; }
@@ -487,7 +493,7 @@ export class World {
       for (const a of G.crowd.agents) if (a.active && (a.fx || a.fz)) { a.pos.x += a.fx * k; a.pos.z += a.fz * k; a.fx *= 1 - k; a.fz *= 1 - k; }
     }
     // (the porch lights are switched off by the leader's clock, not by this window's own count)
-    if (ch === 1 && G.chapter) G.chapter.lightsOff = 2;
+    if (place(ch) === 1 && G.chapter) G.chapter.lightsOff = 2;
     if (!SEA.includes(ch)) return;
     if (G.boats.visible) { const k = Math.min(1, dt * 3); for (const b of G.boats.boats) if (b.fix) { b.x += b.fix * k; b.fix *= 1 - k; } }
     const W = G.whale, D = G.dolphins;

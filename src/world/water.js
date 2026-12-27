@@ -47,23 +47,29 @@ export function surfWave(x, z, t) {
   return { u: p - n, n };
 }
 export function surfPhase(x, z, t) { return surfWave(x, z, t).u; }
+// the wave that reaches the sand in cycle m is crest number -m - 1: bigger waves run further up
+const swashRun = (x, m) => (6.5 + 2.2 * Math.sin(x * 0.07 + m * 1.7) + 1.2 * Math.sin(x * 0.19)) * (0.55 + 0.45 * setAmp(-m - 1));
+// how far up the sand crest number n runs here, at the most
+export const swashReach = (x, n) => swashRun(x, -n - 1) - 1;
 // swash (must match GLSL_SWASH): front position, cycle phase, uprush flag
 export function swashFront(x, t) {
   const cyc = (WAVE.c * t - crestOffset(x) + 2) / WAVE.L;
   const m = Math.floor(cyc);
   const s = cyc - m;
-  // the wave that reaches the sand in cycle m is crest number -m - 1: bigger waves run further up
-  const R = (6.5 + 2.2 * Math.sin(x * 0.07 + m * 1.7) + 1.2 * Math.sin(x * 0.19)) * (0.55 + 0.45 * setAmp(-m - 1));
+  const R = swashRun(x, m);
   const f = s < 0.32 ? -1 + R * Math.sin((s / 0.32) * Math.PI / 2) : -1 + R * (1 - smoothstep(0.32, 0.95, s));
-  return { f, s, up: s < 0.32 };
+  return { f, s, up: s < 0.32, n: -m - 1 };
 }
+// how thick the sheet is: it thins as it turns back. (Switched from the one to the other in one frame, whoever lay in the wash was
+// dropped by a fifth of her length, and lifted again as the next sheet set out)
+const sheetDepth = (s) => 0.07 + 0.06 * smoothstep(0, 0.05, s) * (1 - smoothstep(0.26, 0.42, s));
 function swashLevel(x, z, t) {
   // (from where the bed is still half a meter down: between two big waves the sea draws off it, and at the old edge of this zone
   // the water ended in a ruler line with dry sand behind it)
   if (z < -22 || z > 13) return -1e9;
-  const { f, up } = swashFront(x, t);
+  const { f, s } = swashFront(x, t);
   if (z > f) return -1e9;
-  const th = (up ? 0.13 : 0.07) * smoothstep(f + 0.2, f - 2.5, z);
+  const th = sheetDepth(s) * smoothstep(f + 0.2, f - 2.5, z);
   return groundHeight(x, z) + th;
 }
 export function surfaceHeight(x, z, t) {
@@ -90,12 +96,17 @@ function baseHeight(x, z, t) {
   let sw = 0;
   for (const s of SWELL) sw += s.A * Math.sin(s.k * (s.dx * x + s.dz * z) - s.w * t);
   if (env < 1e-4) return sw * swellScale(z);
-  const { u, n } = surfWave(x, z, t);
-  const A = env * WAVE.amp * setAmp(n) * crestVar(x, n);
-  const w = A * (Math.exp(-u * 16) + Math.exp(-(1 - u) * 3.5) * 0.85);
-  return sw * swellScale(z) + w - A * 0.35;
+  return sw * swellScale(z) + surfShape(x, z, t, env);
 }
-
+// One wave: a steep face before its crest and a long back behind it. (u = 0 is the crest of wave n, u = 1 that of wave n + 1: the back
+// belongs to the next one, with ITS height. It used to have the height of the last one, so the sea stood a hand higher or lower on the
+// two sides of every crest, and whoever swam through it fell half a turtle's length, or more, in one frame)
+const TAIL = Math.exp(-3.5);
+function surfShape(x, z, t, env) {
+  const { u, n } = surfWave(x, z, t), k = env * WAVE.amp;
+  const A = k * setAmp(n) * crestVar(x, n), B = k * setAmp(n + 1) * crestVar(x, n + 1);
+  return A * Math.exp(-u * 16) + B * (Math.exp(-(1 - u) * 3.5) - TAIL) / (1 - TAIL) - 0.35 * (A + (B - A) * u);
+}
 const f = (n) => n.toFixed(4);
 const GLSL_WAVES = /* glsl */ `
 float surfEnv(float z){ return smoothstep(-78.0, -26.0, z) * (1.0 - smoothstep(-5.0, 1.5, z)); }
@@ -104,10 +115,11 @@ float setAmp(float n){ float k = mod(n, 5.0); return k < 0.5 ? 1.0 : k < 1.5 ? 0
 // x = position behind the crest (0 at the crest, toward 1 on its sea side), y = crest index
 vec2 surfWave(vec2 p, float t){ float q = (p.y + crestOff(p.x) - ${f(WAVE.c)} * t) / ${f(WAVE.L)}; float n = floor(q); return vec2(q - n, n); }
 float surfAmp(vec2 p, float n){ return surfEnv(p.y) * ${f(WAVE.amp)} * setAmp(n) * (0.84 + 0.16 * sin(p.x * 0.045 + n * 1.9)); }
+// (the same as surfShape above, to the digit)
 float surfH(vec2 p, float t){
   vec2 w = surfWave(p, t);
-  float A = surfAmp(p, w.y);
-  return A * (exp(-w.x * 16.0) + exp(-(1.0 - w.x) * 3.5) * 0.85) - A * 0.35;
+  float A = surfAmp(p, w.y), B = surfAmp(p, w.y + 1.0);
+  return A * exp(-w.x * 16.0) + B * (exp(-(1.0 - w.x) * 3.5) - ${f(TAIL)}) / ${f(1 - TAIL)} - 0.35 * (A + (B - A) * w.x);
 }
 // Gerstner swell: displaced position and analytic normal
 void gerstner(vec2 p, float t, float scale, inout vec3 disp, inout vec3 nrm){
@@ -182,7 +194,7 @@ const VERT = /* glsl */ `
       if (wp.z < sw.x + 1.2) {
         // (+3.5 cm keeps the coarse sheet above the finer sand between its vertices;
         // the fragment shader trims it at the exact front)
-        float th = (sw.z > 0.5 ? 0.13 : 0.07) * smoothstep(sw.x + 0.2, sw.x - 2.5, wp.z) + 0.035;
+        float th = (0.07 + 0.06 * smoothstep(0.0, 0.05, sw.y) * (1.0 - smoothstep(0.26, 0.42, sw.y))) * smoothstep(sw.x + 0.2, sw.x - 2.5, wp.z) + 0.035;
         float lvl = groundV(wp.xz) + th;
         if (lvl > wp.y) { vSheet = 1.0; wp.y = lvl; nrm = mix(nrm, vec3(0.0, 1.0, 0.0), 0.6); }
       }
@@ -211,7 +223,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
-  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uSunEnter;
+  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uClear; uniform float uSunEnter;
   #include <fog_pars_fragment>
   ${GLSL_WAVES}
   ${GLSL_SWASH}
@@ -270,9 +282,14 @@ const FRAG = /* glsl */ `
         }
         vec4 cb = uProj * vec4(b, 1.0);
         uv = cb.xy / cb.w * 0.5 + 0.5;
-        vec2 e = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(1.0), vec2(0.93), uv);
-        float fade = e.x * e.y * (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z);
-        return vec4(texture(uOpaque, uv).rgb, fade);
+        // (a ray that only slipped by behind a thin thing, a flipper held up over the water, has met nothing: closed in on, it stands at the
+        // edge of it and still far behind. Taken for a hit it left a swarm of dark dots under her flippers)
+        if (viewAt(uv, texture(uOpaqueDepth, uv).r).z - b.z < 0.02 + 0.006 * dist + stp * 0.2) {
+          vec2 e = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(1.0), vec2(0.93), uv);
+          float fade = e.x * e.y * (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z);
+          return vec4(texture(uOpaque, uv).rgb, fade);
+        }
+        continue;
       }
       if (diff > 0.0 && hid.z == 0.0) hid = vec3(uv, (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z));
     }
@@ -308,11 +325,14 @@ const FRAG = /* glsl */ `
       // the finer surf strip draws this water instead
       if (uStripOn > 0.5 && abs(vBase.x - uCenter.x) < 79.6 && vBase.y > -61.7 && vBase.y < 13.2) discard;
     #endif
-    // the swash sheet ends exactly at its front: clip the parts of its triangles that
-    // reach past it over dry sand (the mesh is far coarser than the front's shape)
-    if (q.y > -1.0 && q.y < 13.0) {
-      vec3 sfd = swashFront(q.x, uTime);
-      if (q.y > sfd.x + 0.03 && groundAt(q) > 0.22) discard;
+    // the swash sheet ends exactly at its front, and the sea itself where the sand comes out of it: what of the coarse triangles reaches past
+    // both is cut away, and up to there the water thins to nothing. (Below a certain height nothing was cut: whenever the sheet drew back, the
+    // wash ended in a staircase of triangles a hand high, with a dark rim)
+    float filmK = 1.0;
+    if (q.y > -3.0 && q.y < 13.0) {
+      float dF0 = swashFront(q.x, uTime).x - q.y, b0 = surfH(vBase, uTime) - groundAt(q);
+      if (dF0 < -0.03 && b0 < 0.0) discard;
+      filmK = mix(1.0, max(smoothstep(-0.03, 0.5, dF0), smoothstep(0.0, 0.07, b0)), smoothstep(-3.0, -1.5, q.y));
     }
     vec3 toCam = cameraPosition - vW;
     float dist = length(toCam);
@@ -449,8 +469,8 @@ const FRAG = /* glsl */ `
       foamShade = mix(1.0, 0.82 + 0.18 * web, nearF);
       foam = mix(foam, lace, nearF);
     }
-    // (a turtle paddling just under a sheet of foam parts it: without that she is lost under it)
-    if (uBody.w > 0.0) foam *= 1.0 - uBody.w * smoothstep(uBody.z, uBody.z * 0.4, length(q - uBody.xy) + (vnoise(q * 9.0 + uTime * 0.6) - 0.5) * uBody.z * 0.5);
+    // (a turtle paddling just under a sheet of foam parts it: without that she is lost under it. The white water of a breaking wave she hardly dents)
+    if (uBody.w > 0.0) foam *= 1.0 - uBody.w * (1.0 - 0.7 * whiteK) * smoothstep(uBody.z, uBody.z * 0.4, length(q - uBody.xy) + (vnoise(q * 9.0 + uTime * 0.6) - 0.5) * uBody.z * 0.5);
     vec3 skyIrr = sky(vec3(0.0, 1.0, 0.0), uSkyLod) * 0.85 + sky(normalize(vec3(V.x, 0.25, V.z)), uSkyLod - 1.0) * 0.15;
 
     vec3 col;
@@ -504,19 +524,33 @@ const FRAG = /* glsl */ `
       bool leak = viewAt(ruv, rd).z > wz - 0.02;
       // (nor the soft rim round it, where half a pixel of her is already in the picture: it drew her outline on the bed beside her)
       if (!leak) { vec2 px = uInvRes * 1.6; leak = max(viewAt(ruv + px, texture(uOpaqueDepth, ruv + px).r).z, viewAt(ruv - px, texture(uOpaqueDepth, ruv - px).r).z) > wz - 0.02; }
-      if (leak) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
+      // (the bed behind her cannot be seen there, but the bed beside her can, as far off and as deep: the nearest of it on either side is
+      // shown in its place. With the straight view instead, a pale turtle swam ahead of her wherever the water was thin)
+      bool aside = false;
+      // (but where the straight view finds something of her own just under the surface, that is what one sees)
+      if (leak && film * max(V.y, 0.02) > 0.6 * depthHere) {
+        vec3 hit = vW + Tr * along, rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vec2 u0 = uvOf(hit);
+        for (int i = 1; i <= 9 && !aside; i++) for (int j = -1; j <= 1; j += 2) {
+          float w = 0.055 * float(i) * (1.0 + 0.12 * float(i)); vec2 c = ruv + uvOf(hit + rt * w * float(j)) - u0;
+          if (c.x < 0.003 || c.x > 0.997) continue;
+          float cd = textureLod(uOpaqueDepth, c, 0.0).r, cx = c.x + uInvRes.x * 2.0 * float(j);
+          if (cd < 0.99999 && viewAt(c, cd).z < wz - 0.02 && viewAt(vec2(cx, c.y), textureLod(uOpaqueDepth, vec2(cx, c.y), 0.0).r).z < wz - 0.02) { aside = true; ruv = c; rd = cd; break; }
+        }
+      }
+      if (leak && !aside) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
       vec3 seen = texture(uOpaque, ruv).rgb;
       // (the bed was drawn as if it lay in the open air under the whole bright sky. With the sun on the horizon
       // most of that light glances off the surface and never reaches it: seen from above, the shallows at sunrise
       // are dim, not a swimming pool lit from below)
-      if (rd < 0.99999) seen *= mix(0.4, 1.0, uSunEnter);
       vec3 sw = worldAt(ruv, rd), sw0 = sw;
       float path = rd > 0.99999 ? 1e4 : distance(sw, vW);
+      if (rd < 0.99999) seen *= mix(1.0, mix(0.4, 1.0, uSunEnter), smoothstep(0.03, 0.22, path)); // (a film of water takes no light away)
       float down = max(vW.y - sw.y, 0.0);
       // (where the bent ray would have landed on something standing in the water, the straight view is used
       // instead. At a low angle that straight line runs far longer through the water than the bent one, and
       // the extra haze drew a pale ghost of the thing just beyond it: keep the length the bent ray had)
-      if (leak) {
+      if (aside) { path = min(path, along0); down = min(down, max(depthHere, 0.0)); }
+      else if (leak) {
         // (not where the sky itself stands behind a wave: an orange evening sky seen through a hand of "water" came out as a flat
         // slab of bright green along the horizon. No bed there: it is the sea's own color, like the wave beside it)
         if (rd < 0.99999) path = min(path, along0);
@@ -530,8 +564,12 @@ const FRAG = /* glsl */ `
       }
       // (by night the sea is a black mirror, and she was lost in it from above: where she swims just under it one sees in)
       float herN = uSee * (1.0 - smoothstep(0.3, 0.6, uDay)) * smoothstep(uBody.z * 2.4, uBody.z * 0.7, length(sw0.xz - uBody.xy));
-      seen *= 1.0 + 1.9 * herN;
-      vec3 Tv = exp(-uSigma * path);
+      // (on her first swim she floats and the lens stays over the water with her. All round her one looks down into it then, onto the sand, the
+      // weed and the fish, and not onto the mirror of the sky)
+      float clearN = uClear * (1.0 - smoothstep(3.0, 15.0, length(vW.xz - uBody.xy)));
+      // (what lies right under the skin of it is as bright as what comes out: the top of her shell stood in the lit rest of it as a black patch)
+      seen *= mix(vec3(1.0), max(vec3(1.0 + 1.9 * herN), mix(vec3(1.0), vec3(2.7, 3.3, 3.4), clearN)), smoothstep(0.03, 0.5, path));
+      vec3 Tv = exp(-uSigma * path * (1.0 - 0.6 * clearN));
       // (where the bent ray had to be cut short, what it found is not what lies under that water: in deep water
       // let the sea's own color stand in for the bed, or the stand-in shows as green streaks down the frame)
       // (only where the water is deep: over the shallows the shortened ray still lands on bed close to the true spot,
@@ -555,7 +593,7 @@ const FRAG = /* glsl */ `
       under += through / (1.0 + lowSun * 1.6 * dot(through, vec3(0.3, 0.6, 0.1)) / max(dot(refl, vec3(0.3, 0.6, 0.1)), 1e-4));
       // thin water at the shore reflects less of the sky
       float thin = smoothstep(0.0, 0.08, path);
-      col = mix(under, refl, F * mix(0.45, 1.0, thin) * (1.0 - 0.7 * herN));
+      col = mix(under, refl, F * mix(0.45, 1.0, thin) * (1.0 - 0.7 * max(herN, clearN)));
       // ---- the sun and the moon: sharp GGX glints with soft halos
       // far off, the sun's path is not a bar of light but a field of separate flashes: each one a facet
       // that happens to face the sun for an instant
@@ -571,6 +609,7 @@ const FRAG = /* glsl */ `
         float bits = mix(smoothstep(0.2, 0.5, sp2) * 1.7 + 0.12, twinkle, smoothstep(14.0, 60.0, dist));
         col += glint(N, V, NdV, a2 + uMoonPath.y, uGlintDir1, uGlintCol1) * uMoonPath.x * thin * bits * keyLit * (1.0 - 0.6 * vSheet);
       }
+      if (filmK < 1.0) col = mix(texture(uOpaque, suv).rgb, col, filmK); // (its edge on the sand: no wall, no rim)
       float sunUp = smoothstep(-0.02, 0.06, L.y);
       // ---- foam, lit like any rough white surface
       // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
@@ -590,6 +629,8 @@ const FRAG = /* glsl */ `
         // (white water has no lace in it: it is lit by its own boil. The pattern showed there as the lines of a fingerprint)
         foamShade *= mix(mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw)), (0.42 + 0.85 * boil) * mix(0.62, 1.08, lipK) * mix(0.72, 1.12, froth), whiteK);
       }
+      // (white water goes over her and does not swallow her: what one sees of herself through it, and only that, stays a dark shape in it)
+      foam *= 1.0 - 0.6 * uBody.w * smoothstep(uBody.z * 0.85, uBody.z * 0.5, length(sw0.xz - uBody.xy)) * smoothstep(0.04, 0.1, depthHere - max(vW.y - sw0.y, 0.0));
       // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
       col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));
     } else {
@@ -639,7 +680,7 @@ function foamTexture(n = 512, cells = 20, seed = 5) {
   const px = new Float32Array(cells * cells), py = new Float32Array(cells * cells), pr = new Float32Array(cells * cells);
   for (let i = 0; i < cells * cells; i++) { px[i] = rnd(); py[i] = rnd(); pr[i] = rnd(); }
   const data = new Uint8Array(n * n * 4);
-  const cs = n / cells;
+  const cs = n / cells, wall = new Float32Array(n * n), whose = new Uint16Array(n * n), wide = new Float32Array(cells * cells);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const cx = Math.floor(x / cs), cy = Math.floor(y / cs);
     let d1 = 9, d2 = 9, who = 0;
@@ -651,8 +692,11 @@ function foamTexture(n = 512, cells = 20, seed = 5) {
     }
     const o = (y * n + x) * 4;
     // B: a random number per bubble (its size)
-    data[o] = Math.min(255, d1 * 255); data[o + 1] = Math.min(255, (d2 - d1) * 255); data[o + 2] = pr[who] * 255; data[o + 3] = 255;
+    data[o] = Math.min(255, d1 * 255); data[o + 2] = pr[who] * 255; data[o + 3] = 255;
+    wall[y * n + x] = d2 - d1; whose[y * n + x] = who; if (d2 - d1 > wide[who]) wide[who] = d2 - d1;
   }
+  // G: how far from the wall. (the smallest cells are all wall, and lay in the lace as pale panes with sharp corners: they get a hole as well)
+  for (let i = 0; i < n * n; i++) data[i * 4 + 1] = Math.min(255, wall[i] * 255 * Math.max(1, Math.min(6, 0.5 / Math.max(0.02, wide[whose[i]]))));
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
@@ -697,7 +741,7 @@ export function createWater(scene) {
     uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
-    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 },
+    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 }, uClear: { value: 0 },
   });
   for (const k of ['uTime', 'uDay', 'uRain', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);

@@ -7,6 +7,7 @@ import { resolve as resolveColliders } from '../world/colliders.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, damp, wrapAngle, TAU, rand, smoothstep } from '../core/util.js';
 import { TUNE } from '../tuning.js';
+import { Shore } from './shore.js';
 
 const NO_INPUT = { forward: false, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
 
@@ -90,9 +91,11 @@ export class Player {
   }
 
   look(dx, dy) {
+    if (dy) this.lookedT = 0;
     this.aimYaw -= dx;
-    const lim = this.mode === 'land' ? [-0.45, 0.75] : [-1.3, 1.3];
-    this.aimPitch = clamp(this.aimPitch - dy, lim[0], lim[1]);
+    // (coming out of the water looking up or down further than one can on the sand, she is not wrenched back: the view only goes no further)
+    const lim = this.mode === 'land' ? [-0.45, 0.75] : [-1.3, 1.3], a = this.aimPitch;
+    this.aimPitch = clamp(a - dy, Math.min(a, lim[0]), Math.max(a, lim[1]));
   }
 
   placeAt(p, yaw, mode) {
@@ -133,9 +136,13 @@ export class Player {
     this.kickT = Math.max(0, (this.kickT || 0) - dt); this.bumpT = Math.max(0, (this.bumpT || 0) - dt); this.stretchT = Math.max(0, (this.stretchT || 0) - dt);
     this.dashT = Math.max(0, this.dashT - dt);
     this.slowT = Math.max(0, this.slowT - dt);
+    this.lookedT = (this.lookedT ?? 9) + dt;
     this.hurtT += dt;
     this.chomp = Math.max(0, this.chomp - dt * 4);
 
+    // (where the beach meets the sea one hand decides whether she crawls or swims: see shore.js)
+    const S = this.shore ||= new Shore(this);
+    S.before(dt, I);
     if (this.mode === 'land') this.updateLand(dt, I);
     else if (this.mode === 'air') this.updateAir(dt);
     else if (this.mode === 'swim') this.updateSwim(dt, I);
@@ -165,6 +172,7 @@ export class Player {
   }
 
   updateLand(dt, I) {
+    const S = this.shore, wade = S.on ? S.sea : 0;
     const f = (I.forward ? 1 : 0) - (I.back ? 1 : 0);
     // (the arrow keys turn the view on the spot, A and D step sideways)
     const turn = (I.turnLeft ? 1 : 0) - (I.turnRight ? 1 : 0);
@@ -174,7 +182,7 @@ export class Player {
     let mx = Math.sin(cy) * f - Math.cos(cy) * s;
     let mz = Math.cos(cy) * f + Math.sin(cy) * s;
     const len = Math.hypot(mx, mz);
-    let target = 0;
+    let target = 0; const belly = this.belly || 0;
     if (this.digging) { this.landSpeed = damp(this.landSpeed, 0, 10, dt); }
     else if (len > 0.01) {
       mx /= len; mz /= len;
@@ -185,19 +193,26 @@ export class Player {
       let factor = 1;
       if (I.sprint && this.stamina > 0.05) { factor = 1.5; this.stamina = Math.max(0, this.stamina - dt / 2.8); }
       if (this.rushT > 0) factor *= 1.25; // (a close dodge puts a spring in her step)
-      target = this.landMax * factor * Math.max(0.25, Math.cos(diff)) * (1 - 0.9 * Math.max(0, this.climb || 0) + 0.3 * Math.max(0, -(this.climb || 0)));
+      factor *= 1 + (TUNE.shore.finds.fast - 1) * belly;
+      // (wading she gets along better the more the water carries of her, and no slope holds her back)
+      const pace = lerp(this.landMax, Math.max(this.landMax, TUNE.shore.wade.pace), wade), slope = (this.climb || 0) * (1 - wade);
+      target = pace * factor * Math.max(0.25, Math.cos(diff)) * (1 - 0.9 * Math.max(0, slope) + 0.3 * Math.max(0, -slope));
     }
     if (!(I.sprint && len > 0.01)) this.stamina = Math.min(1, this.stamina + dt / 2.5);
-    this.landSpeed = damp(this.landSpeed, target, 7, dt);
+    // (sliding in on her belly she keeps her speed a while)
+    this.landSpeed = damp(this.landSpeed, target, S.slideT > 0 && this.landSpeed > target ? 1.6 : 7, dt);
     // a grown turtle does not glide: she heaves herself forward on each stroke and all but stops between them
     // (a hatchling's quick scramble stays even). The pace over a whole stride is unchanged
     const grownK = smoothstep(0.35, 1, this.growth);
     const beat = this.species.gaitSync ? 1 : 2;
     const heave = 1 + grownK * 0.3 * Math.sin(this.stroke * TAU * beat - 0.6);
     const sp = this.landSpeed * heave;
-    this.pos.x += Math.sin(this.yaw) * sp * dt + this.landDrift.x * dt;
-    this.pos.z += Math.cos(this.yaw) * sp * dt + this.landDrift.z * dt;
+    // (sliding on her belly she goes on the way she was going, and comes round only by and by)
+    this.goYaw = belly > 0 && this.goYaw !== undefined ? this.goYaw + wrapAngle(this.yaw - this.goYaw) * (1 - Math.exp(-lerp(16, 2.4, belly) * dt)) : this.yaw;
+    this.pos.x += Math.sin(this.goYaw) * sp * dt + this.landDrift.x * dt;
+    this.pos.z += Math.cos(this.goYaw) * sp * dt + this.landDrift.z * dt;
     this.landDrift.set(0, 0, 0);
+    if (S.on) { S.carry(sp, len > 0.01 && this.landSpeed > 0.2, dt, _t); this.pos.x += _t.x * dt; this.pos.z += _t.z * dt; }
     // obstacles
     const r = this.size * 0.45;
     for (const o of this.game.obstacles) {
@@ -212,18 +227,20 @@ export class Player {
     // she rides the real sand surface: hummocks, footprints and ruts tip and slow her
     // (her plastron rides on the sand: no daylight under the shell. She rests on all the sand under her, not on one grain of
     // it: taken from a single point, the edge of a footprint lifted her by a sixth of her height in one frame)
-    const g = this.rideY() + this.aloft, e = this.size * 0.5, ex = Math.sin(this.yaw) * e, ez = Math.cos(this.yaw) * e; // (aloft: something has her by the shell and is trying to lift)
-    this.groundV = damp(this.groundV || 0, clamp((g + this.size * 0.062 - this.pos.y) * 14, -4, 4), 22, dt);
+    const sand = this.rideY() + this.size * 0.062, g = S.ride(sand) + this.aloft, e = this.size * 0.5, ex = Math.sin(this.yaw) * e, ez = Math.cos(this.yaw) * e; // (aloft: something has her by the shell and is trying to lift)
+    const most = S.on && !this.aloft ? 2.7 : 4;
+    this.groundV = damp(this.groundV || 0, clamp((g - this.pos.y) * 14, -most, most), 22, dt);
     this.pos.y += this.groundV * dt;
     const slopeA = Math.atan2(this.rise, 2 * e), slopeB = Math.atan2(this.rise + rutDepth(this.pos.x + ex, this.pos.z + ez) - rutDepth(this.pos.x - ex, this.pos.z - ez), 2 * e);
-    this.pitch = damp(this.pitch, clamp(slopeA, -0.6, 0.6), 10, dt);
+    this.pitch = damp(this.pitch, clamp(slopeA, -0.6, 0.6) * (1 - wade), 10, dt);
     this.climb = clamp(slopeB, -0.5, 0.7); // uphill is slow going, downhill a little quicker
     this.vel.set(Math.sin(this.yaw) * sp, 0, Math.cos(this.yaw) * sp);
     // (strides a second: a hatchling takes three or four, a grown turtle one every two seconds or so)
-    const freq = this.digging ? 1.4 : this.landSpeed / (this.size * lerp(1.0, 1.15, grownK));
-    this.stroke += dt * (freq + 0.2 * (1 - 0.7 * grownK));
-    this.amp = damp(this.amp, this.digging ? 1 : clamp(this.landSpeed / (this.landMax * 0.45), 0, 1), 8, dt);
-    this.roll = Math.sin(this.stroke * TAU * (this.species.gaitSync ? 1 : 2)) * 0.1 * this.amp;
+    const freq = (this.digging ? 1.4 : this.landSpeed / (this.size * lerp(1.0, 1.15, grownK))) * (1 - 0.7 * belly);
+    this.stroke += dt * lerp(freq + 0.2 * (1 - 0.7 * grownK), len > 0.01 ? 1.35 : 0.3, wade);
+    this.amp = damp(this.amp, this.digging ? 1 : clamp(this.landSpeed / (this.landMax * 0.45), 0, 1) * (1 - 0.6 * belly), 8, dt);
+    this.roll = Math.sin(this.stroke * TAU * (this.species.gaitSync ? 1 : 2)) * 0.1 * this.amp * (1 - wade) + S.bank + clamp(wrapAngle(this.yaw - this.goYaw) * -0.6, -0.4, 0.4);
+    this.glide = damp(this.glide, 0, 4, dt); // (for the part of her that paddles)
     this.yawRate = 0;
     this.atSurface = true;
   }
@@ -241,7 +258,7 @@ export class Player {
       return;
     }
     // keep aim leashed to the body so the camera never spins away
-    const leash = 1.15;
+    const leash = (this.leash = Math.max(1.15, (this.leash || 1.15) - 1.4 * dt)), S = this.shore;
     this.aimYaw = this.yaw + clamp(wrapAngle(this.aimYaw - this.yaw), -leash, leash);
     // (slow, she comes about quickly, and with S held quicker still)
     const W = TUNE.swim, share = clamp(this.vel.length() / vmax, 0, 1), old = smoothstep(0, 0.6, this.growth);
@@ -328,13 +345,15 @@ export class Player {
     this.vel.addScaledVector(this.ext, dt);
     this.ext.set(0, 0, 0);
     this.pos.addScaledVector(this.vel, dt);
+    if (S.wave) S.ride1(dt, I); else if (S.on) this.pos.z += S.drift(thrusting) * dt; // (the waves carry her: her own speed is not touched by it)
 
     // surface
     const t = this.game.time;
     const sy = surfaceHeight(this.pos.x, this.pos.z, t);
     // (at the surface a turtle floats with the dome of her shell just out of the water: held any lower she was
     // invisible from above, a dark animal under a mirror)
-    const top = sy - size * 0.13;
+    const top = sy - size * (S.on ? lerp(0.13, -TUNE.shore.wade.skim, S.plane) : 0.13);
+    if (S.on) S.lift(dt, top);
     if (this.pos.y > top) {
       if (this.vel.y > vmax * 0.36 && this.pitch > 0.24 && this.canBreach !== false) {
         this.airT = 0;
@@ -347,12 +366,12 @@ export class Player {
     }
     this.atSurface = this.pos.y > sy - size * 0.95;
     // floor
-    const g = bedY(this.pos.x, this.pos.z);
-    const fl = g + size * (0.34 + 0.2 * Math.abs(Math.sin(this.pitch))); // (nose down she is longer than she is high: it went into the sand)
+    const g = S.on && this.pos.z > -8 ? beachY(this.pos.x, this.pos.z) : bedY(this.pos.x, this.pos.z);
+    const fl = S.floor(g, this.pitch); // (nose down she is longer than she is high: it went into the sand)
     if (this.pos.y < fl) {
       this.pos.y = fl;
       if (this.vel.y < 0) this.vel.y *= -0.1;
-      this.vel.multiplyScalar(1 - 1.5 * dt);
+      if (!S.on || sy - g > size * 2) this.vel.multiplyScalar(1 - 1.5 * dt);
     }
     // slide around rocks and coral boulders
     const hit = resolveColliders(this.pos, size * 0.35);
@@ -445,25 +464,28 @@ export class Player {
     m.setSeen(this.seen);
     m.group.visible = this.visible && !this.seeThrough && this.seen > 0.015;
     m.group.position.copy(this.pos);
-    m.group.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
+    const S = this.shore;
+    m.group.rotation.set(-this.pitch - (S ? S.tilt : 0), this.yaw, this.roll + (S ? S.heel + S.tum : 0), 'YXZ');
     m.group.scale.setScalar(size * (this.displayScale || 1));
     if (this.stretchT > 0) { const k = Math.sin(Math.min(1, (0.4 - this.stretchT) / 0.4) * Math.PI) * TUNE.swim.stretch; m.group.scale.x *= 1 - k * 0.5; m.group.scale.y *= 1 - k * 0.5; m.group.scale.z *= 1 + k; }
     m.setMaturity(this.growth);
     const isLand = this.mode === 'land' || (this.mode === 'locked' && this.lockAnim !== 'swim');
     // popping free of something: one happy hop
     if (this.hopT > 0) { this.hopT = Math.max(0, this.hopT - dt); m.group.position.y += Math.sin((1 - this.hopT / 0.55) * Math.PI) * size * 1.5; }
-    const bob = isLand ? Math.abs(Math.sin(this.stroke * TAU)) * 0.035 * this.amp : Math.sin(this.stroke * TAU) * 0.02 * this.amp;
+    // (sea: how much of her crawls and how much paddles. In between she does something of both: nothing about her changes from one frame to the next)
+    const sea = this.sea = S && S.on && this.mode !== 'locked' ? S.sea : isLand ? 0 : 1, dry = 1 - sea;
+    const bob = Math.abs(Math.sin(this.stroke * TAU)) * 0.035 * this.amp * dry + Math.sin(this.stroke * TAU) * 0.02 * this.amp * sea;
     m.body.position.y = bob;
-    m.body.rotation.x = isLand ? 0 : -Math.cos(this.stroke * TAU) * 0.04 * this.amp;
+    m.body.rotation.x = -Math.cos(this.stroke * TAU) * 0.04 * this.amp * sea;
     // a spin for joy (an emote): one full barrel roll
     if (this.spinT > 0) { this.spinT = Math.max(0, this.spinT - dt); const k = 1 - this.spinT / 0.9; m.body.rotation.z += (k * k * (3 - 2 * k)) * TAU; }
     // on the sand she waddles: the body swings toward whichever front flipper is reaching
     const sync = this.species.gaitSync;
-    m.body.rotation.y = isLand && !sync ? Math.sin(this.stroke * TAU) * 0.13 * this.amp : 0;
-    m.body.rotation.z = isLand && !sync ? Math.cos(this.stroke * TAU) * 0.05 * this.amp : 0;
+    m.body.rotation.y = sync ? 0 : Math.sin(this.stroke * TAU) * 0.13 * this.amp * dry;
+    m.body.rotation.z = sync ? 0 : Math.cos(this.stroke * TAU) * 0.05 * this.amp * dry;
     const headYaw = clamp(wrapAngle(this.aimYaw - this.yaw), -0.6, 0.6) * 0.6;
     // (on the sand she carries her head high, looking for the brightest horizon)
-    const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25 + (isLand ? 0.2 + 0.07 * Math.sin(this.stroke * TAU * 2) * this.amp : 0);
+    const headPitch = clamp(this.aimPitch - this.pitch, -0.5, 0.5) * 0.5 + this.chomp * 0.25 + (0.2 + 0.07 * Math.sin(this.stroke * TAU * 2) * this.amp) * dry;
     m.headPivot.position.z = m.rig.neck.p[2] + this.chomp * 0.09;
     // through her own eyes there is no head in the way (the lens sits where her eyes are)
     // (first person, or the lens pressed right up against her in a tight room: her own body is not drawn)
@@ -478,7 +500,7 @@ export class Player {
     this.wet = inWater ? 1 : Math.max(0, (this.wet ?? 0.15) - dt / 16);
     m.setWet(this.wet);
     m.animate(dt, {
-      mode: this.digging ? 'dig' : isLand ? 'land' : 'swim',
+      mode: this.digging ? 'dig' : isLand ? 'land' : 'swim', sea,
       phase: this.stroke % 1, amp: this.amp, glide: this.glide,
       turn: clamp(this.yawRate * 0.5, -1, 1), headYaw, headPitch,
     });

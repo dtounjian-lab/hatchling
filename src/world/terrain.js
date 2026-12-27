@@ -256,8 +256,9 @@ const FRAG_HEAD = /* glsl */ `
       float R = swashReach(p.x, nk);
       float u = (p.y + 1.0) / R;
       if (u < 1.0) {
-        // the backwash uncovers this spot partway down its retreat
-        float sBack = 0.32 + 0.63 * (1.0 - u);
+        // the backwash uncovers this spot partway down its retreat (just when swashFront has it: it draws back slowly, fast and slowly again.
+        // Taken for even, a strip of sand behind every wave was dry for a third of a second before it was wet: a dark band along the whole beach)
+        float sBack = 0.32 + 0.63 * (0.5 - sin(asin(clamp(2.0 * u - 1.0, -1.0, 1.0)) / 3.0));
         float dt = t - ((nk + sBack) * 30.0 - 2.0 + off) / 5.2;
         if (dt >= 0.0) {
           since = min(since, dt);
@@ -277,8 +278,8 @@ const FRAG_DIFFUSE = /* glsl */ `
   // the near-field patch draws this ground instead
   { vec2 dq = abs(sp - uHole.xy) - uHole.zw; if (max(dq.x, dq.y) < 0.0) discard; }
   #ifdef SAND_PATCH
-  // (and it stops where the coarser one begins. Both used to lie in the same strip, and flickered through each other)
-  { vec2 dq = abs(sp - uPatch.xy); if (max(dq.x, dq.y) > uPatch.w * uRim) discard; }
+  // (and it stops a little beyond where the coarser one begins, below it by then: lying in the same strip they flickered through each other)
+  { vec2 dq = abs(sp - uPatch.xy); if (max(dq.x, dq.y) > uPatch.w * (uRim < 0.92 ? 0.97 : 0.985)) discard; }
   #endif
   vec3 nW = normalize(vWNrm);
   float slope = 1.0 - clamp(nW.y, 0.0, 1.0);
@@ -471,6 +472,8 @@ const PATCH_VERT_HEAD = /* glsl */ `
     SandS sd = sandEval(pp, h0, vec2(0.0), vec2(0.0));
     vec2 tr = sandTrack(pp, vec2(uPatch.z, 0.0), vec2(0.0, uPatch.z), 0.0);
     gPP = vec3(pp.x, h0 + (sd.h - 0.5) * sd.amp * edge + (tr.y - tr.x) * slow, pp.y);
+    // (each reaches a little way in under the next one, sinking from it: edge to edge a thin dark crack ran round her on the flat wet sand)
+    gPP.y -= (uRim < 0.92 ? 0.04 : 0.02) * uPatch.w * max(0.0, rim - (uRim < 0.92 ? 0.9 : 0.93));
   }
 `;
 

@@ -33,9 +33,10 @@ export function updateRunner(a, dt, time, obstacles) {
   }
   if (a.state === 'run') {
     const seed = a.data.seed ?? 0;
-    const want = Math.PI + Math.sin(time * 0.8 + seed * 7) * 0.45 + (a.pos.x > 30 ? 0.4 : a.pos.x < -30 ? -0.4 : 0);
-    a.yaw = dampAngle(a.yaw, want, 3, dt);
-    const sp = a.data.speed * (0.75 + 0.25 * Math.sin(time * 3 + seed * 11));
+    const to = a.data.to, far = to ? Math.hypot(to.x - a.pos.x, to.z - a.pos.z) : 0; // (a place to keep to, while somebody shelters them: chapters/strand.js)
+    const want = to && far > 0.12 ? Math.atan2(to.x - a.pos.x, to.z - a.pos.z) : to ? a.yaw : Math.PI + Math.sin(time * 0.8 + seed * 7) * 0.45 + (a.pos.x > 30 ? 0.4 : a.pos.x < -30 ? -0.4 : 0);
+    a.yaw = dampAngle(a.yaw, want, to ? 6 : 3, dt);
+    const sp = to ? clamp(far * 2.2, 0, 2.9) : a.data.speed * (0.75 + 0.25 * Math.sin(time * 3 + seed * 11));
     a.pos.x += Math.sin(a.yaw) * sp * dt;
     a.pos.z += Math.cos(a.yaw) * sp * dt;
     for (const o of obstacles) {
@@ -44,15 +45,16 @@ export function updateRunner(a, dt, time, obstacles) {
       if (d < m && d > 1e-4) { a.pos.x = o.x + (dx / d) * m; a.pos.z = o.z + (dz / d) * m; a.yaw += 0.05; }
     }
     a.vel.set(Math.sin(a.yaw) * sp, 0, Math.cos(a.yaw) * sp);
-    const g = beachY(a.pos.x, a.pos.z);
-    a.pos.y = damp(a.pos.y, g + a.size * 0.1, 30, dt);
+    // (the wash lifts them as it lifts her, and where it is deep enough they swim)
+    const g = beachY(a.pos.x, a.pos.z), wet = a.pos.z < 9 ? surfaceHeight(a.pos.x, a.pos.z, time) : -9;
+    a.pos.y = damp(a.pos.y, Math.max(g + a.size * 0.1, wet - a.size * 0.13), wet > g + 0.02 ? 10 : 30, dt);
     const eA = a.size * 0.5;
     a.pitch = damp(a.pitch || 0, clamp(Math.atan2(beachY(a.pos.x + Math.sin(a.yaw) * eA, a.pos.z + Math.cos(a.yaw) * eA) - beachY(a.pos.x - Math.sin(a.yaw) * eA, a.pos.z - Math.cos(a.yaw) * eA), 2 * eA), -0.6, 0.6), 10, dt);
     a.mode = 'land';
     a.phase += dt * (sp / (a.size * 1.0) + 0.2);
-    a.amp = 1;
-    a.roll = Math.sin(a.phase * TAU * 2) * 0.1;
-    if (a.pos.z < 0.2) { a.state = 'swim'; a.t = 0; a.data.reached = true; }
+    a.amp = to ? clamp(sp, 0.15, 1) : 1;
+    a.roll = Math.sin(a.phase * TAU * 2) * 0.1 * a.amp;
+    if (a.pos.z < -4.5 || (a.pos.z < 1.5 && wet - g > a.size * 0.8)) { a.state = 'swim'; a.t = 0; a.data.reached = true; }
     return;
   }
   if (a.state === 'lured') {
@@ -77,12 +79,13 @@ export function updateRunner(a, dt, time, obstacles) {
     a.pos.z += Math.cos(a.yaw) * sp * dt;
     const sy = surfaceHeight(a.pos.x, a.pos.z, time);
     const g = groundHeight(a.pos.x, a.pos.z);
-    a.pos.y = damp(a.pos.y, Math.max(g + a.size * 0.4, sy - 0.25 - Math.min(1.2, a.t * 0.3)), 3, dt);
+    // (on top of the first waves, then under them)
+    a.pos.y = damp(a.pos.y, Math.max(g + a.size * 0.2, Math.min(sy - a.size * 0.15, sy - Math.min(1.4, (a.t - 3) * 0.3))), a.t < 3 ? 6 : 3, dt);
     a.pitch = damp(a.pitch, -0.15, 2, dt);
     a.roll = damp(a.roll, 0, 3, dt);
     a.phase += dt * 1.4;
     a.amp = 1; a.glide = 0;
-    if (a.t > 14 || a.pos.z < -60) a.active = false;
+    if (a.t > 26 || a.pos.z < -72) a.active = false; // (out of sight by then)
   }
 }
 function seedOf(a) { return a.data.seed ?? 0; }
