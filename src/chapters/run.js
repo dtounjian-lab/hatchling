@@ -1,11 +1,11 @@
 // Chapter id 1, The Run to the Sea: the beach.
 import * as THREE from 'three';
-import { Chapter, updateRunner, spawnSibling } from './base.js';
+import { Chapter, spawnSibling } from './base.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
-import { surfaceHeight, swashFront } from '../world/water.js';
-import { rand, clamp, smoothstep, TAU } from '../core/util.js';
+import { rand } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 import { GRAB } from '../play/grab.js';
+import { STRAND } from './strand.js';
 
 const NEST = WORLD.nest;
 // ============================================================== II The Run to the Sea
@@ -20,7 +20,7 @@ export class Run extends Chapter {
     P.control = true;
     P.growth = 0;
     P.health = P.maxHealth;
-    P.bounds = { minX: -42, maxX: 42, minZ: -4, maxZ: 64 };
+    P.bounds = { minX: -42, maxX: 42, minZ: -24, maxZ: 64 }; // (the sea is part of it: the next part begins out there, by itself)
     if (P.pos.z > 70 || P.pos.z < 30) P.placeAt(new THREE.Vector3(NEST.x, 0, NEST.z - 1.7), Math.PI, 'land');
     P.pos.y = groundHeight(P.pos.x, P.pos.z);
     P.aimYaw = P.yaw = Math.PI;
@@ -53,57 +53,26 @@ export class Run extends Chapter {
   }
 
   next() {
-    const P = this.game.player; if (this.gone || this.grab || this.caughtLock || (this.waited && !this.goNow)) return null;
-    return { key: this.peace ? 'peace' : 'run', at: { x: P.pos.x, z: -4 }, label: 'The sea', step: this.peace ? 1 : 2, after: this.peace ? 50 : 14, say: this.peace ? 'Shells lie along the wash<br>Crawl into the waves to swim out' : 'Hold <b>W</b> to crawl, turn with the <b>mouse</b><br>The compass points to the sea' };
-  }
-
-  // every hatchling on the sand: the players (local first) and the clutch
-  buildTargets() {
-    const G = this.game;
-    const T = [];
-    for (const P of G.players) {
-      const local = P === G.player;
-      T.push({ pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => this.ready && !this.peace && P.mode === 'land' && !(local && (this.caughtLock || this.grab)), invuln: () => P.invuln > 0 });
-    }
-    for (const a of G.crowd.agents) {
-      if (a.active && (a.state === 'run')) T.push({ pos: a.pos, vel: a.vel, agent: a, alive: () => a.active && a.state === 'run' });
-    }
-    return T;
+    const P = this.game.player; if (this.grab || this.caughtLock) return null;
+    const find = this.game.parts.comb.next(); if (find) return find;
+    return { key: this.peace ? 'peace' : 'run', at: { x: P.pos.x, z: Math.min(-8, P.pos.z - 8) }, label: 'The sea', step: this.peace ? 1 : 2, after: this.peace ? 50 : 14, say: this.peace ? 'Shells lie along the wash<br>Crawl into the waves to swim out' : 'Hold <b>W</b> to crawl, turn with the <b>mouse</b><br>The compass points to the sea' };
   }
 
   update(dt) {
     super.update(dt);
     const G = this.game, P = G.player;
-    for (const a of G.crowd.agents) if (a.active) updateRunner(a, dt, G.time, G.obstacles);
+    this.clutchGoes(dt);
+    this.dawn(dt);
+    this.wetOrDry(dt);
     // The last of the clutch is in the water: nothing hunts her any more, and the beach is hers for as long as she likes
     if (!this.peace && this.t > 12 && !this.grab && !G.crowd.agents.some((a) => a.active && (a.state === 'run' || a.state === 'emerge'))) {
       this.peace = true;
       G.ui.setObjective('The beach is yours. Look for shells, or swim out when you are ready');
       G.ui.tips('');
     }
-    if (this.waitP && G.time - this.waitP > 2.5) { this.waitP = 0; G.ui.prompt(''); }
-    const targets = this.buildTargets();
-    if (this.gone) return;
     // the gulls wake while she is on her way
     G.beachLife.gullsOn = this.t > TUNE.gull.from;
-    G.beachLife.update(dt, G.time, targets, {
-      onCatch: (t, by) => {
-        if (t.isPlayer) { if (t.player === P) this.grabbed(by, t); }
-        else if (t.agent) { t.agent.state = 'taken'; G.stats.siblingsLost++; this.lost(t.agent, by); }
-      },
-      onTelegraph: (t, by) => {
-        if (!t.isPlayer || t.player !== P) return;
-        const first = !this.warned; this.warned = true;
-        G.ui.toast(by === 'gull' ? 'Gull! Get off its shadow' : first ? 'A ghost crab! Go around it' : 'Crab!', 'bad');
-      },
-      onMiss: (t, by, d) => { if (t.isPlayer && t.player === P) this.dodged(by, d); },
-      onScene: (kind, pos, h) => this.antics(kind, pos, h),
-      onGullCry: (p) => G.audio.gull(clamp(1.2 - p.distanceTo(P.pos) / 40, 0.2, 1)),
-      onCrab: () => G.audio.crab(),
-    });
-    // (while something is after her, and a moment longer to see how it ended, the lens gives her room)
-    if (G.beachLife.after(P) || this.grab) this.waryT = 1.7; else this.waryT = Math.max(0, (this.waryT || 0) - dt);
-    G.rig.wary = this.grab && this.grab.by === 'gull' ? 2.6 : this.waryT > 0 ? 1 : 0; // (a gull with its wings out needs a lot of room)
+    this.hunters(dt);
     // the clutch: how many are still running with her
     this.countT = (this.countT || 0) - dt;
     if (this.countT <= 0) {
@@ -121,7 +90,7 @@ export class Run extends Chapter {
       const offAt = [12, 26];
       if (this.lightsOff < 2 && this.t > offAt[this.lightsOff]) {
         const l = G.beach.lures.find((x) => x.on);
-        if (l) { G.beach.setLure(l, false); G.ui.toast('A neighbor saw the hatchlings and switched off the porch light', 'good'); }
+        if (l) { G.beach.setLure(l, false); if (P.mode === 'land' && P.pos.z > 6) G.ui.toast('A neighbor saw the hatchlings and switched off the porch light', 'good'); }
         this.lightsOff++;
       }
       for (const l of G.beach.lures) {
@@ -144,46 +113,22 @@ export class Run extends Chapter {
     for (const cz of [48, 38, 28, 18, 9]) {
       if (P.pos.z < cz && this.checkpoint.z > cz + 1) { this.checkpoint.set(P.pos.x, 0, cz + 1); if (cz === 28) G.ui.toast('Halfway there. Keep going!', 'good'); }
     }
-    // the swash: waves run up the sand over her, then drag her back toward the Gulf
-    const wd = surfaceHeight(P.pos.x, P.pos.z, G.time) - groundHeight(P.pos.x, P.pos.z);
-    if (wd > 0.02 && P.mode === 'land' && !this.grab) {
-      const sw = swashFront(P.pos.x, G.time);
-      const k = Math.min(1, wd / 0.1);
-      // (looking for shells along the wash she is rocked, not carried off: the sea takes her when she heads for it)
-      const out = !this.peace || P.vel.z < -0.2;
-      P.landDrift.z += (sw.up ? 1.4 : out ? -2.4 : -1.1) * k;
-      P.roll = Math.sin(G.time * 9) * 0.12 * k;
-      if (Math.random() < dt * 8 * k) G.particles.splash.spawn(P.pos.x + rand(-0.2, 0.2), P.pos.y + 0.05, P.pos.z + rand(-0.2, 0.2), rand(-0.4, 0.4), rand(0.6, 1.2), rand(-0.4, 0.4), 0.5, rand(0.02, 0.05));
-      if (!this.wetToast && !this.peace) { this.wetToast = true; G.ui.toast('A wave washes over you. Let it carry you out!', 'good'); G.audio.splash(0.3); }
+    // the wash: it lifts her, rocks her and draws her along (player/shore.js). Here only what one hears of it, and sees fly
+    const S = P.shore, k = S && S.on && P.mode === 'land' && !this.grab ? Math.min(1, Math.max(0, S.deep - 0.15) * 2.5) : 0;
+    if (k > 0.05) {
+      if (Math.random() < dt * 9 * k * Math.min(1, Math.abs(S.ground || 0))) G.particles.splash.spawn(P.pos.x + rand(-0.2, 0.2), P.pos.y + 0.05, P.pos.z + rand(-0.2, 0.2), rand(-0.4, 0.4), rand(0.6, 1.2), rand(-0.4, 0.4), 0.5, rand(0.02, 0.05));
+      if (!this.wetToast && !this.peace && k > 0.4) { this.wetToast = true; G.ui.toast('A wave lifts you. Let it carry you out!', 'good'); G.audio.splash(0.3); }
     }
-    // the sea draws her in once the water is deep enough to swim
-    if (((wd > P.size * 0.3 && P.pos.z < 1.5 && (!this.peace || P.vel.z < -0.12)) || P.pos.z < -3) && !this.caughtLock) {
-      if (this.waitFor()) return;
-      G.splashAt(P.pos, 2);
-      G.audio.splash(0.45);
-      G.particles.bubbles.burst(P.pos, 14, 0.8, 1.2, 0.03);
+    // Out among the waves the next part of her life begins. Nothing stops, nothing goes dark, nobody waits for anybody
+    if (P.mode === 'swim' && P.pos.z < -14 && !this.caughtLock) {
       G.stats.siblingsSaved = G.crowd.agents.filter((a) => a.data.reached || (a.active && a.state === 'run')).length;
-      this.gone = true;
-      G.goto(2);
+      G.change(2, { soft: true });
     }
   }
 
-  // Two of them: the first one at the water waits in the wash until the other one is down there too. After a while she may
-  // decide for both
-  waitFor() {
-    const G = this.game, P = G.player, O = G.coop.on ? G.coop.partner : null;
-    if (!O || O.mode !== 'land' || O.pos.z < 7 || this.goNow) return false;
-    P.landDrift.z += 2.6; if (P.pos.z < -2.4) P.pos.z = -2.4;
-    if (!this.waited) { this.waited = true; this.waitFrom = G.time; G.net.event('wash', {}); G.ui.toast(`${O.name} is still on the beach. The sea waits for you both`, 'good'); }
-    if (G.time - this.waitFrom > 12) {
-      G.ui.prompt('Press E to swim out together now'); this.waitP = G.time;
-      if (G.input.tap('KeyE')) { G.ui.prompt(''); this.goNow = true; }
-    }
-    return !this.goNow;
-  }
-
-  exit() {
+  exit(soft) {
     const P = this.game.player;
+    if (soft) return; // (she has only swum on: the beach is still there behind her, with everybody on it)
     // (leaving mid-grab, as when a partner leads on: nothing is left holding her)
     if (this.grab) { this.game.beachLife.release(this.grab.target); this.grab = null; P.control = true; P.roll = 0; this.game.ui.hold(null); }
     P.grabbed = false; P.aloft = 0; this.game.rig.wary = 0; document.body.classList.toggle('held', false);
@@ -192,4 +137,4 @@ export class Run extends Chapter {
   }
 }
 
-Object.assign(Run.prototype, GRAB);
+Object.assign(Run.prototype, GRAB, STRAND);

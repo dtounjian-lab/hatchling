@@ -14,11 +14,13 @@ import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
 import { beachY, groundHeight, groundNormal } from './terrain.js';
 import { swashFront } from './water.js';
 import { SHELLS } from '../album/data.js';
+import { TUNE } from '../tuning.js';
 
 export const SHORE = SHELLS.filter((s) => s.shore); // { id, name, shore: 'common' | 'uncommon' | 'rare', cm, w }
 const BY = Object.fromEntries(SHORE.map((s) => [s.id, s]));
 const FILE = 'shore_shells';
 const PER_LIFE = [60, 90]; // never fewer, never more
+const GIFTS = 4, WEARERS = 2; // (and room for what the big waves leave on the sand, and for one on either turtle's back: play/beachcomb.js)
 
 // how one can lie: [weight, turn about its own axes, how much of its height is in the sand (from, to)]. As modeled each lies
 // on its side with its best face up (with a hollow up hardly any of it is sunk: the sand would stand level in there)
@@ -105,7 +107,7 @@ export class Seashells {
 
   // called while the title loads
   async load() {
-    const kit = await shoreKit(), max = PER_LIFE[1] + 4;
+    const kit = await shoreKit(), max = PER_LIFE[1] + 4 + GIFTS + WEARERS;
     let verts = 0, idx = 0;
     for (const k in kit.geo) { verts += kit.geo[k].attributes.position.count; idx += kit.geo[k].index.count; }
     const m = (this.mesh = new THREE.BatchedMesh(max, verts, idx, kit.mat));
@@ -118,6 +120,8 @@ export class Seashells {
     for (let i = 0; i < max; i++) { m.addInstance(this.shape[SHORE[0].id].far); m.setVisibleAt(i, false); m.setColorAt(i, _v4.set(0.5, 0, 1, 0)); }
     m.visible = false;
     this.game.scene.add(m);
+    this.gifts = Array.from({ length: GIFTS }, (_, k) => ({ kind: SHORE[0].id, x: 0, z: 0, yaw: 0, lie: 0, sway: 0, grow: 1, bury: 0.05, rank: 0, got: true, wet: 1, i: PER_LIFE[1] + 4 + k, gift: true }));
+    this.worn = Array.from({ length: WEARERS }, (_, k) => ({ i: PER_LIFE[1] + 4 + GIFTS + k, kind: null, t: 0, bird: null }));
     this.setTier(this.game.quality.tier);
   }
   setTier(t) {
@@ -181,7 +185,7 @@ export class Seashells {
       if (!free(x, z, 0.7)) continue;
       lay(rare[(first + k) % 2], x, z, 0); break;
     }
-    this.items = list;
+    this.items = list.concat(this.gifts || []); for (const g of this.gifts || []) g.got = true;
     // (after a reload the ones she has are gone from the sand)
     const had = G.stats && G.stats.shore;
     if (had && had.seed === seed) for (const i of had.got) if (list[i]) list[i].got = true;
@@ -193,27 +197,60 @@ export class Seashells {
     this.scale = scale;
     // (to a grown turtle they are specks at their true size: drawn larger for her, so the beach still has shells on it)
     const k = lerp(1.15, 2.1, smoothstep(6, 2.2, scale));
-    for (const it of this.items) {
-      if (it.air) continue;
-      const s = BY[it.kind], L = LIE[FAMILY[it.kind]][it.lie], P = this.shape[it.kind].pts;
-      it.len = (s.cm / 100) * scale * k * it.grow;
-      if (it.q === undefined) {
-        // how it lies, and from that how deep its lowest point is and how high it stands
-        it.q = new THREE.Quaternion().setFromEuler(_e.set(0, it.yaw, 0)).multiply(_q2.setFromEuler(_e.set(L[1][0] + it.sway, L[1][1], L[1][2] + it.sway * 0.6, 'XYZ')));
-        let lo = 1e9, hi = -1e9;
-        for (let i = 0; i < P.count; i++) { _p.fromBufferAttribute(P, i).applyQuaternion(it.q); if (_p.y < lo) lo = _p.y; if (_p.y > hi) hi = _p.y; }
-        it.lo = lo; it.hi = hi; it.quat = new THREE.Quaternion(); it.pos = new THREE.Vector3();
-      }
-      const ground = Math.max(beachY(it.x, it.z), groundHeight(it.x, it.z));
-      groundNormal(it.x, it.z, _n);
-      it.ground = ground;
-      it.quat.setFromUnitVectors(UP, _n).multiply(it.q);
-      it.pos.set(it.x, ground - (it.lo + (it.hi - it.lo) * it.bury) * it.len, it.z);
-      it.damp = Math.max(smoothstep(9.5, 4.5, it.z) * 0.5, 0.06); // (the tide was here this morning)
-      it.wet = Math.max(it.wet, it.damp);
-      this.put(it);
-    }
+    this.k = k;
+    for (const it of this.items) if (!it.air && !(it.gift && it.got)) this.settle(it);
     this.lookT = 0;
+  }
+  // one of them, where it lies
+  settle(it) {
+    const s = BY[it.kind], L = LIE[FAMILY[it.kind]][it.lie], P = this.shape[it.kind].pts;
+    it.len = (s.cm / 100) * this.scale * this.k * it.grow;
+    if (it.q === undefined) {
+      // how it lies, and from that how deep its lowest point is and how high it stands
+      it.q = new THREE.Quaternion().setFromEuler(_e.set(0, it.yaw, 0)).multiply(_q2.setFromEuler(_e.set(L[1][0] + it.sway, L[1][1], L[1][2] + it.sway * 0.6, 'XYZ')));
+      let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < P.count; i++) { _p.fromBufferAttribute(P, i).applyQuaternion(it.q); if (_p.y < lo) lo = _p.y; if (_p.y > hi) hi = _p.y; }
+      it.lo = lo; it.hi = hi; it.quat = new THREE.Quaternion(); it.pos = new THREE.Vector3();
+    }
+    const ground = Math.max(beachY(it.x, it.z), groundHeight(it.x, it.z));
+    groundNormal(it.x, it.z, _n);
+    it.ground = ground;
+    it.quat.setFromUnitVectors(UP, _n).multiply(it.q);
+    it.pos.set(it.x, ground - (it.lo + (it.hi - it.lo) * it.bury) * it.len, it.z);
+    it.damp = Math.max(smoothstep(9.5, 4.5, it.z) * 0.5, 0.06); // (the tide was here this morning)
+    it.wet = Math.max(it.wet, it.damp);
+    this.put(it);
+  }
+  // a big wave sets one down (k: which of the few there is room for), and another takes it away again
+  bring(k, kind, x, z, yaw, len = 1) { const g = this.gifts && this.gifts[k]; if (!g || !this.scale || g.air) return null; Object.assign(g, { kind, x, z, yaw, wet: 1, got: false, fine: null, shown: null, q: undefined, grow: len }); this.settle(g); return g; }
+  fetch(k) { const g = this.gifts && this.gifts[k]; if (g && !g.air) g.got = true; }
+
+  // ---------------------------------------------------------------- one on her back (who: 0 hers, 1 her partner's)
+  wear(who, kind) { const w = this.worn && this.worn[who]; if (!w || !this.shape[kind]) return; w.kind = kind; w.t = 0; w.bird = null; w.fly = 0; this.mesh.setGeometryIdAt(w.i, this.shape[kind].near); this.mesh.setVisibleAt(w.i, true); w.q = null; }
+  // (it is gone from there: with whoever took it, or up and away)
+  shed(who, taker) { const w = this.worn && this.worn[who]; if (!w || !w.kind) return; w.bird = taker || { pos: null }; w.fly = 1e-6; w.from = (w.at || this.game.player.pos).clone(); w.up = 0; }
+  backs(dt) {
+    for (let who = 0; who < (this.worn ? this.worn.length : 0); who++) {
+      const w = this.worn[who], P = who ? this.game.players.find((q) => q.remote) : this.game.player; if (!w.kind) continue;
+      const M = P && P.model, L = TUNE.shore.finds.worn * (P ? P.size : 0.34); w.t += dt; w.at ||= new THREE.Vector3(); w.turn ||= new THREE.Quaternion();
+      if (!w.q) { // how it sits: its mouth down, as low as it goes
+        w.q = new THREE.Quaternion().setFromEuler(_e.set(0, 0.5, 0)); let lo = 1e9; const pts = this.shape[w.kind].pts; for (let i = 0; i < pts.count; i++) { _p.fromBufferAttribute(pts, i).applyQuaternion(w.q); if (_p.y < lo) lo = _p.y; } w.lo = lo;
+      }
+      if (w.fly) {
+        // carried off: under the feet of the one that has it, or tumbling away over the sand
+        w.fly += dt; if (w.fly > 2.6) { w.kind = null; this.mesh.setVisibleAt(w.i, false); continue; }
+        const T = w.bird.pos; if (T) { _p.copy(T).y -= 0.24; w.at.lerp(_p, 1 - Math.exp(-14 * dt)); } else { const k = w.fly; w.at.set(w.from.x + (w.i % 2 ? 1 : -1) * k * 1.3, w.from.y + k * 2.4 - k * k * 2.6, w.from.z + k * 0.7); w.at.y = Math.max(w.at.y, groundHeight(w.at.x, w.at.z) - 0.1); }
+        w.turn.premultiply(_q.setFromAxisAngle(UP, dt * (T ? 1.5 : 7)));
+        _s.setScalar(L * smoothstep(2.6, 2.1, w.fly));
+      } else {
+        if (!M || !P.visible || !M.group.visible) { this.mesh.setVisibleAt(w.i, false); w.off = true; continue; } if (w.off) { w.off = false; this.mesh.setVisibleAt(w.i, true); }
+        const g = M.shell.geometry; if (!g.boundingBox) g.computeBoundingBox(); M.group.updateWorldMatrix(true, false);
+        const land = Math.min(1, w.t / 0.28), hop = 1 + 0.5 * Math.sin(land * Math.PI) * (1 - land); // (it sets itself down)
+        _p.set(0, M.shell.position.y + g.boundingBox.max.y * M.shell.scale.y - 0.012, -0.05).applyMatrix4(M.group.matrixWorld); M.group.getWorldQuaternion(_q);
+        w.at.copy(_p); w.turn.copy(_q).multiply(w.q); _s.setScalar(L * hop); _p.set(0, -w.lo * L * 0.9, 0).applyQuaternion(_q); w.at.add(_p);
+      }
+      this.mesh.setMatrixAt(w.i, _m.compose(w.at, w.turn, _s)); this.mesh.setColorAt(w.i, _v4.set(P && P.mode === 'swim' ? 1 : 0.55, -9999, 1, 0));
+    }
   }
   put(it) { this.mesh.setMatrixAt(it.i, _m.compose(it.pos, it.quat, _s.setScalar(it.len))); this.dress(it, 0); }
   dress(it, light) { this.mesh.setColorAt(it.i, _v4.set(it.wet, it.ground, Math.max(0.004, (it.hi - it.lo) * it.len), light)); }
@@ -223,7 +260,8 @@ export class Seashells {
     const G = this.game, P = G.player, cam = G.camera, M = this.mesh;
     if (!M || this.seed === null || !G.debris) return;
     const on = G.smallShown !== false && G.shoreSeen !== false && cam.position.z > -40 && cam.position.y > -1 && (G.state === 'play' || G.state === 'title');
-    M.visible = on;
+    this.backs(dt);
+    M.visible = on || !!(this.worn && this.worn.some((w) => w.kind));
     if (!on) { if (this.metT > 0) { this.metT = 0; this.name.classList.remove('show'); } if (this.held.length) this.drop(); this.tally(false); return; }
     const scale = G.debris.scale;
     if (Math.abs(scale - this.scale) > 1e-3) this.lay(scale);
@@ -231,10 +269,11 @@ export class Seashells {
     if (this.lookT <= 0) { this.look(0.12 - this.lookT); this.lookT = 0.12; }
     const walking = G.state === 'play' && !G.frozen && P.mode === 'land' && P.alive && P.visible && G.chapterIndex > 0;
     this.tally(walking);
-    if (walking) for (const it of this.near) {
-      if (it.got) continue;
-      const dx = it.x - P.pos.x, dz = it.z - P.pos.z, r = P.size * 0.42 + it.len * 0.36;
-      if (dx * dx + dz * dz < r * r) this.take(it);
+    const wading = G.state === 'play' && !G.frozen && P.mode === 'swim' && P.alive && P.visible && G.chapterIndex > 0 && P.pos.z > -1; // (a hand of water over it is no reason to miss it)
+    if (walking || wading) for (const it of this.near) {
+      if (it.got || (wading && P.pos.y - it.pos.y > P.size * 1.1)) continue;
+      const dx = it.x - P.pos.x, dz = it.z - P.pos.z, r = P.size * 0.46 + it.len * 0.36 + (it.gift ? 0.16 : 0);
+      if (dx * dx + dz * dz < r * r) { if (it.gift && this.onGift) this.onGift(it); else this.take(it); }
     }
     if (this.held.length) { this.metT = 0; if (G.state !== 'play' || G.frozen) this.drop(); else this.carry(dt); }
     else if (this.metT > 0 && (this.metT -= dt) <= 0) this.name.classList.remove('show');
@@ -265,7 +304,7 @@ export class Seashells {
     it.got = true;
     S.seashells = (S.seashells || 0) + 1;
     if (!S.shore || S.shore.seed !== this.seed) S.shore = { seed: this.seed, got: [] };
-    S.shore.got.push(it.i);
+    if (!it.gift) S.shore.got.push(it.i);
     // the book, and one of a kind a life for the chest
     const book = G.album && G.album.guide;
     if (book) { book.quiet = true; book.earn('s', it.kind, true); book.quiet = false; }
@@ -277,7 +316,11 @@ export class Seashells {
     this.held.push({ it, phase: showing === 0 ? 'show' : showing === 1 ? 'wait' : 'off', t: 0, n: S.seashells, from: it.pos.clone(), q: it.quat.clone(), len: it.len, wet: it.wet });
     this.sound(s, showing > 1 ? 0.5 : 1);
     if (showing === 0) this.say(s);
+    // (one of them she wears: play/beachcomb.js says which)
+    if (showing === 0 && this.wants && this.wants(it.kind)) this.held[this.held.length - 1].back = true;
   }
+  // somebody else has something to name (a tooth, a piece of glass: play/findShow.js)
+  tell(name, rare, sec) { if (this.held.length) return; this.say({ name, shore: rare ? 'rare' : 'common' }); this.metT = sec; }
   // the smaller shells that lie about everywhere (finds.js): the first of each kind says its name, and counts
   met(s, counts) {
     if (this.held.length || this.metT > 0 || !this.mesh || !this.mesh.visible) return false; // (one name at a time: the next of its kind will do)
@@ -317,8 +360,9 @@ export class Seashells {
         it.quat.copy(h.q).slerp(_q, u);
         it.len = lerp(h.len, size, u);
         it.wet = lerp(h.wet, 1, u * 0.7);
-        if (v > 0) { if (!h.corner) h.corner = this.corner(); at(h.corner[0], h.corner[1], _b); it.pos.lerp(_b, v); it.len *= 1 - 0.86 * v; this.name.classList.remove('show'); }
-        if (h.t >= end + off) { this.done(h, k); continue; }
+        if (v > 0 && h.back) { const l = TUNE.shore.finds.worn * P.size; _b.copy(P.pos).y += P.size * 0.3; it.pos.lerp(_b, v); it.pos.y += Math.sin(v * Math.PI) * 0.09 * D; it.len = lerp(it.len, l, v); this.name.classList.remove('show'); }
+        else if (v > 0) { if (!h.corner) h.corner = this.corner(); at(h.corner[0], h.corner[1], _b); it.pos.lerp(_b, v); it.len *= 1 - 0.86 * v; this.name.classList.remove('show'); }
+        if (h.t >= end + off) { this.done(h, k); if (h.back && this.onBack) this.onBack(it.kind); continue; }
         this.shine = u * (1 - v);
       } else {
         const v = smoothstep(0, 0.6, h.t);
@@ -347,7 +391,7 @@ export class Seashells {
   }
   // the chapter ends with one still in the air: it is hers all the same
   drop() {
-    for (const h of this.held) { h.it.air = false; this.mesh.setVisibleAt(h.it.i, false); h.it.shown = false; }
+    for (const h of this.held) { h.it.air = false; this.mesh.setVisibleAt(h.it.i, false); h.it.shown = false; if (h.back && this.onBack) this.onBack(h.it.kind); }
     this.held.length = 0; this.name.classList.remove('show'); this.arrived = this.game.stats.seashells || 0;
   }
   tally(show) {
