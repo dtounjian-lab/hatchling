@@ -15,7 +15,6 @@
 // its date; tdD is the host's date, which is the room's date). Every change is merged, never overwritten:
 // whichever window is further along wins, bit by bit and count by count.
 import * as THREE from 'three';
-import { wrapAngle } from '../core/util.js';
 import { MOMENT } from '../world/ephemeris.js';
 import { TODAY, dayKey, validDay, dateLabel, dayNumber, hash, missionsFor, MISSIONS } from './day.js';
 import { makeMission } from './missions.js';
@@ -479,9 +478,10 @@ export class Today {
     else { const m = this.missions[this.track]; if (m && !m.done) tg = m.target(P); }
     if (tg) {
       const dx = tg.pos.x - P.pos.x, dz = tg.pos.z - P.pos.z, dist = Math.hypot(dx, dz, tg.pos.y - P.pos.y);
-      if (dist > 9) ui.compass(-wrapAngle(Math.atan2(dx, dz) - P.yaw), `${tg.label}  ·  ${Math.round(dist * 0.9)} m`); else ui.compass(null);
+      // (chosen by her, with Tab: it stands as long as she follows it, and is gone close by)
+      if (dist > (G.parts.way.has('day') ? 9 : 10.5)) G.parts.way.offer('day', { key: `${this.track}|${tg.label}`, pos: (this.dayAt ||= new THREE.Vector3()).copy(tg.pos), label: tg.label, rank: 2, patience: 1e9 }); else G.parts.way.drop('day');
       this.aim = this.aim || new THREE.Vector3(); this.aim.copy(tg.pos); this.hasAim = true;
-    } else { ui.compass(null); this.hasAim = false; }
+    } else { G.parts.way.drop('day'); this.hasAim = false; }
     // a gentle hint after a while with nothing done: the nearest thing still open, and a few lights toward it
     this.quietT += dt;
     if (this.quietT > HINT_AFTER && !photo) {

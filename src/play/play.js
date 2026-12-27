@@ -348,7 +348,7 @@ export class Play {
     const m = this.cur.constructor.meta;
     document.body.dataset.game = m.id;
     P.health = P.maxHealth; P.breath = 1; P.dashCD = 0; P.slowT = 0; P.control = true; P.visible = true; P.airHook = null; P.mod = 1; P.turnMod = 1; P.dashRest = 2.3; P.noKick = P.dashed = false; P.fair = true;
-    G.ui.prompt(''); G.ui.compass(null); G.ui.tips(''); G.ui.warn(0);
+    G.ui.prompt(''); G.parts.way.drop('day'); G.ui.tips(''); G.ui.warn(0);
     for (let i = 0; i < this.pins.length; i++) this.pin(i, null);
     this.keyHint(''); this.score({ v: '' }, this.pair ? { v: '' } : null, '');
     this.cur.setup();
