@@ -319,12 +319,13 @@ const FRAG = /* glsl */ `
     float halo = 0.06 / (PI * hd * hd);
     return col * smoothstep(-0.02, 0.06, Lg.y) * (D * Fh * Gs / (4.0 * NdV) + halo * 0.012 * NdL);
   }
-  // ---- living light. Water that is stirred folds into thin sheets, and the light lies in them: p in widths of a thread, foot what a pixel covers
+  // ---- living light. Water that is stirred folds into thin sheets, and the light lies in them: long wisps two ways, and finer threads in them.
+  // p in widths of a wisp, foot what a pixel covers there
   float threads(vec2 p, float t, float foot){
-    vec2 w = vec2(vnoise(p * 0.37 + vec2(t * 0.13, 0.0)), vnoise(p * 0.37 + vec2(7.3, -t * 0.11))) - 0.5, a = p + w * 3.4;
-    float r = 1.0 - abs(2.0 * vnoise(vec2(a.x * 0.8 + w.y * 1.5, a.y * 0.8)) - 1.0), s = 1.0 - abs(2.0 * vnoise(vec2(a.x * 1.9 + 11.3, a.y * 1.9 + w.x * 2.0)) - 1.0);
-    r *= r * r * r * r; s *= s * s * s * s;
-    return mix(r * 0.75 + s * 0.4 + r * s * 0.8, 0.3, smoothstep(0.35, 1.2, foot));
+    vec2 w = vec2(vnoise(p * 0.37 + vec2(t * 0.13, 0.0)), vnoise(p * 0.37 + vec2(7.3, -t * 0.11))) - 0.5, a = p + w * 3.8;
+    float u = smoothstep(0.4, 0.9, vnoise(vec2(a.x * 0.42 + a.y * 0.16, a.y * 1.35 - a.x * 0.3))), v = smoothstep(0.43, 0.9, vnoise(vec2(a.x * 1.5 + a.y * 0.7 + 31.7, a.y * 0.55 - a.x * 0.22 + 11.3)));
+    float r = 1.0 - abs(2.0 * vnoise(vec2(a.x * 1.7 + 5.1, a.y * 2.3 + w.x * 3.0)) - 1.0);
+    return mix(min(1.3, u * u + v * v * 0.8) * (0.35 + 1.25 * r * r * r), 0.3, smoothstep(0.35, 1.2, foot));
   }
   // k cells to the meter, share of them alive, few of those bright. Round in the picture and not on the water, and never less than a pixel
   float cells(vec2 p, float t, float k, float share, vec2 to, float flatK, float px){
@@ -701,7 +702,7 @@ const FRAG = /* glsl */ `
       float cell = 1.0 / (uStirAt.z * 128.0); vec2 sq = q / cell;
       vec2 su = (sq + 1.3 * vec2(vnoise(sq * 0.6), vnoise(sq * 0.6 + 31.0)) - 0.65) * cell; su = (su - uStirAt.xy) * uStirAt.z + 0.5;
       float st = max(abs(su.x - 0.5), abs(su.y - 0.5)) < 0.49 ? stirred(su) : 0.0;
-      if (st > 0.003) bg += st * (0.2 + 1.8 * threads(sq * 1.2, uTime * 1.6, foot / cell * 1.2));
+      if (st > 0.003) bg += st * (0.2 + 2.1 * threads(sq * 1.2, uTime * 1.6, foot / cell * 1.2));
       // single cells, each lit for a moment, points from whatever side they are seen
       float seed = min(1.0, st * 1.8 + bg * 0.6), sp = 0.0;
       if (seed > 0.02 && px < 0.014) {
