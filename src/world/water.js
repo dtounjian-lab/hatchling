@@ -327,6 +327,11 @@ const FRAG = /* glsl */ `
     float r = 1.0 - abs(2.0 * vnoise(vec2(a.x * 1.7 + 5.1, a.y * 2.3 + w.x * 3.0)) - 1.0);
     return mix(min(1.3, u * u + v * v * 0.8) * (0.35 + 1.25 * r * r * r), 0.3, smoothstep(0.35, 1.2, foot));
   }
+  // it is no glowing cloth: it is thousands of small lives, and near the lens one sees the grain of it. p in grains
+  float grain(vec2 p, float t, float foot){
+    vec2 a = p + vec2(t * 0.35, -t * 0.22); float g = smoothstep(0.25, 0.85, vnoise(mat2(0.6, 0.8, -0.8, 0.6) * a) * 0.5 + vnoise(mat2(0.8, 0.6, -0.6, 0.8) * a * 2.1 + 5.7) * 0.5);
+    return mix(0.42 + 1.7 * g * g, 1.0, smoothstep(0.35, 1.1, foot));
+  }
   // k cells to the meter, share of them alive, few of those bright. Round in the picture and not on the water, and never less than a pixel
   float cells(vec2 p, float t, float k, float share, vec2 to, float flatK, float px){
     vec2 u = p * k, i = floor(u); float a = hash12(i); if (a > share) return 0.0;
@@ -693,7 +698,7 @@ const FRAG = /* glsl */ `
         // (along the beach it comes in runs: a stretch of the crest lights up as it breaks, and the next one stays dark)
         float run = smoothstep(0.36, 0.66, vnoise(vec2(q.x * 0.11 + torn.w * 17.3, uTime * 0.3 + torn.w * 5.1)) * 0.7 + vnoise(vec2(q.x * 0.43 - torn.w * 9.1, uTime * 0.7)) * 0.3);
         if (run * (whiteK + torn.x + torn.y + torn.z + faceK) > 0.01) {
-          float th = threads(q / vec2(0.22, 0.12), uTime, foot / 0.12), tb = smoothstep(0.42, 0.72, boil * 0.75 + laceRaw * 0.25), soft = smoothstep(5.0, 18.0, dist);
+          float th = threads(q / vec2(0.15, 0.085), uTime, foot / 0.085) * grain(q * 105.0, uTime, foot * 105.0), tb = smoothstep(0.42, 0.72, boil * 0.75 + laceRaw * 0.25), soft = smoothstep(5.0, 18.0, dist);
           bg = run * (4.0 * whiteK * (1.0 - whiteK) * (0.12 + 0.9 * th) * (0.35 + tb) + torn.x * (0.25 + 1.1 * tb * tb) + whiteK * tb * (0.1 + 0.25 * soft + th) + torn.y * (0.15 + 0.9 * th) + torn.z * (0.12 + 0.7 * th) + faceK * 0.1 * th);
           bg *= mix(0.5, 1.0, smoothstep(1.5, 9.0, dist)); // (near the lens it fills the picture)
         }
@@ -702,14 +707,14 @@ const FRAG = /* glsl */ `
       float cell = 1.0 / (uStirAt.z * 128.0); vec2 sq = q / cell;
       vec2 su = (sq + 1.3 * vec2(vnoise(sq * 0.6), vnoise(sq * 0.6 + 31.0)) - 0.65) * cell; su = (su - uStirAt.xy) * uStirAt.z + 0.5;
       float st = max(abs(su.x - 0.5), abs(su.y - 0.5)) < 0.49 ? stirred(su) : 0.0;
-      if (st > 0.003) bg += st * (0.2 + 2.1 * threads(sq * 1.2, uTime * 1.6, foot / cell * 1.2));
+      if (st > 0.003) bg += st * (0.14 + 2.3 * threads(sq * 1.9, uTime * 1.6, foot / cell * 1.9)) * grain(sq * 11.0, uTime * 1.6, foot / cell * 11.0);
       // single cells, each lit for a moment, points from whatever side they are seen
       float seed = min(1.0, st * 1.8 + bg * 0.6), sp = 0.0;
       if (seed > 0.02 && px < 0.014) {
         vec2 to = normalize(V.xz + 1e-4); float flatK = max(abs(dot(Nm, V)), 0.28);
         sp = (cells(q, uTime, 24.0, 0.4, to, flatK, px) + 0.7 * cells(q + 3.7, uTime, 57.0, 0.3, to, flatK, px)) * seed * (0.3 + 1.2 * smoothstep(0.3, 0.7, vnoise(q * 5.1) * 0.6 + vnoise(q * 13.0) * 0.4));
       }
-      bg = min(bg, 1.5) * (1.0 - 0.85 * herK); sp *= 1.0 - 0.6 * herK; // (what one sees of herself through the water stays herself)
+      bg = 1.4 * (1.0 - exp(-0.75 * bg)) * (1.0 - 0.85 * herK); sp *= 1.0 - 0.6 * herK; // (what one sees of herself through the water stays herself)
       float hot = smoothstep(0.1, 0.9, bg);
       col *= mix(vec3(1.0), vec3(0.3, 0.55, 1.0), smoothstep(0.15, 0.9, bg) * 0.5 * min(1.0, bk * 12.0));
       col += (mix(vec3(0.0, 0.15, 0.78), vec3(0.03, 0.55, 1.0), hot) * bg * (0.6 + bg) * 1.6 + vec3(0.2, 0.7, 1.0) * sp * 3.5) / uWB * bk * (gl_FrontFacing ? 1.0 : 0.6);
