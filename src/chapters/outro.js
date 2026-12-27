@@ -73,7 +73,7 @@ export class Outro {
     if (!this.on) return; const G = this.game, r = this.run, t = this.t, K = r.kids;
     if (G.input.action) this.voice();
     for (let i = 0; r.t < t && i < 400; i++) { K.forEach((k, j) => { const a = this.at[j]; a.x = k.x; a.z = k.z; a.yaw = k.yaw; }); const q = r.swerve, b = r.skid; r.step(); if (r.swerve !== q || r.skid !== b) this.steer(); }
-    this.steer(); this.hatch(dt, t); this.hunt(dt, t); this.porch(t); this.film(dt, t); this.count(t);
+    this.steer(); this.hatch(dt, t); this.hunt(dt, t); this.porch(t); this.film(dt, t); this.count(t, dt);
   }
 
   // the machine and the board go to the side when the plan says so
@@ -94,7 +94,7 @@ export class Outro {
         if (i % 3 === 0) { G.particles.sand.burst(_v.set(x, beachY(x, z) + 0.05, z), 9, 1.5, 0.6, 0.05, null, 1.3); if (i % 6 === 0) G.audio.chirp(); }
       }
       if (!a || !a.active) return;
-      if (k.st === 'lost') { a.active = false; return; } if (k.st === 'up' || k.st === 'drag') { a.state = 'taken'; a.mode = 'land'; a.phase += dt * 2.4; a.amp = 0.6; return; }
+      if (k.st === 'lost') { a.active = false; return; } if (k.st === 'up' || k.st === 'drag') { if (a.state !== 'taken' && G.audio.ready) G.audio.tone(G.audio.now, 'sine', 116, 98, 0.8, 0.13); a.state = 'taken'; a.mode = 'land'; a.phase += dt * 2.4; a.amp = 0.6; return; }
       a.t += dt; a.pos.x = x; a.pos.z = z; a.yaw = P.yaw + Math.atan2(Math.sin(k.yaw - P.yaw), Math.cos(k.yaw - P.yaw)) * c; a.vel.set(Math.sin(a.yaw) * k.sp, 0, Math.cos(a.yaw) * k.sp); const S = a.size, g = beachY(x, z);
       if (k.st === 'sea' && z < 0.6) {
         const sy = surfaceHeight(x, z, G.time), deep = groundHeight(x, z); if (a.mode !== 'swim') { a.mode = 'swim'; a.t = 0; } a.state = 'swim';
@@ -154,8 +154,10 @@ export class Outro {
     let best = null; for (const a of [0, 0.16, -0.16, 0.32, -0.32, 0.5, -0.5]) for (const f of [1, 1.18, 0.84]) { const c = Math.cos(a) * f, s = Math.sin(a) * f, X = lx + (x - lx) * c - (z - lz) * s, Z = lz + (x - lx) * s + (z - lz) * c, dx = lx - X, dz = lz - Z, L = Math.hypot(dx, dz) || 1; let bad = Math.abs(a) * 0.6 + Math.abs(f - 1) * 0.8; for (const o of this.tall) { if ((o.h || 0) < 0.55) continue; const u = clamp(((o.x - X) * dx + (o.z - Z) * dz) / L, -1, L * 0.92), d = Math.hypot(o.x - X - (dx / L) * u, o.z - Z - (dz / L) * u); bad += Math.max(0, o.r + 0.6 - d) * 3; } if (!best || bad < best.bad) best = { x: X, z: Z, bad }; } return best;
   }
 
-  count(t) {
-    const G = this.game, r = this.run, e = this.el; if (r.reached !== this.told) { this.told = r.reached; G.stats.arrived = r.reached; e.firstChild.textContent = `${r.reached} of ${r.P.n} reached the sea`; if (r.reached && r.reached % 5 === 0) G.audio.note(Math.min(9, r.reached / 5), 0.08); }
+  // (and while everybody waits for the last one, there is only a heart to hear, quicker the nearer the water is)
+  count(t, dt) {
+    const G = this.game, r = this.run, e = this.el; if (this.shot === 'last' && r.last.st !== 'sea' && (this.beat = (this.beat || 0) - dt) <= 0) { this.beat = lerp(0.62, 1.15, clamp(r.last.z / 45, 0, 1)); G.audio.heartbeat(0.5); }
+    if (r.reached !== this.told) { this.told = r.reached; G.stats.arrived = r.reached; e.firstChild.textContent = `${r.reached} of ${r.P.n} reached the sea`; if (r.reached && r.reached % 5 === 0) G.audio.note(Math.min(9, r.reached / 5), 0.08); }
     e.classList.toggle('on', G.state === 'play' && t > 4.5); e.classList.toggle('sea', r.reached > 0); e.classList.toggle('call', this.calls < 3 && t > 5.5 && !r.done);
   }
 }
