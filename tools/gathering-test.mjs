@@ -1,9 +1,9 @@
 // The gathering (src/chapters/meeting.js, gathering.js): fully grown is a state and not a jump, and she leads the school to the end whoever plays.
-//   node tools/gathering-test.mjs --base http://localhost:5173 --q low --part from,places,play,shots,pace
-//   node tools/gathering-test.mjs --base http://localhost:8787 --part two        two windows in a room (npm run build, wrangler dev)
+//   node tools/gathering-test.mjs --base http://localhost:5173 --q low --part from,drop,places,play,shots,pace
+//   node tools/gathering-test.mjs --base http://localhost:8787 --part two,apart,asleep   two windows in a room (npm run build, wrangler dev)
 import fs from 'node:fs';
 import { arg, wait, check, tally, launch, page, pct } from './life-bot.mjs';
-const base = arg('base', 'http://localhost:5173'), q = arg('q', 'low'), out = arg('shots', '.shots/gathering'), parts = arg('part', 'from,places,play,shots,pace').split(','), J = JSON.stringify;
+const base = arg('base', 'http://localhost:5173'), q = arg('q', 'low'), out = arg('shots', '.shots/gathering'), parts = arg('part', 'from,drop,places,play,shots,pace').split(','), J = JSON.stringify;
 fs.mkdirSync(out, { recursive: true });
 const shot = (x, n) => x.p.screenshot({ path: `${out}/${n}-${q}.jpg`, type: 'jpeg', quality: 88 });
 const errors = (x) => check('no errors on the page', !x.errs.length, x.errs.slice(0, 3).join(' | '));
@@ -25,6 +25,13 @@ if (parts.includes('from')) {
   await x.p.waitForFunction(() => game.chapterIndex === 4 && !game.passage.on, { timeout: 40000 }).catch(() => {}); const to = await x.ev(() => [game.chapterIndex, ...game.player.pos.toArray(), window.__step]); check('the years go by where she is, and she swims on all the while', at && to[0] === 4 && to[4] < 1.5 && Math.hypot(at[0] - to[1], at[2] - to[3]) < 90, J([at && at.map(Math.round), to.slice(0, 4).map(Math.round), 'largest step of a frame ' + to[4].toFixed(2)])); await shot(x, 'years-8'); errors(x); await x.still();
   await b.close();
 }
+if (parts.includes('drop')) {
+  // fully grown on the reef, the drop not seen yet, and the five have come for her. She stays with them where they gather: that is an answer
+  const b = await launch(), begin = async (z) => { const x = await page(b, `${base}/?nolock&mute&fresh&ch=3&g=1&q=${q}`); await x.fast({ idle: true }, 30, 'C.grown'); await x.ev((z) => { const P = game.player; P.placeAt(P.pos.clone().set(-90, -14, z), Math.PI, 'swim'); }, z); return x; };
+  const x = await begin(-905), a = await x.fast({ idle: true }, 6, "C.goal === 'drop'"); check('the drop is on the compass there', a.ok); await x.ev(() => { window.__line = []; window.__each = () => { const t = document.getElementById('hudObjective').textContent, L = window.__line; if (L[L.length - 1] !== t) L.push(t); }; });
+  const c = await x.fast({ idle: true }, 30, 'G.passage.on || G.chapterIndex === 4'), s = await x.ev(() => window.__line); check('she stays with the others: she is asked, and then her life goes on', c.ok && s.some((t) => /Stay with them/.test(t)), `${(c.t - a.t).toFixed(0)} s, ${J(s)}`); if (x.errs.length) errors(x); await x.p.close();
+  const y = await begin(-830), d = await y.fast({}, 90, 'P.pos.y < -70 || G.chapterIndex !== 3 || G.passage.on'), e = await y.ev(() => [game.chapterIndex, game.chapter.goal, ...game.player.pos.toArray().map(Math.round)]); check('and whoever only swims past them on her way to the drop gets there', d.ok && e[0] === 3 && e[3] < -70, J(e)); if (y.errs.length) errors(y); await b.close();
+}
 if (parts.includes('places')) {
   const b = await launch(); for (const [name, X, Y, Z] of [['the weed', 60, -14, -430], ['the reef', -40, -6, -140], ['the top', 0, -0.4, -720], ['the far side', 150, -16, -1180]]) {
     const x = await page(b, `${base}/?nolock&mute&fresh&ch=3&g=1&q=${q}`); await x.ev((a) => { const P = game.player; P.placeAt(P.pos.clone().set(...a), Math.PI, 'swim'); game.chapter.dropOff = true; }, [X, Y, Z]);
@@ -33,10 +40,10 @@ if (parts.includes('places')) {
 }
 if (parts.includes('play')) {
   const b = await launch();
-  for (const [name, o, max] of [['on time', {}, 260], ['always too late', { at: 9 }, 300], ['does nothing at all', { idle: true }, 300]]) {
+  for (const [name, o, max] of [['on time', {}, 260], ['holds it from the first word on', { at: -9 }, 260], ['always too late', { at: 9 }, 300], ['does nothing at all', { idle: true }, 300]]) {
     const x = await page(b, `${base}/?nolock&mute&fresh&ch=4&q=${q}`), t0 = await x.ev(() => { window.__p = {}; window.__each = (G) => { const C = G.chapter; if (C.phase && !(C.phase in window.__p)) window.__p[C.phase] = +G.time.toFixed(0); }; return game.time; });
     const a = await x.fast(o, max, 'G.chapterIndex === 5 || G.passage.on && G.passage.to === 5'), s = await x.ev(() => ({ p: window.__p, led: game.stats.led, said: window.__said.slice(-14), n: game.crowd.agents.filter((a) => a.active).length }));
-    check(`${name}: through all of it in under five minutes`, a.ok && a.t - t0 < 300, `${(a.t - t0).toFixed(0)} s, ${J(s.p)}, led ${s.led}`); if (name === 'on time') { check('   all of it well: the most a school can give', s.led === 1); console.log('   ', s.said.join(' / ')); } errors(x); await x.p.close();
+    check(`${name}: through all of it in under five minutes`, a.ok && a.t - t0 < 300, `${(a.t - t0).toFixed(0)} s, ${J(s.p)}, led ${s.led}`); if (name === 'holds it from the first word on') check('   and that is in time: nothing breaks through', s.led === 1, s.said.slice(-8).join(' / ')); if (name === 'on time') { check('   all of it well: the most a school can give', s.led === 1); console.log('   ', s.said.join(' / ')); } errors(x); await x.p.close();
   } await b.close();
 }
 if (parts.includes('shots')) {
@@ -68,5 +75,28 @@ if (parts.includes('two')) {
   }
   check('one school in both windows', worst < 3 && bad < 4, `centers ${worst.toFixed(2)} apart at most, ${bad} looks with another count`); check('one shark in both windows', shark < 7, `${shark.toFixed(2)} apart at most`);
   await a.p.waitForFunction(() => game.chapterIndex === 5, { timeout: 150000 }).catch(() => {}); await wait(6000); const [m, n] = await Promise.all([see(a), see(c)]); check('both go on together', m.ch === 5 && n.ch === 5, J([m.ch, n.ch])); errors(a); errors(c); await A.close(); await B.close();
+}
+const pair = async (ch, extra = '') => {
+  const A = await launch(800, 500), B = await launch(800, 500), room = 'gath' + Math.random().toString(36).slice(2, 8), u = (pid, sp) => `${base}/?ch=${ch}&nolock&mute&q=low&room=${room}&pid=${pid}&sp=${sp}${extra}`, a = await page(A, u('alphaH', 'loggerhead')), c = await page(B, u('bravoH', 'green'));
+  for (const x of [a, c]) await x.p.waitForFunction((ch) => game.coop.here && game.coop.partner && game.chapterIndex === ch, { timeout: 60000 }, ch); return { a, c, close: async () => { errors(a); errors(c); await A.close(); await B.close(); } };
+};
+const look = (x) => x.ev(() => { const C = game.chapter, P = game.player, g = C.groups && C.groups[0], Q = game.coop.partner; return { ch: game.chapterIndex, ph: C.phase || C.goal, at: P.pos.toArray().map(Math.round), school: g && C.apart ? Math.round(C.apart(P)) : null, mate: Q ? Math.round(Q.pos.distanceTo(P.pos)) : null, joined: C.joined, line: document.getElementById('hudObjective').textContent, hudPrompt: document.getElementById('hudPrompt').textContent, said: window.__said.slice(-5) }; });
+if (parts.includes('apart')) {
+  // one of them is where the others gather, the other one is on the reef: nobody is fetched, by no clock. One goes on by a key, the other one comes when she likes
+  const { a, c, close } = await pair(3, '&g=1'); await c.ev(() => { game.chapter.dropOff = true; const P = game.player; P.placeAt(P.pos.clone().set(20, -8, -330), Math.PI, 'swim'); }); await a.ev(() => { game.chapter.dropOff = true; const P = game.player; P.placeAt(P.pos.clone().set(-90, -14, -915), Math.PI, 'swim'); });
+  await wait(62000); const [m, n] = await Promise.all([look(a), look(c)]); check('a minute at the meeting place without a key: both are where they were', m.ch === 3 && n.ch === 3 && /Press E/.test(m.hudPrompt), J([m, n])); const told = await c.ev(() => window.__said.filter((t) => /waiting at the gathering/.test(t)).length); check('and the other one was told, once', told === 1 && /with the others/.test(n.line), `${told}, ${n.line}`);
+  await a.p.keyboard.press('KeyE'); await a.p.waitForFunction(() => game.chapterIndex === 4 && !game.passage.on, { timeout: 40000 }).catch(() => {}); await wait(6000); const [r, s] = await Promise.all([look(a), look(c)]); check('by a key she goes on alone, and the other one stays on her reef', r.ch === 4 && s.ch === 3, J([r, s]));
+  await a.live({}); await wait(20000); await c.ev(() => { const P = game.player; P.placeAt(P.pos.clone().set(-90, -14, -915), Math.PI, 'swim'); }); await c.p.waitForFunction(() => game.chapterIndex === 4 && !game.passage.on, { timeout: 40000 }).catch(() => {}); await wait(1500); const [v, w] = await Promise.all([look(a), look(c)]); check('then she comes too, and is at their side', w.ch === 4 && v.ch >= 4 && (v.ch > 4 || w.mate < 45), J([v, w])); await close();
+}
+if (parts.includes('asleep')) {
+  // the one who decides the world does nothing at all, the other one plays: the lost ones wait for her call, and the sleeper is not left behind
+  const { a, c, close } = await pair(4), host = (await a.ev(() => game.world.leads)) ? a : c, she = host === a ? c : a; await she.live({}); const log = []; let was = '';
+  const t0 = Date.now(); while (Date.now() - t0 < 210000) { const [m, n] = await Promise.all([look(host), look(she)]); const k = `${m.ph}${m.joined}`; if (k !== was) { was = k; log.push([((Date.now() - t0) / 1000).toFixed(0), m.ph, m.joined, m.school, n.school]); } if (m.ph === 'tiger') break; await wait(400); }
+  const own = await she.ev(() => window.__said.filter((t) => /their own way/.test(t)).length); console.log('  ', J(log)); await host.p.waitForFunction(() => game.chapter.pass && game.chapter.pass.met !== null, { timeout: 20000 }).catch(() => {}); const [m, n] = await Promise.all([look(host), look(she)]);
+  check('whoever does nothing is there when the tiger comes in', m.school !== null && m.school < 45, J([m, n])); await shot(host, 'asleep-tiger'); await wait(500);
+  // and a window that closes in the middle of a hold leaves nothing behind
+  await she.still(); await host.p.waitForFunction(() => game.chapter.phase !== 'tiger' || (game.chapter.pass.met === null && game.time - game.chapter.pass.t0 > 3.6), { timeout: 20000 }).catch(() => {}); await she.p.keyboard.down('Space'); await wait(700); const h0 = await host.ev(() => [game.chapter.phase, game.chapter.groups[0].tight]); await she.p.close(); await wait(6000);
+  await host.p.waitForFunction(() => game.chapter.phase !== 'tiger' || (game.chapter.pass.met === null && game.time - game.chapter.pass.t0 > 4.2), { timeout: 20000 }).catch(() => {}); const h1 = await host.ev(() => [game.chapter.phase, game.chapter.groups[0].tight, document.getElementById('hudPrompt').textContent]); check('a window that is closed holds nothing any more', h0[1] > 0.5 && (h1[0] !== 'tiger' || (h1[1] < 0.1 && /Hold Space|Turn to face/.test(h1[2]))), J([h0, h1]));
+  check('nobody took the call out of her mouth', own <= 1, `${own} came by themselves`); errors(host); process.exitCode = 0;
 }
 console.log(tally.failed ? `${tally.failed} failed` : 'all good'); process.exit(tally.failed ? 1 : 0);

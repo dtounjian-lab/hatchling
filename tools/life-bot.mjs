@@ -11,7 +11,7 @@ export const launch = async (width = 1000, height = 600) => { const b = await pu
 const BOT = () => {
   window.__late = 0;
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  // o: at (seconds into the shark's pass at which Space goes down), never, off (seconds beside the beat), pick (the male she wants), idle
+  // o: at (seconds into the shark's pass at which Space goes down), never, off (seconds beside the beat), hammer (so many keys a second, and no ear for the tune), pick (the male she wants), idle
   window.__bot = (o = {}) => {
     const G = game, P = G.player, C = G.chapter, I = G.input, K = I.keys, hold = (k, on) => { if (on) { if (!K.has(k)) I.pressed.add(k); K.add(k); } else K.delete(k); };
     for (const k of ['KeyW', 'KeyA', 'KeyD']) K.delete(k); if (o.idle || !C || G.frozen) { K.delete('Space'); return; }
@@ -20,7 +20,7 @@ const BOT = () => {
     if (ch === 4) { if (C.phase === 'tiger') at = C.tiger && C.tiger.pos; else if (C.phase !== 'end') at = w.now && w.at; stop = C.phase === 'call' ? 7 : 0; if (C.phase === 'tiger') { stop = 1e9; const p = C.pass, t = G.time - p.t0; held = !o.never && p.met === null && t > 3 + (o.at ?? 1.4); } }
     else if (ch === 5) {
       const t = C.clock ? C.clock() : -99; if (t > -1) { // the dance: Space on the beat, or beside it by o.off seconds (o.still: never)
-        if (o.still) { K.delete('Space'); return; } const N = C.song.notes; if (C !== window.__in) { window.__in = C; window.__i = 0; window.__down = false; } let n = N[window.__i]; if (n && !window.__down && t > n.t + (o.off || 0) + 0.4) { while (n && t > n.t + (o.off || 0) + 0.1) n = N[++window.__i]; }
+        if (o.still) { K.delete('Space'); return; } if (o.hammer) { hold('Space', (G.time * o.hammer) % 1 < 0.5); return; } const N = C.song.notes; if (C !== window.__in) { window.__in = C; window.__i = 0; window.__down = false; } let n = N[window.__i]; if (n && !window.__down && t > n.t + (o.off || 0) + 0.4) { while (n && t > n.t + (o.off || 0) + 0.1) n = N[++window.__i]; }
         if (n && t >= n.t + (o.off || 0)) { if (!window.__down) { K.delete('Space'); hold('Space', true); window.__down = true; } if (t >= (n.end || n.t) + (o.off || 0) + 0.04) { K.delete('Space'); window.__i++; window.__down = false; } } else K.delete('Space'); return; }
       if (C.mine) { K.delete('Space'); return; } const free = C.six.filter((m) => m.owner < 0), m = (o.pick && free.find((q) => q.id === o.pick)) || free.find((q) => !q.met) || free[0]; at = m && m.pos; stop = 4.4; held = !o.look && !!C.near && (o.pick ? C.near === m : C.six.filter((q) => q.met).length >= 3); }
     else at = o.to || (w.now && w.now.up ? { x: P.pos.x + Math.sin(P.yaw) * 9, y: P.pos.y + 40, z: P.pos.z + Math.cos(P.yaw) * 9 } : w.now && w.at); // (the arrow that points up: up)

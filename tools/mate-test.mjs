@@ -1,6 +1,6 @@
 // Her mate (src/chapters/mate.js): she chooses, nobody else does, and then they dance.
 //   node tools/mate-test.mjs --base http://localhost:5173 --q low --part choose,six,beat,shots,pace
-//   node tools/mate-test.mjs --base http://localhost:8787 --part two        two windows in a room (npm run build, wrangler dev)
+//   node tools/mate-test.mjs --base http://localhost:8787 --part two,alone  two windows in a room (npm run build, wrangler dev)
 import fs from 'node:fs';
 import { arg, wait, check, tally, launch, page, pct } from './life-bot.mjs';
 const base = arg('base', 'http://localhost:5173'), q = arg('q', 'low'), out = arg('shots', '.shots/mate'), parts = arg('part', 'choose,six,beat,shots,pace').split(','), J = JSON.stringify, SIX = ['swift', 'strong', 'golden', 'diver', 'rover', 'gentle'];
@@ -21,7 +21,7 @@ if (parts.includes('six')) {
   } await b.close();
 }
 if (parts.includes('beat')) {
-  const b = await launch(); for (const [name, o, ok] of [['on the beat', { off: 0 }, (d) => d > 0.9], ['half a beat beside it', { off: 0.575 }, (d) => d < 0.25], ['nothing at all', { still: true }, (d) => d === 0]]) {
+  const b = await launch(); for (const [name, o, ok] of [['on the beat', { off: 0 }, (d) => d > 0.9], ['half a beat beside it', { off: 0.575 }, (d) => d < 0.25], ['only hammering', { hammer: 4 }, (d) => d > 0 && d <= 0.35], ['nothing at all', { still: true }, (d) => d === 0]]) {
     const x = await page(b, url); await x.fast({ pick: 'golden', ...o }, 90, 'C.mine'); const a = await x.fast({ ...o }, 120, 'G.passage.on || G.chapterIndex === 6'), s = await x.ev(() => ({ d: game.stats.dance, ch: game.chapterIndex, eggs: !!game.player.eggs, said: window.__said.slice(-5) }));
     check(`${name}: the dance ends by itself, and the sea goes on`, a.ok && s.eggs && ok(s.d), J(s)); await x.ev(() => { game.trying = false; }); await x.p.waitForFunction(() => game.chapterIndex === 6 && !game.passage.on, { timeout: 60000 }).catch(() => {}); const e = await x.ev(() => [game.chapterIndex, game.player.mode, game.player.control, !!game.rig.override]); check('   and she swims home by herself', e[0] === 6 && e[1] === 'swim' && e[2], J(e)); if (x.errs.length) errors(x); await x.p.close();
   } await b.close();
@@ -56,5 +56,15 @@ if (parts.includes('two')) {
   // one window closes in the middle of it, and comes back
   await a.p.waitForFunction(() => game.chapter.clock() > 24, { timeout: 60000 }).catch(() => {}); await c.p.reload(); await wait(2500); await shot(a, 'two-alone'); await c.p.waitForFunction(() => window.game && game.chapter && !game.frozen && game.coop.here, { timeout: 90000 }).catch(() => {}); await wait(2500); const back = await c.ev(() => [game.chapterIndex, game.chapter.stage, game.chapter.clock && Math.round(game.chapter.clock())]), here = await see(a); check('she who comes back finds the dance where it is', here.ch !== 5 || (back[1] === here.st && Math.abs(back[2] - here.t) < 6), J([back, here.st, here.t]));
   await a.p.waitForFunction(() => game.chapterIndex === 6, { timeout: 150000 }).catch(() => {}); await wait(9000); const [e, f] = await Promise.all([see(a), see(c)]); check('and both go home', e.ch === 6 && f.ch === 6, J([e.ch, f.ch, e.dance, f.dance])); errors(a); await A.close(); await B.close();
+}
+if (parts.includes('alone')) {
+  // one of them is quick and goes home by a key, while the other one is still looking at them. And then she takes her time, and has all of it too
+  const A = await launch(800, 500), B = await launch(800, 500), room = 'solo' + Math.random().toString(36).slice(2, 8), u = (pid, sp) => `${base}/?ch=5&nolock&mute&q=low&room=${room}&pid=${pid}&sp=${sp}`;
+  const a = await page(A, u('alphaN', 'loggerhead')), c = await page(B, u('bravoN', 'green')); for (const x of [a, c]) await x.p.waitForFunction(() => game.coop.here && game.coop.partner && game.chapterIndex === 5, { timeout: 60000 });
+  await c.live({ look: true, pick: 'rover' }); await a.live({ pick: 'swift', off: 0 }); await a.p.waitForFunction(() => game.chapter.askE, { timeout: 90000 }).catch(() => {}); await a.p.keyboard.press('KeyE');
+  await a.p.waitForFunction(() => game.chapter.askGo, { timeout: 150000 }).catch(() => {}); const see = (x) => x.ev(() => ({ ch: game.chapterIndex, st: game.chapter.stage, near: game.chapter.near && game.chapter.near.id, sire: game.stats.sire, dance: game.stats.dance, hudPrompt: document.getElementById('hudPrompt').textContent, line: document.getElementById('hudObjective').textContent, said: window.__said.slice(-4) }));
+  const w = await see(a); check('she has danced, the other one has not chosen: she may go home by a key', /Press E/.test(w.hudPrompt) && w.ch === 5, J(w)); await a.p.keyboard.press('KeyE'); await a.p.waitForFunction(() => game.chapterIndex === 6 && !game.passage.on, { timeout: 30000 }).catch(() => {}); await wait(9000);
+  const [m, n] = await Promise.all([see(a), see(c)]); check('she goes home, and the other one goes on choosing', m.ch === 6 && n.ch === 5 && n.st === 'choose' && !n.sire, J([m, n])); await shot(c, 'alone-b');
+  await c.live({ pick: 'rover', off: 0 }); await c.p.waitForFunction(() => game.chapterIndex === 6 && !game.passage.on, { timeout: 160000 }).catch(() => {}); const [r, s] = await Promise.all([see(a), see(c)]); check('and she has her mate and her dance, and comes after', s.ch === 6 && s.sire === 'rover' && s.dance > 0.8 && r.ch === 6, J([r.ch, s])); errors(a); errors(c); await A.close(); await B.close();
 }
 console.log(tally.failed ? `${tally.failed} failed` : 'all good'); process.exit(tally.failed ? 1 : 0);
