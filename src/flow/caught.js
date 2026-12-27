@@ -148,7 +148,7 @@ export class Caught {
       const dry = a.state === 'run' || a.state === 'lured' || a.state === 'emerge';
       if (id <= 2 ? (this.land && this.dry !== false ? !dry || a.pos.z < 3 : dry || a.pos.z < -112 || a.state === 'taken') : a.sp.id !== G.species.id) continue;
       if (this.asks && !a.data.rid) continue;
-      // (in the middle of the school the nearest one can be behind the lens, or fill all of it)
+      // (the nearest one can be behind the lens, or fill all of it)
       let far = a.state === 'emerge' ? 40 : 0; if (!this.land && this.on) { const c = this.cam.pos, d = _v.copy(a.pos).sub(c).length(), w = _w.copy(this.at).sub(c).normalize(); if (_v.dot(w) < d * 0.8 || d < a.size * 3) far = 9; }
       list.push({ a, d: a.pos.distanceTo(pos) + far });
     }
@@ -160,7 +160,7 @@ export class Caught {
     if (id === 2 && this.land && !L.length) { this.dry = false; L = this.nearest(this.at); } // (all of them are in the water already: then one of those)
     // (too few left on the sand: some are still digging their way out)
     if (id === 1 && L.length < 3 && !this.asks) { const n = WORLD.nest; for (let i = L.length; i < 3; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(n.x + rand(-0.8, 0.8), 0, n.z + rand(-0.8, 0.4)), 0); L = this.nearest(this.at); }
-    this.came = id === 3 || id === 6 || (id === 2 && !(this.land && this.dry) && !this.asks && (!L.length || L[0].d > 12)) || (id === 4 && (!L.length || L[0].d > 14)); // (her sisters are too far out to be seen)
+    this.came = id === 3 || id === 4 || id === 6 || (id === 2 && !(this.land && this.dry) && !this.asks && (!L.length || L[0].d > 12)); // (her sisters are too far out to be seen. And the school never stays: whoever was nearest is out of the picture a moment later)
     if (this.came) L = this.invite();
     const used = new Set([NAMES.indexOf(this.game.turtleName)]); // (never her own name)
     this.near = L.map(({ a, d }) => { let i = Math.abs((a.data.rid || Math.floor((a.data.seed || Math.random() * 10) * 7))) % NAMES.length; while (used.has(i)) i = (i + 1) % NAMES.length; used.add(i); return { a, d, name: NAMES[i], fact: this.fact(a, d) }; });
