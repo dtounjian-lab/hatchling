@@ -121,12 +121,12 @@ export class UI {
     set('mDash', dash, showDash);
     document.querySelector('#mDash span').textContent = showHealth ? 'Dash' : 'Scramble';
   }
-  growth(g, stage, show) {
+  growth(g, stage, show, words) {
     $('hudGrowth').classList.toggle('hidden', !show);
     if (!show) return;
     $('growthArc').style.strokeDashoffset = `${264 * (1 - g)}`;
     $('growthStage').textContent = stage;
-    $('growthPct').textContent = `${Math.round(g * 100)}%`;
+    $('growthPct').textContent = words || `${Math.round(g * 100)}%`;
   }
   diet(sp, growth, show) {
     const d = $('hudDiet');

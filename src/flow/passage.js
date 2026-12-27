@@ -395,7 +395,7 @@ export class Passage {
         return { cover: 'glare', peak: deep ? 0.97 : 0.62, close: deep ? 0.8 : 0.5, hold: deep ? 0.3 : 0.1, open: 0.8, at, back: t0 + run - at + 0.1, ease: 1.7, sky: 'gathering',
           start: () => { this.tint('glare', deep ? null : this.hourOf(segs, run, at - t0)); G.skyfx.hold(); G.ui.setObjective(''); if (!deep) this.runSky('gathering', run, { from, clock: this.at, delay: t0, nights: 2, always: true }); G.audio.swell(); G.ui.soft('The years go by', 4200); },
           lead: (t, dt) => { this.rowOn(0.5); if (P.pos.y < -9) P.vel.y += dt * Math.min(30, -P.pos.y * 0.7); P.growth = lerp(g0, 1, ease(t / grow)); this.lookUp(ease(t / T.rise)); this.play(dt); },
-          swapped: () => { was = true; P.growth = lerp(g0, 1, ease(at / grow)); P.vel.set(0, 0, -P.maxSpeed * 0.45); if (G.chapter.crossing) G.chapter.crossing(true); this.lookUp(1); G.skyfx.release(); if (deep) dawn(); },
+          swapped: () => { was = true; P.growth = lerp(g0, 1, ease(at / grow)); P.vel.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.45); if (G.chapter.crossing) G.chapter.crossing(true); this.lookUp(1); G.skyfx.release(); if (deep) dawn(); },
           after: (s, dt) => { if (this.on) { this.rowOn(0.06); P.growth = lerp(g0, 1, ease((at + s) / grow)); this.play(dt); } else if (was) { was = false; P.growth = 1; if (G.chapter.crossing) G.chapter.crossing(false); } this.lookUp(1); } };
       },
       // ---- two turn from the school toward her: nothing to hide

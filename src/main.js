@@ -1611,7 +1611,7 @@ class Game {
     { const s = this.state === 'play' && !(this.play && this.play.on) && P.alive ? this.sharkEye : null; let E = this.finTag;
       if (s && !E) { E = this.finTag = document.createElement('div'); E.className = 'fin-tag'; E.innerHTML = '<svg viewBox="0 0 34 26" aria-hidden="true"><path d="M4 23C13 22 17 9 27 3c-2 8 0 15 5 20z" fill="currentColor"/></svg>'; document.body.appendChild(E); }
       if (E) { E.classList.toggle('on', !!s); if (s) { const at = edgePlace(this.camera, s.pos, s.T.len * 0.18, (this.finAt ||= {})); E.classList.toggle('rush', s.state === 'charge'); E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`; } } }
-    ui.growth(P.growth, stageName(P.growth), F.growth);
+    ui.growth(P.growth, stageName(P.growth), F.growth, this.chapter && this.chapter.ring);
     ui.diet(this.species, P.growth, F.diet);
     ui.lowAir(swim && P.breath < 0.3 ? (0.3 - P.breath) * 2.5 : 0);
     if (swim && P.breath < 0.3 && P.breath > 0) ui.prompt(P.entangled ? 'Tap Space to break free' : 'Low on air. Surface to breathe');
