@@ -25,7 +25,7 @@ const BOT = () => {
       if (C.mine) { K.delete('Space'); return; } const free = C.six.filter((m) => m.owner < 0), m = (o.pick && free.find((q) => q.id === o.pick)) || free.find((q) => !q.met) || free[0]; at = m && m.pos; stop = 4.4; held = !o.look && !!C.near && (o.pick ? C.near === m : C.six.filter((q) => q.met).length >= 3); }
     else at = o.to || (w.now && w.at);
     if (at) {
-      const y = at.y ?? P.pos.y, dx = at.x - P.pos.x, dz = at.z - P.pos.z, h = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, dz) - P.yaw), up = P.breath < 0.3 && ch !== 4 ? 0.8 : Math.max(-1.2, Math.min(1.2, Math.atan2(y - P.pos.y, h)));
+      const y = at.y ?? P.pos.y, dx = at.x - P.pos.x, dz = at.z - P.pos.z, h = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, dz) - P.yaw), up = P.breath < 0.3 && ch !== 4 && !o.stay ? 0.8 : Math.max(-1.2, Math.min(1.2, Math.atan2(y - P.pos.y, h)));
       hold('KeyA', e > 0.12); hold('KeyD', e < -0.12); I.mouseDY += Math.max(-60, Math.min(60, -(up - P.aimPitch) / 0.0022)); hold('KeyW', Math.abs(e) < 1.1 && h > stop);
     }
     if (ch === 4 && C.asks && Math.random() < 0.03) { hold('Space', true); setTimeout(() => K.delete('Space'), 90); } else if (ch === 4 && C.phase !== 'tiger' && !G.trying) { /* (the tap lets go by itself) */ } else hold('Space', !!held);
