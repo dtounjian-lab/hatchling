@@ -67,9 +67,9 @@ export class Suitor {
     this.bound(t);
   }
   // he gives way to somebody who swims into him: a body is not something to swim through
-  room(p, dt) { _w.copy(this.pos).sub(p.pos); const d = Math.max(0.05, _w.length()), r = 0.5 * (this.size + p.size), soft = r * 1.45; if (d >= soft) return; _w.multiplyScalar(1 / d); this.vel.addScaledVector(_w, 3 * (1 - d / soft) * dt); if (d < r * 1.08) this.pos.addScaledVector(_w, (r * 1.08 - d) * (1 - Math.exp(-7 * dt))); }
+  room(p, dt) { _w.copy(this.pos).sub(p.pos); const d = Math.max(0.05, _w.length()), r = 0.5 * (this.size + p.size), soft = r * 1.7; if (d >= soft) return; _w.multiplyScalar(1 / d); this.vel.addScaledVector(_w, 3 * (1 - d / soft) * dt); if (d < r * 1.24) this.pos.addScaledVector(_w, (r * 1.24 - d) * (1 - Math.exp(-7 * dt))); }
   // out of the way of a dance: p the middle of it, lens where it is looked at from
-  clear(p, lens, r, dt) { _w.copy(p).sub(lens); const u = clamp(_q.copy(this.pos).sub(lens).dot(_w) / Math.max(1, _w.lengthSq()), 0, 1); _q.addScaledVector(_w, -u); const d = _q.length(); if (d < r) this.vel.addScaledVector(_q, (12 * (1 - d / r) * dt) / Math.max(d, 0.3)); }
+  clear(p, lens, r, dt) { _w.copy(p).sub(lens); const u = clamp(_q.copy(this.pos).sub(lens).dot(_w) / Math.max(1, _w.lengthSq()), 0, 1); _q.addScaledVector(_w, -u); r *= 0.45 + 0.55 * u; const d = _q.length(); if (d < r) this.vel.addScaledVector(_q, (20 * (1 - d / r) * dt) / Math.max(d, 0.3)); }
   bound(t) { const top = surfaceHeight(this.pos.x, this.pos.z, t) - this.size * 0.14, g = groundHeight(this.pos.x, this.pos.z) + this.size * 0.6; if (this.pos.y > top) this.pos.y = top; if (this.pos.y < g) this.pos.y = g; }
   draw(dt) {
     const m = this.model, g = m.group; this.spin = Math.max(0, this.spin - dt); const k = 1 - this.spin / 1.1, e = k * k * (3 - 2 * k);

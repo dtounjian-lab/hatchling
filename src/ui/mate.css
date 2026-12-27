@@ -10,5 +10,5 @@
 body.passing .suitor-card { opacity: 0; }
 /* while they dance there is nothing on the screen but the two of them and what is said */
 body.film .hud-tl, body.film .hud-tr, body.film .hud-compass, body.film .tips, body.film .mate-tag { opacity: 0 !important; transition: opacity 0.8s; }
-/* (and that stands low, under the rings) */
-body.film .soft-line { bottom: 5.5vh; } body.film .hud-prompt { bottom: 12.5vh; }
+/* (and that stands low, under the rings, in one place) */
+body.film .soft-line, body.film .hud-prompt { bottom: 5.5vh; }

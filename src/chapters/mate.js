@@ -64,13 +64,13 @@ export class Mate extends Chapter {
     if (this.asked && G.time - this.askT > 1.5) { const id = this.asked; this.asked = null; if (this.of(id).owner < 0) this.say('his', { id, s: this.me }); }
     const t = this.clock(); if (this.mine) this.stage = t < -COME ? 'chosen' : t < DRIFT ? 'dance' : this.stage === 'gone' ? 'gone' : 'drift';
     this.attend(dt, P, lead); if (this.stage === 'choose' || this.stage === 'chosen') this.meetThem(dt, P);
-    this.R = damp(this.R, this.folk.every((p) => this.owner[this.slotOf(p)]) ? 19 : T.ring, 0.5, dt);
-    for (const m of this.six) { if (m.owner >= 0 && this.danced(m, dt)) continue; m.update(dt, this.E || this.c, this.R, m.owner >= 0 ? null : m.with, P, m.owner < 0 && m.comes >= 0 ? this.folk.find((p) => this.slotOf(p) === m.comes) : null, m.with ? this.sideOf(m) : 0); for (const p of this.folk) if (m.owner < 0) m.room(p, dt); if (this.stageAt && this.mid) m.clear(this.mid, G.rig.pos, 9.5, dt); }
+    this.R = damp(this.R, this.folk.every((p) => this.owner[this.slotOf(p)]) ? 24 : T.ring, 0.9, dt);
+    for (const m of this.six) { if (m.owner >= 0 && this.danced(m, dt)) continue; m.update(dt, this.E || this.c, this.R, m.owner >= 0 ? null : m.with, P, m.owner < 0 && m.comes >= 0 ? this.folk.find((p) => this.slotOf(p) === m.comes) : null, m.with ? this.sideOf(m) : 0); for (const p of this.folk) if (m.owner < 0) m.room(p, dt); if (this.stageAt && this.mid) m.clear(this.mid, G.rig.pos, 14, dt); }
     if (this.mine && t >= -COME) this.film(dt, t, P);
     for (const m of this.six) m.draw(dt);
     // (the school rings them round, and once they dance it goes along with them and keeps out of the picture)
     const E = (this.E ||= this.c.clone()), all = this.folk.every((p) => this.t0[this.slotOf(p)]), on = all && this.stage !== 'choose' && t > -COME; if (on) { const two = this.folk.length > 1; this.figure(this.clock(two ? 0 : this.me), two ? 0 : this.me, 1, _her, _him, _q); if (two) _q.add(_a.set(6.2, 0.7, 2)); E.lerp(_q, 1 - Math.exp(-1.2 * dt)); } else E.copy(this.c);
-    this.g.x = E.x; this.g.y = E.y + 1; this.g.z = E.z; this.g.r0 = damp(this.g.r0 ?? 22, on ? 19 : 22, 0.6, dt); this.school.stage = this.mine && t > -COME && this.mid ? (this.stageAt ||= { p: this.mid, r: 9 }) : null; this.school.update(dt); this.rings.update(dt);
+    this.g.x = E.x; this.g.y = E.y + 1; this.g.z = E.z; this.g.r0 = damp(this.g.r0 ?? 22, on ? 21 : 22, 0.6, dt); this.school.stage = this.mine && t > -COME && this.mid ? (this.stageAt ||= { p: this.mid, r: 12 }) : null; this.school.update(dt); this.rings.update(dt);
   }
   of(id) { return this.six.find((m) => m.id === id); }
   // where the light comes from (down here, bent by the sea): from its side everything has its colors, and against it everything is dark
@@ -202,14 +202,15 @@ export class Mate extends Chapter {
     // ---- her
     this.figure(t, me, c, _her, _him, _q); const mid = (this.mid ||= new THREE.Vector3()).copy(_q); _her.add(_q); const k = ease((t + COME) / (COME - 0.5)); if (k < 1) _her.lerpVectors(b.from, _her, k); this.pose(b, P, _her, dt, this.k4 > 0.5 ? Math.PI / 2 : null); P.aimYaw = P.yaw; P.aimPitch = P.pitch;
     P.stroke = beatsAt(t) * lerp(1, 0.5, this.k4) + 0.5; P.amp = damp(P.amp, lerp(0.95, 0.3, this.k4), 2, dt); P.glide = damp(P.glide, lerp(0.05, 0.6, this.k4), 2, dt);
-    this.beats(t); if (t > -1.2 && t < song.long + 0.6) this.keys(t, P, mid); this.lensOf(t, mid); if (this.close[1 - me]) this.close[1 - me] = clamp(this.close[1 - me] - dt * 0.012, 0, 1);
+    this.beats(t); if (t > -1.2 && t < song.long + 0.6) this.keys(t, P, mid); this.lensOf(t, t < 0 ? _d.copy(P.pos).add(m.pos).multiplyScalar(0.5).lerp(mid, ease((t + COME) / COME)) : mid); // (at first it goes by where they really are)
+    if (this.close[1 - me]) this.close[1 - me] = clamp(this.close[1 - me] - dt * 0.012, 0, 1);
     const last = song.parts[2]; G.godrayBoost = 0.7 * smoothstep(last.from - 3, last.to, t); G.audio.intensity = t < DRIFT ? lerp(0.6, 1, smoothstep(0, last.to, t)) : lerp(1, 0.6, smoothstep(DRIFT, DRIFT + 9, t));
     // ---- the light round them: a ring that stays, and one that closes on it and touches it on the beat
     const r0 = 1.72 * S * (0.7 + 0.3 * m.size / S); if (t > -0.6 && t < song.long + 0.4) {
-      this.glow = damp(this.glow || 0, 0, 3.2, dt); const pulse = 0.5 + 0.5 * Math.cos(beatsAt(t) * TAU), hold = D.held; this.rings.put(mid, r0 * (1 + 0.012 * pulse), hold || this.glow > 0.35 ? GOLD : PALE, 0.3 + 0.12 * pulse + 0.55 * this.glow + (hold ? 0.25 : 0), { thick: 0.028 + 0.02 * this.glow, fill: 0.12 * this.glow });
-      const ahead = 1.6; const come = (at, long) => { const w = at - t; if (w > ahead || w < -0.05) return; const q = w / ahead; this.rings.put(mid, r0 * (1 + 1.25 * Math.max(0, q)), long ? GOLD : PALE, 0.85 * smoothstep(1, 0.62, q), { thick: long ? 0.055 : 0.034, fill: 0 }); };
+      this.glow = damp(this.glow || 0, 0, 3.2, dt); const pulse = 0.5 + 0.5 * Math.cos(beatsAt(t) * TAU), hold = D.held; this.rings.put(mid, r0 * (1 + 0.012 * pulse), hold || this.glow > 0.35 ? GOLD : PALE, 0.3 + 0.12 * pulse + 0.55 * this.glow + (hold ? 0.25 : 0), { thick: 0.022 + 0.016 * this.glow, fill: 0.12 * this.glow });
+      const ahead = 1.6; const come = (at, long) => { const w = at - t; if (w > ahead || w < -0.05) return; const q = w / ahead; this.rings.put(mid, r0 * (1 + 1.25 * Math.max(0, q)), long ? GOLD : PALE, 0.85 * smoothstep(1, 0.62, q), { thick: long ? 0.044 : 0.027, fill: 0 }); };
       for (const q of song.beats) if (q.count) come(q.t, 0); for (const n of song.notes) if (D.got[n.n] === null) come(n.t, n.end);
-      if (hold) this.rings.put(mid, r0 * 1.09, GOLD, 0.9, { thick: 0.045, round: clamp((t - hold.t) / (hold.end - hold.t), 0.02, 0.998), fill: 0 });
+      if (hold) this.rings.put(mid, r0 * 1.09, GOLD, 0.9, { thick: 0.036, round: clamp((t - hold.t) / (hold.end - hold.t), 0.02, 0.998), fill: 0 });
     }
     const o = 1 - me; if (this.owner[o] && this.t0[o] && this.mate) { const w = this.clock(o); if (w > 0 && w < song.long) { this.glow2 = damp(this.glow2 || 0, 0, 3, dt); this.figure(w, o, this.close[o], _her, _him, _q); this.rings.put(_q, r0, this.glow2 > 0.35 ? GOLD : PALE, 0.16 + 0.5 * this.glow2, { thick: 0.03, fill: 0.08 * this.glow2 }); this.figure(t, me, c, _her, _him, _q); } }
     // ---- the end of the tune, the drifting, and on
@@ -265,7 +266,8 @@ export class Mate extends Chapter {
     const g = groundHeight(P.x, P.z) + 1.5; if (P.y < g) P.y = g; if (P.y > -0.9) P.y = -0.9; o.pos.copy(P); o.look.copy(L); o.fov = fov; o.follow = 30;
     // (into the first one it swims, out of her own hands. After that a cut is a cut)
     if (t < 0) { o.follow = 2.2; o.lambda = 1.6; } else { o.lambda = 40; if (cut && n > 0 && G.rig.pos) { G.rig.blend = 1; G.rig.pos.copy(P); (G.rig.look ||= new THREE.Vector3()).copy(L); G.rig.fov = fov; } else if (s < 1.6 && n === 0) o.follow = lerp(2.2, 30, s / 1.6); }
-    const lines = { 1: 'They cross whole oceans to meet here', 5: 'He may never touch land again', 8: 'She will nest where she hatched' }; if (cut && lines[n] && t >= 0) this.lineAt = [t + 0.9, lines[n]]; if (this.lineAt && t > this.lineAt[0]) { G.ui.soft(this.lineAt[1], 3400); this.lineAt = null; }
+    const lines = { 1: 'They cross whole oceans to meet here', 5: 'He may never touch land again', 8: 'She will nest where she hatched' }; if (cut && lines[n] && t >= 0) this.lineAt = [t + 0.9, lines[n]]; if (this.lineAt && t > this.lineAt[0] + 4) this.lineAt = null; if (this.lineAt && t > this.lineAt[0] && !this.said) { // (one line at a time)
+      G.ui.soft(this.lineAt[1], 3400); this.lineAt = null; }
   }
 
   // ================================================================ and they drift
