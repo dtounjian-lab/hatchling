@@ -144,7 +144,7 @@ export class ExposurePass extends Pass {
     const prev = this.adapt[this.cur], next = this.adapt[1 - this.cur];
     const au = this.adaptMat.uniforms;
     au.tPrev.value = prev.texture;
-    au.uDt.value = Math.min(deltaTime, 0.1);
+    au.uDt.value = Math.min(deltaTime, 0.1) * (this.quick || 1);
     this.draw(renderer, this.adaptMat, next);
     au.uReset.value = 0;
     this.cur = 1 - this.cur;

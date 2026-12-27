@@ -5,7 +5,7 @@ import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
 import { Quality, SCALES } from './core/quality.js';
 import { Pacer } from './core/pacer.js';
-import { prewarm, warmNew, sendTextures, build, buildNew, firstLook } from './core/prewarm.js';
+import { prewarm, warmNew, sendTextures, build, buildNew, firstLook, skies } from './core/prewarm.js';
 import { classifyLayers } from './core/scenepass.js';
 import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
 const _flick = new THREE.Vector3();
@@ -75,6 +75,9 @@ import { Run } from './chapters/run.js';
 import { Nesting } from './chapters/nesting.js';
 import { Beginning } from './chapters/beginning.js';
 import { Guide } from './chapters/guide.js';
+import { Passage } from './flow/passage.js';
+import { Cast } from './flow/cast.js';
+import { Caught } from './flow/caught.js';
 import { ACTS, actOf, opens, label, card } from './chapters/acts.js';
 import { Surf } from './chapters/surf.js';
 import { Growing, stageName } from './chapters/growing.js';
@@ -275,6 +278,8 @@ class Game {
     this.hunt = new WreckHunt(this);
     this.sixpack = new SixPack(this); // the six pack ring, for two
     this.parts = new Parts(this);
+    this.cast = new Cast(this); this.passage = new Passage(this); // from one part of her life to the next (flow/)
+    this.caught = new Caught(this).call; // game.caught({ who, how, by, pos, carry }): she was caught (flow/caught.js)
     this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out, 0.2);
     this.rig.face = (x, y) => (this.deep.place.face ? this.deep.place.face(x, y) : 1e9); // [deep]
     this.rig.ship = (p) => !!this.wreck.ready && this.wreck.inside(p);
@@ -298,11 +303,13 @@ class Game {
     this.guide = new Guide(this); // the next step, for whoever has lost the thread
     this.begins = new Beginning(this); // how her life begins: the hour and the weather
     this.bindUI();
+    this.passage.covers.load('sand'); // (while the first shaders are built the page only waits: time to paint what hangs before the lens at Begin)
     try { await firstLook(this); } catch (e) { console.warn('the first picture is built as it is drawn', e); }
     requestAnimationFrame((t) => this.loop(t));
     await wait(200);
     await this.tryTitle();
     this.ui.hideLoading();
+    this.passage.covers.load(); // (the others, a few lines at a time once the sea is there)
     this.startSea();
     const ch = params.get('ch');
     if (ch !== null) {
@@ -462,10 +469,10 @@ class Game {
     document.getElementById('spPrev').onclick = () => { this.audio.init(); this.cycleSpecies(-1); };
     document.getElementById('spNext').onclick = () => { this.audio.init(); this.cycleSpecies(1); };
     document.getElementById('beginBtn').onclick = () => this.begins.ask();
-    const on = document.getElementById('carryBtn'), at = params.has('room') ? this.rememberedHere() : params.has('nolock') && !params.has('carry') ? null : Game.remembered();
+    this.offerCarry();
+    const at = params.has('room') ? this.rememberedHere() : params.has('nolock') && !params.has('carry') ? null : Game.remembered();
     // (back in the room after a reload: the same turtle is chosen already)
     if (at && at.room && Date.now() - at.when < 6 * 3600e3) { this.species = speciesById(at.sp); this.speciesIdx = SPECIES.indexOf(this.species); this.player.setSpecies(this.species); this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length); }
-    if (on && at) { on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: card(at.ch) })); on.onclick = () => this.carryOn(at); }
     document.getElementById('stuckBtn').onclick = () => this.unstick();
     // out of this life and back to the title (asked twice: a life cannot be had again)
     const home = document.getElementById('titleBtn');
@@ -524,8 +531,15 @@ class Game {
     });
     this.input.onLockChange = (locked) => {
       if (locked) { this.hadLock = true; if (this.paused) this.unpause(); }
-      else if (this.state === 'play' && this.hadLock && !this.paused) this.pause();
+      else if (this.state === 'play' && this.hadLock && !this.paused && !this.caught.on) this.pause(); // (caught, she has the mouse to choose with)
     };
+  }
+
+  // the button on the title that goes on with a life begun before (also asked when she leaves one for the games: it waits there then)
+  offerCarry() {
+    const on = document.getElementById('carryBtn'), at = params.has('room') ? this.rememberedHere() : params.has('nolock') && !params.has('carry') ? null : Game.remembered();
+    if (!on || !at) return;
+    on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: card(at.ch) })); on.onclick = () => this.carryOn(at);
   }
 
   startGame(ch, growth = 0) {
@@ -566,12 +580,14 @@ class Game {
     this.tracks.clear();
     this.player.setSpecies(this.species);
     this.player.growth = growth;
-    this.rig.override = null;
+    // (a test or a link that says ?ch= is there at once, through the dark. Everybody else goes in one picture: the title's lens is kept until the sand is over it)
+    const plain = params.get('ch') !== null || !this.passage.takes(ch);
+    if (plain) this.rig.override = null;
     if (!params.has('nolock')) this.input.lock();
     if (!params.has('nolock') && params.get('ch') === null) window.onbeforeunload = (e) => { if (this.state === 'play') { e.preventDefault(); return ''; } };
     this.ui.showHUD(true);
-    if (ch >= 3) {
-      // debug entry points
+    const put = ch >= 3 ? () => {
+      // debug entry points, and a life that is carried on
       const P = this.player;
       if (ch === 3) P.placeAt(new THREE.Vector3(0, -4, -100), Math.PI, 'swim');
       if (ch === 4 || ch === 5) { P.growth = 1; P.placeAt(new THREE.Vector3(0, -20, -800), Math.PI, 'swim'); }
@@ -579,8 +595,10 @@ class Game {
       const c = this.carried; this.carried = null;
       if (c && c.ch === ch && c.z && c.z[2] < -70) P.placeAt(new THREE.Vector3(c.z[0], Math.max(c.z[1], groundHeight(c.z[0], c.z[2]) + 3), c.z[2]), Math.PI, 'swim');
       this.rig.snap(P);
-    }
-    if (ch === 5) this.goto(4).then(() => this.goto(5)); else this.goto(ch);
+    } : null;
+    if (plain && put) put();
+    const way = plain ? { hard: true } : { put };
+    if (ch === 5) this.goto(4, way).then(() => this.goto(5, plain ? way : {})); else this.goto(ch, way);
     // in a room: tell it who she is now (name and species are final), or open the room if the title did not
     const room = params.get('room') || new URLSearchParams(location.search).get('room');
     if (room) { if (this.net.status === 'off') this.net.connect(room.toLowerCase(), { name: this.turtleName, species: this.species.id }); else this.coop.rename(); }
@@ -608,6 +626,7 @@ class Game {
       ['food', () => this.food.loadKit()], // [drift]
       // (every species: her school is made of all five, and a map that arrives mid-chapter is a freeze)
       ['turtles', () => Promise.all(SPECIES.map((sp) => loadTurtleSpecies(sp)))],
+      ['cast', () => this.cast.load()], // (whoever comes into her life later: built now, shown when their part begins)
       ['finds', () => this.treasures && this.treasures.load()], // [play]
       ['deep', () => this.deep.load(T)], // [deep] the wall, the bones and what lives down there
       ['parts', () => this.parts.load(T)], // (core/parts.js)
@@ -621,8 +640,9 @@ class Game {
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
     this.seaLoaded = true;
-    // (while the title is up: the long part of getting ready, so pressing Begin is a short wait even the first time)
-    try { await sendTextures(this); await build(this); } catch (e) { /* the cover does it */ }
+    // (while the title is up: the long part of getting ready, so pressing Begin is a short wait even the first time. The clouds of the evenings
+    // to come are only asked for: the driver builds them on its own, and nobody waits for those)
+    try { await sendTextures(this); await build(this); skies(this).catch(() => {}); } catch (e) { /* the cover does it */ }
   }
 
   // the line under the name field: whose daughter this is, if anyone's
@@ -653,11 +673,13 @@ class Game {
   }
 
   // ------------------------------------------------------------------ chapters
-  // Every change of chapter goes through the dark: fade out, change everything that jumps (the light, the place, what is
-  // loaded, the quality if it has to), let it settle unseen, fade in. opts: follow (a partner led the way), then()
-  // (runs the moment the new chapter has begun, still in the dark).
+  // From chapter to chapter in one picture: flow/passage.js. What it does not take goes through the dark: fade out, change everything that
+  // jumps (the light, the place, what is loaded, the quality if it has to), let it settle unseen, fade in. opts: follow (a partner led the
+  // way), then() (runs the moment the new chapter has begun, with nothing of it to be seen yet), hard (through the dark, whatever it is).
   async goto(i, opts = {}) {
     if (this.travelTo !== null) { this.travelTo = i; this.travelOpts = opts; return; }
+    if (this.passage.takes(i, opts)) return this.passage.go(i, opts);
+    this.passage.stop();
     this.travelTo = i; this.travelOpts = opts;
     const first = !this.chapter;
     if (this.ui.fadeValue < 1) await this.ui.fade(1, first ? 300 : 700);
@@ -669,6 +691,7 @@ class Game {
     const want = first ? null : this.quality.judge();
     if (want && want.step !== undefined) this.applyScale();
     else if (want) await this.rebuild(want.tier);
+    if (opts.put) opts.put();
     this.change(i, opts);
     try { await this.settle(); } catch (e) { console.error('settling chapter', i, e); }
     this.remember();
@@ -849,7 +872,8 @@ class Game {
   setTime(ms) { if (this.world && this.world.follows) return; this.skyClock.set(ms); this.day = this.skyClock.day; U.uDay.value = this.day; }
   runTime(ms, rate) { if (this.world && this.world.follows) return; this.skyClock.runTo(ms, rate); }
   // a chapter's own light (see LIGHT): set in the dark as it begins, then left to drift
-  setLight(name, keep = false) { const [ms, rate] = LIGHT[name]; if (!keep) this.setTime(ms); this.runTime(ms + 3 * 3600e3, rate); }
+  // (while a passage runs the sky there before everybody's eyes, it is not set)
+  setLight(name, keep = false) { if (this.passage && this.passage.holdsSky) return; const [ms, rate] = LIGHT[name]; if (!keep) this.setTime(ms); this.runTime(ms + 3 * 3600e3, rate); }
   // Which of the good skies this stretch of her life has. Chosen from the world seed, so every
   // run differs and both players of a room see the same clouds.
   setSky(slot) {
@@ -897,10 +921,12 @@ class Game {
       this.audio.hurt();
       this.rig.shake(0.25);
     }
-    if (!P.alive && !this.dying) this.handleDeath();
+    if (!P.alive && !this.dying && !this.caught.on) this.handleDeath();
   }
 
   async handleDeath() {
+    // (one moment for every way of losing her: flow/caught.js. Where it will not have her, she is put back quietly)
+    if (this.caught({ how: this.player.lastHurt || 'hurt', sure: true })) return;
     this.dying = true;
     this.parts.each('onDeath');
     const P = this.player;
@@ -1113,13 +1139,15 @@ class Game {
       }
       return;
     }
-    if (this.paused) { if (visible) this.post.render(0); return; }
+    // (whoever is not looking while the two of them go on is brought along at once)
+    if (this.passage && this.passage.on && (this.paused || (this.photo && this.photo.on))) this.passage.hurry();
+    if (this.paused) { this.caught.idle(); if (visible) this.post.render(0); return; }
     // photo mode: nothing moves but the camera
     if (this.photo && this.photo.on) { this.photo.update(dt); if (visible) this.post.render(0); this.input.endFrame(); return; }
     this.update(dt);
     if (visible) this.renderFrame(dt);
     this.input.endFrame();
-    if (visible && this.state === 'play' && this.ui.fadeValue === 0) this.quality.frame(gap);
+    if (visible && this.state === 'play' && this.ui.fadeValue === 0 && !this.passage.on) this.quality.frame(gap);
   }
 
   renderFrame(dt) {
@@ -1239,8 +1267,9 @@ class Game {
       if (this.hunt) this.hunt.update(dt);
     }
     if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? (this.shellshop ? this.shellshop.lamp : 2.5) : 0;
+    if (this.passage) this.passage.skyStep(dt);
     this.updateWorld(dt);
-    if (this.state === 'play' && !this.frozen) this.parts.each('update', dt);
+    if (this.state === 'play' && !this.frozen) { this.parts.each('update', dt); this.passage.update(dt); this.caught.update(dt); }
     this.rig.update(dt, P, this.time);
     if (this.play) this.play.late(); // [play]
     if (this.seashells) this.seashells.update(dt); // [shells]
@@ -1359,8 +1388,8 @@ class Game {
       if (this.wreck && this.wreck.ready) u.uColor.value.multiplyScalar(1 - 0.95 * (this.wreck.darkness || 0));
     }
     this.godrays.update(cam, sh.active ? 0 : rays * lerp(1, 0.55, smoothstep(2.5, 6, depth)), U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5).multiply(_rayTint.setRGB(lerp(1, 0.12, smoothstep(3, 14, depth)), 1, lerp(1, 1.5, smoothstep(3, 14, depth)))), P.size, under ? Math.max(0.8, -groundHeight(camPos.x, camPos.z)) : 99);
-    const onLand = P.mode === 'land' || P.mode === 'locked';
-    this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : Math.max(lerp(0.72, 1.15, this.day), this.atmos.real ? 0.72 + 0.9 * (this.atmos.grade.discs || 0) : 0), !under && this.atmos.real ? this.skyfx.wb : null);
+    const lost = this.caught.on ? this.caught.me : null, onLand = P.mode === 'land' || (P.mode === 'locked' && !(lost && !lost.land)); // (she is held still for the moment she is caught, in the sea too)
+    this.post.update(dt, time, this.atmos.grade, lost ? lost.sharp : P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : Math.max(lerp(0.72, 1.15, this.day), this.atmos.real ? 0.72 + 0.9 * (this.atmos.grade.discs || 0) : 0), !under && this.atmos.real ? this.skyfx.wb : null);
     // on the sand the lens is a macro lens at a hatchling's eye level: the far beach falls softly out of focus
     const small = clamp(1 - (P.size - 0.34) / 1.2, 0, 1);
     // (at night and with the sun on the horizon the lens stops down: the moon and the sun stay discs, the stars points)

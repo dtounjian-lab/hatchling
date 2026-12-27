@@ -118,10 +118,11 @@ try {
     const until = Date.now() + +opt('sec', 240) * 1000; let held = null;
     const hold = async (k) => { if (held === k) return; if (held) await p.keyboard.up(held); held = k; if (k) await p.keyboard.down(k); };
     while (Date.now() < until) {
-      const s = await p.evaluate(() => ({ ch: game.chapterIndex, stage: game.chapter && game.chapter.stage, frozen: game.frozen, z: game.player.pos.z, grab: !!(game.chapter && game.chapter.grab), paused: game.paused }));
+      const s = await p.evaluate(() => ({ ch: game.chapterIndex, stage: game.chapter && game.chapter.stage, frozen: game.frozen, z: game.player.pos.z, grab: !!(game.chapter && game.chapter.grab), paused: game.paused, caught: !!(game.caught && game.caught.on) }));
       if (s.ch >= 3 && !s.frozen) { await hold('ArrowUp'); await wait(9000); break; }
       if (s.paused) await p.evaluate(() => game.unpause());
-      if (s.ch === 0 && s.stage === 'pip') { await hold(null); await p.keyboard.press('Space'); }
+      if (s.caught) { await hold(null); await p.keyboard.press('Enter'); } // (something took her: on as the nearest one)
+      else if (s.ch === 0 && s.stage === 'pip') { await hold(null); await p.keyboard.press('Space'); }
       else if (s.ch === 0 && s.stage === 'push') await hold('Space');
       else if (s.grab) await p.keyboard.press('Space');
       else await hold('ArrowUp');

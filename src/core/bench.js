@@ -207,7 +207,7 @@ const STAGES = [
   // II the run: crawl, then step into the surf
   async (G, P, I, run, tap, until) => { await run(6); await until(2, () => { if (G.chapterIndex === 1) { G.chapter.goNow = true; P.pos.set(0, 0.3, 0.4); } }); },
   // III the surf: out past the breakers to the reef
-  async (G, P, I, run, tap, until) => { await run(2); await until(3, () => { if (G.chapterIndex === 2 && P.pos.z > -80) P.pos.set(0, -3, -86); }); },
+  async (G, P, I, run, tap, until) => { await run(2); await until(3, () => { if (G.chapterIndex === 2 && P.pos.z > -80) P.pos.set(0, -3, -86); I.pressed.add('KeyE'); }); }, // (E: for two, on without the other one)
   // IV growing up: eat through the zones
   async (G, P, I, run, tap, until) => {
     await run(1);
@@ -215,9 +215,9 @@ const STAGES = [
     await until(4, () => { P.growth = 1; });
   },
   // V the gathering, then VI the mate
-  async (G, P, I, run, tap, until) => { await run(3); G.goto(5); await until(6, () => { if (G.chapterIndex === 5 && G.chapter.t > 5) I.pressed.add('KeyA'); }); },
+  async (G, P, I, run, tap, until) => { await run(3); G.goto(5); await until(6, () => { if (G.chapterIndex === 5 && G.chapter.t > 5) { I.pressed.add('KeyA'); I.pressed.add('KeyE'); } }); },
   // VII the journey home
-  async (G, P, I, run, tap, until) => { await run(2); await until(7, () => { if (G.chapter.ready) P.pos.set(0, -5, -21); }); },
+  async (G, P, I, run, tap, until) => { await run(2); await until(7, () => { if (G.chapter.ready) { P.pos.set(0, -5, -21); I.pressed.add('KeyE'); } }); },
   // VIII nesting: crawl up, dig, lay
   async (G, P, I, run) => {
     for (let i = 0; i < 40 && !G.chapter.ready; i++) await run(0.25);
@@ -230,8 +230,8 @@ const STAGES = [
 export async function play(game, budgetMs = 35000) {
   const G = game, P = G.player, I = G.input;
   const st = (window.__play = window.__play || { stage: 0, log: [] });
-  // (between chapters the screen is dark and the game settles by itself: wait for it, as a player would)
-  const run = async (sec) => { for (let t = 0; t < sec; t += 0.25) { while (G.frozen) await real(50); G.step(0.25); await real(3); } };
+  // (what waits for the browser, a cover or the first loading, is waited for as a player would. Caught, she goes on as the nearest one)
+  const run = async (sec) => { for (let t = 0; t < sec; t += 0.25) { while (G.frozen) await real(50); G.step(0.25); if (G.caught.on) G.caught.choose('go'); await real(3); } };
   const tap = async () => { I.pressed.add('Space'); G.step(1 / 60); await real(5); await run(0.2); };
   // step until the given chapter is active (fades run on wall time, so give them real time too)
   const until = async (ch, each) => { for (let i = 0; i < 160 && G.chapterIndex !== ch; i++) { if (each) each(); await run(0.25); await real(40); } };

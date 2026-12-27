@@ -446,8 +446,22 @@ export class SkyFX {
     this.flash.material.uniforms.uK.value = k * 12;
   }
 
+  // While a passage has the lens (flow/passage.js) another deck of clouds must not pop up in plain sight: it is kept until nobody can see it
+  hold() { this.holding = true; }
+  release() { this.holding = false; const w = this.waiting; this.waiting = null; if (w) this.setSkyType(w[0], w[1]); }
+  // The date is changed at a midnight in the middle of a sweep. The moon and the stars would stand somewhere else in the next frame: they go
+  // over to their new places in `sec` seconds instead. (a, b: the moment before and the one after)
+  leap(a, b, sec = 1.2) {
+    const at = (ms) => getMoonDirectionECEF(new Date(ms), new THREE.Vector3(), this.originECEF).applyMatrix3(this.ecefToWorldRot).normalize(), day = 86164.0905e3;
+    let s = (a - b) % day; if (s > day / 2) s -= day; else if (s < -day / 2) s += day;
+    this.leaping = { q: new THREE.Quaternion().setFromUnitVectors(at(b), at(a)), s, k: 1, sec, now: new THREE.Quaternion() };
+  }
+  // how much of it is still to go (0: none): the turn that puts the moon back toward where she was
+  get leapTurn() { const L = this.leaping; return L ? L.now.identity().slerp(L.q, smooth(0, 1, L.k)) : null; }
+
   // a sky type and, optionally, where in the weather map this run's clouds come from
   setSkyType(name, offset) {
+    if (this.holding) { this.waiting = [name, offset]; return; }
     if (!SKY_TYPES[name]) name = 'fair';
     if (offset) this.clouds.localWeatherOffset.set(offset[0], offset[1]);
     if (name === this.skyType) return;
@@ -470,8 +484,10 @@ export class SkyFX {
     getMoonDirectionECEF(date, moonE, this.originECEF);
     this.sunW.copy(sunE).applyMatrix3(this.ecefToWorldRot);
     this.moonW.copy(moonE).applyMatrix3(this.ecefToWorldRot);
+    let shift = 0;
+    if (this.leaping) { const L = this.leaping; L.k -= dt / L.sec; if (L.k <= 0) this.leaping = null; else { this.moonW.applyQuaternion(this.leapTurn); moonE.copy(this.moonW).applyMatrix3((this._w2e ||= this.ecefToWorldRot.clone().transpose())); shift = L.s * smooth(0, 1, L.k); } }
     const sEl = degrees(Math.asin(this.sunW.y)), mEl = degrees(Math.asin(this.moonW.y));
-    if (this.stars) this.stars.setRotationFromMatrix((this._tm ||= new THREE.Matrix4()).multiplyMatrices(this.rot4, getECIToECEFRotationMatrix(date, (this._eci ||= new THREE.Matrix4()))));
+    if (this.stars) this.stars.setRotationFromMatrix((this._tm ||= new THREE.Matrix4()).multiplyMatrices(this.rot4, getECIToECEFRotationMatrix(shift ? new Date(ms + shift) : date, (this._eci ||= new THREE.Matrix4()))));
 
     // one body lights the clouds, the haze and the scene at a time
     const M = this.moonCfg;

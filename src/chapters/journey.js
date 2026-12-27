@@ -2,9 +2,6 @@
 import * as THREE from 'three';
 import { Chapter } from './base.js';
 import { groundHeight, WORLD, ZONES } from '../world/terrain.js';
-import { TurtleModel } from '../player/turtleModel.js';
-import { GhostNet } from '../creatures/hazards.js';
-import { SPECIES } from '../species.js';
 import { rand, wrapAngle } from '../core/util.js';
 
 // ============================================================== VII The Journey Home
@@ -48,15 +45,8 @@ export class Journey extends Chapter {
       this.rescue = { state: 'waiting', taps: 0, t: 0 };
       const R = this.rescue;
       R.pos = new THREE.Vector3(WORLD.nest.x - 12, -9, -505);
-      R.model = new TurtleModel(SPECIES.find((x) => x.id === 'kemps'));
-      R.model.setMaturity(0.35);
-      R.model.group.scale.setScalar(1.1);
-      R.model.group.position.copy(R.pos);
-      G.scene.add(R.model.group);
-      R.net = new GhostNet(G.scene);
-      R.net.mesh.visible = true;
-      R.net.mesh.position.copy(R.pos);
-      R.net.mesh.scale.setScalar(2.2);
+      R.model = G.cast.ridley(); R.net = G.cast.rescueNet(); // (made behind the title: flow/cast.js)
+      R.model.group.position.copy(R.pos); R.net.mesh.position.copy(R.pos);
       this.checkpoint = P.pos.clone();
       this.netTaps = 0;
       this.shimmerT = 0;
@@ -145,15 +135,9 @@ export class Journey extends Chapter {
         }
       }
     }
+    // (for two: the beach is there for both of them. Whoever comes first swims about in front of it until the other one is near)
     if (P.pos.z > -24 && !this.doneFlag) {
-      this.doneFlag = true;
-      (async () => {
-        P.control = false;
-        P.auto = { forward: true };
-        G.ui.compass(null);
-        await G.ui.fade(1, 1600);
-        G.goto(7);
-      })();
+      if (G.passage.gate('home', (Q) => Q.pos.z > -70, 'still on her way home')) { this.doneFlag = true; G.ui.compass(null); G.goto(7); } else P.bounds.maxZ = -12;
     }
   }
 
@@ -211,7 +195,7 @@ export class Journey extends Chapter {
       R.model.animate(dt, { mode: 'swim', phase: (R.t * 1.4) % 1, amp: 1, glide: 0, turn: 0 });
       R.net.mesh.position.y += dt * 0.5;
       R.net.mat.uniforms.uA.value = Math.max(0, 1 - R.t / 6);
-      if (R.t > 13) { R.state = 'gone'; G.scene.remove(R.model.group); R.net.mesh.visible = false; }
+      if (R.t > 13) { R.state = 'gone'; G.cast.home(R.model); R.net.mesh.visible = false; }
     }
     R.model.group.position.copy(R.pos);
   }
@@ -230,7 +214,7 @@ export class Journey extends Chapter {
     G.engineLevel = 0;
     G.atmos.sunset = false;
     G.ui.warn(0);
-    if (this.rescue && this.rescue.model) { G.scene.remove(this.rescue.model.group); this.rescue.net.mesh.visible = false; }
+    if (this.rescue && this.rescue.model) { G.cast.home(this.rescue.model); this.rescue.net.mesh.visible = false; }
     G.ui.compass(null);
     G.player.entangled = null;
     G.player.bounds = null;

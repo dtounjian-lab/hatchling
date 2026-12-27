@@ -1,5 +1,5 @@
 // How her life begins, for two real windows in one room: the one who opened it chooses, the other one sees what was chosen, both have the
-// same sky and the same rain, and the first one at the water waits for the other. Then alone: the choice is remembered, every hour begins.
+// same sky and the same rain, and the first one at the water swims on, with nobody waiting and nothing dark. Then alone: the choice is remembered, every hour begins.
 //   node tools/begin-test.mjs http://localhost:8787
 import puppeteer from 'puppeteer-core';
 const base = process.argv[2] || 'http://localhost:8787', open_ = [];
@@ -21,7 +21,7 @@ const sees = await b.p.evaluate(() => ({ on: [...document.querySelectorAll('.bg-
 check('the other one sees what was chosen, and cannot change it', sees.on === 'sunset,storm' && sees.off, JSON.stringify(sees));
 await a.p.click('#bgGo'); await a.p.waitForFunction(() => game.chapter && !game.frozen, { timeout: 120000 });
 await b.p.click('#bgGo'); await b.p.waitForFunction(() => game.chapter && !game.frozen, { timeout: 120000 });
-await a.p.evaluate(() => game.goto(1)); await wait(9000);
+await a.p.evaluate(() => game.goto(1)); await b.p.evaluate(() => game.goto(1)); await wait(9000); // (each comes out of the nest by herself: nobody is pulled along)
 const st = (q) => q.p.evaluate(() => ({ ch: game.chapterIndex, t: Math.round(game.skyClock.ms / 1000), sky: game.skyfx.skyType, rain: game.today.florida.rain.on, storm: game.today.florida.storm, bolt: +(game.today.florida.bolt || {}).t?.toFixed(1), n: game.begins.now.t + ',' + game.begins.now.w, sub: document.getElementById('cardSub').textContent }));
 const [sa, sb] = await Promise.all([st(a), st(b)]);
 check('the nest is marked once she runs', await a.p.evaluate(() => game.landmarks.stakes.visible));
@@ -30,12 +30,12 @@ check('the same rain and the same lightning', sa.rain && sb.rain && sa.storm && 
 // A runs into the water while B is still up the beach
 const sea = (q, on) => q.p.evaluate((on) => { clearInterval(window.__s); if (on) window.__s = setInterval(() => { if (game.chapterIndex !== 1) return clearInterval(window.__s); const P = game.player; P.invuln = 9; P.aimYaw = Math.PI; game.input.keys.add('KeyW'); if (P.pos.z > 4) P.pos.z = 4; }, 50); }, on);
 await b.p.evaluate(() => { window.__b = setInterval(() => { game.player.invuln = 9; }, 100); });
-await sea(a, true); await wait(9000);
-const w1 = await st(a), wt = await a.p.evaluate(() => [game.chapter.waited, game.player.pos.z]);
-check('the first one at the water waits for the other', w1.ch === 1 && wt[0] === true, JSON.stringify(wt));
-await wait(8000); check('and may decide for both after a while', (await a.p.evaluate(() => document.getElementById('hudPrompt').textContent)).includes('together'));
-await sea(b, true); await a.p.waitForFunction(() => game.chapterIndex === 2, { timeout: 30000 }).catch(() => {}); await wait(3500);
-const [ea, eb] = await Promise.all([st(a), st(b)]); check('both swim out as soon as the other one is down there', ea.ch === 2 && eb.ch === 2, JSON.stringify([ea.ch, eb.ch, ea.sub]));
+await a.p.evaluate(() => { window.__dark = 0; const f = () => { if (game.frozen || (game.ui.fadeValue || 0) > 0.02) window.__dark++; if (game.chapterIndex === 1) requestAnimationFrame(f); }; f(); });
+await sea(a, true); await a.p.waitForFunction(() => game.chapterIndex === 2, { timeout: 40000 }).catch(() => {});
+const w1 = await st(a), wt = await a.p.evaluate(() => [window.__dark, +game.player.pos.z.toFixed(1)]);
+check('the first one swims out as she comes to it: no waiting, no dark', w1.ch === 2 && wt[0] === 0 && wt[1] < -13, JSON.stringify([w1.ch, ...wt]));
+await sea(b, true); await b.p.waitForFunction(() => game.chapterIndex === 2, { timeout: 30000 }).catch(() => {}); await wait(3500);
+const [ea, eb] = await Promise.all([st(a), st(b)]); check('and the other one is out there soon after', ea.ch === 2 && eb.ch === 2, JSON.stringify([ea.ch, eb.ch, ea.sub]));
 await a.p.evaluate(() => game.goto(3)); await wait(9000);
 const [ga, gb] = await Promise.all([st(a), st(b)]); check('it is dry again in the chapters after', !ga.rain && !gb.rain && ga.ch === 3 && gb.ch === 3 && (await a.p.evaluate(() => game.post.exposure.uniforms.uFlash.value)) === 0, JSON.stringify([ga.ch, gb.ch]));
 check('no page errors', a.errs.length + b.errs.length === 0, a.errs.concat(b.errs).slice(0, 3).join(' | '));

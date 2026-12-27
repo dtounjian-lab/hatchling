@@ -3,7 +3,8 @@
 // handful of events carry the rest: a rescue, a chirp, a spin, a heart of bubbles.
 //
 //   share a link      "Play together" on the title makes a room and puts its code in the URL
-//   same chapter      whoever moves on takes the other along; a late joiner starts where her partner is
+//   same chapter      whoever goes on to the next CHAPTER takes the other along, and inside one nobody is pulled: the egg, the beach and the
+//                     first swim are one, and each goes through them at her own pace. A late joiner starts where her partner is
 //   rescue            when one is grabbed or netted, the other can swim to her and tap to free her
 //   hold flippers     both hold F while close in the water: they swim faster together
 //   talk              1 chirp, 2 spin, 3 a heart of bubbles
@@ -18,11 +19,11 @@ import * as THREE from 'three';
 import { Net } from './net.js';
 import { World } from './world.js';
 import { Home } from './home.js';
-import { groundHeight, WORLD as LAND } from '../world/terrain.js';
 import { TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
 import { code, decode, prepareArt, NATURAL } from '../paint/shellArt.js';
 import { TODAY } from '../today/day.js';
+import { actOf } from '../chapters/acts.js';
 
 const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 const HOLD = 20000; // ms a turtle is kept in her place while a line is down
@@ -76,6 +77,9 @@ export class Coop {
           G.grow(data.g, [0.3, 0.3, 0.55, 1, 1][data.z] ?? 0.3);
           if (!this.toldMeal) { this.toldMeal = true; G.ui.toast('What one of you eats feeds you both', 'good'); }
         }
+      } else if (kind === 'pass') { G.passage.onEvent(data); // she has set out for the next part of their life, and both go at the same moment
+      } else if (kind === 'gate') { G.passage.onGate(data); // she waits where both must go on together
+      } else if (kind === 'caught') { G.caught.hear(data, from); // something took her, she asks for a sister, or she is back
       } else if (kind === 'wash') {
         if (G.state === 'play' && G.chapterIndex === 1 && this.partner) G.ui.toast(`${this.partner.name} is at the water, waiting for you`, 'good');
       } else if (kind === 'bitten') {
@@ -153,7 +157,7 @@ export class Coop {
     if (this.game.state === 'title') this.titleWord();
     { // (both lines were down at once, and one of them has moved on meanwhile: nobody told the other. She is brought along)
       const G = this.game, N = this.net, ch = N.shared && N.shared.ch;
-      if (G.state === 'play' && !G.frozen && G.travelTo === null && G.chapterIndex < TODAY && this.here && this.partner.out && ch > G.chapterIndex && ch < TODAY) { if ((this.behind = (this.behind || 0) + 1) > 2) { this.behind = 0; this.follow(ch); } } else this.behind = 0;
+      if (G.state === 'play' && !G.frozen && G.travelTo === null && G.chapterIndex < TODAY && this.here && this.partner.out && ch < TODAY && actOf(ch) > actOf(G.chapterIndex)) { if ((this.behind = (this.behind || 0) + 1) > 2) { this.behind = 0; this.follow(ch); } } else this.behind = 0;
     }
     const G = this.game, N = this.net, p = this.partner, down = N.down, gone = p && p.away ? (performance.now() - p.away) / 1000 : 0;
     if (gone * 1000 > HOLD) {
@@ -282,7 +286,9 @@ export class Coop {
     if (!soft && !game && (P.mode === 'land' || P.mode === 'swim')) { P.pos.x += side; this.game.rig.snap(P); }
     // (today's outing is not a chapter of a life: the room's chapter stays where their lives left it)
     if (i >= TODAY) return;
-    if (!this.following && (this.net.shared.ch === undefined || i !== this.net.shared.ch)) this.net.setShared({ ch: i });
+    // (the room keeps the part the first of them has reached: whoever comes after inside the same chapter does not take it back)
+    const at = this.net.shared.ch, ahead = at > i && actOf(at) === actOf(i) && this.here && this.partner.out;
+    if (!this.following && at !== i && !ahead) this.net.setShared({ ch: i });
     // a new life in the same room: the freighter hides her things somewhere new
     if (i === 0 && !this.following) {
       const sh = this.net.shared;
@@ -296,24 +302,14 @@ export class Coop {
     // (out on today's sea she is not pulled into a life, nor a life into the outing: the outing has its own way in)
     if (G.chapterIndex === TODAY || ch >= TODAY) { this.refreshPanel(); return; }
     // never backward: a rejoin must not drag the room back
-    if (ch < G.chapterIndex) { this.net.setShared({ ch: G.chapterIndex }); return; }
+    if (actOf(ch) < actOf(G.chapterIndex)) { this.net.setShared({ ch: G.chapterIndex }); return; }
+    // and inside one chapter not at all: the first one out of the nest used to pull the other out of her egg, and the first one in the water
+    // took her off the sand. Each comes when she is there
+    if (actOf(ch) === actOf(G.chapterIndex)) { this.refreshPanel(); return; }
+    if (G.passage.on && G.passage.to >= ch) return; // (she is on her way there)
     const who = this.partner;
-    if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0);
     this.rescue = false;
-    const from = G.chapterIndex;
-    G.goto(ch, { follow: true, then: () => {
-      // pulled out of the nest while her clutch was still climbing: they come out onto the sand with her
-      // (the same thing her own breach does) instead of staying under it
-      if (from === 0 && ch === 1 && G.chapterIndex === 1) {
-        const n = LAND.nest;
-        for (const a of G.crowd.agents) {
-          if (!a.active || a.state !== 'chamber') continue;
-          a.pos.set(n.x + (Math.random() - 0.5) * 1.1, 0, n.z + (Math.random() - 0.5) * 1.1);
-          a.pos.y = groundHeight(a.pos.x, a.pos.z);
-          a.yaw = Math.PI + (Math.random() - 0.5) * 1.2; a.pitch = 0;
-          a.state = 'emerge'; a.t = 0; a.data.delay = 0.2 + Math.random() * 3.3;
-        }
-      }
+    G.goto(ch, { follow: true, put: () => { if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0); }, then: () => {
       // out at sea she is brought to her partner's side: the two of them go on together from where the leader is
       if (ch >= 2 && who && who.visible && G.chapterIndex === ch) {
         const P = G.player, side = (this.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1);
@@ -447,7 +443,7 @@ export class Coop {
     if (this.on) this.agree();
     this.world.update(dt);
     // anyone can chirp, spin and blow a heart, alone too
-    if (!(G.play && (G.play.picking || (G.play.cur && G.play.cur.ownKeys)))) {
+    if (!(G.play && (G.play.picking || (G.play.cur && G.play.cur.ownKeys))) && !G.caught.on) {
       if (I.tap('Digit1')) this.emote('chirp');
       if (I.tap('Digit2')) this.emote('spin');
       if (I.tap('Digit3')) this.emote('heart');
