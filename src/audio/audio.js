@@ -351,6 +351,8 @@ export class AudioEngine {
   whistle(v = 0.5, long = 0.8) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 1900, 620, long, 0.07 * v); this.noiseHit(t, long, 'bandpass', 600, 2600, 0.16 * v, 1.4); }
   // face first into the beach
   flump(v = 1) { if (!this.ready) return; v *= this.crowd('flump'); if (!v) return; const t = this.now; this.tone(t, 'sine', 150, 42, 0.22, 0.55 * v); this.noiseHit(t, 0.38, 'bandpass', 1500, 380, 0.5 * v, 0.6); this.noiseHit(t + 0.1, 0.5, 'highpass', 3600, 2600, 0.09 * v); }
+  // a wing hauling air, close by
+  wing(v = 0.6) { if (!this.ready) return; const t = this.now; this.noiseHit(t, 0.2, 'bandpass', 520, 210, 0.26 * v, 0.9); this.tone(t, 'sine', 120, 70, 0.14, 0.12 * v); }
   // a cork coming out, and a little slide up after it (k: how far through the wriggle she is)
   pop(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 260, 1150, 0.085, 0.45 * v); this.noiseHit(t, 0.05, 'highpass', 1800, 1200, 0.2 * v); [74, 81, 86].forEach((n, i) => this.pluck(t + 0.09 + i * 0.07, mtof(n), 0.1 * v)); }
   wriggle(k = 0) { if (!this.ready) return; const t = this.now; this.tone(t, 'triangle', 420 + k * 260, 760 + k * 420, 0.1, 0.22); this.tone(t + 0.09, 'triangle', 700 + k * 380, 480 + k * 260, 0.09, 0.16); this.noiseHit(t, 0.16, 'bandpass', 1200, 700, 0.22, 0.8); }

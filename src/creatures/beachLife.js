@@ -1,5 +1,5 @@
 // The rascals of the run: ghost crabs at their burrows and laughing gulls that arrive with first light. They are there to
-// be outwitted, not to punish. A crab rears up, waves its claws and hops before it runs, and a charge that misses ends
+// be outwitted, and to be taken seriously: one that gets her takes her away unless she fights (play/grab.js). A crab rears up, waves its claws and hops before it runs, and a charge that misses ends
 // with the crab on its back. A gull's shadow grows on the sand before it drops, and most dives end with its face in the
 // beach. Only one of them at a time is ever after a player, with a breather between. The numbers are in tuning.js.
 // Targets are any hatchlings: every player (local or remote) and every sibling.
@@ -265,8 +265,9 @@ class Actor {
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 // what a hunter can be doing, in the order the two windows number them
+const HANG = 0.42; // (how far under a gull she hangs)
 const FACE = 0.44; // (how high it hangs with its bill in the sand. Any lower and the whole head was under: from behind it was a gull without one)
-const GULL = ['away', 'loaf', 'flush', 'patrol', 'hover', 'balk', 'dive', 'hold', 'rise', 'plant', 'skim'];
+const GULL = ['away', 'loaf', 'flush', 'patrol', 'hover', 'balk', 'dive', 'hold', 'rise', 'plant', 'skim', 'lift']; // (new ones at the end: the numbers go over the wire)
 const CRAB = ['hidden', 'peek', 'threat', 'charge', 'hold', 'drag', 'retreat', 'tumble', 'huff'];
 // the same hatchling, whichever list of targets the object came from
 const same = (a, b) => a === b || (!!a.player && a.player === b.player) || (!!a.agent && a.agent === b.agent);
@@ -292,6 +293,8 @@ export class BeachLife {
     this.say = null;
     this.mySlot = 0;
     this.agentOf = null;
+    // the chapter is over for the clutch and she is alone on the sand: hunters come seldom (creatures/beachTraffic.js says when, and who may be hunted then)
+    this.calm = false; this.calmT = 20; this.awake = null;
     this.crabGeo = crabGeo();
     this.feathers = new Feathers(this.group);
     this.rest = new Map(); // player -> when a hunter may next be after them (this.now)
@@ -382,7 +385,13 @@ export class BeachLife {
   letGo(match, only) {
     // (for a moment after, a follower does not believe an older word that the hunter still holds her)
     const until = performance.now() + 600;
-    for (const g of this.gulls) if (g.carry && g.carry.isPlayer && (!only || g === only) && match(g.carry)) { this.breather(g.carry.player, TUNE.grab.peace); g.carry = null; g.state = 'plant'; g.t = 0; g.freed = until; }
+    for (const g of this.gulls) if (g.carry && g.carry.isPlayer && (!only || g === only) && match(g.carry)) {
+      this.breather(g.carry.player, TUNE.grab.peace);
+      // (up in the air it is thrown off upward, a few feathers short; down on the sand it ends with its face in it)
+      const up = g.state === 'lift' && g.pos.y - beachY(g.pos.x, g.pos.z) > 1.4;
+      g.carry = null; g.state = up ? 'rise' : 'plant'; g.t = 0; g.freed = until;
+      if (up) this.feathers.drop(g.pos, 5);
+    }
     for (const c of this.crabs) if (c.carry && c.carry.isPlayer && (!only || c === only) && match(c.carry)) { this.breather(c.carry.player, TUNE.grab.peace); c.carry = null; c.state = 'tumble'; c.t = 0; c.tired = 20; c.freed = until; c.dir.set(Math.sin(c.yaw), 0, Math.cos(c.yaw)).multiplyScalar(-1); c.sp = 1.6; }
   }
   // the partner's window says her turtle is out of a hunter's grip (she wriggled free, was carried off,
@@ -390,6 +399,25 @@ export class BeachLife {
   releaseSlot(slot, by, i) {
     const only = by === 'gull' ? this.gulls[i] : by === 'crab' ? this.crabs[i] : null;
     if (!by || only) this.letGo((c) => !!c.player && this.slotOf(c.player) === slot, only);
+  }
+  // which hunter has this player at the moment
+  holding(player) {
+    for (const h of this.gulls) if ((h.state === 'hold' || h.state === 'lift') && h.carry && h.carry.player === player) return h;
+    for (const h of this.crabs) if (h.state === 'hold' && h.carry && h.carry.player === player) return h;
+    return null;
+  }
+  // It has won: the gull is up and away with her, the crab is down its hole. What it carries from here on is only a place (carryAt), her body
+  // goes there for as long as somebody asks (game.caught)
+  leave(h) {
+    if (!h) return;
+    const gull = this.gulls.includes(h);
+    if (h.carry && h.carry.player) this.breather(h.carry.player, TUNE.grab.peace);
+    h.carry = null; h.state = gull ? 'rise' : 'retreat'; h.t = 0; h.freed = performance.now() + 600; if (!gull) h.tired = 20;
+  }
+  leaveSlot(by, i) { const h = (by === 'gull' ? this.gulls : this.crabs)[i]; if (h && isPartner(h.carry)) this.leave(h); }
+  carryAt(h, pos, dt = 1 / 60) {
+    if (this.gulls.includes(h)) pos.set(h.pos.x, h.pos.y - HANG, h.pos.z);
+    else { pos.x += (h.home.x - pos.x) * Math.min(1, dt * 3); pos.z += (h.home.z - pos.z) * Math.min(1, dt * 3); pos.y -= dt * 0.35; }
   }
   // a player has left the room: nothing goes on holding or stalking a turtle that is not there
   drop(player) {
@@ -413,7 +441,7 @@ export class BeachLife {
   idOf(t) { return !t ? 0 : t.isPlayer ? 1 + this.slotOf(t.player) : t.agent ? 3 + (t.agent.data.li ?? t.agent.i) : 0; }
   tidOf(h) {
     const s = h.state;
-    return this.idOf(s === 'hold' || s === 'rise' || s === 'drag' ? h.carry : s === 'hover' || s === 'dive' || s === 'threat' || s === 'charge' ? h.target : null);
+    return this.idOf(s === 'hold' || s === 'lift' || s === 'rise' || s === 'drag' ? h.carry : s === 'hover' || s === 'dive' || s === 'threat' || s === 'charge' ? h.target : null);
   }
   // has any hunter changed its mind since the other window was last told?
   get changed() {
@@ -459,7 +487,7 @@ export class BeachLife {
       const h = this.gulls[G[k]];
       if (!h) continue;
       const st = GULL[G[k + 1]] || 'away';
-      const turned = st !== h.state && !(st === 'hold' && h.freed > now);
+      const turned = st !== h.state && !((st === 'hold' || st === 'lift') && h.freed > now);
       if (turned) { h.cue = h.cue ?? h.state; h.state = st; }
       if (st !== h.state) continue; // (she just let go here: the other window has not heard yet)
       // (a change of mind is taken as of when it happened: the gull is then moved on for the time the word took. See updateGulls)
@@ -469,6 +497,7 @@ export class BeachLife {
       const x = G[k + 3] / 100, y = G[k + 4] / 100, z = G[k + 5] / 100, e1 = G[k + 8] / 100, e2 = G[k + 9] / 100;
       if (st === 'hover' || st === 'dive' || st === 'hold' || st === 'plant' || st === 'skim') h.strike.set(e1, beachY(e1, e2), e2); else { h.ang = e1; h.cool = e2; }
       h.yaw += wrapAngle(G[k + 6] / 100 - h.yaw) * 0.5;
+      if (st === 'hold' || st === 'lift') { h.fix.set(0, 0, 0); continue; } // (it hangs on her, and where she is this window knows better)
       if (st === 'loaf') { h.home.x = x; h.home.z = z; h.fix.set(0, 0, 0); }
       else if (st === 'dive') h.fix.set(0, 0, 0); // (a dive is a set path from where it began to where it strikes)
       else {
@@ -509,7 +538,7 @@ export class BeachLife {
   }
   followOne(h, by, find, ev) {
     const s = h.state;
-    const chasing = s === 'hover' || s === 'dive' || s === 'threat' || s === 'charge', carrying = s === 'hold' || s === 'rise' || s === 'drag';
+    const chasing = s === 'hover' || s === 'dive' || s === 'threat' || s === 'charge', carrying = s === 'hold' || s === 'lift' || s === 'rise' || s === 'drag';
     if (chasing && h.tid && this.idOf(h.target) !== h.tid) h.target = find(h.tid);
     const want = carrying ? h.tid : 0;
     if (this.idOf(h.carry) !== want) h.carry = !want ? null : this.idOf(h.target) === want ? h.target : find(want);
@@ -540,6 +569,9 @@ export class BeachLife {
   // ev: { onCatch(target, by, pos), onTelegraph(target, by, pos), onGullCry(pos), onCrab(pos), onMiss(target, by) }
   update(dt, time, targets, ev) {
     if (!this.group.visible) return;
+    // (the clutch is in the water and she is still on the sand: the beach is nearly asleep, but only nearly)
+    if (this.calm && this.awake) targets = targets.map((t) => (t.isPlayer ? { ...t, alive: () => this.awake(t.player) } : t));
+    this.calmT -= dt;
     const live = targets.filter((t) => t.alive());
     const R = this.rnd;
     this.now += dt;
@@ -560,13 +592,16 @@ export class BeachLife {
   free(t) {
     if (!t.isPlayer) return true;
     if (this.now < (this.rest.get(t.player) || 0)) return false; // (each is let go of for a while after)
-    for (const h of this.gulls) if ((h.state === 'hover' || h.state === 'dive' || h.state === 'hold') && ((h.target && same(h.target, t)) || (h.carry && same(h.carry, t)))) return false;
+    for (const h of this.gulls) if ((h.state === 'hover' || h.state === 'dive' || h.state === 'hold' || h.state === 'lift') && ((h.target && same(h.target, t)) || (h.carry && same(h.carry, t)))) return false;
     for (const h of this.crabs) if ((h.state === 'threat' || h.state === 'charge' || h.state === 'hold') && ((h.target && same(h.target, t)) || (h.carry && same(h.carry, t)))) return false;
     return true;
   }
   breather(player, sec) { this.rest.set(player, Math.max(this.rest.get(player) || 0, this.now + sec)); }
   // she wrenches at whatever has her: it is jerked about (h.jolt fades by itself)
-  jolt(player) { for (const h of [...this.gulls, ...this.crabs]) if (h.state === 'hold' && h.carry && h.carry.player === player) h.jolt = 1; }
+  jolt(player) { const h = this.holding(player); if (!h) return; h.jolt = 1; if (h.state === 'lift' && Math.random() < 0.6) this.feathers.drop(h.pos, 1); }
+  // How long this player is warned: more after every time she was taken, a little less while nothing can touch her (told between the windows by
+  // creatures/beachTraffic.js)
+  warnFor(t, base) { const p = t && t.isPlayer && t.player, M = TUNE.mercy; return p ? base * (1 + M.warn * (p.mercy || 0)) * (p.sharp ? 1 - M.sharp : 1) : base; }
 
   updateGulls(frame, time, live, ev, R) {
     // L: this window decides. A follower runs the same motion and waits to be told of every change of mind.
@@ -577,6 +612,7 @@ export class BeachLife {
       for (let pass = !L && g.late > 0 ? 0 : 1; pass < 2; pass++) {
       const dt = pass ? frame : g.late;
       if (!pass) g.late = 0;
+      if (L && g.target && g.target.player && g.target.player.scary && (g.state === 'hover' || g.state === 'dive')) { ev.onMiss && ev.onMiss(g.target, 'gull', 9); g.state = 'balk'; g.t = 0; this.breather(g.target.player, 2); } // (it thinks she is a shark)
       g.t += dt; g.flap += dt; g.jolt = Math.max(0, (g.jolt || 0) - dt * 3.5);
       let clip = 'glide', speed = 1, flapAmp = 0.15, wantPitch = 0, pitchRate = 5;
       if (!L) { const k = Math.min(1, dt * 10); g.pos.addScaledVector(g.fix, k); g.fix.multiplyScalar(1 - k); }
@@ -607,13 +643,14 @@ export class BeachLife {
         g.cool -= dt;
         if (!L) { /* told when to leave the circle */ }
         else if (!this.gullsOn) g.state = 'away';
+        else if (this.calm && this.calmT > 0) g.cool = Math.max(g.cool, 0.5);
         else if (g.cool <= 0 && live.length) {
           // one of the hatchlings near its circle; players are picked now and then, never while they just escaped
-          const cand = live.filter((t) => Math.abs(t.pos.z - g.center.z) < 26 && t.pos.z > 5 && !(t.invuln && t.invuln()) && this.free(t));
+          const cand = live.filter((t) => Math.abs(t.pos.z - g.center.z) < 26 && t.pos.z > 5 && !(t.invuln && t.invuln()) && !(t.player && t.player.scary) && this.free(t));
           const players = cand.filter((t) => t.isPlayer);
-          const tgt = players.length && R() < 0.5 ? players[Math.floor(R() * players.length)] : cand[Math.floor(R() * cand.length)];
+          const tgt = players.length && R() < T.pick ? players[Math.floor(R() * players.length)] : cand[Math.floor(R() * cand.length)];
           if (tgt) {
-            g.target = tgt; g.state = 'hover'; g.t = 0;
+            g.target = tgt; g.state = 'hover'; g.t = 0; if (this.calm) this.calmT = lerp(T.calm[0], T.calm[1], R());
             ev.onGullCry && ev.onGullCry(g.pos); ev.onTelegraph && ev.onTelegraph(tgt, 'gull', g.pos);
           } else g.cool = 1.5;
         }
@@ -632,7 +669,7 @@ export class BeachLife {
         g.pos.lerp(pl ? _v2.set(g.strike.x + hx * 7, g.strike.y + 4.4, g.strike.z + hz * 7) : _v2.set(g.strike.x, g.strike.y + 6.5, g.strike.z + 4.5), 1 - Math.exp(-(pl ? 3.4 : 2.4) * dt));
         clip = 'hover'; flapAmp = 0.9; speed = 1.2; wantPitch = -0.2;
         if (L && !g.target) { g.state = 'rise'; g.t = 0; }
-        else if (L && (g.t > T.warn || !g.target.alive())) {
+        else if (L && (g.t > this.warnFor(g.target, T.warn) || !g.target.alive())) {
           if (!g.target.alive()) { g.state = 'rise'; g.t = 0; }
           else if (this.covered(g.target.pos)) { g.state = 'balk'; g.t = 0; ev.onMiss && ev.onMiss(g.target, 'gull', 9); if (g.target.isPlayer) this.breather(g.target.player, TUNE.grab.gap); }
           else {
@@ -695,9 +732,17 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         // it has a player by the shell and is trying to lift: every wriggle jerks it down again
         clip = 'hover'; flapAmp = 1; speed = 1.7 + g.jolt;
         const c = g.carry ? g.carry.pos : g.pos;
-        g.pos.lerp(_v2.set(c.x + Math.sin(g.t * 23) * 0.12 * g.jolt, c.y + 0.42 - 0.16 * g.jolt, c.z), 1 - Math.exp(-12 * dt));
+        g.pos.lerp(_v2.set(c.x + Math.sin(g.t * 23) * 0.12 * g.jolt, c.y + HANG - 0.16 * g.jolt, c.z), 1 - Math.exp(-12 * dt));
         g.roll = Math.sin(g.t * 27) * 0.5 * g.jolt;
+        if (L && g.carry && g.t > TUNE.grab.pin) { g.state = 'lift'; g.t = 0; }
         // (if the partner's window never answers, it does not hold her forever)
+        if (L && isPartner(g.carry) && g.t > 14) g.carry = null;
+        if (L && !g.carry) { g.state = 'rise'; g.t = 0; }
+      } else if (g.state === 'lift') {
+        // off with her, out toward the sea, working hard. Where she is, her own window says: it hangs on her, not she on it (its place is set
+        // once more after she has moved: stick)
+        clip = 'fly'; flapAmp = 1; speed = 1.9 + g.jolt * 0.8;
+        this.stick(g);
         if (L && isPartner(g.carry) && g.t > 14) g.carry = null;
         if (L && !g.carry) { g.state = 'rise'; g.t = 0; }
       } else if (g.state === 'rise') {
@@ -717,9 +762,11 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         let wantYaw = sp > 0.4 ? Math.atan2(g.vel.x, g.vel.z) : g.yaw;
         if (g.state === 'hover' || g.state === 'dive') wantYaw = Math.atan2(g.strike.x - g.pos.x, g.strike.z - g.pos.z);
         if (g.state === 'hold') wantYaw = g.yaw;
+        if (g.state === 'lift') { wantYaw = Math.PI + Math.sin(g.t * 1.7) * 0.25; wantPitch = -0.28 + g.jolt * 0.3; }
         const before = g.yaw;
         g.yaw = dampAngle(g.yaw, wantYaw, 3.5, dt);
-        if (g.state !== 'hold') g.roll = damp(g.roll, clamp(-(g.yaw - before) / Math.max(dt, 1e-4) * 0.5, -0.7, 0.7), 4, dt);
+        if (g.state === 'lift') g.roll = Math.sin(g.t * 5) * 0.08 + Math.sin(g.t * 29) * 0.35 * g.jolt;
+        else if (g.state !== 'hold') g.roll = damp(g.roll, clamp(-(g.yaw - before) / Math.max(dt, 1e-4) * 0.5, -0.7, 0.7), 4, dt);
         g.pitch = damp(g.pitch, wantPitch, pitchRate, dt);
       }
       g.node.position.copy(g.pos);
@@ -735,7 +782,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
       const gy = beachY(g.pos.x, g.pos.z), hgt = g.pos.y - gy, aiming = g.state === 'hover' || g.state === 'dive';
       g.shadow.visible = g.state !== 'away' && g.state !== 'loaf' && g.state !== 'plant' && hgt < 22;
       if (g.shadow.visible) {
-        const long = T.warn + (g.target && g.target.isPlayer ? T.dive : 0.55), grow = g.state === 'hover' ? g.t / long : g.state === 'dive' ? (T.warn + g.t) / long : 0;
+        const warn = this.warnFor(g.target, T.warn), long = warn + (g.target && g.target.isPlayer ? T.dive : 0.55), grow = Math.min(1, g.state === 'hover' ? g.t / long : g.state === 'dive' ? (warn + g.t) / long : 0);
         const sx = aiming ? g.strike.x : g.pos.x, sz = aiming ? g.strike.z : g.pos.z;
         g.shadow.position.set(sx, beachY(sx, sz) + 0.035, sz);
         g.shadow.rotation.y = g.yaw;
@@ -748,6 +795,12 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
       }
       }
     }
+  }
+
+  // a gull that has somebody hangs over her, exactly (called again once she has moved in this frame)
+  stick(g) {
+    const c = g.carry && g.carry.pos; if (!c) return;
+    const j = g.jolt || 0; g.pos.set(c.x + Math.sin(g.t * 23) * 0.1 * j, c.y + HANG + Math.sin(g.t * 11) * 0.03 - 0.1 * j, c.z); g.node.position.copy(g.pos);
   }
 
   // what a change of mind looks and sounds like, in either window
@@ -765,6 +818,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
     for (const c of this.crabs) {
       c.t += dt; c.jolt = Math.max(0, (c.jolt || 0) - dt * 3.5);
       c.tired = Math.max(0, c.tired - dt);
+      if (L && c.state !== 'hidden' && c.state !== 'hold' && c.state !== 'drag' && c.state !== 'tumble') for (const t of live) if (t.player && t.player.scary && t.pos.distanceToSquared(c.pos) < 49) { if (c.state !== 'retreat') { c.state = 'retreat'; c.t = 0; c.target = null; } c.tired = Math.max(c.tired, 6); } // (a shark on the beach!)
       let clip = 'idle', speed = 1, amp = 0, mv = 0;
       if (!L) { const k = Math.min(1, dt * 10); c.pos.x += c.fix.x * k; c.pos.z += c.fix.z * k; c.fix.multiplyScalar(1 - k); }
       const dHome = Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z);
@@ -779,7 +833,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
       bd = Math.sqrt(bd);
       if (c.state === 'hidden') {
         c.out = damp(c.out, 0, 6, dt);
-        if (L && best && bd < T.see && c.tired <= 0) { c.state = 'peek'; c.t = 0; }
+        if (L && best && bd < (this.calm ? T.calm : T.see) && c.tired <= 0 && !(best.player && best.player.scary)) { c.state = 'peek'; c.t = 0; }
       } else if (c.state === 'peek') {
         // up out of the hole: the eyes first, then the rest of it, turning to see who that is
         c.out = damp(c.out, 1, 5, dt);
@@ -800,7 +854,9 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         const tp = c.target ? c.target.pos : c.pos;
         if (c.target) c.yaw = dampAngle(c.yaw, Math.atan2(tp.x - c.pos.x, tp.z - c.pos.z), 6, dt);
         if (L && !c.target) { c.state = 'retreat'; c.t = 0; } // (she took the world over in the middle of its threat, and its mark had left)
-        else if (L && c.t > (c.target.isPlayer ? T.warn : 0.8)) {
+        else if (L && c.t > (c.target.isPlayer ? this.warnFor(c.target, T.warn) : 0.8)) {
+          // (most of them only want her to go round)
+          if (c.target.isPlayer && c.target.alive() && R() < T.bluff) { this.breather(c.target.player, 2.5); c.state = 'huff'; c.t = 0; c.tired = 14; c.target = null; continue; }
           c.state = c.target.alive() ? 'charge' : 'retreat'; c.t = 0; c.lucky = !c.target.isPlayer && R() < 0.5; c.sp = 0;
           // where it means to meet her: it runs at that, and can only bend its run a little
           const v = c.target.vel || _z; c.dir.set(tp.x + v.x * 0.35 - c.pos.x, 0, tp.z + v.z * 0.35 - c.pos.z).normalize();
@@ -810,7 +866,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         const me = !!(c.target && c.target.isPlayer), tp = c.target ? c.target.pos : c.pos;
         const dx = tp.x - c.pos.x, dz = tp.z - c.pos.z, d = Math.hypot(dx, dz);
         if (!L && c.sp === 0) c.dir.set(dx, 0, dz).normalize();
-        const top = me ? T.speed * (c.target.player.landMax || 2) : 3.4;
+        const top = me ? T.speed * (c.t < T.burst ? 1 : T.tired) * (c.target.player.landMax || 2) : 3.4;
         c.sp = damp(c.sp, top, 7, dt); mv = c.sp; clip = 'scuttle'; speed = 2.0; amp = 1;
         const a = Math.atan2(c.dir.x, c.dir.z), want = Math.atan2(dx, dz), a2 = a + clamp(wrapAngle(want - a), -(me ? T.turn : 5) * dt, (me ? T.turn : 5) * dt);
         c.dir.set(Math.sin(a2), 0, Math.cos(a2));
@@ -841,13 +897,14 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         clip = 'threat'; if (look) c.yaw = dampAngle(c.yaw, Math.atan2(look.x - c.pos.x, look.z - c.pos.z), 9, dt);
         if (L && c.t > 1.25) { c.state = 'retreat'; c.t = 0; c.target = null; }
       } else if (c.state === 'hold') {
-        // it has a player by the flipper, and stands beside her hauling the other way: every wriggle jerks it about
-        clip = 'pinch'; speed = 1.2;
+        // it has a player by the tail and hauls her to its hole, walking backward: every wriggle jerks it about
+        clip = c.t < TUNE.grab.pin ? 'pinch' : 'scuttle'; speed = 1.2;
         const h = c.carry;
         if (h) {
-          const hy = h.player ? h.player.yaw : 0, side = c.holdSide ||= (c.pos.x - h.pos.x) * Math.cos(hy) - (c.pos.z - h.pos.z) * Math.sin(hy) >= 0 ? 1 : -1;
-          const wx = h.pos.x + Math.cos(hy) * side * 0.4 + Math.sin(hy) * 0.1 + Math.sin(c.t * 26) * 0.07 * c.jolt, wz = h.pos.z - Math.sin(hy) * side * 0.4 + Math.cos(hy) * 0.1;
-          const dx = wx - c.pos.x, dz = wz - c.pos.z, d = Math.hypot(dx, dz), k = d > 1e-3 ? Math.min(d, 3.4 * dt) / d : 0;
+          const hy = h.player ? h.player.yaw : 0, off = 0.36, near = Math.hypot(h.pos.x - c.home.x, h.pos.z - c.home.z);
+          // (behind her, where her tail is, and never farther than its hole)
+          const o2 = Math.min(off, near), wx = h.pos.x - Math.sin(hy) * o2 + Math.sin(c.t * 26) * 0.07 * c.jolt, wz = h.pos.z - Math.cos(hy) * o2 + Math.cos(c.t * 31) * 0.05 * c.jolt;
+          const dx = wx - c.pos.x, dz = wz - c.pos.z, d = Math.hypot(dx, dz), k = d > 1e-3 ? Math.min(d, 3.4 * dt) / d : 0; amp = 0.7;
           c.pos.x += dx * k; c.pos.z += dz * k;
           look = h.pos; c.yaw = dampAngle(c.yaw, Math.atan2(h.pos.x - c.pos.x, h.pos.z - c.pos.z) + Math.sin(c.t * 5) * 0.16 + Math.sin(c.t * 30) * 0.4 * c.jolt, 12, dt);
         }
@@ -864,7 +921,6 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
           c.carry = null; c.state = 'hidden'; c.t = 0; c.tired = Math.max(c.tired, 3);
         }
       }
-      if (c.state !== 'hold') c.holdSide = 0;
       if (c.seen !== c.state) { const was = c.seen; c.seen = c.state; if (was !== undefined && ev.onScene) this.scene1(c, was, ev); }
       c.ph += dt * (mv * 5 + 1);
       c.node.rotation.set(0, c.yaw, 0);
