@@ -139,6 +139,17 @@ async function two() {
   for (const x of [a, b]) await x.p.evaluate(() => { game.goto(2, { alone: true, hard: true }); }); await wait(7000);
   await b.p.evaluate(() => { game.pause(); }); await wait(500); await a.p.evaluate(() => { game.goto(3); }); await wait(8000); [s, t] = await both();
   check('paused: she is taken along behind the panel', s.ch === 3 && t.ch === 3, J([s.ch, t.ch]) ); await b.p.evaluate(() => { game.resume(); }); await wait(500);
+  // And when it is the Gathering, 800 units away: beside the other one, not beside the place she left. The same for one who has just been caught
+  for (const how of ['paused', 'caught']) {
+    if (how === 'caught') { for (const x of [a, b]) await x.p.evaluate(() => { game.goto(3, { alone: true, hard: true }); }); await wait(7000); }
+    for (const x of [a, b]) await x.p.evaluate(() => { game.player.growth = 0.95; game.player.invuln = 999; });
+    await b.p.evaluate((how) => { const P = game.player; if (how === 'paused') game.pause(); else { P.invuln = 0; P.hurt(999, null, 'shark'); } }, how); await wait(how === 'paused' ? 500 : 3000);
+    const was = await b.p.evaluate(() => [game.paused, game.caught.on]); await a.p.evaluate(() => { game.goto(4); }); await wait(14000); if (how === 'paused') await b.p.evaluate(() => { game.resume(); }); await wait(1500); [s, t] = await both();
+    check(`${how} when the other one sets out for the Gathering: there too, side by side`, (how === 'paused' ? was[0] : was[1]) && s.ch === 4 && t.ch === 4 && t.far !== null && t.far < 25 && t.ctl, J([was, s.ch, t.ch, s.pos, t.pos]));
+  }
+  // the year of the dance is told in the same chapter: nobody stays behind for that either
+  await b.p.evaluate(() => { game.pause(); }); await wait(500); await a.p.evaluate(() => { game.goto(5); }); await wait(12000); await b.p.evaluate(() => { game.resume(); }); await wait(1000); [s, t] = await both();
+  check('paused when the other one goes on to the dance: she comes along', s.ch === 5 && t.ch === 5, J([s.ch, t.ch]));
   check('two windows: no errors', !a.errs.length && !b.errs.length, a.errs.concat(b.errs).slice(0, 3).join(' | '));
 }
 if (arg('two', null)) await two(); else await one();

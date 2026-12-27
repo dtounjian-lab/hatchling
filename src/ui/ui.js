@@ -144,6 +144,7 @@ export class UI {
     const p = $('hudPrompt');
     if (text === this.promptText) return;
     this.promptText = text;
+    if (text) this.soft(''); // (one thing at a time: "A crab has you" stood in the middle of the line about the moon)
     if (text) { p.textContent = text; p.classList.add('show'); } else p.classList.remove('show');
   }
   hold(progress) {
@@ -152,8 +153,17 @@ export class UI {
     h.classList.remove('hidden');
     $('holdArc').style.strokeDashoffset = `${252 * (1 - progress)}`;
   }
+  // While her life goes by (flow/passage.js) nothing is told: it is kept, and what is still worth knowing comes afterwards, two notes at most and one
+  // after the other: what she has become, and what is open to her now
+  holdNotes(on) {
+    if (on) { this.kept ||= []; return; }
+    const K = this.kept; if (!K) return; this.kept = null;
+    const gold = K.filter((n) => n[1] === 'gold'), two = (gold.length ? gold : K).slice(-2);
+    two.forEach((n, i) => setTimeout(() => this.toast(...n), 1600 + i * 3000)); // (the title of the chapter stands first)
+  }
   toast(text, kind = 'good', always = false) {
     if (this.hush && !always) return; // [play] (a game for two has words of its own; the line to the other one is always spoken of)
+    if (this.kept && !always) { this.kept = this.kept.filter((n) => n[0] !== text); this.kept.push([text, kind]); return; }
     const t = document.createElement('div');
     t.className = `toast ${kind}`;
     t.textContent = text;
