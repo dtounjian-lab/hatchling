@@ -22,10 +22,12 @@ const join = [await text(B, '#bgGo'), await text(B, '.bg-line')]; check('the scr
 await B.p.evaluate(() => document.getElementById('bgGo').click()); await until(B, () => game.state === 'play' && game.chapter && !game.frozen, 120000);
 // (inside the first part of their life nobody is taken along: each swims out by herself)
 await A.p.evaluate(() => game.goto(2)); await wait(1500); await B.p.evaluate(() => game.goto(2)); await until(A, () => game.chapterIndex === 2 && !game.frozen); await until(B, () => game.chapterIndex === 2 && !game.frozen); await wait(1500);
-const see = (q) => q.p.evaluate(() => { const o = {}; for (const a of game.crowd.agents) if (a.active) o[(a.data.seed ?? 0).toFixed(2)] = a.pos.toArray(); return { z: +game.player.pos.z.toFixed(1), o }; });
+const see = (q) => q.p.evaluate(() => { const o = {}; for (const a of game.crowd.agents) if (a.active) o[(a.data.seed ?? 0).toFixed(3)] = a.pos.toArray(); return { z: +game.player.pos.z.toFixed(1), o }; });
 for (const [go, sec] of [['A', 4], ['A', 4], ['AB', 5], ['AB', 5], ['', 5], ['B', 6], ['AB', 3]]) { // (she no longer stands still at every wave: in eight seconds she was in the reef, and they had gone ahead into it)
   const on = [A, B].filter((q, k) => go.includes('AB'[k])); for (const q of on) await q.p.keyboard.down('KeyW');
-  await wait(sec * 1000); const [x, y] = await Promise.all([see(A), see(B)]); let far = 0, n = 0; for (const k in x.o) if (y.o[k]) { n++; far = Math.max(far, Math.hypot(...x.o[k].map((v, i) => v - y.o[k][i]))); }
+  await wait(sec * 1000); const [x, y] = await Promise.all([see(A), see(B)]); let far = 0, n = 0; // (their numbers go over the line in thousandths: the same one is the one within two of them)
+  for (const k in x.o) { const m = Object.keys(y.o).find((j) => Math.abs(j - k) < 0.0021); if (m) { n++; far = Math.max(far, Math.hypot(...x.o[k].map((v, i) => v - y.o[m][i]))); } }
+  if (n !== 6) console.log('     here', Object.keys(x.o).join(' '), '| there', Object.keys(y.o).join(' '));
   check(`${go || 'both rest'}: the same six in both windows`, n === 6 && Object.keys(y.o).length === 6 && far < 3, `she at ${x.z}, the other at ${y.z}, ${n} the same, at most ${far.toFixed(1)} apart`); await shot(go || 'rest');
   for (const q of on) await q.p.keyboard.up('KeyW');
 }
