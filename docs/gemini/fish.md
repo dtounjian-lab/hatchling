@@ -1,4 +1,4 @@
-PARTIAL
+READY
 
 # Package: fish
 
