@@ -588,10 +588,11 @@ export class Food {
 
   // The meal that costs her least: how far, how much of a turn, how much deeper or higher (TUNE.way). She is led on, not to and fro.
   // Only between shoreward and seaward. not: one she did not get to just now
-  // (out: how much more one that lies farther out is wished for, each unit of it)
-  bestMeal(player, types, maxD, shoreward, seaward, not = null, out = 0) {
-    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9;
+  // (blue: in the open Gulf. There she is led on and out, and not down to the sand far below: that is where the warning of the deep comes)
+  bestMeal(player, types, maxD, shoreward, seaward, not = null, blue = false) {
+    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9; const out = blue && pp.z > T.blue ? T.out : 0;
     for (const it of this.items) {
+      if (blue && it.pos.y < T.low) continue;
       if (!it.alive || it.pos.z < seaward || it.pos.z > shoreward || !types.includes(it.type) || !this.feeds(it)) continue;
       const dx = it.pos.x - pp.x, dy = it.pos.y - pp.y, dz = it.pos.z - pp.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, dy); if (d > maxD) continue;
       const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz;

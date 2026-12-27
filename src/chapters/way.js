@@ -109,7 +109,7 @@ export class Way extends Part {
       }
       q.d = left; q.flat = Math.hypot(L[L.length - 1][0] - P.x, L[L.length - 1][1] - P.z); 
       // (a way that runs far below her is one she cannot see: then an arrow, and the word)
-      A.y = typeof q.y === 'function' ? q.y(A.x, A.z) : q.y ?? null; q.dy = A.y === null ? 0 : A.y - P.y; q.under = q.dy < -TUNE.way.under * (q.under ? 0.6 : 1);
+      A.y = typeof q.y === 'function' ? q.y(A.x, A.z) : q.y ?? null; q.dy = A.y === null ? 0 : A.y - P.y; q.under = q.dy < -TUNE.way.under * (q.under ? 0.6 : q.wasIn ? 1.5 : 1); if (A.y !== null && !q.under) q.wasIn = true;
       this.want = Math.atan2(A.x - P.x, A.z - P.z); return;
     }
     A.x = q.pos.x; A.z = q.pos.z; A.y = q.y ?? q.pos.y ?? null;

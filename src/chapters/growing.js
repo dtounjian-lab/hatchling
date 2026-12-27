@@ -52,7 +52,7 @@ export class Growing extends Chapter {
     this.visited = new Set();
     this.ghost = { state: 'none', t: 0, taps: 0 };
     this.goal = 'eat'; this.waters = 1; this.dropOff = this.under = false; // [deep]
-    this.meal = this.skip = null; this.weedT = this.weedMeals = 0; this.eaten = G.stats.eaten; this.ship = this.shipDone = false; this.trenchRest = this.riverRest = null; this.ripRest = 0; this.offT = 0; this.ripPath = null; this.ripI = -1; this.rideAt = -99;
+    this.meal = this.skip = null; this.weedT = this.weedMeals = 0; this.eaten = G.stats.eaten; this.ship = this.shipDone = false; this.trenchRest = this.riverRest = null; this.inRiver = false; this.ripRest = 0; this.offT = 0; this.ripPath = null; this.ripI = -1; this.rideAt = -99;
     G.food.worth = (zone) => G.chapter !== this || FEEDS[zone] > P.growth + 0.001;
     // (what a meal is worth in the weed and in the open Gulf. On her way to the drop she does not outgrow it: the chapter ended a moment after it was named. Her own and what the other one's meals give her go through here alike)
     G.grow = (gain, cap) => Object.getPrototypeOf(G).grow.call(G, gain * (cap === CAPS[2] ? TUNE.grow.weed : cap === CAPS[3] ? TUNE.grow.open : 1), this.toDrop ? Math.min(cap, Math.max(P.growth, TUNE.grow.drop)) : cap);
@@ -164,7 +164,7 @@ export class Growing extends Chapter {
         this.foodT = 0.4;
         // (the next one of those through the arch, unless there is something right beside her)
         let w = null; if (A && Math.abs(P.pos.x - A.x) < 60 && toArch < 75) for (const it of G.food.items) if (it.way && it.alive && it !== this.skip && full.includes(it.type) && G.food.feeds(it) && it.pos.z < P.pos.z + 3 && (!w || it.way < w.way)) w = it;
-        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, P.bounds.minZ + 4, this.skip, Z === 3 && P.pos.z > T.blue ? T.out : 0), b = best(90) || best(300);
+        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, P.bounds.minZ + 4, this.skip, Z === 3 && g < this.deepGate), b = best(90) || best(300);
         this.meal = w && !(b && !b.way && b.pos.distanceTo(P.pos) < 9) ? w : b;
       }
       if (this.meal) { way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
@@ -198,7 +198,10 @@ export class Growing extends Chapter {
     else if (goal === 'grown') { const off = G.coop.mate3; obj = !this.doneFlag && off && G.deep && G.deep.mateDown ? `Fully grown. Waiting for ${off.name || 'her'} to come up from the deep` : 'Fully grown'; way.rest(); }
     else if (goal === 'ship') obj = shut ? 'Look around the old ship, or eat to grow' : 'Look around the old ship, or swim on';
     else if (goal === 'trench') obj = 'Something glows beyond the weed. Follow the compass';
-    else if (goal === 'river') obj = N && N.under ? 'Dive into the river of jellyfish' : 'Follow the river of jellyfish';
+    else if (goal === 'river') { // (down in it she rises and sinks: only once she has been above it for a while is she told to dive again)
+      const up = N && N.under; if (!up) this.inRiver = true; this.overT = up ? (this.overT || 0) + dt : 0;
+      obj = up && (!this.inRiver || this.overT > 6) ? 'Dive into the river of jellyfish' : 'Follow the river of jellyfish';
+    }
     else if (goal === 'on') obj = N && N.id === 'rip' ? 'A rip tide runs out to the weed line. Swim into it' : `She has outgrown these waters. Swim on to ${ZONES[next].name}`;
     else {
       const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
