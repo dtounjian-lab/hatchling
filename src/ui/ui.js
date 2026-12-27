@@ -158,10 +158,12 @@ export class UI {
     t.className = `toast ${kind}`;
     t.textContent = text;
     const box = $('toasts');
-    // (the same words twice are said once, and no more than two things at a time)
+    // (the same words twice are said once, and no more than two things at a time. What is said of the other one stays longest: "the gull took
+    // her" was pushed out by the field guide)
+    t.kept = always;
     for (const c of [...box.children]) if (c.textContent === text) c.remove();
     box.appendChild(t);
-    while (box.children.length > 2) box.firstChild.remove();
+    while (box.children.length > 2) ([...box.children].slice(0, -1).find((c) => !c.kept) || box.firstChild).remove();
     setTimeout(() => t.remove(), 2700);
   }
   tips(html) { $('tips').innerHTML = html || ''; }
