@@ -6,7 +6,8 @@ export default {
     warn: 1.1, // seconds of rearing and waving before it runs
     bluff: 0.6, // share of them that only wave, and mean nothing by it
     speed: 1.15, burst: 1.6, tired: 0.75, // its charge, as a share of her plain crawl, for so many seconds, and what is left of it then
-    turn: 0.6, // how fast it can bend its charge toward her (radians a second): one step aside is enough
+    lead: 0.8, // it runs at where she will be when it gets there: so much of the way she still has to go till then is counted in
+    turn: 0.4, // how fast it can bend its charge toward her (radians a second): one step aside is enough
     run: 2.1, // seconds before it runs out of puff
     reach: 0.45, // how close is a pinch
     calm: 3, // once the clutch is in the sea: only if she comes this near

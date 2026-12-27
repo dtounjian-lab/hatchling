@@ -859,7 +859,9 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
           if (c.target.isPlayer && c.target.alive() && R() < T.bluff) { this.breather(c.target.player, 2.5); c.state = 'huff'; c.t = 0; c.tired = 14; c.target = null; continue; }
           c.state = c.target.alive() ? 'charge' : 'retreat'; c.t = 0; c.lucky = !c.target.isPlayer && R() < 0.5; c.sp = 0;
           // where it means to meet her: it runs at that, and can only bend its run a little
-          const v = c.target.vel || _z; c.dir.set(tp.x + v.x * 0.35 - c.pos.x, 0, tp.z + v.z * 0.35 - c.pos.z).normalize();
+          const v = c.target.vel || _z, ax = tp.x - c.pos.x, az = tp.z - c.pos.z; let ahead = 0.35;
+          if (c.target.isPlayer) { const run = T.speed * 0.93 * (c.target.player.landMax || 2); for (let i = 0, t = 0; i < 4; i++) { t = Math.min(2, Math.hypot(ax + v.x * t, az + v.z * t) / run + 0.1); ahead = t * T.lead; } }
+          c.dir.set(ax + v.x * ahead, 0, az + v.z * ahead).normalize();
         }
       } else if (c.state === 'charge') {
         // (a follower that has not found the mark yet stands where it is until it has)
