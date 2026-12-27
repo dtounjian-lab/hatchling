@@ -65,8 +65,8 @@ for (const q of (args.q || 'low,high').split(',')) {
       for (let r = 0; r < runs; r++) { fresh(56, (Math.random() - 0.5) * 30); const t0 = G.time; let was = false;
         while (P.pos.z > 4 && G.time - t0 < 90) {
           let go = true;
-          if (how === 'listen' && Q.active) { // she hears it, looks where it comes from, and waits if its line lies just before her
-            const dx = P.pos.x - Q.pos.x, on = dx * Q.dir.x, off = P.pos.z - (Q.pos.z + (Q.dir.z / Q.dir.x) * dx); if (on > -5 && on < 34) go = !(off > 0 && off < 5.5); }
+          if (how === 'listen' && Q.active) { // she hears it, looks where it comes from, and waits if its line lies just before her and she would not be over it in time
+            const dx = P.pos.x - Q.pos.x, on = dx * Q.dir.x, off = P.pos.z - (Q.pos.z + (Q.dir.z / Q.dir.x) * dx); if (on > -5 && on < 34) go = !(off > 0 && off < 5.5) || on / 11 > (off + 2.6) / 2; }
           G.input.keys.clear(); if (go) G.input.keys.add('KeyW'); P.aimYaw = Math.PI; tick(); if (Q.active && !was) R.pass++; was = Q.active; }
         R.long += G.time - t0; }
       V.hit = hit; V.near = near; G.input.keys.clear(); R.long /= runs; return R;

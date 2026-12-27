@@ -95,8 +95,8 @@ export class BeachTraffic extends Part {
     if (!this.nextSkim) this.nextSkim = t + S.first;
     if (t >= this.nextDrive && !this.quad.state.active) {
       const w = this.whom(), eta = T.half / T.speed; this.side = -this.side;
-      // where she will be when it is there, if she keeps going as she does now
-      const at = clamp(w.pos.z + (w === P ? this.pace : -1.6) * eta, T.band[0], T.band[1]) + rand(-T.stray, T.stray), [z0, z1] = this.line(at, w.pos.x, this.side);
+      // where she will be when it is there, if she keeps going as she does now: now and then a wheel comes along right there, oftener the line lies beside her
+      const off = Math.random() < T.aim ? HALF_TRACK + rand(-0.4, 0.4) : rand(T.stray[0], T.stray[1]), at = clamp(w.pos.z + (w === P ? this.pace : -1.6) * eta, T.band[0], T.band[1]) + off * (Math.random() < 0.5 ? -1 : 1), [z0, z1] = this.line(at, w.pos.x, this.side);
       this.nextDrive = t + rand(T.every[0], T.every[1]);
       this.say('drive', { n: ++this.n, t0: t, dir: this.side, z0, z1, seed: 1 + Math.floor(Math.random() * 1e6) });
     }
@@ -113,10 +113,11 @@ export class BeachTraffic extends Part {
   line(at, px, side) {
     const G = this.game, B = TUNE.traffic.band, big = [...(G.obstacles || []), ...(G.cover || [])].filter((o) => o && o.z > 4 && o.z < 56 && (o.r || 0) > 0.55);
     let best = null;
-    for (let i = 0; i < 90; i++) {
-      const a = clamp(at + (i ? rand(-1, 1) * (1 + i * 0.12) : 0), B[0], B[1]), s = i ? rand(-1, 1) * 0.07 : 0; let bad = 0;
-      for (const o of big) { const d = Math.abs(o.z - (a + (o.x - px) * s)) - (o.r || 1); if (d < 2.7 && Math.abs(o.x) < 74) bad += 2.7 - d; }
-      const cost = bad * 3 + Math.abs(a - at) * 0.35 + Math.abs(s) * 8; if (!best || cost < best.cost) best = { cost, a, s, bad };
+    for (let i = 0; i < 160; i++) {
+      const a = clamp(at + (i ? rand(-1, 1) * (0.5 + i * 0.07) : 0), B[0], B[1]), s = i ? rand(-1, 1) * 0.1 : 0; let bad = 0;
+      // (a stone far off along the beach matters less than one she sees it go over)
+      for (const o of big) { const d = Math.abs(o.z - (a + (o.x - px) * s)) - (o.r || 1); if (d < 2.5 && Math.abs(o.x) < 74) bad += (2.5 - d) * clamp(1.4 - Math.abs(o.x - px) / 50, 0.1, 1); }
+      const cost = bad * 4 + Math.abs(a - at) * 0.35 + Math.abs(s) * 6; if (!best || cost < best.cost) best = { cost, a, s, bad };
     }
     this.lastLine = best; const H = TUNE.traffic.half; return [best.a + (-side * H - px) * best.s, best.a + (side * H - px) * best.s];
   }

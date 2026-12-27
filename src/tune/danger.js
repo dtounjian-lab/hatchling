@@ -40,7 +40,7 @@ export default {
   traffic: {
     first: 8, every: [32, 58], // the first one so long after she may move, then from one to the next
     speed: 11, half: 78, // how fast, and from how far left and right it comes and goes
-    band: [14, 44], stray: 7.5, // the lines it may take up the beach, and how far beside where she will be
+    band: [14, 44], aim: 0.3, stray: [3.6, 9], // the lines it may take up the beach; how often a wheel goes right where she will be, and else how far beside her it passes
     hear: 72, see: 42, feel: 25, // its engine is heard from here, its lamps reach her from here, the sand hops from here
     wheel: 0.56, press: 0.62, // a wheel has her: this near its middle to the side, and along the way
     under: 1.3, close: 1.5, // between the wheels, and how far beside the outer ones still counts as near
