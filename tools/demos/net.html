@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Hatchling Demo - GhostNet</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1c26; font-family: system-ui, -apple-system, sans-serif; color: #eef3f7; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; z-index: 10;
+      background: rgba(8, 18, 26, 0.78); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+      padding: 10px 12px; font-size: 12px; max-width: 310px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; align-items: center; }
+    .row label { min-width: 62px; opacity: 0.85; }
+    button {
+      background: rgba(255,255,255,0.1); color: #eef3f7; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 4px; padding: 3px 7px; font-size: 11px; cursor: pointer;
+    }
+    button.on { background: #2c7a7b; border-color: #63b3ed; }
+    input[type="range"] { flex: 1; }
+    #stats { font-family: ui-monospace, monospace; font-size: 11px; opacity: 0.85; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="row">
+      <label>Mode</label>
+      <button data-mode="attached" class="on">Attached</button>
+      <button data-mode="drifting">Drifting</button>
+    </div>
+    <div class="row">
+      <label>Light</label>
+      <button data-light="day" class="on">Day</button>
+      <button data-light="sunset">Sunset</button>
+      <button data-light="moonlight">Moonlight</button>
+    </div>
+    <div class="row">
+      <label>Tier</label>
+      <button data-tier="high" class="on">High</button>
+      <button data-tier="low">Low</button>
+      <label style="min-width:42px;margin-left:6px">Scale</label>
+      <button data-scale="2.1" class="on">2.1</button>
+      <button data-scale="6.8">6.8</button>
+    </div>
+    <div class="row">
+      <label>Progress</label>
+      <input id="slProgress" type="range" min="0" max="1" step="0.01" value="0" />
+      <span id="valProgress">0.00</span>
+    </div>
+    <div class="row">
+      <label>Struggle</label>
+      <input id="slStruggle" type="range" min="0" max="1" step="0.01" value="0.2" />
+      <span id="valStruggle">0.20</span>
+    </div>
+    <div id="stats">Loading...</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+    import { U, std } from '../../src/core/shared.js';
+    import GhostNet from '../../src/world/ghostnet.js';
+
+    const errors = [];
+    window.addEventListener('error', (e) => errors.push(e.message));
+    window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+
+    const params = new URLSearchParams(location.search);
+    let curMode = (params.get('mode') || 'attached').toLowerCase();
+    let curLight = (params.get('light') || 'day').toLowerCase();
+    let curTier = (params.get('tier') || 'high').toLowerCase() === 'low' ? 'low' : 'high';
+    let curScale = Number(params.get('scale')) || 2.1;
+    let curProgress = Number(params.get('progress')) || 0;
+    let curStruggle = Number(params.get('struggle') ?? 0.2);
+    let playing = params.get('play') !== '0';
+    let simTime = Number(params.get('time')) || 2.4;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 400);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const sunLight = new THREE.DirectionalLight(0xfff4de, 2.4);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    scene.add(sunLight);
+
+    const hemiLight = new THREE.HemisphereLight(0x7ec8e3, 0x163844, 1.05);
+    scene.add(hemiLight);
+
+    // Subtle underwater backdrop sphere and sandy seabed
+    const seabedGeo = new THREE.PlaneGeometry(180, 180);
+    seabedGeo.rotateX(-Math.PI * 0.5);
+    const seabedMat = std({ color: 0x8f8872, roughness: 0.92 }, { key: 'demo_net_seabed', caustics: 1.0 });
+    const seabed = new THREE.Mesh(seabedGeo, seabedMat);
+    seabed.receiveShadow = true;
+    scene.add(seabed);
+
+    // Proxy adult sea turtle (realistic carapace dome, plastron, head, front & rear flippers)
+    const turtleGroup = new THREE.Group();
+    const shellMat = std({ color: 0x4b422d, roughness: 0.52, metalness: 0.04 }, { key: 'demo_proxy_shell', caustics: 0.9, rim: 0.12 });
+    const skinMat = std({ color: 0x675b3e, roughness: 0.65, metalness: 0.0 }, { key: 'demo_proxy_skin', caustics: 0.8 });
+
+    const carapace = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), shellMat);
+    carapace.scale.set(0.84, 0.42, 1.05);
+    carapace.castShadow = true;
+    carapace.receiveShadow = true;
+    turtleGroup.add(carapace);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), skinMat);
+    head.scale.set(0.85, 0.72, 1.35);
+    head.position.set(0, 0.02, 0.62);
+    turtleGroup.add(head);
+
+    const flipperGeo = new THREE.BoxGeometry(0.52, 0.045, 0.19);
+    const flL = new THREE.Mesh(flipperGeo, skinMat);
+    flL.position.set(-0.48, -0.02, 0.24);
+    flL.rotation.set(0.08, -0.45, -0.18);
+    const flR = new THREE.Mesh(flipperGeo, skinMat);
+    flR.position.set(0.48, -0.02, 0.24);
+    flR.rotation.set(0.08, 0.45, 0.18);
+    const rlGeo = new THREE.BoxGeometry(0.24, 0.035, 0.16);
+    const rlL = new THREE.Mesh(rlGeo, skinMat);
+    rlL.position.set(-0.26, -0.04, -0.52);
+    rlL.rotation.set(0, 0.55, 0);
+    const rlR = new THREE.Mesh(rlGeo, skinMat);
+    rlR.position.set(0.26, -0.04, -0.52);
+    rlR.rotation.set(0, -0.55, 0);
+    turtleGroup.add(flL, flR, rlL, rlR);
+    scene.add(turtleGroup);
+
+    let net = null;
+
+    function applyLight(mode) {
+      curLight = mode;
+      document.querySelectorAll('[data-light]').forEach((b) => b.classList.toggle('on', b.dataset.light === mode));
+      if (mode === 'sunset') {
+        scene.background = new THREE.Color(0x2d323e);
+        sunLight.color.setHex(0xff9b54);
+        sunLight.intensity = 2.1;
+        sunLight.position.set(16, 7, 12);
+        hemiLight.color.setHex(0xd47d58);
+        hemiLight.groundColor.setHex(0x16222d);
+        hemiLight.intensity = 0.85;
+        U.uDay.value = 0.45;
+        U.uSunDir.value.set(0.75, 0.25, 0.6).normalize();
+        U.uSunColor.value.setHex(0xff9b54);
+        U.uFogUp.value.setHex(0x3a323e);
+        U.uFogDn.value.setHex(0x16202a);
+        U.uFogExt.value = 0.012;
+      } else if (mode === 'moonlight') {
+        scene.background = new THREE.Color(0x071521);
+        sunLight.color.setHex(0x88b4e6);
+        sunLight.intensity = 1.15;
+        sunLight.position.set(-10, 18, 12);
+        hemiLight.color.setHex(0x284b6b);
+        hemiLight.groundColor.setHex(0x061018);
+        hemiLight.intensity = 0.65;
+        U.uDay.value = 0.1;
+        U.uSunDir.value.set(-0.4, 0.78, 0.48).normalize();
+        U.uSunColor.value.setHex(0x7ca6d6);
+        U.uFogUp.value.setHex(0x0a1c2e);
+        U.uFogDn.value.setHex(0x040d16);
+        U.uFogExt.value = 0.014;
+      } else {
+        scene.background = new THREE.Color(0x145066);
+        sunLight.color.setHex(0xfff5e0);
+        sunLight.intensity = 2.5;
+        sunLight.position.set(10, 22, 14);
+        hemiLight.color.setHex(0x80d4ea);
+        hemiLight.groundColor.setHex(0x123a4a);
+        hemiLight.intensity = 1.1;
+        U.uDay.value = 1.0;
+        U.uSunDir.value.set(0.36, 0.82, 0.44).normalize();
+        U.uSunColor.value.setHex(0xfff5e0);
+        U.uFogUp.value.setHex(0x1a6882);
+        U.uFogDn.value.setHex(0x0b3648);
+        U.uFogExt.value = 0.01;
+      }
+      U.uSunEnter.value = 0.85;
+    }
+
+    function positionScene() {
+      const sc = curScale;
+      seabed.position.y = -2.2 * sc;
+      turtleGroup.scale.setScalar(sc);
+      turtleGroup.position.set(0, -0.5 * sc, 0);
+      turtleGroup.visible = curMode === 'attached';
+
+      if (net) {
+        if (curMode === 'attached') {
+          net.attach(turtleGroup, { length: 1.05 * sc, width: 0.85 * sc, height: 0.42 * sc });
+        } else {
+          net.placeDrifting({ x: 0, y: -0.45 * sc, z: 0 }, 0.25);
+        }
+        net.setProgress(curProgress);
+        net.setStruggle(curStruggle);
+      }
+
+      if (curMode === 'attached') {
+        camera.position.set(1.45 * sc, 0.65 * sc, 1.55 * sc);
+        controls.target.set(0, -0.48 * sc, 0.05 * sc);
+      } else {
+        camera.position.set(0.75 * sc, 0.25 * sc, 2.85 * sc);
+        controls.target.set(0, -0.65 * sc, 0);
+      }
+      controls.update();
+    }
+
+    async function rebuild() {
+      if (net) net.dispose();
+      renderer.shadowMap.enabled = curTier === 'high';
+      net = new GhostNet(scene, { scale: curScale, seed: 2026 });
+      await net.load(curTier);
+      positionScene();
+      renderFrame(0);
+    }
+
+    function renderFrame(dt) {
+      U.uTime.value = simTime;
+      // Subtle living flipper motion when struggling in attached mode
+      if (curMode === 'attached') {
+        const beat = Math.sin(simTime * (3.0 + curStruggle * 7.0)) * (0.14 + curStruggle * 0.28);
+        flL.rotation.z = -0.18 + beat;
+        flR.rotation.z = 0.18 - beat;
+        turtleGroup.rotation.z = Math.sin(simTime * 2.2) * (0.04 + curStruggle * 0.12);
+      }
+      if (net) net.update(dt, simTime, camera);
+      controls.update();
+      renderer.render(scene, camera);
+      const info = renderer.info.render;
+      document.getElementById('stats').textContent =
+        `${curTier.toUpperCase()} | ${curLight} | s=${curScale} | calls=${info.calls} | tris=${info.triangles} | err=${errors.length}`;
+    }
+
+    // Wire UI
+    document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => window.demo.setMode(b.dataset.mode)));
+    document.querySelectorAll('[data-light]').forEach((b) => b.addEventListener('click', () => window.demo.setLight(b.dataset.light)));
+    document.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => window.demo.setTier(b.dataset.tier)));
+    document.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => window.demo.setScale(Number(b.dataset.scale))));
+
+    const slP = document.getElementById('slProgress');
+    const slS = document.getElementById('slStruggle');
+    slP.value = String(curProgress);
+    slS.value = String(curStruggle);
+    document.getElementById('valProgress').textContent = curProgress.toFixed(2);
+    document.getElementById('valStruggle').textContent = curStruggle.toFixed(2);
+
+    slP.addEventListener('input', () => window.demo.setProgress(Number(slP.value)));
+    slS.addEventListener('input', () => window.demo.setStruggle(Number(slS.value)));
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderFrame(0);
+    });
+
+    let last = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (playing) {
+        simTime += dt;
+        renderFrame(dt);
+      }
+    }
+
+    applyLight(curLight);
+    const readyPromise = rebuild().then(() => {
+      requestAnimationFrame(tick);
+    });
+
+    window.demo = {
+      ready: readyPromise,
+      get net() { return net; },
+      turtle: turtleGroup,
+      camera,
+      controls,
+      setMode(m) {
+        curMode = m === 'drifting' ? 'drifting' : 'attached';
+        document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === curMode));
+        positionScene();
+        renderFrame(0);
+      },
+      setLight(l) {
+        applyLight(l);
+        renderFrame(0);
+      },
+      async setTier(t) {
+        curTier = t === 'low' ? 'low' : 'high';
+        document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === curTier));
+        await rebuild();
+      },
+      async setScale(s) {
+        curScale = Number(s) || 2.1;
+        document.querySelectorAll('[data-scale]').forEach((b) => b.classList.toggle('on', Number(b.dataset.scale) === curScale));
+        await rebuild();
+      },
+      setProgress(p) {
+        curProgress = Math.max(0, Math.min(1, Number(p) || 0));
+        slP.value = String(curProgress);
+        document.getElementById('valProgress').textContent = curProgress.toFixed(2);
+        if (net) net.setProgress(curProgress);
+        renderFrame(0);
+      },
+      setStruggle(s) {
+        curStruggle = Math.max(0, Math.min(1, Number(s) || 0));
+        slS.value = String(curStruggle);
+        document.getElementById('valStruggle').textContent = curStruggle.toFixed(2);
+        if (net) net.setStruggle(curStruggle);
+        renderFrame(0);
+      },
+      setTime(t) {
+        playing = false;
+        simTime = Number(t) || 0;
+        renderFrame(0);
+      },
+      stats() {
+        return {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          errors: errors.slice(),
+        };
+      },
+    };
+  </script>
+</body>
+</html>
