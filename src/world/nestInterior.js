@@ -5,55 +5,55 @@
 import * as THREE from 'three';
 import { U, GLSL_NOISE } from '../core/shared.js';
 import { SAND } from './sand.js';
+import { makeStar, starTexture, flapGeometry, GLSL_STAR, GLSL_FOLD, CUT } from './eggShell.js';
+import { mulberry32 } from '../core/util.js';
 
 const GLOW = new THREE.Color(1, 0.74, 0.46);
 
-const EGG_VERT = /* glsl */ `
+// the soft shell dimples and shivers when she pushes against it, and sinks in on itself once she is out (uDent)
+const EGG_GIVE = /* glsl */ `
   uniform float uWob; uniform float uTime; uniform float uDent;
-  varying vec3 vN; varying vec3 vW;
+  float give(vec3 d){ float n = vnoise(d.xy * 3.0 + d.z * 2.0 + uTime * 6.0); return 1.0 + (n - 0.5) * 0.06 * uWob - uDent * 0.3 * smoothstep(-0.3, 0.9, d.y) * (0.5 + 0.8 * vnoise(d.xz * 2.6 + 3.0)); }
+`;
+const EGG_VERT = /* glsl */ `
+  varying vec3 vN; varying vec3 vW; varying float vL; varying float vS; varying vec3 vF;
   ${GLSL_NOISE}
+  ${EGG_GIVE}
   void main(){
-    vec3 p = position;
-    vN = normalize(position);
-    // the soft shell dimples and shivers when she pushes against it
-    float n = vnoise(vN.xy * 3.0 + vN.z * 2.0 + uTime * 6.0);
-    p *= 1.0 + (n - 0.5) * 0.06 * uWob - uDent * 0.12 * smoothstep(0.2, 1.0, vN.y) * (0.6 + 0.4 * n);
-    vec4 w = modelMatrix * vec4(p, 1.0);
+    vN = normalize(position); vL = vS = 0.0; vF = vN;
+    vec4 w = modelMatrix * vec4(position * give(vN), 1.0);
     vW = w.xyz;
     gl_Position = projectionMatrix * viewMatrix * w;
   }
 `;
-
-// Distance (in unit-sphere units) outside the tear's edge; negative inside the gap.
-const GLSL_TEAR = /* glsl */ `
-  uniform float uCrack; uniform float uOpen;
-  float tearEdge(vec3 n, out float along){
-    float th = atan(n.y, n.z);
-    const float thc = 0.62;
-    float L = max(uCrack * 1.9, 1e-3);
-    float t = (th - thc) / (L * 0.5);
-    along = t;
-    float jag = (vnoise(vec2(th * 5.0, 1.7)) - 0.5) * 0.16 + (vnoise(vec2(th * 17.0, 4.2)) - 0.5) * 0.05 + (vnoise(vec2(th * 49.0, 8.1)) - 0.5) * 0.02;
-    float x = n.x - jag * smoothstep(0.0, 0.3, uCrack);
-    float w = uOpen * 0.34 * pow(max(1.0 - t * t, 0.0), 0.65);
-    float e = abs(x) - w;
-    // past the ends of the tear
-    float over = max(abs(t) - 1.0, 0.0) * L * 0.5;
-    return length(vec2(max(e, 0.0), over)) + min(e, 0.0) * step(over, 0.0);
+// the five flaps: the same shell, each folding out about its foot (eggShell.js). The outer skin stands a little way off the inner one
+const FLAP_VERT = /* glsl */ `
+  varying vec3 vN; varying vec3 vW; varying float vL; varying float vS; varying vec3 vF;
+  ${GLSL_NOISE}
+  ${EGG_GIVE}
+  ${GLSL_FOLD}
+  void main(){
+    vN = normalize(aDir); vL = flapLift(); vS = aFold.z; vF = vN;
+    float g = give(normalize(aFoot)), k = mix(give(vN), g, smoothstep(0.0, 0.3, vL));
+    vec3 p = position * k * 0.997;
+    foldOut(p, vF, aFoot * g * 0.997);
+    p += vF * aFold.z * 0.026;
+    vec4 w = modelMatrix * vec4(p, 1.0);
+    vW = w.xyz; vF = mat3(modelMatrix) * vF;
+    gl_Position = projectionMatrix * viewMatrix * w;
   }
 `;
 
-const EGG_FRAG = /* glsl */ `
+const EGG_FRAG = (flap) => /* glsl */ `
   precision highp float;
-  uniform float uTime; uniform float uGlow; uniform vec3 uGlowCol; uniform float uPulse;
-  varying vec3 vN; varying vec3 vW;
+  uniform float uTime; uniform float uGlow; uniform vec3 uGlowCol; uniform float uPulse; uniform vec4 uMate;
+  varying vec3 vN; varying vec3 vW; varying float vL; varying float vS; varying vec3 vF;
   ${GLSL_NOISE}
-  ${GLSL_TEAR}
+  ${GLSL_STAR}
   void main(){
     vec3 n = normalize(vN);
-    float along;
-    float e = tearEdge(n, along);
-    if (e < 0.0 && uOpen > 0.01) discard;
+    vec4 st = star(n);
+    ${flap ? '' : 'if (st.z > 0.012) discard; // (here the flaps are)'}
     // parchment: fibrous, blotchy, grains of sand pressed against the outside
     float fib = (vnoise(n.xy * 34.0) + vnoise(n.yz * 34.0 + 7.0) + vnoise(n.zx * 34.0 + 13.0)) * 0.27 + (vnoise(n.xy * 9.0 + 2.0) + vnoise(n.yz * 9.0 + 5.0)) * 0.2;
     float gr = (vnoise(n.xy * 120.0 + 1.0) + vnoise(n.yz * 120.0 + 9.0) + vnoise(n.zx * 120.0 + 4.0)) / 3.0;
@@ -73,10 +73,23 @@ const EGG_FRAG = /* glsl */ `
     vec3 col = shell * 0.01 + thru * vec3(1.0, 0.8, 0.58);
     // her own body heat of light: a breath of warmth that pulses when she strains
     col += vec3(0.12, 0.05, 0.02) * (0.25 + uPulse) * (0.35 + 0.65 * smoothstep(1.0, -1.0, n.y)) * (0.6 + 0.4 * fib);
-    // the tear: first a hairline that glows, then thin torn edges lit from outside
-    float hair = (exp(-e * 150.0) * 0.8 + exp(-e * 22.0) * 0.12) * smoothstep(0.0, 0.05, uCrack) * (0.7 + 0.3 * fib);
-    float rim = (exp(-e * 30.0) * 0.9 + exp(-e * 7.0) * 0.2) * uOpen;
-    col += uGlowCol * uGlow * (hair + rim) * vec3(1.0, 0.9, 0.75);
+    // (the one in the egg beside hers is at it too: a glow through the wall on that side)
+    col += uGlowCol * uGlow * uMate.w * pow(max(dot(n, uMate.xyz), 0.0), 7.0) * (0.35 + 0.6 * fib) * (1.0 - grains) * vec3(1.0, 0.72, 0.42);
+    // the slit: torn lips a little darker than the shell, their raw edge pale, light in between, and threads of the leather across it still
+    float near = 1.0 - smoothstep(0.24, 0.29, st.x), jag = (vnoise(n.xy * 60.0) + vnoise(n.yz * 60.0 + 3.0) - 1.0) * 0.005 + (vnoise(n.xy * 170.0) + vnoise(n.yz * 170.0 + 3.0) - 1.0) * 0.002;
+    float q = st.x + jag - 0.0085 * st.w * (0.35 + 1.1 * vnoise(vec2(n.x * 23.0, n.y * 23.0 + n.z * 9.0)));
+    float core = (1.0 - smoothstep(-0.0015, 0.0025, q)) * near * (1.0 - smoothstep(0.02, 0.12, vL)), lip = exp(-max(q, 0.0) * 110.0) * near, raw = exp(-pow((q - 0.009) / 0.0035, 2.0)) * near;
+    float threads = 0.45 + 0.55 * smoothstep(0.35, 0.6, vnoise(vec2(n.x * 210.0 + n.y * 40.0, n.z * 210.0 + n.y * 60.0)));
+    col *= 1.0 - 0.62 * lip * (1.0 - core);
+    float raw1 = mix(raw * 0.16, max(raw, exp(-abs(q) * 60.0) * near) * 0.42, smoothstep(0.03, 0.3, vL));
+    col += uGlowCol * uGlow * vec3(1.0, 0.86, 0.66) * 2.6 * (core * (1.1 + 2.4 * st.y) * threads + exp(-st.x * 34.0) * near * 0.12 + raw1 * (0.5 + fib));
+    ${flap ? `
+    // lifted, the flap stands in the light of the way out: it falls on the side that faces it, and through the leather
+    vec3 V = normalize(cameraPosition - vW), F = normalize(vF); if (dot(F, V) < 0.0) F = -F;
+    float lit = 0.45 + 0.75 * max(dot(F, V), 0.0) + 0.25 * max(F.y, 0.0);
+    col = mix(col, col * lit + shell * uGlowCol * uGlow * (0.1 + 0.3 * max(F.y, 0.0)) * (1.0 - grains * 0.5), smoothstep(0.0, 0.35, vL));` : ''}
+    // seen from outside, when it lies behind her: dry leather with sand on it, and what is left of the light in it
+    if (${flap ? 'vS > 0.5' : 'gl_FrontFacing'}) col = shell * vec3(0.105, 0.082, 0.06) * (0.4 + 0.8 * max(n.y, 0.0)) * (1.0 - 0.5 * grains) + col * 0.5;
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -212,6 +225,9 @@ function wallR(y) {
 }
 const domeY = (r) => ROOF_Y + ROOF_RISE * (1 - Math.min(1, r / ROOF_R) ** 2);
 
+// after how many taps each flap is loose, how far it stands off then by itself, and when it goes as she pushes
+const LOOSE = [4, 4, 3, 5, 5], SAG = [0.05, 0.07, 0.11, 0.05, 0.06], LATE = [0.15, 0.08, 0, 0.3, 0.2];
+
 export class NestInterior {
   constructor(scene, seed = 1) {
     this.scene = scene;
@@ -222,15 +238,19 @@ export class NestInterior {
     // ---- the inside of the egg (unit sphere, scaled on placement)
     const eg = new THREE.SphereGeometry(1, 64, 48);
     eg.scale(1, 1.06, 1);
+    const star = makeStar(mulberry32(seed * 7 + 3));
     this.eggU = {
-      uTime: U.uTime, uWob: { value: 0 }, uDent: { value: 0 }, uCrack: { value: 0 }, uOpen: { value: 0 },
-      uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(0.55, 0.7, 1.0) }, uPulse: { value: 0 },
+      uTime: U.uTime, uWob: { value: 0 }, uDent: { value: 0 }, uCrack: { value: 0 }, uLift: { value: [0, 0, 0, 0, 0] }, uStar: { value: starTexture(star) },
+      uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(0.55, 0.7, 1.0) }, uPulse: { value: 0 }, uMate: { value: new THREE.Vector4(1, 0, 0, 0) },
     };
-    this.eggMat = new THREE.ShaderMaterial({ uniforms: this.eggU, vertexShader: EGG_VERT, fragmentShader: EGG_FRAG, side: THREE.BackSide, fog: false });
+    this.eggMat = new THREE.ShaderMaterial({ uniforms: this.eggU, vertexShader: EGG_VERT, fragmentShader: EGG_FRAG(false), side: THREE.DoubleSide, fog: false });
     this.egg = new THREE.Mesh(eg, this.eggMat);
     this.egg.frustumCulled = false;
     this.egg.renderOrder = 1;
     this.group.add(this.egg);
+    this.flaps = new THREE.Mesh(flapGeometry(star), new THREE.ShaderMaterial({ uniforms: this.eggU, vertexShader: FLAP_VERT, fragmentShader: EGG_FRAG(true), side: THREE.DoubleSide, fog: false }));
+    this.flaps.frustumCulled = false; this.flaps.renderOrder = 1;
+    this.egg.add(this.flaps);
 
     // ---- the chamber: rings of one skin, from the middle of the floor up the wall, in under the roof and up the throat
     const rows = WALL + DOME + THROAT, nV = (rows + 1) * SEG;
@@ -337,6 +357,13 @@ export class NestInterior {
     return p;
   }
 
+  // which way the place she cuts at lies, in the world
+  cutDir(out = new THREE.Vector3()) { const y = this.egg.rotation.y; return out.set(Math.sin(y) * Math.cos(CUT), Math.sin(CUT), Math.cos(y) * Math.cos(CUT)); }
+  // how far the way out is open (0 to 1) and how many taps she has given it (0 to 6): each flap goes in its own time
+  openEgg(taps, open) {
+    const L = this.eggU.uLift.value, ease = (t) => t * t * (3 - 2 * t);
+    for (let i = 0; i < 5; i++) { const cut = Math.max(0, Math.min(1, taps - LOOSE[i])), t = Math.max(0, Math.min(1, (open - LATE[i]) / 0.62)); L[i] = Math.max(cut * SAG[i], cut * ease(t)); }
+  }
   placeEgg(pos, r, yaw = Math.PI) {
     this.egg.position.copy(pos);
     this.egg.scale.setScalar(r);

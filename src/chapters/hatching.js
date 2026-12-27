@@ -4,6 +4,7 @@ import { Chapter, updateRunner } from './base.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
 import { rand, clamp, lerp, smoothstep, damp, mulberry32, TAU } from '../core/util.js';
 import { NEST_TALL, ROOF_Y } from '../world/nestInterior.js';
+import { TUNE } from '../tuning.js';
 
 const NEST = WORLD.nest;
 const nestY = () => groundHeight(NEST.x, NEST.z);
@@ -14,6 +15,8 @@ const nestY = () => groundHeight(NEST.x, NEST.z);
 // sand gives way and there is sky.
 const DAWN = new THREE.Color(1.0, 0.8, 0.64);
 const CH_R = 0.86; // how far out the eggs lie
+const AHEAD = 0.62; // how far up she looks at the place where she cuts
+const _c = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3();
 export class Hatching extends Chapter {
   static meta = { title: 'Hatching', sub: 'Before dawn on Casey Key, under half a meter of sand, something stirs', mood: 'night' };
 
@@ -54,18 +57,23 @@ export class Hatching extends Chapter {
     G.eggs.sync(0);
     G.atmos.interior = 1;
     G.buried = true;
-    G.lookFree = false;
+    G.lookFree = true;
     this.viewWas = G.rig.view;
     G.rig.view = 'first';
     G.rig.noClip = true;
     G.rig.inside = null; // (inside the egg the lens is hers alone; the chamber's walls hold it once she is out)
     G.rig.override = null;
     P.placeAt(this.eggPos.clone().add(new THREE.Vector3(0, -0.035, 0.03)), Math.PI, 'locked');
-    P.pitch = 0.62; P.aimPitch = 0.62;
+    P.pitch = AHEAD; P.aimPitch = AHEAD;
     P.displayScale = 0.6;
-    G.rig.snap(P);
     this.stage = 'dark';
     this.taps = 0; this.push = 0; this.prog = 0; this.wob = 0; this.pulse = 0; this.climbers = [];
+    // (she wakes with her chin on her chest, looking at herself, and then lifts her head toward the light)
+    this.age = 0; this.cut = 0; this.lookX = 0; this.lookY = -1.3; this.idle = 0; this.setYaw = null; this.beat = 0; this.mate = 0; this.gone = 0; this.torn = 0; this.warm = 0;
+    this.warmth ||= N.caveU.uWarm.value.clone(); N.caveU.uWarm.value.copy(this.warmth);
+    { const EU = N.eggU; EU.uDent.value = EU.uCrack.value = EU.uWob.value = EU.uPulse.value = EU.uMate.value.w = 0; EU.uGlow.value = 0.3; N.openEgg(0, 0); }
+    this.curl(0); P.syncModel(0); this.curl(0); P.syncModel(0);
+    G.rig.snap(P);
     G.audio.intensity = 0.3;
     (async () => {
       G.showCard({ ...Hatching.meta, sub: G.begins.nestLine() });
@@ -93,42 +101,49 @@ export class Hatching extends Chapter {
     G.inEgg = inEgg; // (the other one curls up in the very same spot: seen from inside she was a black shape across the lens, see remotePlayer.js)
 
     // ---- inside the egg: curled up, head toward the tear
+    this.age += dt; this.mate = Math.max(0, this.mate - dt * 1.8);
     if (inEgg) {
-      const thrust = this.wob * 0.02 + this.push * 0.2;
-      P.pos.copy(this.eggPos).add(new THREE.Vector3(0, -0.035 + thrust * 0.75, 0.03 - thrust));
-      P.yaw = Math.PI + Math.sin(G.time * 7) * 0.05 * this.wob;
-      P.pitch = 0.62 - this.push * 0.3;
-      P.aimYaw = Math.PI + Math.sin(G.time * 0.6) * 0.06;
-      P.aimPitch = 0.62 + Math.sin(G.time * 0.43) * 0.04 - this.push * 0.25;
-      P.roll = Math.sin(G.time * 9) * 0.1 * this.wob;
-      P.displayScale = 0.6 + 0.4 * this.push;
-      P.stroke += dt * (0.25 + this.wob * 2.2 + this.push * 1.6);
-      P.amp = 0.2 + 0.8 * Math.max(this.wob, this.push > 0.02 ? 0.8 : 0);
-      P.glide = 0.5 * (1 - this.wob);
+      this.curl(dt);
+      // (her heart, a little quicker with every slit)
+      if ((this.beat -= dt) <= 0) { this.beat = lerp(1.25, 0.62, clamp((this.taps + this.push * 2) / 8, 0, 1)); G.audio.heartbeat(0.4); }
     }
     if (this.stage === 'pip' && I.action) {
-      this.taps++;
+      const n = ++this.taps;
       this.wob = 1; this.pulse = 1;
-      G.audio.dig();
-      if (this.taps % 2) G.audio.chirp();
-      G.rig.shake(0.01);
-      if (this.taps === 3) G.ui.setObjective('Almost through. Keep cutting');
-      if (this.taps >= 6) {
+      G.audio.slit((n - 1) / 5);
+      if (n % 2) G.audio.chirp();
+      if (n > 3) G.audio.flap(0.3 + 0.12 * n);
+      G.rig.shake(0.006 + 0.0012 * n);
+      // dust in the new light, and from the fifth on sand that finds its way in
+      N.cutDir(_c); for (let i = 0; i < 5 + n * 2; i++) G.particles.sand.spawn(this.eggPos.x + _c.x * this.eggR * 0.8 + rand(-0.05, 0.05), this.eggPos.y + _c.y * this.eggR * 0.8 + rand(-0.03, 0.05), this.eggPos.z + _c.z * this.eggR * 0.8 + rand(-0.02, 0.04), rand(-0.05, 0.05), n > 4 ? rand(-0.3, 0) : rand(-0.08, 0.04), rand(0, 0.12), rand(0.5, 1), n > 4 ? rand(0.003, 0.008) : rand(0.0015, 0.004));
+      if (G.parts && G.net.joined) G.parts.traffic.say('peck', { n });
+      if (n === 3) G.ui.setObjective('Almost through. Keep cutting');
+      if (n >= 6) {
         this.stage = 'push';
         G.ui.setObjective('Push free of the shell');
         G.ui.prompt('Hold Space to push');
       }
     }
-    EU.uCrack.value += (Math.min(1, this.taps / 6) - EU.uCrack.value) * Math.min(1, dt * 7);
+    this.cut += (this.taps - this.cut) * Math.min(1, dt * 15); if (this.taps - this.cut < 0.004) this.cut = this.taps;
+    if (inEgg) EU.uCrack.value = Math.min(1, this.cut / 6 + 0.012 * this.wob);
     if (this.stage === 'push') {
       const held = I.actionHeld;
       this.push = clamp(this.push + (held ? dt / 2.4 : -dt / 5), 0, 1);
       if (held) { this.wob = Math.max(this.wob, 0.45); this.pulse = Math.max(this.pulse, 0.6); if (Math.random() < dt * 5) G.audio.dig(); }
+      while (this.torn < 5 && this.push > 0.05 + this.torn * 0.11) { this.torn++; G.audio.flap(0.7 + 0.1 * this.torn); G.rig.shake(0.008); }
       G.ui.hold(this.push);
       if (this.push >= 1) this.toChamber();
     }
-    EU.uOpen.value = smoothstep(0.0, 0.75, this.push);
-    EU.uDent.value = smoothstep(0.5, 1.0, this.push);
+    const open = clamp(this.push / (TUNE.egg.leave + 0.04), 0, 1);
+    if (inEgg) N.openEgg(this.cut, open);
+    EU.uMate.value.w = 0.9 * this.mate * this.mate;
+    // the light of the egg falls out into the chamber as it opens, and dies down once she has left it behind. The shell sinks in on itself
+    this.gone = inEgg ? 0 : this.gone + dt;
+    const out = Math.exp(-this.gone / 1.6); this.warm = inEgg ? smoothstep(0, 0.9, open) : this.warm;
+    N.caveU.uWarm.value.copy(this.warmth).multiplyScalar(1 + TUNE.egg.warm * this.warm * out);
+    if (!inEgg) { EU.uGlow.value = 0.06 + 0.24 * out; EU.uDent.value = smoothstep(0, 1.4, this.gone); N.openEgg(6, 1); }
+    // the eggs beside hers: slit first, a dark line down from the top, and then they are out
+    for (const e of this.sibEggs) if (e.go > 0) { e.go -= dt; e.crack = clamp(1 - e.go / 1.2, 0, 1); if (Math.random() < dt * 5) e.wob = Math.max(e.wob, 0.5); if (e.go <= 0) this.hatchSibling(e); } else if (e.hatched && e.sq < 1) e.sq = Math.min(1, e.sq + dt * 0.8); // (and what is left sinks in)
 
     // ---- the chamber: climb with the clutch
     if (this.stage === 'chamber' || this.stage === 'breach') {
@@ -171,7 +186,7 @@ export class Hatching extends Chapter {
       }
       // siblings hatch around her and climb too: a few at her shoulders, the rest a crowd below
       const want = Math.floor(smoothstep(0.0, 0.5, k) * this.sibEggs.length);
-      while (this.hatched < want) this.hatchSibling(this.sibEggs[this.hatched++]);
+      while (this.hatched < want) { const e = this.sibEggs[this.hatched++]; if (!e.go) e.go = 1.2; }
       for (const c of this.climbers) {
         const a = c.a;
         c.t += dt;
@@ -196,6 +211,30 @@ export class Hatching extends Chapter {
     for (const a of G.crowd.agents) if (a.active && a.state !== 'chamber') updateRunner(a, dt, G.time, G.obstacles);
   }
 
+  // Curled up in the egg. The lens is put where it sees the place she cuts at, a little behind the middle of the egg, and stays inside until
+  // the way is open; then it goes out through it. She is put where that lens is her eye (cameraRig.js works the other way round)
+  curl(dt) {
+    const G = this.game, P = G.player, N = G.nestInterior, T = TUNE.egg, w = this.wob, u = this.push, R = this.eggR, t = G.time;
+    // she may look about: what the mouse has turned since the last frame is kept, and let go of again after a while
+    if (this.setYaw !== null) { const dx = P.aimYaw - this.setYaw, dy = P.aimPitch - this.setPitch; if (Math.abs(dx) + Math.abs(dy) > 1e-5) { this.lookX += dx; this.lookY += dy; this.idle = 0; } }
+    this.idle += dt; const wake = this.age < 3.2 ? 0 : 1; // (at first she only looks at herself)
+    if (this.idle > T.rest && wake) { this.lookX = damp(this.lookX, 0, 2.4, dt); this.lookY = damp(this.lookY, 0, 2.4, dt); }
+    const base = AHEAD - u * 0.12; this.lookX = clamp(this.lookX, -T.side, T.side); this.lookY = clamp(this.lookY, T.down - base, T.up - base);
+    P.aimYaw = this.setYaw = Math.PI + this.lookX + Math.sin(t * 0.6) * 0.05; P.aimPitch = this.setPitch = base + this.lookY + Math.sin(t * 0.43) * 0.03;
+    P.yaw = Math.PI + Math.sin(t * 7) * 0.05 * w; P.pitch = AHEAD - u * 0.3; P.roll = Math.sin(t * 9) * 0.1 * w;
+    P.displayScale = 0.6 + 0.4 * smoothstep(0.7, 1, u);
+    P.stroke += dt * (0.25 + w * 2.2 + u * 1.6); P.amp = 0.2 + 0.8 * Math.max(w, u > 0.02 ? 0.8 : 0); P.glide = 0.5 * (1 - w);
+    const s = P.size * P.displayScale, gone = smoothstep(T.leave, 1, u), at = R * (-T.back + 0.06 * w * w + 0.1 * smoothstep(0, T.leave, u) * (1 - gone) + (T.out + T.back) * gone);
+    N.cutDir(_c); _w.copy(this.eggPos).addScaledVector(_c, at); P.aimDir(_a);
+    // (cameraRig, first person: the lens is headPos + 0.19 up - 0.1 along the way she looks, all of it in her lengths)
+    const hx = P.headPos.x - P.pos.x, hy = P.headPos.y - P.pos.y, hz = P.headPos.z - P.pos.z;
+    P.pos.set(_w.x - hx + _a.x * s * 0.1, _w.y - hy - s * 0.19 + _a.y * s * 0.1, _w.z - hz + _a.z * s * 0.1);
+    // she lies in the light that comes through the shell in front of her, and more of it comes in with every slit
+    N.fill.position.copy(this.eggPos).addScaledVector(_c, R * 0.72); N.fill.position.y += R * 0.12; N.fill.intensity = T.lamp * (0.8 + 0.5 * clamp(this.cut / 6, 0, 1) + 0.6 * smoothstep(0, 0.6, u) + 0.25 * this.pulse);
+  }
+  // the other one is at it too, in the egg beside hers: a glow through the wall on that side, and a tick from there
+  heardPeck(n) { if (!this.game.inEgg) return; this.mate = 1; this.wob = Math.max(this.wob, 0.18); this.game.audio.slit((n - 1) / 5, true); }
+
   // light above the sand right now (the sky brightens over the chapter in phase 2)
   skyNow() {
     const G = this.game;
@@ -214,12 +253,12 @@ export class Hatching extends Chapter {
     G.ui.tips('<b>Mouse</b> look around<br><b>W</b> or <b>Space</b> climb<br><b>V</b> change view');
     G.audio.chirp();
     G.lookFree = true;
-    P.aimPitch = 1.0; // (up, where she is going)
+    P.aimPitch = Math.max(P.aimPitch, 0.75); // (up, where she is going)
     P.lockAnim = null;
     G.rig.inside = (p) => N.keepIn(p, 0.05, G.rig.view === 'first' ? 0.1 : 0.6); // (the third person's lens stays over the pile of eggs)
-    // her own shell is left behind, collapsed
-    N.show(false, true);
-    G.eggs.add(this.eggPos.clone(), this.eggR * 0.9).sq = 1;
+    // her own shell is left behind, open, and sinks in on itself. Two of those beside it are being slit just now
+    N.show(true, true);
+    this.sibEggs.filter((e) => e.pos.z < this.eggPos.z + 0.1).sort((a, b) => b.pos.y - a.pos.y).slice(0, 2).forEach((e, i) => { e.go = 0.9 + i * 0.7; });
     G.particles.sand.burst(P.pos, 8, 0.5, 0.6, 0.02);
   }
 
@@ -241,7 +280,6 @@ export class Hatching extends Chapter {
     a.data = { seed: rand(0, 100), speed: rand(1.35, 1.95) };
     const dx = e.pos.x - this.floor.x, dz = e.pos.z - this.floor.z;
     this.climbers.push({ a, ang: Math.atan2(dz, dx), r: Math.hypot(dx, dz), y0: e.pos.y, y: e.pos.y, rate: rand(0.75, 1.15), t: 0, way: Math.random() < 0.5 ? -1 : 1, lead: this.climbers.length % 6 === 1 ? rand(-0.05, 0.2) : -rand(0.18, 1.5) });
-    G.later(1.5, () => { e.sq = 1; });
   }
 
   // out into the air

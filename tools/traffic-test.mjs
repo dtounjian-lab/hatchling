@@ -23,7 +23,7 @@ if (args.room) {
   await A.p.evaluate(() => { game.parts.traffic.nextDrive = game.time + 0.1; }); await wait(3500); const x0 = await B.p.evaluate(() => { const Q = game.parts.traffic.quad.state; return { on: Q.active, x: Q.pos.x, dir: Q.dir.x, t: Date.now() }; }); await A.b.close(); await wait(2500);
   const x1 = await B.p.evaluate(() => { const Q = game.parts.traffic.quad.state; return { on: Q.active, x: Q.pos.x, t: Date.now() }; }), v = (x1.x - x0.x) / ((x1.t - x0.t) / 1000) * Math.sign(x0.dir);
   ok(x0.on && x1.on && v > 9.5 && v < 12.5, `it drives on when the leader leaves: ${v.toFixed(1)} a second`);
-  const led = await B.p.waitForFunction(() => game.net.isHost || !game.net.joined, { timeout: 40000 }).then(() => true, () => false); const n = await B.p.evaluate(() => { const V = game.parts.traffic; V.nextDrive = game.time + 0.3; window.log.q.length = 0; return V.n; }); await wait(9000);
+  const led = await B.p.waitForFunction(() => game.net.isHost || !game.net.joined, { timeout: 40000 }).then(() => true, () => false); const n = await B.p.evaluate(() => { const V = game.parts.traffic; V.nextDrive = game.time + 0.3; window.log.q.length = 0; return V.n; }); await wait(17000); // (the pass that is on takes 14 s)
   ok(led && await B.p.evaluate((n) => game.parts.traffic.n > n && log.q.length > 50, n), 'and the one who stayed sends the next');
   await B.b.close(); console.log(bad ? `${bad} NOT AS IT SHOULD BE` : 'ALL WELL'); process.exit(bad ? 1 : 0);
 }

@@ -8,8 +8,9 @@ import { U } from '../core/shared.js';
 import { TUNE } from '../tuning.js';
 import { seize } from '../play/grab.js';
 import { beachY, groundHeight } from '../world/terrain.js';
-import { clamp, rand, smoothstep } from '../core/util.js';
+import { clamp, rand, smoothstep, damp } from '../core/util.js';
 import { FourWheeler, Skimboarders } from './standins.js';
+import { SelfView } from '../player/selfView.js';
 const RUN = /run|drop/, BOARD = /skim|glide|carve/; // (what a skimboarder is at, whichever model tells it)
 
 const M = 3.74; // world units in a meter, for people and machines on this beach (the gulls have the same)
@@ -24,6 +25,7 @@ export class BeachTraffic extends Part {
     const L = game.beachLife, G = game;
     this.told = ''; this.how = 'run'; this.nextDrive = this.nextSkim = 0; this.n = 0; this.side = 1; this.flat = 0; this.pace = 0; this.ruts = [null, null]; this.seen = false;
     // the hunters of a beach the clutch has left: who may still be hunted there (run.js says when that is: `peace`)
+    this.eyes = new SelfView(game); // (her own body in her own eyes: it hangs on the game here, so that main.js need not know of it)
     if (L) L.awake = (p) => { const C = G.chapter; return !!C && C.ready !== false && p.mode === 'land' && p.pos.z > 2 && !(p === G.player && (C.caughtLock || C.grab || !p.control)); };
   }
 
@@ -63,6 +65,7 @@ export class BeachTraffic extends Part {
   hear(k, d, from) {
     const G = this.game, far = from !== null ? G.players.find((p) => p.remote) : null;
     if (k === 'me' && far && Array.isArray(d.d)) { far.mercy = d.d[0]; far.sharp = d.d[1]; far.scary = !!d.d[2]; }
+    else if (k === 'peck' && far && G.chapter && G.chapter.heardPeck) G.chapter.heardPeck(d.n);
     else if (k === 'took' && far && G.beachLife.lead) G.beachLife.leaveSlot(d.by, d.i);
     else if (k === 'pull' && far && G.chapter && G.chapter.grab && G.chapter.grab.stage !== 'fall') { const g = G.chapter.grab; g.m += TUNE.grab.pull; g.dip += TUNE.grab.jerk * 1.5; g.kick = Math.max(g.kick, 0.6); G.beachLife.jolt(G.player); }
     else if (k === 'need' && far && this.lead) { this.told = ''; if (this.pass) this.say('drive', this.pass); if (this.lane) this.say('skim', this.lane); }
@@ -236,7 +239,13 @@ export class BeachTraffic extends Part {
     if (up && G.input.action) { P.hopT = 0.4; G.audio.wriggle(0.5); this.say('pull'); }
   }
 
-  late(dt) { const C = this.game.chapter; this.ring(!!(C && C.grab && C.grab.stage !== 'fall')); }
+  late(dt) {
+    const G = this.game, C = G.chapter, D = G.post && G.post.dof; this.eyes.late(dt);
+    // (the far beach is soft, as through a macro lens. But whoever comes along it must be seen in time, and her own eyes are no macro lens)
+    const soon = this.quad && (this.quad.state.active || this.folk.state.some((s) => s.active)) && G.player.mode === 'land', want = G.player.mode === 'land' && G.rig.view === 'first' ? 1 : soon ? 0.7 : 0;
+    this.crisp = damp(this.crisp || 0, want, 1.6, dt); if (D && this.crisp > 0.01) D.bokehScale *= 1 - 0.75 * this.crisp;
+    this.ring(!!(C && C.grab && C.grab.stage !== 'fall'));
+  }
 
   // the ring that fills as she fights stands round her, wherever she is in the picture
   ring(on) {
