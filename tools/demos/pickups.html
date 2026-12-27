@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Hatchling Demo - PickupFx</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #142230; font-family: system-ui, -apple-system, sans-serif; color: #eef3f7; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; z-index: 10;
+      background: rgba(12, 18, 26, 0.8); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+      padding: 10px 12px; font-size: 12px; max-width: 340px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; align-items: center; }
+    .row label { min-width: 52px; opacity: 0.85; }
+    button {
+      background: rgba(255,255,255,0.1); color: #eef3f7; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 4px; padding: 3px 7px; font-size: 11px; cursor: pointer;
+    }
+    button.on { background: #2c7a7b; border-color: #63b3ed; }
+    #stats { font-family: ui-monospace, monospace; font-size: 11px; opacity: 0.85; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="row">
+      <label>Light</label>
+      <button data-light="day" class="on">Day</button>
+      <button data-light="sunset">Sunset</button>
+      <button data-light="moonlight">Moonlight</button>
+    </div>
+    <div class="row">
+      <label>Tier</label>
+      <button data-tier="high" class="on">High</button>
+      <button data-tier="low">Low</button>
+      <label style="min-width:40px;margin-left:6px">Scale</label>
+      <button data-scale="6.8" class="on">6.8</button>
+      <button data-scale="2.1">2.1</button>
+    </div>
+    <div class="row">
+      <button id="btnShell">Shell</button>
+      <button id="btnTooth">Tooth</button>
+      <button id="btnGlass">Sea Glass</button>
+      <button id="btnBurst">4x Burst (Rare)</button>
+    </div>
+    <div id="stats">Loading...</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+    import { U, std } from '../../src/core/shared.js';
+    import PickupFx from '../../src/world/pickupFx.js';
+
+    const errors = [];
+    window.addEventListener('error', (e) => errors.push(e.message));
+    window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+
+    const params = new URLSearchParams(location.search);
+    let curLight = (params.get('light') || 'day').toLowerCase();
+    let curTier = (params.get('tier') || 'high').toLowerCase() === 'low' ? 'low' : 'high';
+    let curScale = Number(params.get('scale')) || 6.8;
+    let playing = params.get('play') !== '0';
+    let simTime = Number(params.get('time')) || 0.65;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 400);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const keyLight = new THREE.DirectionalLight(0xfff5e0, 2.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    scene.add(keyLight);
+
+    const hemiLight = new THREE.HemisphereLight(0x9ed2f0, 0x5c4c38, 1.05);
+    scene.add(hemiLight);
+
+    // Wet Casey Key beach sand plane
+    const sandGeo = new THREE.PlaneGeometry(240, 240);
+    sandGeo.rotateX(-Math.PI * 0.5);
+    const sandMat = std({ color: 0xb7a07d, roughness: 0.48, metalness: 0.02 }, { key: 'demo_pickup_sand', caustics: 0.0 });
+    const sand = new THREE.Mesh(sandGeo, sandMat);
+    sand.receiveShadow = true;
+    scene.add(sand);
+
+    let fx = null;
+
+    function applyLight(mode) {
+      curLight = mode;
+      document.querySelectorAll('[data-light]').forEach((b) => b.classList.toggle('on', b.dataset.light === mode));
+      if (mode === 'sunset') {
+        scene.background = new THREE.Color(0xc96c45);
+        keyLight.color.setHex(0xff9b54);
+        keyLight.intensity = 2.3;
+        keyLight.position.set(14, 7, 12);
+        hemiLight.color.setHex(0xe38f64);
+        hemiLight.groundColor.setHex(0x3f2d22);
+        hemiLight.intensity = 0.85;
+        U.uDay.value = 0.45;
+        U.uSunDir.value.set(0.75, 0.3, 0.58).normalize();
+        U.uSunColor.value.setHex(0xff9b54);
+      } else if (mode === 'moonlight') {
+        scene.background = new THREE.Color(0x0b1626);
+        keyLight.color.setHex(0x9ec0eb);
+        keyLight.intensity = 1.4;
+        keyLight.position.set(-10, 18, 12);
+        hemiLight.color.setHex(0x3a5d84);
+        hemiLight.groundColor.setHex(0x141b24);
+        hemiLight.intensity = 0.72;
+        U.uDay.value = 0.12;
+        U.uSunDir.value.set(-0.4, 0.78, 0.48).normalize();
+        U.uSunColor.value.setHex(0x96b8e4);
+      } else {
+        scene.background = new THREE.Color(0x88bfe8);
+        keyLight.color.setHex(0xfff5e2);
+        keyLight.intensity = 2.55;
+        keyLight.position.set(9, 20, 14);
+        hemiLight.color.setHex(0xaad9f8);
+        hemiLight.groundColor.setHex(0x625440);
+        hemiLight.intensity = 1.05;
+        U.uDay.value = 1.0;
+        U.uSunDir.value.set(0.38, 0.82, 0.43).normalize();
+        U.uSunColor.value.setHex(0xfff5e2);
+      }
+      U.uFogExt.value = 0.0015;
+    }
+
+    function positionCamera() {
+      const sc = curScale;
+      camera.position.set(0, 0.48 * sc, 1.05 * sc);
+      controls.target.set(0, 0.22 * sc, 0);
+      controls.update();
+    }
+
+    function triggerBurst(t0 = 0) {
+      if (!fx) return;
+      const sc = curScale;
+      fx.play({ kind: 'shell', id: 'junonia', pos: { x: -0.36 * sc, y: 0, z: 0 }, rare: true, t0, seed: 101 });
+      fx.play({ kind: 'tooth', id: 'megalodon', pos: { x: -0.12 * sc, y: 0, z: 0.04 * sc }, rare: true, t0: t0 + 0.05, seed: 202 });
+      fx.play({ kind: 'glass', id: 'cobalt', pos: { x: 0.12 * sc, y: 0, z: -0.02 * sc }, rare: true, t0: t0 + 0.08, seed: 303 });
+      fx.play({ kind: 'shell', id: 'cockle', pos: { x: 0.36 * sc, y: 0, z: 0.02 * sc }, rare: false, t0: t0 + 0.10, seed: 404 });
+    }
+
+    async function rebuild() {
+      if (fx) fx.dispose();
+      renderer.shadowMap.enabled = curTier === 'high';
+      fx = new PickupFx(scene, { scale: curScale, seed: 8041 });
+      await fx.load(curTier);
+      positionCamera();
+      triggerBurst(0);
+      renderFrame(0);
+    }
+
+    function renderFrame(dt) {
+      U.uTime.value = simTime;
+      if (fx) fx.update(dt, simTime, camera);
+      controls.update();
+      renderer.render(scene, camera);
+      const info = renderer.info.render;
+      document.getElementById('stats').textContent =
+        `${curTier.toUpperCase()} | ${curLight} | s=${curScale} | calls=${info.calls} | tris=${info.triangles} | err=${errors.length}`;
+    }
+
+    document.querySelectorAll('[data-light]').forEach((b) => b.addEventListener('click', () => window.demo.setLight(b.dataset.light)));
+    document.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => window.demo.setTier(b.dataset.tier)));
+    document.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => window.demo.setScale(Number(b.dataset.scale))));
+    document.getElementById('btnShell').addEventListener('click', () => { fx.play({ kind: 'shell', id: 'junonia', pos: { x: 0, y: 0, z: 0 }, rare: true, t0: simTime, seed: 11 }); renderFrame(0); });
+    document.getElementById('btnTooth').addEventListener('click', () => { fx.play({ kind: 'tooth', id: 'megalodon', pos: { x: 0, y: 0, z: 0 }, rare: true, t0: simTime, seed: 22 }); renderFrame(0); });
+    document.getElementById('btnGlass').addEventListener('click', () => { fx.play({ kind: 'glass', id: 'seafoam', pos: { x: 0, y: 0, z: 0 }, rare: true, t0: simTime, seed: 33 }); renderFrame(0); });
+    document.getElementById('btnBurst').addEventListener('click', () => { triggerBurst(simTime); renderFrame(0); });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderFrame(0);
+    });
+
+    let last = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (playing) {
+        simTime += dt;
+        if (simTime > 2.4) { simTime = 0; triggerBurst(0); }
+        renderFrame(dt);
+      }
+    }
+
+    applyLight(curLight);
+    const readyPromise = rebuild().then(() => {
+      requestAnimationFrame(tick);
+    });
+
+    window.demo = {
+      ready: readyPromise,
+      get fx() { return fx; },
+      camera,
+      controls,
+      setLight(l) { applyLight(l); renderFrame(0); },
+      async setTier(t) {
+        curTier = t === 'low' ? 'low' : 'high';
+        document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === curTier));
+        await rebuild();
+      },
+      async setScale(s) {
+        curScale = Number(s) || 6.8;
+        document.querySelectorAll('[data-scale]').forEach((b) => b.classList.toggle('on', Number(b.dataset.scale) === curScale));
+        await rebuild();
+      },
+      triggerBurst(t0 = 0) { triggerBurst(t0); renderFrame(0); },
+      setTime(t) { playing = false; simTime = Number(t) || 0; renderFrame(0); },
+      stats() {
+        return {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          errors: errors.slice(),
+        };
+      },
+    };
+  </script>
+</body>
+</html>
