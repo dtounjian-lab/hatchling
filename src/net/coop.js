@@ -77,6 +77,9 @@ export class Coop {
           G.grow(data.g, [0.3, 0.3, 0.55, 1, 1][data.z] ?? 0.3);
           if (!this.toldMeal) { this.toldMeal = true; G.ui.toast('What one of you eats feeds you both', 'good'); }
         }
+      } else if (kind === 'pass') { G.passage.onEvent(data); // she has set out for the next part of their life, and both go at the same moment
+      } else if (kind === 'gate') { G.passage.onGate(data); // she waits where both must go on together
+      } else if (kind === 'caught') { G.caught.hear(data, from); // something took her, she asks for a sister, or she is back
       } else if (kind === 'wash') {
         if (G.state === 'play' && G.chapterIndex === 1 && this.partner) G.ui.toast(`${this.partner.name} is at the water, waiting for you`, 'good');
       } else if (kind === 'bitten') {
@@ -303,10 +306,10 @@ export class Coop {
     // and inside one chapter not at all: the first one out of the nest used to pull the other out of her egg, and the first one in the water
     // took her off the sand. Each comes when she is there
     if (actOf(ch) === actOf(G.chapterIndex)) { this.refreshPanel(); return; }
+    if (G.passage.on && G.passage.to >= ch) return; // (she is on her way there)
     const who = this.partner;
-    if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0);
     this.rescue = false;
-    G.goto(ch, { follow: true, then: () => {
+    G.goto(ch, { follow: true, put: () => { if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0); }, then: () => {
       // out at sea she is brought to her partner's side: the two of them go on together from where the leader is
       if (ch >= 2 && who && who.visible && G.chapterIndex === ch) {
         const P = G.player, side = (this.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1);
@@ -440,7 +443,7 @@ export class Coop {
     if (this.on) this.agree();
     this.world.update(dt);
     // anyone can chirp, spin and blow a heart, alone too
-    if (!(G.play && (G.play.picking || (G.play.cur && G.play.cur.ownKeys)))) {
+    if (!(G.play && (G.play.picking || (G.play.cur && G.play.cur.ownKeys))) && !G.caught.on) {
       if (I.tap('Digit1')) this.emote('chirp');
       if (I.tap('Digit2')) this.emote('spin');
       if (I.tap('Digit3')) this.emote('heart');

@@ -59,9 +59,27 @@ export class Gathering extends Chapter {
     this.joined = false;
   }
 
+  // The end of the years that went by (flow/passage.js): the lens lies under her and looks up, and the school comes toward her and over her
+  // between her and the light, first one, then three, then all of them. Afterwards they are a school like any other
+  crossing(on) {
+    const P = this.game.player;
+    if (!on) { this.cross = 0; return; }
+    this.cross = 1; const f = P.forward(_u).setY(0).normalize();
+    this.boids.forEach((a, i) => {
+      const far = i < 1 ? 11 : i < 4 ? 18 + i * 1.5 : i < 16 ? 27 + (i - 4) * 1.1 : 42 + (i - 16) * 0.8, side = i < 1 ? 1.2 : ((i * 7.31) % 1 - 0.5) * (i < 4 ? 8 : i < 16 ? 15 : 30);
+      a.pos.set(P.pos.x + f.x * far + f.z * side, clamp(P.pos.y + 3.2 + ((i * 3.77) % 1) * 5, -P.pos.y > 8 ? -9.5 : P.pos.y, -1.8), P.pos.z + f.z * far - f.x * side);
+      a.vel.copy(f).multiplyScalar(-2.4 - ((i * 5.13) % 1) * 0.8); a.yaw = Math.atan2(a.vel.x, a.vel.z); a.pitch = a.roll = 0;
+    });
+  }
+
   update(dt) {
     super.update(dt);
     const G = this.game, P = G.player;
+    if (this.cross) {
+      // (straight on over her, each at her own pace)
+      for (const a of this.boids) { if (!a.active) continue; a.pos.addScaledVector(a.vel, dt); a.phase += dt * (0.35 + a.vel.length() * 0.08); a.amp = 0.8; a.glide = damp(a.glide, 0.2, 2, dt); a.roll = Math.sin(this.t * 0.8 + a.i) * 0.12; }
+      return;
+    }
     const pf = P.forward(new THREE.Vector3());
     // (they follow where she was heading a moment ago: measured against her nose of this instant, every turn and dive she was asked for counted against her)
     const lead = (this.lead ||= pf.clone()); lead.lerp(pf, 1 - Math.exp(-1.6 * dt)); _u.copy(lead).normalize();

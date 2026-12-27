@@ -5,6 +5,7 @@ import { groundHeight, beachY, WORLD } from '../world/terrain.js';
 import { SITES, clutchOf } from '../lineage.js';
 import { rand, clamp, lerp, smoothstep, dampAngle, wrapAngle, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
+import { TUNE } from '../tuning.js';
 
 const NEST = WORLD.nest;
 // ============================================================== VIII Nesting
@@ -51,10 +52,8 @@ export class Nesting extends Chapter {
     // she was born. Where she digs decides her daughters' first run (lineage.js).
     const natal = Math.abs(NEST.z - SITES.beach.z) < 1 ? 'beach' : 'dunes', other = natal === 'beach' ? 'dunes' : 'beach';
     this.sites = [{ id: natal, x: NEST.x, z: NEST.z }, { id: other, x: NEST.x + (other === 'beach' ? -11 : 11), z: SITES[other].z }];
-    this.shimmer2 = G.beach.shimmer.clone();
+    this.shimmer2 = G.cast.shimmer2(); // (made behind the title: flow/cast.js)
     this.shimmer2.position.set(this.sites[1].x, groundHeight(this.sites[1].x, this.sites[1].z), this.sites[1].z);
-    this.shimmer2.visible = true;
-    G.scene.add(this.shimmer2);
     this.site = null;
     this.siteTip = 0;
     G.showCard(Nesting.meta);
@@ -70,6 +69,17 @@ export class Nesting extends Chapter {
   update(dt) {
     super.update(dt);
     const G = this.game, P = G.player, I = G.input;
+    if (this.leaving !== null && this.leaving !== undefined) {
+      // she turns and crawls down to the water, and when the nights begin to fly she is as quick as they are
+      this.leaving += dt; P.aimYaw = dampAngle(P.aimYaw, Math.PI, 2.4, dt); P.aimPitch = 0;
+      if (this.hurry) { P.pos.z -= dt * 9 * this.hurry; P.pos.y = groundHeight(P.pos.x, P.pos.z); }
+      if (P.pos.z < 1) this.gone();
+    }
+    if (this.shot) {
+      const Q = this.shot, o = this.lens; Q.t += dt; const k = smoothstep(0, 2.6, Q.t);
+      o.pos.copy(Q.far.pos).lerp(Q.near.pos, Q.k); o.look.copy(Q.far.look).lerp(Q.near.look, Q.k); if (k < 1) { o.pos.lerpVectors(Q.a.pos, o.pos, k); o.look.lerpVectors(Q.a.look, o.look, k); } o.fov = lerp(Q.a.fov, 54, k);
+      o.pos.y = Math.max(o.pos.y, groundHeight(o.pos.x, o.pos.z) + 0.5); G.rig.pos.copy(o.pos); G.rig.look.copy(o.look);
+    }
     const sm = G.beach.shimmerMat.uniforms.uA;
     sm.value = Math.min(1, sm.value + dt * 0.3) * (this.stage === 'crawl' ? 1 : Math.max(0, sm.value - dt));
     let d = 1e9, near = this.sites[0];
@@ -175,7 +185,7 @@ export class Nesting extends Chapter {
         const c = new THREE.Vector3();
         for (const a of act) c.add(a.pos);
         c.divideScalar(act.length);
-        const o = G.rig.override;
+        const o = this.lens;
         o.look.lerp(c.clone().add(new THREE.Vector3(0, 0.3, -2)), 1 - Math.exp(-1.5 * dt));
         o.pos.lerp(new THREE.Vector3(c.x + 2.5, c.y + 1.6, c.z + 3.8), 1 - Math.exp(-0.6 * dt));
       }
@@ -195,32 +205,36 @@ export class Nesting extends Chapter {
   }
   unname() { for (const t of this.tags || []) t.remove(); this.tags = []; }
 
+  // Her nest is closed. She turns round and goes back to the sea, and sixty nights go by over the smooth sand in one picture: the moon goes
+  // down, a day passes, and before the next dawn the sand stirs. (There are stakes round the nest when that first night is over)
   async finale() {
     const G = this.game, P = G.player;
-    P.control = false;
+    P.control = false; P.digging = false; P.mode = 'land';
     G.stats.nested = true;
-    await G.sleep(1.2);
-    await G.ui.fade(1, 1500);
-    G.eggs.clear();
-    G.beach.pit.visible = false;
-    G.beach.shimmer.visible = false;
-    P.visible = false;
-    P.mode = 'locked';
-    G.ui.tips('');
-    G.ui.setObjective('');
-    await G.ui.line('Sixty nights later', 3000);
-    // the 28th of August again: the same setting moon she hatched under
-    this.stage = 'finale';
+    G.ui.tips(''); G.ui.setObjective(''); G.ui.prompt(''); G.ui.hold(null);
     const sx = this.site ? this.site.x : NEST.x, sz = this.site ? this.site.z : NEST.z;
-    const c = new THREE.Vector3(sx, groundHeight(sx, sz), sz);
-    // (the volunteers stake the nest wherever she left it)
-    if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.position.set(sx - NEST.x, c.y - groundHeight(NEST.x, NEST.z), sz - NEST.z);
-    G.rig.override = { pos: c.clone().add(new THREE.Vector3(2.2, 1.3, 2.8)), look: c.clone().add(new THREE.Vector3(0, 0.2, -1.5)), fov: 54, follow: 2, lambda: 40 };
-    G.rig.blend = 1;
-    G.rig.pos.copy(G.rig.override.pos); G.rig.look.copy(G.rig.override.look);
-    await G.unseen(() => { G.setLight('finale'); G.setSky('dawn'); });
+    const c = new THREE.Vector3(sx, groundHeight(sx, sz), sz), S = P.size;
+    // the lens draws back to the land side of the nest, low, with the way to the sea before it
+    this.lens = G.rig.override = { pos: G.rig.pos.clone(), look: G.rig.look.clone(), fov: 54, follow: 60, lambda: 40 }; G.rig.blend = 1;
+    this.shot = { t: 0, a: { pos: G.rig.pos.clone(), look: G.rig.look.clone(), fov: G.rig.fov }, far: { pos: c.clone().add(new THREE.Vector3(S * 1.5, S * 0.95, S * 2.5)), look: c.clone().add(new THREE.Vector3(-S * 0.3, S * 0.1, -S * 2.5)) }, near: { pos: c.clone().add(new THREE.Vector3(2.2, 1.3, 2.8)), look: c.clone().add(new THREE.Vector3(0, 0.2, -1.5)) }, k: 0 };
+    this.leaving = 0; P.auto = { forward: true };
+    G.skyfx.hold(); G.setSky('dawn'); document.body.classList.add('passing');
+    const marks = () => {
+      G.eggs.clear(); G.beach.pit.visible = false; G.beach.shimmer.visible = false; G.tracks.clear(); G.skyfx.release();
+      // (the volunteers stake the nest wherever she left it)
+      const L = G.landmarks && G.landmarks.stakes; if (L) { L.position.set(sx - NEST.x, c.y - groundHeight(NEST.x, NEST.z), sz - NEST.z); L.visible = true; }
+    };
+    G.later(2.4, () => G.ui.line('Sixty nights later', 4200));
+    // the 28th of August again: the same setting moon she hatched under. (In a room the leading window's clock goes on from there)
+    await new Promise((done) => {
+      const R = G.passage.runSky('finale', TUNE.pass.nights, { nights: 2, always: true, delay: 2.4, night: marks, done, each: (k) => { this.shot.k = smoothstep(0.35, 1, k); this.hurry = smoothstep(0, 0.12, k); } });
+      if (!R) done();
+    });
+    document.body.classList.remove('passing');
+    if (G.chapter !== this) return;
+    this.gone(); this.stage = 'finale'; this.shot = null;
+    this.lens.follow = 2; G.rig.override = this.lens;
     G.audio.intensity = 0.8;
-    G.ui.fade(0, 1800);
     // the sand stirs, then they erupt
     for (let k = 0; k < 14; k++) {
       G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1);
@@ -238,15 +252,19 @@ export class Nesting extends Chapter {
     await G.sleep(14);
     G.audio.chime();
     await G.ui.line('And so the ocean begins again', 3600);
-    await G.ui.fade(1, 1600);
-    G.finish();
+    // (no dark before the end either: the lens rises slowly over the water, and her life is told in front of it)
+    const o = this.lens; o.pos = o.pos.clone().add(new THREE.Vector3(0, 2.6, 3)); o.look = o.look.clone().add(new THREE.Vector3(0, 0.9, -8)); o.follow = 0.35;
+    if (G.chapter === this) { this.stage = 'told'; await G.sleep(1.2); G.finish(); }
   }
+
+  // she is in the water, and not seen again
+  gone() { const P = this.game.player; P.visible = false; P.mode = 'locked'; P.auto = { forward: false }; this.leaving = null; }
 
   exit() {
     const G = this.game;
-    G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
+    document.body.classList.remove('passing'); G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
     this.unname();
-    if (this.shimmer2) { G.scene.remove(this.shimmer2); this.shimmer2 = null; }
+    if (this.shimmer2) { this.shimmer2.visible = false; this.shimmer2 = null; }
     if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.position.set(0, 0, 0);
   }
 }

@@ -1,0 +1,27 @@
+/* The moment after she was caught (src/flow/caught.js): two lines, four equal tiles, and a ring round each of the three nearest */
+#caught { position: fixed; left: 0; right: 0; bottom: 0; z-index: 27; display: flex; flex-direction: column; align-items: center; padding: 0 24px clamp(22px, 6vh, 60px); text-align: center; color: #f7f3ea; opacity: 0; visibility: hidden; transform: translateY(16px); transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.3, 1), visibility 0s 0.45s; pointer-events: none; }
+#caught.show { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; pointer-events: auto; }
+#caught::before { content: ''; position: absolute; inset: -30vh 0 0; background: linear-gradient(to top, rgba(4, 10, 18, 0.72), rgba(4, 10, 18, 0.36) 45%, transparent); pointer-events: none; }
+#caught > * { position: relative; }
+#caught h2 { font-family: 'Gambarino', Georgia, serif; font-weight: 400; font-size: clamp(30px, 4.6vw, 54px); line-height: 1.08; margin: 0; text-shadow: 0 2px 22px rgba(2, 8, 14, 0.7); text-wrap: balance; }
+#caught .ct-sub { font-size: clamp(14px, 1.5vw, 18px); margin: 8px 0 20px; opacity: 0.86; text-shadow: 0 1px 10px rgba(2, 8, 14, 0.8); }
+.ct-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: min(980px, 100%); }
+.ct-tile { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 104px; padding: 16px 12px 15px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(12, 26, 38, 0.78); color: inherit; font: inherit; cursor: pointer; transition: background 0.2s, border-color 0.2s, transform 0.2s; }
+.ct-tile b { font-weight: 600; font-size: clamp(15px, 1.4vw, 18px); }
+.ct-tile span { font-size: clamp(12px, 1.05vw, 14px); line-height: 1.35; opacity: 0.78; text-wrap: balance; }
+.ct-tile kbd { position: absolute; left: 11px; top: 9px; font: inherit; font-size: 12px; opacity: 0.5; }
+.ct-tile.on { background: rgba(38, 74, 88, 0.9); border-color: rgba(255, 214, 150, 0.85); transform: translateY(-3px); }
+.ct-tile:focus-visible { outline: 2px solid #ffd696; outline-offset: 3px; }
+.ct-time { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #ffd696; transform-origin: left; transform: scaleX(var(--left, 1)); opacity: 0; }
+#caught.timed .ct-time { opacity: 0.9; }
+@media (max-width: 900px) { .ct-row { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 520px; } .ct-tile { min-height: 84px; } }
+@media (max-height: 560px) { .ct-tile { min-height: 74px; padding: 10px; } #caught .ct-sub { margin-bottom: 12px; } }
+#caughtMarks { position: fixed; inset: 0; z-index: 26; pointer-events: none; opacity: 0; transition: opacity 0.4s; overflow: hidden; }
+#caughtMarks.show { opacity: 1; }
+.ct-mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; cursor: pointer; transition: opacity 0.25s; }
+.ct-mark i { position: absolute; width: var(--r, 60px); height: calc(var(--r, 60px) * 0.62); left: calc(var(--r, 60px) / -2); top: calc(var(--r, 60px) * -0.31); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.6); box-shadow: 0 0 18px rgba(255, 226, 170, 0.25), inset 0 0 18px rgba(255, 226, 170, 0.18); }
+.ct-mark.on i { border-color: #ffd696; box-shadow: 0 0 26px rgba(255, 206, 130, 0.6), inset 0 0 24px rgba(255, 206, 130, 0.35); animation: ct-ring 1.6s ease-in-out infinite; }
+.ct-mark b { position: absolute; left: 0; top: calc(var(--r, 60px) * -0.31 - 27px); transform: translateX(-50%); white-space: nowrap; font-weight: 600; font-size: 14px; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85); }
+@keyframes ct-ring { 50% { transform: scale(1.07); } }
+body.caught #hud > *:not(#toasts), body.caught #card, body.caught #softLine, body.caught #line { opacity: 0 !important; transition: opacity 0.3s; }
+@media (prefers-reduced-motion: reduce) { #caught, #caught.show { transform: none; transition-duration: 0.2s; } .ct-mark.on i { animation: none; } }
