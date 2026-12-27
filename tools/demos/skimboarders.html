@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Hatchling Demo: Skimboarders</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b131e; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; color: #eef3f8; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #ui {
+    position: fixed; top: 10px; left: 10px; z-index: 10;
+    background: rgba(10, 18, 28, 0.78); backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px;
+    padding: 10px 12px; max-width: 440px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+  #ui h1 { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.03em; color: #a7d8ff; }
+  .row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; align-items: center; }
+  .lbl { font-size: 11px; color: #9cb0c5; min-width: 46px; }
+  button {
+    background: rgba(255, 255, 255, 0.1); color: #eef3f8;
+    border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 5px;
+    padding: 3px 8px; font-size: 11px; cursor: pointer; transition: background 0.12s;
+  }
+  button:hover { background: rgba(255, 255, 255, 0.2); }
+  button.on { background: #2b7bba; border-color: #6ec1ff; color: #fff; font-weight: 600; }
+  #hud {
+    margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.12);
+    font: 11px/1.42 ui-monospace, SFMono-Regular, Menlo, monospace; color: #cfe2f5; white-space: pre;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <h1>SKIMBOARDERS DEMO (4 Riders + Swash Film)</h1>
+  <div class="row">
+    <span class="lbl">Light:</span>
+    <button id="btn-day" data-light="day">1: Day</button>
+    <button id="btn-sunset" data-light="sunset">2: Sunset</button>
+    <button id="btn-moonlight" data-light="moonlight">3: Moonlight</button>
+  </div>
+  <div class="row">
+    <span class="lbl">Tier:</span>
+    <button id="btn-high" data-tier="high">High</button>
+    <button id="btn-low" data-tier="low">Low</button>
+    <span class="lbl" style="margin-left:8px;min-width:38px;">Scale:</span>
+    <button id="btn-s68" data-scale="6.8">6.8</button>
+    <button id="btn-s21" data-scale="2.1">2.1</button>
+  </div>
+  <div class="row">
+    <span class="lbl">Camera:</span>
+    <button data-focus="wide" class="on">Wide</button>
+    <button data-focus="0">Rider 0</button>
+    <button data-focus="1">Rider 1</button>
+    <button data-focus="2">Rider 2</button>
+    <button data-focus="3">Rider 3</button>
+  </div>
+  <div class="row">
+    <span class="lbl">Phase:</span>
+    <button data-phase="run">run</button>
+    <button data-phase="drop">drop</button>
+    <button data-phase="glide">glide</button>
+    <button data-phase="carve">carve</button>
+    <button data-phase="fall">fall</button>
+    <button data-phase="walk">walk</button>
+    <button id="btn-swerve">Swerve</button>
+  </div>
+  <div id="hud">Loading skimboarders.glb...</div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { U, std, GLSL_SWASH } from '../../src/core/shared.js';
+import { beachY } from '../../src/world/terrain.js';
+import { drawnSurface, swashFront } from '../../src/world/water.js';
+import { Skimboarders } from '../../src/creatures/skimboarders.js';
+
+const params = new URLSearchParams(location.search);
+let curLight = (params.get('light') || 'day').toLowerCase();
+if (!['day', 'sunset', 'moonlight'].includes(curLight)) curLight = 'day';
+let curTier = (params.get('tier') || 'high').toLowerCase() === 'low' ? 'low' : 'high';
+let curScale = Number(params.get('scale')) || 6.8;
+let focusMode = params.get('focus') ?? 'wide';
+let simTime = Number(params.get('time')) || 3.4;
+let playing = params.get('play') !== '0';
+
+const errors = [];
+window.addEventListener('error', (e) => errors.push(String(e.message || e)));
+window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason || e)));
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x9ec5e6, 0.0022);
+
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 1400);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.492;
+
+// Demo lighting rig (owned strictly by demo harness, never by Skimboarders module!)
+const hemiLight = new THREE.HemisphereLight(0xbce0ff, 0x8d7b63, 0.92);
+const keyLight = new THREE.DirectionalLight(0xfff4e2, 2.65);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.near = 2;
+keyLight.shadow.camera.far = 320;
+const shRange = 88;
+keyLight.shadow.camera.left = -shRange;
+keyLight.shadow.camera.right = shRange;
+keyLight.shadow.camera.top = shRange;
+keyLight.shadow.camera.bottom = -shRange;
+keyLight.shadow.bias = -0.0006;
+const fillLight = new THREE.DirectionalLight(0x8ab8e6, 0.55);
+fillLight.position.set(-45, 32, 48);
+scene.add(hemiLight, keyLight, keyLight.target, fillLight);
+
+// Sky dome backdrop responding to Day / Sunset / Moonlight
+const skyGeo = new THREE.SphereGeometry(650, 32, 20);
+const skyUniforms = {
+  uTop: { value: new THREE.Color(0x3a7bd5) },
+  uMid: { value: new THREE.Color(0x9ad0f5) },
+  uHor: { value: new THREE.Color(0xdbeeff) },
+  uSunDir: U.uSunDir,
+  uSunCol: U.uSunColor,
+};
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: skyUniforms,
+  vertexShader: /* glsl */ `
+    varying vec3 vDir;
+    void main() {
+      vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor;
+    uniform vec3 uSunDir; uniform vec3 uSunCol;
+    varying vec3 vDir;
+    void main() {
+      float h = clamp(vDir.y, 0.0, 1.0);
+      vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.22, h));
+      c = mix(c, uTop, smoothstep(0.18, 0.85, h));
+      vec3 horizonSun = normalize(vec3(uSunDir.x, max(0.08, uSunDir.y * 0.55), -abs(uSunDir.z)));
+      float sd = max(dot(normalize(vDir), horizonSun), 0.0);
+      c += uSunCol * (pow(sd, 18.0) * 0.30 + pow(sd, 240.0) * 0.75);
+      gl_FragColor = vec4(c, 1.0);
+    }
+  `,
+});
+scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+// Beach mesh grounded on exact beachY(x, z) with live wet-swash mirror film shading
+const BX = 240, BZ = 88, NX = 160, NZ = 72;
+const beachGeo = new THREE.PlaneGeometry(BX, BZ, NX, NZ);
+beachGeo.rotateX(-Math.PI / 2);
+{
+  const pos = beachGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i) + 6.0;
+    pos.setXYZ(i, x, beachY(x, z), z);
+  }
+  beachGeo.computeVertexNormals();
+}
+const beachMat = std(
+  { color: 0xd9c8ab, roughness: 0.88, metalness: 0.0 },
+  {
+    key: 'demo_beach_sand',
+    caustics: 0.3,
+    fragHead: /* glsl */ `
+      ${GLSL_SWASH}
+      float gMirror = 0.0;
+      float gWetness = 0.0;
+    `,
+    fragDiffuse: /* glsl */ `
+      vec3 sf = swashFront(vWPos.x, uTime);
+      float inWash = smoothstep(sf.x + 0.45, sf.x - 0.35, vWPos.z);
+      float dampZone = smoothstep(10.5, -1.5, vWPos.z);
+      gWetness = clamp(max(inWash, dampZone * 0.78), 0.0, 1.0);
+      gMirror = clamp(inWash * 0.92 + smoothstep(sf.x + 2.6, sf.x, vWPos.z) * 0.55, 0.0, 1.0);
+      float grain = vnoise(vWPos.xz * 2.4) * 0.5 + vnoise(vWPos.xz * 9.5) * 0.5;
+      vec3 drySand = vec3(0.84, 0.77, 0.65) * (0.93 + 0.14 * grain);
+      vec3 wetSand = drySand * vec3(0.58, 0.55, 0.50);
+      vec3 col = mix(drySand, wetSand, gWetness);
+      float foamEdge = exp(-pow((vWPos.z - sf.x) / 0.28, 2.0)) * (0.45 + 0.55 * vnoise(vWPos.xz * 5.5 + uTime));
+      col = mix(col, vec3(0.92, 0.95, 0.96), clamp(foamEdge * 0.65, 0.0, 0.7));
+      diffuseColor.rgb = col;
+    `,
+    fragRoughness: /* glsl */ `
+      roughnessFactor = mix(0.88, 0.18, gWetness);
+      roughnessFactor = mix(roughnessFactor, 0.045, gMirror);
+    `,
+  }
+);
+const beachMesh = new THREE.Mesh(beachGeo, beachMat);
+beachMesh.receiveShadow = true;
+scene.add(beachMesh);
+
+// GPU-animated thin swash water film + shallow surf sheet (zero CPU per-frame vertex loop!)
+const waterGeo = new THREE.PlaneGeometry(BX, 56, 150, 48);
+waterGeo.rotateX(-Math.PI / 2);
+{
+  const wPos = waterGeo.attributes.position;
+  for (let i = 0; i < wPos.count; i++) {
+    const x = wPos.getX(i);
+    const z = wPos.getZ(i) - 17.0;
+    wPos.setXYZ(i, x, beachY(x, z), z);
+  }
+  waterGeo.computeVertexNormals();
+}
+const waterMat = std(
+  {
+    color: 0x3f7f8c,
+    roughness: 0.06,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.74,
+  },
+  {
+    key: 'demo_swash_water',
+    caustics: 0.0,
+    vertexHead: `${GLSL_SWASH}`,
+    vertexTransform: /* glsl */ `
+      vec3 swV = swashFront(position.x, uTime);
+      float sheetH = (swV.z > 0.5 ? 0.12 : 0.065) * smoothstep(swV.x + 0.2, swV.x - 2.6, position.z);
+      float seaH = 0.11 * sin(position.z * 0.32 - uTime * 2.4 + position.x * 0.05) * smoothstep(0.0, -14.0, position.z);
+      transformed.y = max(position.y + sheetH, seaH);
+    `,
+    fragHead: `${GLSL_SWASH}`,
+    fragDiffuse: /* glsl */ `
+      vec3 sf = swashFront(vWPos.x, uTime);
+      if (vWPos.z > sf.x + 0.15) discard;
+      float edge = smoothstep(sf.x - 1.6, sf.x, vWPos.z);
+      float rip = vnoise(vWPos.xz * vec2(1.4, 3.2) - vec2(0.0, uTime * 1.8));
+      vec3 shallow = mix(vec3(0.18, 0.44, 0.50), vec3(0.56, 0.74, 0.77), edge * 0.65);
+      float lace = edge * smoothstep(0.32, 0.74, rip) + exp(-pow((vWPos.z - sf.x + 0.12) / 0.24, 2.0)) * 0.85;
+      diffuseColor.rgb = mix(shallow, vec3(0.94, 0.97, 0.99), clamp(lace, 0.0, 0.92));
+      diffuseColor.a = clamp(0.28 + 0.54 * smoothstep(sf.x + 0.1, sf.x - 3.5, vWPos.z) + lace * 0.45, 0.0, 0.86);
+    `,
+  }
+);
+waterMat.userData.decal = true;
+const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+waterMesh.renderOrder = 3;
+scene.add(waterMesh);
+
+function updateWaterMesh() {}
+
+const LIGHT_PRESETS = {
+  day: {
+    uDay: 1.0, uWarm: 0.06, uMoonK: 0.0,
+    sunDir: new THREE.Vector3(0.56, 0.74, 0.37).normalize(),
+    sunCol: new THREE.Color(1.0, 0.96, 0.88),
+    keyHex: 0xfff5e4, keyInt: 2.75,
+    hemiSky: 0xc2e3ff, hemiGnd: 0x9b8971, hemiInt: 1.02,
+    fillHex: 0x8bc0f0, fillInt: 0.52,
+    fogHex: 0xb9daf2, fogDens: 0.0016,
+    skyTop: 0x2d6ec4, skyMid: 0x84c1ef, skyHor: 0xdbeeff,
+    exposure: 1.06,
+  },
+  sunset: {
+    uDay: 0.48, uWarm: 0.95, uMoonK: 0.0,
+    sunDir: new THREE.Vector3(-0.78, 0.24, 0.58).normalize(),
+    sunCol: new THREE.Color(1.0, 0.58, 0.30),
+    keyHex: 0xff944d, keyInt: 2.55,
+    hemiSky: 0xe09282, hemiGnd: 0x664b3e, hemiInt: 0.78,
+    fillHex: 0x7685c2, fillInt: 0.44,
+    fogHex: 0xd89372, fogDens: 0.0020,
+    skyTop: 0x2b3566, skyMid: 0xc26657, skyHor: 0xffb16e,
+    exposure: 1.08,
+  },
+  moonlight: {
+    uDay: 0.0, uWarm: 0.0, uMoonK: 0.92,
+    sunDir: new THREE.Vector3(0.42, 0.62, 0.66).normalize(),
+    sunCol: new THREE.Color(0.68, 0.80, 1.0),
+    keyHex: 0xaecaff, keyInt: 1.38,
+    hemiSky: 0x334d78, hemiGnd: 0x1d2636, hemiInt: 0.68,
+    fillHex: 0x466696, fillInt: 0.38,
+    fogHex: 0x132033, fogDens: 0.0022,
+    skyTop: 0x070d19, skyMid: 0x13233b, skyHor: 0x274060,
+    exposure: 1.15,
+  },
+};
+
+function applyLight(mode) {
+  const m = LIGHT_PRESETS[mode] ? mode : 'day';
+  curLight = m;
+  const P = LIGHT_PRESETS[m];
+  U.uDay.value = P.uDay;
+  U.uWarm.value = P.uWarm;
+  U.uMoonK.value = P.uMoonK;
+  U.uSunDir.value.copy(P.sunDir);
+  U.uSunColor.value.copy(P.sunCol);
+  U.uDetail.value = curTier === 'low' ? 0 : 1;
+
+  keyLight.color.setHex(P.keyHex);
+  keyLight.intensity = P.keyInt;
+  keyLight.position.copy(P.sunDir).multiplyScalar(140);
+  keyLight.target.position.set(0, 0, 3);
+
+  hemiLight.color.setHex(P.hemiSky);
+  hemiLight.groundColor.setHex(P.hemiGnd);
+  hemiLight.intensity = P.hemiInt;
+  fillLight.color.setHex(P.fillHex);
+  fillLight.intensity = P.fillInt;
+
+  scene.fog.color.setHex(P.fogHex);
+  scene.fog.density = P.fogDens;
+  skyUniforms.uTop.value.setHex(P.skyTop);
+  skyUniforms.uMid.value.setHex(P.skyMid);
+  skyUniforms.uHor.value.setHex(P.skyHor);
+  renderer.toneMappingExposure = P.exposure;
+
+  document.querySelectorAll('[data-light]').forEach((b) => b.classList.toggle('on', b.dataset.light === m));
+}
+
+let skim = new Skimboarders(scene, { scale: curScale });
+
+function setCameraForMode(snap = false) {
+  const S = skim.scale;
+  if (focusMode === 'wide') {
+    const dist = S * 10.8;
+    controls.target.set(0, S * 0.70, 2.5);
+    camera.position.set(0, S * 2.35, 2.5 + dist);
+  } else {
+    const idx = Number(focusMode) || 0;
+    const st = skim.state[idx];
+    if (st && st.active) {
+      const tx = st.pos.x;
+      const ty = st.pos.y + 0.92 * S;
+      const tz = st.pos.z;
+      if (snap) {
+        controls.target.set(tx, ty, tz);
+        camera.position.set(tx + 0.95 * S, ty + 0.45 * S, tz + 2.85 * S);
+      } else {
+        const dx = tx - controls.target.x;
+        const dy = ty - controls.target.y;
+        const dz = tz - controls.target.z;
+        controls.target.set(tx, ty, tz);
+        camera.position.x += dx;
+        camera.position.y += dy;
+        camera.position.z += dz;
+      }
+    }
+  }
+  controls.update();
+}
+
+function renderFrame(dt = 0) {
+  U.uTime.value = simTime;
+  updateWaterMesh(simTime);
+  skim.update(dt, simTime, camera);
+  if (focusMode !== 'wide') setCameraForMode(false);
+  else controls.update();
+  renderer.render(scene, camera);
+  updateHud();
+}
+
+function updateHud() {
+  const hud = document.getElementById('hud');
+  const info = renderer.info.render;
+  const lines = [
+    `t=${simTime.toFixed(2)}s  light=${curLight}  tier=${curTier}  scale=${skim.scale.toFixed(1)}`,
+    `draws=${info.calls}  tris=${info.triangles}  errs=${errors.length}`,
+  ];
+  for (let i = 0; i < 4; i++) {
+    const s = skim.state[i];
+    if (!s.active) continue;
+    lines.push(`#${i} [${s.phase.padEnd(5)}] pos=(${s.pos.x.toFixed(1)}, ${s.pos.y.toFixed(2)}, ${s.pos.z.toFixed(1)}) spd=${s.speed.toFixed(1)}`);
+  }
+  hud.textContent = lines.join('\n');
+}
+
+async function rebuildTierOrScale(newTier, newScale) {
+  curTier = newTier;
+  curScale = newScale;
+  U.uDetail.value = curTier === 'low' ? 0 : 1;
+  keyLight.castShadow = curTier !== 'low';
+  skim.scale = curScale;
+  await skim.load(curTier);
+  skim.start({ seed: 2026, t0: 0, x: 0, z: 3.5, dir: 1, count: 4 });
+  document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === curTier));
+  document.querySelectorAll('[data-scale]').forEach((b) => b.classList.toggle('on', Number(b.dataset.scale) === curScale));
+  renderFrame(0);
+  setCameraForMode(true);
+  renderFrame(0);
+}
+
+// Deterministic search for next timestamp where target rider enters requested phase
+function findTimeForPhase(targetPhase, riderIdx = 0) {
+  const probeStart = Math.max(0, simTime + 0.15);
+  for (let step = 0; step < 1600; step++) {
+    const tProbe = probeStart + step * 0.05;
+    skim.update(0, tProbe, camera);
+    if (skim.state[riderIdx]?.phase === targetPhase) {
+      return tProbe + 0.28;
+    }
+  }
+  return simTime;
+}
+
+// Wire UI buttons + keyboard shortcuts 1/2/3
+document.querySelectorAll('[data-light]').forEach((b) => {
+  b.addEventListener('click', () => window.demo.setLight(b.dataset.light));
+});
+document.querySelectorAll('[data-tier]').forEach((b) => {
+  b.addEventListener('click', () => window.demo.setTier(b.dataset.tier));
+});
+document.querySelectorAll('[data-scale]').forEach((b) => {
+  b.addEventListener('click', () => window.demo.setScale(Number(b.dataset.scale)));
+});
+document.querySelectorAll('[data-focus]').forEach((b) => {
+  b.addEventListener('click', () => {
+    focusMode = b.dataset.focus;
+    document.querySelectorAll('[data-focus]').forEach((x) => x.classList.toggle('on', x === b));
+    setCameraForMode(true);
+    renderFrame(0);
+  });
+});
+document.querySelectorAll('[data-phase]').forEach((b) => {
+  b.addEventListener('click', () => {
+    const rIdx = focusMode === 'wide' ? 0 : (Number(focusMode) || 0);
+    window.demo.jumpPhase(b.dataset.phase, rIdx);
+  });
+});
+document.getElementById('btn-swerve').addEventListener('click', () => {
+  const rIdx = focusMode === 'wide' ? 0 : (Number(focusMode) || 0);
+  skim.swerve(rIdx, { t: simTime, side: (Math.round(simTime * 10) % 2 ? 1 : -1), amount: 1.0 });
+  renderFrame(0);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === '1') window.demo.setLight('day');
+  else if (e.key === '2') window.demo.setLight('sunset');
+  else if (e.key === '3') window.demo.setLight('moonlight');
+  else if (e.key === ' ') playing = !playing;
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderFrame(0);
+});
+
+applyLight(curLight);
+
+const readyPromise = (async () => {
+  await rebuildTierOrScale(curTier, curScale);
+  if (params.get('phase')) {
+    const rIdx = focusMode === 'wide' ? 0 : (Number(focusMode) || 0);
+    simTime = findTimeForPhase(params.get('phase'), rIdx);
+  }
+  document.querySelectorAll('[data-focus]').forEach((b) => b.classList.toggle('on', b.dataset.focus === String(focusMode)));
+  renderFrame(0);
+  setCameraForMode(true);
+  renderFrame(0);
+})();
+
+window.demo = {
+  ready: readyPromise,
+  skim,
+  camera,
+  controls,
+  setLight(mode) {
+    applyLight(mode);
+    renderFrame(0);
+  },
+  async setTier(tier) {
+    await rebuildTierOrScale(tier === 'low' ? 'low' : 'high', curScale);
+  },
+  async setScale(s) {
+    await rebuildTierOrScale(curTier, Number(s) || 6.8);
+  },
+  setFocus(f) {
+    focusMode = String(f);
+    document.querySelectorAll('[data-focus]').forEach((b) => b.classList.toggle('on', b.dataset.focus === focusMode));
+    renderFrame(0);
+    setCameraForMode(true);
+    renderFrame(0);
+  },
+  jumpPhase(phase, riderIdx = 0) {
+    simTime = findTimeForPhase(phase, riderIdx);
+    renderFrame(0);
+    setCameraForMode(true);
+    renderFrame(0);
+    return simTime;
+  },
+  setTime(t) {
+    playing = false;
+    simTime = Number(t) || 0;
+    renderFrame(0);
+  },
+  step(dt = 1 / 30, n = 1) {
+    playing = false;
+    const steps = Math.max(1, n | 0);
+    for (let k = 0; k < steps; k++) {
+      simTime += dt;
+      renderFrame(dt);
+    }
+  },
+  stats() {
+    return {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      errors: errors.slice(),
+      state: skim.state.map((s) => ({
+        active: s.active,
+        phase: s.phase,
+        pos: [Number(s.pos.x.toFixed(3)), Number(s.pos.y.toFixed(3)), Number(s.pos.z.toFixed(3))],
+        dir: [Number(s.dir.x.toFixed(3)), Number(s.dir.y.toFixed(3)), Number(s.dir.z.toFixed(3))],
+        speed: Number(s.speed.toFixed(3)),
+        hitRadius: Number(s.hitRadius.toFixed(3)),
+      })),
+    };
+  },
+};
+
+let lastRaf = 0;
+function loop(nowMs) {
+  requestAnimationFrame(loop);
+  const nowS = nowMs * 0.001;
+  const dt = lastRaf > 0 ? Math.min(0.05, nowS - lastRaf) : 0;
+  lastRaf = nowS;
+  if (playing && dt > 0) {
+    simTime += dt;
+    renderFrame(dt);
+  }
+}
+readyPromise.then(() => requestAnimationFrame(loop));
+</script>
+</body>
+</html>
