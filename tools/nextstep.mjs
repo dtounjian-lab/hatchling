@@ -26,7 +26,7 @@ const cases = [
 ];
 for (const [id, name, make, s] of cases) {
   if (only.length && !only.includes(id)) continue; await make(); const was = await look(); await run(s); await wait(500); const q = await look(); await p.screenshot({ path: `${out}/${id}.jpg`, type: 'jpeg', quality: 82 });
-  check(`${name}: the next step is shown`, q.ask && !!q.goal && !!q.tips && (id === '0' || id === '4' || !!q.compass), JSON.stringify([q.g, q.goal, q.tips, q.compass, q.prompt, q.z]));
+  check(`${name}: the next step is shown`, q.ask && !!q.goal && !!q.tips && (id === '0' || id === '4' || !!q.compass || (id === '5' && /choose him/.test(q.prompt))), JSON.stringify([q.g, q.goal, q.tips, q.compass, q.prompt, q.z]));
 }
 if (!only.length || only.includes('deep')) {
   await p.evaluate(() => { game.player.growth = 0.9; }); await go(3); await p.evaluate(() => { const P = game.player, D = game.deep; game.sys.sharks = false; P.growth = 0.95; const x = 0; P.placeAt(P.pos.clone().set(x, -125, -1085), Math.PI, 'swim'); }); await wait(1500); await p.evaluate(() => { game.player.growth = 1; });

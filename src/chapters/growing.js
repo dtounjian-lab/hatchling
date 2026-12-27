@@ -241,8 +241,8 @@ export class Growing extends Chapter {
     N.mat.uniforms.uLit.value = Math.max(0.1, Math.min(0.55, (0.35 + 0.65 * G.day) * Math.exp(-Math.max(0, -P.pos.y) * 0.02) * (1 - 0.85 * (G.atmos.gloom || 0)) * 0.8));
     if (gh.state === 'none') {
       // (never in the trench or around the wreck: that stretch belongs to the jellyfish and the ship. Nor over the drop [deep])
-      // (nor on the way there: she would be let off it before she was out of the net. Nor in a river: at that speed it would be on her in a second)
-      if (!P.inCurrent && !G.currents.riding && this.t - this.rideAt > TUNE.rips.calm && zi >= 2 && zi < 4 && this.goal !== 'drop' && !this.grown && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
+      // (nor on the way there: she would be let off it before she was out of the net. Nor in a river: at that speed it would be on her in a second. Nor when she is grown: then the others come for her)
+      if (!P.inCurrent && !G.currents.riding && this.t - this.rideAt > TUNE.rips.calm && zi >= 2 && zi < 4 && this.goal !== 'drop' && P.growth < 0.999 && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
         const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
         const side = new THREE.Vector3(f.z, 0, -f.x);
         gh.pos = P.pos.clone().addScaledVector(f, 14).addScaledVector(side, 6);
