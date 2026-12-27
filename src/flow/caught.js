@@ -51,9 +51,9 @@ export class Caught {
     if (this.on || G.state !== 'play' || !G.chapter || !(ch >= 1 && ch <= 6) || ch === 5 || G.travelTo !== null || G.passage.on || G.frozen || (G.play && G.play.on)) return false;
     if (!sure && (P.invuln > 0 || !P.alive)) return false;
     if ((G.caughtTimes = (G.caughtTimes || 0) + 1) <= TUNE.caught.grace) return false; // (tune/flow.js: so often she is only let down again)
-    this.on = true; this.stage = 'taken'; this.t = 0; this.ch = G.chapter; this.id = ch; this.how = SAY[how] ? how : 'hurt'; this.by = by; this.carry = carry; this.land = ch === 1;
-    this.held = new Set(HOLDS.filter((k) => G.input.keys.has(k))); // (she was hammering Space a moment ago: that chooses nothing)
-    this.sel = 0; this.who = 0; this.near = []; this.sent = null; this.swayed = 0; this.was = P.mode;
+    this.on = true; this.stage = 'taken'; this.t = 0; this.ch = G.chapter; this.id = ch; this.how = SAY[how] ? how : 'hurt'; this.by = by; this.carry = carry; this.land = ch <= 2 && (P.mode === 'land' || LAND.includes(how)); // (the first waves too: she can be on the sand again there)
+    this.dry = true; this.held = new Set(HOLDS.filter((k) => G.input.keys.has(k))); // (she was hammering Space a moment ago: that chooses nothing)
+    this.sel = 0; this.who = 0; this.near = []; this.sent = null; this.side = null; this.was = P.mode;
     if (pos && carry) P.pos.copy(pos);
     this.at.copy(P.pos);
     G.dying = true; G.parts.each('onDeath');
@@ -118,13 +118,20 @@ export class Caught {
   // the lens: a little up, a little back, and after the sisters
   float(dt) {
     const G = this.game, c = this.cam, S = this.land ? 0.34 : G.player.size, up = this.land ? 1.35 : S * 1.6, t = this.t, a = this.near[this.who];
-    _v.copy(c.pos).sub(this.at); _v.y = 0; if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1); _v.normalize().multiplyScalar(this.land ? 2.9 : S * 4 + 1.6).add(this.at); _v.y = this.at.y + up;
+    _v.copy(c.pos).sub(this.at); _v.y = 0; if (this.side !== null && !this.land) _v.set(-Math.sin(this.side), 0, -Math.cos(this.side)); if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1); _v.normalize().multiplyScalar(this.land ? 2.9 : S * 4 + 1.6).add(this.at); _v.y = this.at.y + up;
     if (this.land) _v.y = Math.max(_v.y, groundHeight(_v.x, _v.z) + 0.7); else { _v.y = Math.max(groundHeight(_v.x, _v.z) + 0.6, Math.min(_v.y, surfaceHeight(_v.x, _v.z, G.time) - 0.7)); }
     if (G.rig.solid && !this.land) G.rig.solid(this.at, _v, _v);
     const k = 1 - Math.exp(-dt * 1.7); c.pos.lerp(_v, k * smoothstep(0, 0.5, t));
-    if (t < 0.9 && G.player.visible) _w.copy(G.player.pos); else if (a) _w.copy(this.at).lerp(a.a.pos, this.land ? 0.7 : 0.85); else _w.copy(this.at).add(_v.set(0, 0.3, this.land ? -4 : 0));
+    if (t < 0.9 && G.player.visible) _w.copy(G.player.pos); else if (a && !this.land) this.toward(a.a, _w); else if (a) _w.copy(this.at).lerp(a.a.pos, 0.7); else _w.copy(this.at).add(_v.set(0, 0.3, this.land ? -4 : 0));
     c.look.lerp(_w, 1 - Math.exp(-dt * 2.6)); c.fov = damp(c.fov, 58, 1.5, dt);
     const r = G.rig; r.override = c; r.blend = 1; r.pos.copy(c.pos); r.look.copy(c.look); r.punch = 0;
+  }
+
+  // where to look at sea: at the place a guest is on her way to (she comes in from under the lens), never at somebody far off, and a little
+  // under all of them, so that they are in the upper half of the picture and not behind the four tiles
+  toward(a, out) {
+    const D = a.data; if (D.guest && D.slot) out.set(D.slot.x, D.y, D.slot.z); else out.copy(a.pos);
+    out.sub(this.at).clampLength(0, 5 + this.game.player.size * 5).multiplyScalar(0.85).add(this.at); out.y = Math.min(out.y, this.cam.pos.y + 1.5) - out.distanceTo(this.cam.pos) * 0.16; return out;
   }
 
   // ---------------------------------------------------------------- who is there
@@ -133,7 +140,8 @@ export class Caught {
     const G = this.game, id = G.chapterIndex, list = [];
     for (const a of G.crowd.agents) {
       if (!a.active || a.data.guest) continue;
-      if (id === 1 ? !((a.state === 'run' || a.state === 'lured' || a.state === 'emerge') && a.pos.z > 3) : id === 2 ? a.pos.z < -112 : a.sp.id !== G.species.id) continue;
+      const dry = a.state === 'run' || a.state === 'lured' || a.state === 'emerge';
+      if (id <= 2 ? (this.land && this.dry !== false ? !dry || a.pos.z < 3 : dry || a.pos.z < -112 || a.state === 'taken') : a.sp.id !== G.species.id) continue;
       if (this.asks && !a.data.rid) continue;
       list.push({ a, d: a.pos.distanceTo(pos) + (a.state === 'emerge' ? 40 : 0) });
     }
@@ -142,21 +150,27 @@ export class Caught {
   look() {
     const G = this.game, id = this.id;
     let L = this.nearest(this.at);
+    if (id === 2 && this.land && !L.length) { this.dry = false; L = this.nearest(this.at); } // (all of them are in the water already: then one of those)
     // (too few left on the sand: some are still digging their way out)
     if (id === 1 && L.length < 3 && !this.asks) { const n = WORLD.nest; for (let i = L.length; i < 3; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(n.x + rand(-0.8, 0.8), 0, n.z + rand(-0.8, 0.4)), 0); L = this.nearest(this.at); }
-    if (id === 3 || id === 6 || (id === 2 && !L.length && !this.asks)) L = this.invite();
+    this.came = id === 3 || id === 6 || (id === 2 && !(this.land && this.dry) && !this.asks && (!L.length || L[0].d > 12)); // (her sisters are too far out to be seen)
+    if (this.came) L = this.invite();
     const used = new Set();
     this.near = L.map(({ a, d }) => { let i = Math.abs((a.data.rid || Math.floor((a.data.seed || Math.random() * 10) * 7))) % NAMES.length; while (used.has(i)) i = (i + 1) % NAMES.length; used.add(i); return { a, d, name: NAMES[i], fact: this.fact(a, d) }; });
   }
   fact(a, d) {
-    if (this.land) { if (a.state === 'emerge') return 'last one out'; if (a.state === 'lured') return 'lost by the lights'; const n = Math.max(1, Math.round(a.pos.z / 0.9)), v = a.data.speed || 1.6; return `${v > 1.75 ? 'quick' : v < 1.45 ? 'small but stubborn' : 'strong'} · ${n} steps from the sea`; }
-    return this.id === 2 ? (a.pos.z < -60 ? 'far out already' : 'close by') : this.id === 6 ? 'on her way home too' : this.id === 4 ? 'from the school' : a.size > this.game.player.size * 0.99 ? 'as big as she was' : 'a little smaller';
+    if (this.land && this.dry !== false) { if (a.state === 'emerge') return 'last one out'; if (a.state === 'lured') return 'lost by the lights'; const n = Math.max(1, Math.round(a.pos.z / 0.9)), v = a.data.speed || 1.6; return `${v > 1.75 ? 'quick' : v < 1.45 ? 'small but stubborn' : 'strong'} · ${n} steps from the sea`; }
+    return this.id <= 2 ? (a.pos.z < -60 ? 'far out already' : 'close by') : this.id === 6 ? 'on her way home too' : this.id === 4 ? 'from the school' : a.size > this.game.player.size * 0.99 ? 'as big as she was' : 'a little smaller';
   }
   // out at sea there is nobody near: three of her size come in, one from either side and one from under the lens (none of them stands there all at once)
   invite() {
     const G = this.game, P = G.player, S = P.size, c = this.at.clone(), out = [];
     if (this.id === 6) for (let k = 0, dz = 0; k < 9 && [...NETS, ...LANES].some((q) => Math.abs(q.z - c.z - dz) < 15); ) { dz = (++k & 1 ? 1 : -1) * Math.ceil(k / 2) * 9; if (![...NETS, ...LANES].some((q) => Math.abs(q.z - c.z - dz) < 15)) { c.z += dz; break; } }
-    const f = Math.atan2(this.at.x - G.rig.pos.x, this.at.z - G.rig.pos.z);
+    // (straight on, or a little aside if there is rock in the way)
+    const f0 = Math.atan2(this.at.x - G.rig.pos.x, this.at.z - G.rig.pos.z), rock = (G.reef && G.reef.solids) || [];
+    const free = (f) => { let r = 9; for (let i = -1; i < 2; i++) for (const d of [S * 1.2 + 1, S * 2.2 + 2.4]) { const x = c.x + Math.sin(f + i * 0.5) * d, z = c.z + Math.cos(f + i * 0.5) * d; for (const q of rock) r = Math.min(r, Math.hypot(q.x - x, q.y - c.y, q.z - z) - q.r); } return r; };
+    let f = f0, best = -9; for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) { const r = free(f0 + o); if (r > S + 0.4) { f = f0 + o; break; } if (r > best) { best = r; f = f0 + o; } }
+    this.side = f === f0 ? null : f;
     for (let i = 0; i < 3; i++) {
       const w = f + (i - 1) * 0.5 + rand(-0.08, 0.08), from = i === 1 ? f + Math.PI : f + (i - 1) * 1.75, off = i === 1 ? S * 6.5 + 4 : S * 5 + 6, p = new THREE.Vector3(c.x + Math.sin(from) * off, c.y - (i === 1 ? S * 1.6 : rand(-0.4, 0.4)), c.z + Math.cos(from) * off), y = this.wet(p, S);
       p.y = y; const a = G.crowd.spawn(G.species, P.growth > 0.5 ? 1 : 0, p); if (!a) break;
@@ -218,23 +232,27 @@ export class Caught {
   wait(dt) {
     if (this.mate) { this.left -= dt; this.tile[0].style.setProperty('--left', clamp(this.left / TUNE.caught.wait, 0, 1).toFixed(3)); if (this.left <= 0) { this.sel = 0; this.choose(); return; } }
     // (someone she could go on as was taken, or reached the water, while she was thinking)
-    const gone = this.near.findIndex((n) => !n.a.active || (this.id === 1 && (n.a.state === 'taken' || n.a.pos.z < 1)));
+    const gone = this.near.findIndex((n) => !n.a.active || n.a.state === 'taken' || (this.land && this.dry !== false && n.a.pos.z < 1));
     if (gone >= 0) { const was = this.near[this.who]; this.look2(); const i = this.near.findIndex((n) => was && n.a === was.a); this.who = i >= 0 ? i : 0; this.draw(); }
   }
   // (the same names stay with the same turtles)
-  look2() { const old = new Map(this.near.map((n) => [n.a, n.name])); if (this.id === 3 || this.id === 6) { this.near = this.near.filter((n) => n.a.active); return; } this.look(); const used = new Set(this.near.filter((n) => old.has(n.a)).map((n) => old.get(n.a))); for (const n of this.near) if (old.has(n.a)) n.name = old.get(n.a); else if (used.has(n.name)) { n.name = NAMES.find((x) => !used.has(x)) || n.name; used.add(n.name); } }
+  look2() { const old = new Map(this.near.map((n) => [n.a, n.name])); if (this.came) { this.near = this.near.filter((n) => n.a.active); return; } this.look(); const used = new Set(this.near.filter((n) => old.has(n.a)).map((n) => old.get(n.a))); for (const n of this.near) if (old.has(n.a)) n.name = old.get(n.a); else if (used.has(n.name)) { n.name = NAMES.find((x) => !used.has(x)) || n.name; used.add(n.name); } }
 
   // their names and a ring round each, over the picture
   marks() {
     const G = this.game, on = this.stage === 'choose' || this.stage === 'ask';
     this.mark && this.mark.forEach((e, i) => {
       const n = this.near[i]; if (!on || !n) { e.style.opacity = 0; return; }
-      _v.copy(n.a.pos); if (this.land) _v.y += 0.05; const d = _v.distanceTo(G.camera.position); _v.project(G.camera);
+      _v.copy(n.a.pos); if (n.a.shift) { _v.x += n.a.sx; _v.z += n.a.sz; } if (this.land) _v.y += 0.05; // (one that makes way for the lens is drawn a little aside)
+      const d = _v.distanceTo(G.camera.position); _v.project(G.camera);
       const ok = _v.z < 1 && Math.abs(_v.x) < 0.98 && _v.y > -0.98 && _v.y < 0.98, r = clamp((n.a.size * 1.5 / Math.max(d, 0.3)) * innerHeight / (2 * Math.tan(G.camera.fov * 0.00873)), 26, 190);
       e.style.opacity = ok ? (i === this.who ? 1 : 0.62) : 0; e.classList.toggle('on', i === this.who); e.style.pointerEvents = ok ? 'auto' : 'none';
       e.style.transform = `translate(${(((_v.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - _v.y) / 2) * innerHeight).toFixed(1)}px)`; e.style.setProperty('--r', `${r.toFixed(0)}px`);
       if (e.lastChild.textContent !== n.name) e.lastChild.textContent = n.name;
+      n.sx = ok ? _v.x * innerWidth / 2 : null; n.sy = _v.y * innerHeight / 2 + r;
     });
+    // (two names would lie on each other: only that of the chosen one is written)
+    if (on) this.near.forEach((n, i) => { const c = this.near[this.who], hit = i !== this.who && this.near.some((m, j) => (m === c || j < i) && m !== n && m.sx !== null && n.sx !== null && Math.abs(m.sx - n.sx) < 74 && Math.abs(m.sy - n.sy) < 22); if (this.mark[i]) this.mark[i].lastChild.style.opacity = hit ? 0 : ''; });
   }
 
   key(e) {
@@ -278,6 +296,7 @@ export class Caught {
   become(n) {
     const G = this.game, a = n.a, P = G.player, yaw = a.yaw, size = a.size, p = a.pos.clone(), v = a.vel.length();
     a.active = false; if (a.data.guest) a.data.guest = false;
+    if (this.dry === false) this.land = false;
     this.revive(p, this.land ? Math.PI : yaw, this.land ? 'land' : 'swim');
     P.yaw = yaw; if (this.land) P.landSpeed = Math.min(1.8, v || 1.4); else P.vel.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(Math.min(v, 3));
     this.grow = size / Math.max(0.01, P.size); this.takeOff(n.name, 'sister');

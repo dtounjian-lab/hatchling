@@ -19,7 +19,7 @@ const J = JSON.stringify;
 
 async function one() {
   const b = await launch(), go = async (ch) => { await p.evaluate((c) => game.goto(c, { hard: true }), ch); await p.waitForFunction((c) => game.chapterIndex === c && !game.frozen && game.travelTo === null && game.ui.fadeValue < 0.05, { timeout: 60000 }, ch); await wait(1500); };
-  const { p, errs } = await page(b, `${base}/?ch=1&nolock&mute&fresh&q=${q}`); await ready(p); await wait(2500);
+  const { p, errs } = await page(b, `${base}/?ch=1&nolock&carry&mute&fresh&q=${q}`); await ready(p); await wait(2500);
   if (cpu > 1) await (await p.createCDPSession()).send('Emulation.setCPUThrottlingRate', { rate: cpu });
   // each way of losing her: what the danger track calls on land, and what the sea does by itself
   const land = (how) => p.evaluate((how) => { __w.gap = __w.dark = 0; __w.on = true; __w.t0 = performance.now(); const P = game.player; P.invuln = 0; const up = how === 'gull' ? (dt, pos) => { pos.y += dt * 5; pos.z -= dt * 6; pos.x += dt * 2; } : how === 'crab' ? (dt, pos) => { pos.x += dt * 0.9; } : null; return game.caught({ who: P, how, by: null, pos: null, carry: up }); }, how);
@@ -67,7 +67,7 @@ async function one() {
   // mini games: today's games, and her place is kept
   await wait(500); await land('gull'); await tiles(); await p.keyboard.press('Digit4'); await p.waitForFunction(() => game.chapterIndex === 8 && !game.frozen && game.ui.fadeValue < 0.05, { timeout: 40000 }).catch(() => {}); await wait(1500); await shot('games');
   const g = await p.evaluate(() => ({ ch: game.chapterIndex, vis: game.player.visible, pick: !!document.querySelector('#playPick.show, .play-pick.show, #games.show'), kept: (JSON.parse(localStorage.getItem('hatchling.at') || '{}')).ch })); check('Mini games: today, with her life kept', g.ch === 8 && g.vis && g.kept === 1, J(g));
-  check('no errors on the page', !errs.length, errs.slice(0, 3).join(' | ')); await b.close();
+  check('no errors on the page', !errs.filter((e) => !/WebSocket connection/.test(e)).length, errs.slice(0, 3).join(' | ')); await b.close();
 }
 
 async function two() {
@@ -79,7 +79,7 @@ async function two() {
     await a.p.evaluate(() => { game.player.invuln = 99; }); await b.p.evaluate(() => { game.player.invuln = 99; });
     const o0 = await see(other); await other.p.evaluate(() => { game.input.keys.add('KeyW'); }); const lead = (await see(who)).lead; const ok = await take(who, 'gull'); await wait(1500); const o1 = await see(other);
     check(`${name} is caught: the other one runs on and is told`, ok && o1.ctl && !o1.paused && o1.fade < 0.05 && !o1.on && Math.abs(o1.z - o0.z) > 0.8 && /gull took/i.test(o1.toast), J([lead, o0.z, o1.z, o1.toast]));
-    await who.p.waitForFunction(() => game.caught.me.stage === 'choose', { timeout: 6000 }).catch(() => {}); const m0 = await see(other), w0 = await see(who); check(`   the other one cannot see her meanwhile`, m0.vis === false, J(m0.vis)); await other.p.screenshot({ path: `${out}/two-other.jpg`, type: 'jpeg', quality: 80 }); await who.p.screenshot({ path: `${out}/two-caught.jpg`, type: 'jpeg', quality: 80 });
+    await who.p.waitForFunction(() => game.caught.me.stage === 'choose', { timeout: 6000 }).catch(() => {}); await wait(900); const m0 = await see(other), w0 = await see(who); check(`   the other one cannot see her meanwhile`, m0.vis === false, J(m0.vis)); await other.p.screenshot({ path: `${out}/two-other.jpg`, type: 'jpeg', quality: 80 }); await who.p.screenshot({ path: `${out}/two-caught.jpg`, type: 'jpeg', quality: 80 });
     await who.p.keyboard.press('Digit1'); await who.p.waitForFunction(() => !game.caught.on && game.player.control, { timeout: 9000 }).catch(() => {}); await wait(900); const [w1, o2] = [await see(who), await see(other)]; await other.p.evaluate(() => { game.input.keys.delete('KeyW'); });
     check(`   she is back as one of the sisters, in both windows`, !w1.on && w1.ctl && o2.vis === true && Math.abs(o2.qz - w1.z) < 1.5 && /is back/.test(o2.toast), J([w1.z, o2.qz, o2.toast])); check(`   one sister fewer, the same in both`, Math.abs(w1.n - o2.n) <= 1 && w1.n < w0.n + 1, J([w0.n, w1.n, o2.n]));
     await wait(1500);

@@ -14,12 +14,12 @@ const check = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PA
 const launch = async () => { const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 300000, defaultViewport: { width: 1000, height: 600, deviceScaleFactor: 1 }, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=1000,600', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] }); open_.push(b); return b; };
 const watch = () => {
   // every frame: how long it took, the dark, the cover, the lens
-  const W = (window.__w = { on: false, f: [] }); let last = 0, cam = null, rel = null;
+  const W = (window.__w = { on: false, f: [] }); let last = 0, cam = null, rel = null, moon = null;
   const tick = (t) => {
     requestAnimationFrame(tick); const G = window.game; if (!G || !G.camera || !G.player) { last = t; return; }
-    const c = G.camera.position, P = G.player.pos, p = [c.x, c.y, c.z], r = [c.x - P.x, c.y - P.y, c.z - P.z], d = (a, b) => (a ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0);
-    if (W.on) { const g = G.passage; W.f.push([+(t - W.t0).toFixed(1), +(t - last).toFixed(1), +getComputedStyle(document.getElementById('fade')).opacity, g ? g.stage : '-', g && g.covers.shut ? 1 : 0, +Math.min(d(cam, p), d(rel, r)).toFixed(2), G.player.control ? 1 : 0, G.chapterIndex, G.skyClock.ms, g && g.on ? 1 : 0]); }
-    cam = p; rel = r; last = t;
+    const c = G.camera.position, P = G.player.pos, p = [c.x, c.y, c.z], r = [c.x - P.x, c.y - P.y, c.z - P.z], d = (a, b) => (a ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0), m = G.skyfx.moonW;
+    if (W.on) { const g = G.passage; W.f.push([+(t - W.t0).toFixed(1), +(t - last).toFixed(1), +getComputedStyle(document.getElementById('fade')).opacity, g ? g.stage : '-', g && g.covers.shut ? 1 : 0, +Math.min(d(cam, p), d(rel, r)).toFixed(2), G.player.control ? 1 : 0, G.chapterIndex, G.skyClock.ms, g && g.on ? 1 : 0, moon && m.y > -0.03 ? +(Math.acos(Math.min(1, m.x * moon[0] + m.y * moon[1] + m.z * moon[2])) * 57.3).toFixed(2) : 0]); }
+    cam = p; rel = r; last = t; moon = [m.x, m.y, m.z];
   };
   requestAnimationFrame(tick);
 };
@@ -86,6 +86,8 @@ function numbers(k, w, f) {
   if (k !== 'egg') check(`${k}: even`, late < (cpu > 1 ? 50 : 34), `longest frame ${late} ms at ${((at2[0] - t0) / 1000).toFixed(2)} s (${at2[3]}), ${over} of ${gaps.length} over 25 ms, half under ${gaps[gaps.length >> 1]}`);
   if (k !== 'egg' && k !== 'nights') check(`${k}: covered only for a moment`, most <= 1600, `${Math.round(most)} ms`);
   check(`${k}: the lens never jumps in plain sight`, step < 0.6 || k === 'egg', `biggest step ${step} at ${((at - t0) / 1000).toFixed(2)} s`);
+  // (a moon that goes round in two or three seconds makes some degrees a frame. At a midnight that is another date it used to be somewhere else at once, 12 to 31 degrees away)
+  const moon = Math.max(...run.filter((v) => !v[4]).map((v) => v[10] / Math.max(1, v[1] / 17))); if (['reef', 'years', 'deep', 'eggs', 'beach', 'nights'].includes(k)) check(`${k}: the moon goes, it never jumps`, moon < 6, `at most ${moon.toFixed(1)} degrees in a frame`);
   if (k !== 'egg' && k !== 'nights' && k !== 'suitors') check(`${k}: in her hands again`, !!hands && hands[0] - t0 < (k === 'years' || k === 'deep' ? 9500 : 6500), hands ? `${((hands[0] - t0) / 1000).toFixed(1)} s` : 'not at all');
 }
 async function sheet(p, k, film) {

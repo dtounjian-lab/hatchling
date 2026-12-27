@@ -218,7 +218,7 @@ export class Nesting extends Chapter {
     this.lens = G.rig.override = { pos: G.rig.pos.clone(), look: G.rig.look.clone(), fov: 54, follow: 60, lambda: 40 }; G.rig.blend = 1;
     this.shot = { t: 0, a: { pos: G.rig.pos.clone(), look: G.rig.look.clone(), fov: G.rig.fov }, far: { pos: c.clone().add(new THREE.Vector3(S * 1.5, S * 0.95, S * 2.5)), look: c.clone().add(new THREE.Vector3(-S * 0.3, S * 0.1, -S * 2.5)) }, near: { pos: c.clone().add(new THREE.Vector3(2.2, 1.3, 2.8)), look: c.clone().add(new THREE.Vector3(0, 0.2, -1.5)) }, k: 0 };
     this.leaving = 0; P.auto = { forward: true };
-    G.skyfx.hold(); G.setSky('dawn'); document.body.classList.add('passing');
+    G.skyfx.hold(); G.setSky('dawn'); document.body.classList.add('passing'); G.ui.hush = true; // (what lies on the sand is not told of now)
     const marks = () => {
       G.eggs.clear(); G.beach.pit.visible = false; G.beach.shimmer.visible = false; G.tracks.clear(); G.skyfx.release();
       // (the volunteers stake the nest wherever she left it)
@@ -230,7 +230,6 @@ export class Nesting extends Chapter {
       const R = G.passage.runSky('finale', TUNE.pass.nights, { nights: 2, always: true, delay: 2.4, night: marks, done, each: (k) => { this.shot.k = smoothstep(0.35, 1, k); this.hurry = smoothstep(0, 0.12, k); } });
       if (!R) done();
     });
-    document.body.classList.remove('passing');
     if (G.chapter !== this) return;
     this.gone(); this.stage = 'finale'; this.shot = null;
     this.lens.follow = 2; G.rig.override = this.lens;
@@ -254,7 +253,7 @@ export class Nesting extends Chapter {
     await G.ui.line('And so the ocean begins again', 3600);
     // (no dark before the end either: the lens rises slowly over the water, and her life is told in front of it)
     const o = this.lens; o.pos = o.pos.clone().add(new THREE.Vector3(0, 2.6, 3)); o.look = o.look.clone().add(new THREE.Vector3(0, 0.9, -8)); o.follow = 0.35;
-    if (G.chapter === this) { this.stage = 'told'; await G.sleep(1.2); G.finish(); }
+    if (G.chapter === this) { this.stage = 'told'; await G.sleep(1.2); document.body.classList.remove('passing'); G.ui.hush = false; G.finish(); }
   }
 
   // she is in the water, and not seen again
@@ -262,7 +261,7 @@ export class Nesting extends Chapter {
 
   exit() {
     const G = this.game;
-    document.body.classList.remove('passing'); G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
+    document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
     this.unname();
     if (this.shimmer2) { this.shimmer2.visible = false; this.shimmer2 = null; }
     if (G.landmarks && G.landmarks.stakes) G.landmarks.stakes.position.set(0, 0, 0);

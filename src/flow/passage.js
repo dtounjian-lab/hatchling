@@ -175,6 +175,9 @@ export class Passage {
       if (this.t >= R.at && over) { this.stage = 'under'; this.s = 0; this.underT = 0; this.swap(); if (!R.cover) this.lift(); }
     } else if (this.stage === 'under') {
       this.underT += dt; if (R.cover !== 'glare') { G.atmos.grade.cut = 2; G.skyCube.envT = 0; }
+      // (the cube takes the sun of the frame before: filled only once, in the first frame of the new hour, it was still the old night, and the sea
+      // stayed black for most of a second after the foam had gone)
+      if (this.cuts > 0) { this.cuts--; G.skyfx.cutCube(); G.skyCube.envT = 0; }
       if (R.under) R.under(dt);
       const T = TUNE.pass, enough = R.cover === 'glare' ? this.underT >= (R.hold ?? 0.12) : this.underT >= T.least && (G.calm >= T.calm || this.underT >= T.most);
       if (!this.busy && enough) this.lift();
@@ -206,7 +209,7 @@ export class Passage {
       if (R.cover && R.cover !== 'glare') { G.skyfx.cutCube(); G.atmos.grade.cut = 2; G.skyfx.release(); this.covers.turn(this.tone(R.cover, R.then ?? null, i === 0), 0.5); }
       if (R.swapped) R.swapped();
       if (R.settle) { try { await G.settle(R.settle); } catch (e) { console.error('settling chapter', i, e); } }
-      G.remember(); Q.begin(); G.calm = 0; this.there = {};
+      G.remember(); Q.begin(); G.calm = 0; this.there = {}; this.cuts = R.cover === 'glare' && !R.cut ? 0 : 3;
       this.log.push({ from: this.from, to: i, t: +this.t.toFixed(2), ms: Math.round((performance.now() - t0) * 10) / 10 }); if (this.log.length > 20) this.log.shift();
     };
     // (what can be done at once is done at once: only the first time out is there anything to wait for)
@@ -298,7 +301,7 @@ export class Passage {
   // (of the hour it will be seen at: over a night sky a cover in the colors of the day was a flash)
   tone(kind, ms = null, inNest = false) {
     const el = (ms ? skyAt(ms) : this.game.skyClock.now).sunEl, d = smoothstep(-7, 6, el), low = smoothstep(-7, 0, el) * (1 - smoothstep(3, 16, el)), m = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
-    let c = kind === 'sand' ? (inNest ? [0.62, 0.45, 0.3] : m([0.3, 0.34, 0.42], [1, 0.95, 0.87], d)) : kind === 'foam' ? m([0.42, 0.5, 0.62], [0.97, 0.99, 1], d) : m([0.1, 0.2, 0.36], [1, 1, 1], d);
+    let c = kind === 'sand' ? (inNest ? [0.62, 0.45, 0.3] : m([0.3, 0.34, 0.42], [1, 0.95, 0.87], d)) : kind === 'foam' ? m([0.31, 0.38, 0.5], [0.97, 0.99, 1], d) : m([0.1, 0.2, 0.36], [1, 1, 1], d);
     if (!inNest) c = m(c, kind === 'sand' ? [0.86, 0.62, 0.48] : [0.9, 0.74, 0.68], low * 0.6);
     return c;
   }
@@ -414,7 +417,7 @@ export class Passage {
       // ---- anything else: brought to the other one's side, a part begun again
       any: (from, to) => {
         const wet = (i) => i >= 2 && i <= 6, sea = wet(from) && wet(to) && P.mode !== 'land', cover = to <= 1 ? 'sand' : sea ? 'glare' : 'foam';
-        return { cover, peak: 0.97, hold: 0.25, close: sea ? 0.6 : 0.45, at: sea ? 1.15 : 0.5, open: 0.9, back: sea ? 0.5 : 0.3, ease: 1.1, hands: to === 0 || to === 5 ? 'chapter' : 'mine',
+        return { cover, cut: true, peak: 0.97, hold: 0.25, close: sea ? 0.6 : 0.45, at: sea ? 1.15 : 0.5, open: 0.9, back: sea ? 0.5 : 0.3, ease: 1.1, hands: to === 0 || to === 5 ? 'chapter' : 'mine',
           start: () => this.tint(cover),
           lead: (t) => { if (sea) { this.rowOn(0.1); this.lookUp(ease(t / 1.15) * 0.9); } },
           swapped: () => { G.skyfx.cutCube(); G.atmos.grade.cut = 2; } };
