@@ -2,6 +2,10 @@
 // hash, so the turtle and camera slide around them instead of passing through.
 const CELL = 24, PAD = 1.6; // (known a little beyond its own cells: a turtle's width across the line it is still there)
 const grid = new Map();
+// The drawn shapes themselves (solids.js), once they are known: for her and for the lens, who then have nothing to do with the balls that stand
+// for the same rock (drawn). Everybody else keeps to the balls
+let field = null;
+export const setField = (f) => { field = f; };
 const key = (cx, cz) => cx * 73856093 ^ cz * 19349663;
 
 export function addCollider(x, y, z, r, squash = 1) {
@@ -19,10 +23,21 @@ export function addCollider(x, y, z, r, squash = 1) {
 // last push normal (or null) so callers can kill velocity into the surface.
 const _n = { x: 0, y: 0, z: 0 };
 export function resolve(p, margin) {
+  if (field) {
+    if (field.isHer(p)) { field.slide(field.game.player, field.dt); return balls(p, margin, true); }
+    if (field.isLens(p)) { if (field.game.rig.view !== 'first') field.free(p, margin, 5); return balls(p, margin, true); }
+  }
+  return balls(p, margin, false);
+}
+// where something may lie: out of the balls, and out of what is drawn there too (rock: of rock only, for what lies in the same place in both windows)
+export function clearOf(p, margin, rock = false) { const hit = balls(p, margin, false); return (field && field.free(p, margin, 8, rock)) || !!hit; }
+// (rest: without those that stand for rock that is solid by itself)
+export function balls(p, margin, rest = false) {
   const list = grid.get(key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
   if (!list) return null;
   let hit = null;
   for (const c of list) {
+    if (rest && c.drawn) continue;
     const dx = p.x - c.x, dy = (p.y - c.y) / c.sq, dz = p.z - c.z;
     const R = c.r + margin;
     const d2 = dx * dx + dy * dy + dz * dz;
@@ -40,12 +55,13 @@ export function resolve(p, margin) {
 export function clearLine(a, b, margin) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz);
   if (L < 1e-4) return 1;
-  let best = 1, last = null;
+  const rest = !!field && field.lens && field.ready; let best = rest ? field.clear(a, b, margin) : 1, last = null;
   for (let i = 0; i <= 4; i++) {
     const f = i / 4, list = grid.get(key(Math.floor((a.x + dx * f) / CELL), Math.floor((a.z + dz * f) / CELL)));
     if (!list || list === last) continue;
     last = list;
     for (const c of list) {
+      if (rest && c.drawn) continue;
       const R = c.r + margin, ex = a.x - c.x, ey = (a.y - c.y) / c.sq, ez = a.z - c.z, uy = dy / c.sq;
       const C = ex * ex + ey * ey + ez * ez - R * R;
       if (C < 0) continue; // (she is touching it herself)

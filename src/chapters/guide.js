@@ -1,7 +1,6 @@
 // Nobody is ever left without a next step. Each chapter says what comes next (next(): where it is, how far she has got, and the
 // words for it). While she gets on, nothing is said. Once she has idled, wandered off or left it alone for a while, the goal line
 // lights up, the compass shows the way and two short lines say how. All of it goes again as soon as she gets on.
-import { wrapAngle } from '../core/util.js';
 
 const IDLE = 9; // seconds without a key or any way made that count as "she does not know what to do" (less than the chapter's own patience)
 
@@ -29,13 +28,13 @@ export class Guide {
     if (on) { this.t = 0; if (this.on) { this.on = false; this.show(null); } } else this.t += dt * (this.idle > IDLE ? 2 : 1);
     if (this.t > (N.after || 40) && !this.on) { this.on = true; this.shown = (this.shown || 0) + 1; this.show(N); }
     if (this.on && this.said && !document.getElementById('tips').innerHTML) this.show(N); // (the chapter has just put its own first words away)
-    if (this.on && N.at && N.label) G.ui.compass(-wrapAngle(Math.atan2(N.at.x - P.pos.x, N.at.z - P.pos.z) - P.yaw), `${N.label}  ·  ${Math.round(d * 0.9)} m`);
+    if (this.on && N.at && N.label) G.parts.way.offer('guide', { key: N.key, pos: N.at, label: N.label, rank: 0.5, patience: 1e9 });
   }
   show(N) {
     const G = this.game, T = document.getElementById('tips');
     this.el.classList.toggle('ask', !!N); T.classList.toggle('ask', !!N);
     if (N) { G.ui.tips(N.say); this.said = T.innerHTML; this.led = !!(N.at && N.label); return; }
     if (this.said) { if (T.innerHTML === this.said) G.ui.tips(''); this.said = ''; } // (unless the chapter has put words of its own there)
-    if (this.led) { this.led = false; G.ui.compass(null); }
+    if (this.led) { this.led = false; G.parts.way.drop('guide'); }
   }
 }

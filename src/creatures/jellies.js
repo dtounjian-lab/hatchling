@@ -19,7 +19,7 @@ const M = 2.1; // world units per meter for sea life
 const VERT_HEAD = /* glsl */ `
 attribute vec4 aW;
 attribute vec4 aJ;   // per animal: beat offset, beats per second, seed, fade
-attribute vec4 aFx;  // per animal: flash, glow, unused, unused
+attribute vec4 aFx;  // per animal: flash, glow, how flat she has pressed it, unused
 uniform vec4 uJK;    // beat depth, trailing length and bell radius (kit meters), kind of motion
 varying vec4 vJW; varying vec4 vJFx; varying vec2 vJs;
 // one swimming stroke: a quick squeeze, a slower release, then a rest while she glides
@@ -73,6 +73,8 @@ const VERT_BODY = /* glsl */ `
     transformed.x += sin(uTime * 1.1 + aJ.z * 37.0 - jR * 3.0) * sw;
     transformed.z += cos(uTime * 0.9 + aJ.z * 21.0 - jR * 2.4) * sw;
   }
+  // (she has just gone through it: pressed flat, and it springs back)
+  transformed.y *= 1.0 - 0.45 * aFx.z; transformed.xz *= 1.0 + 0.3 * aFx.z;
   vJW = aW; vJFx = vec4(aFx.x, aFx.y, aJ.w, jRim); vJs = vec2(aJ.z, jph);
 }
 `;
@@ -136,11 +138,11 @@ reflectedLight.directSpecular *= uJS.w; reflectedLight.indirectSpecular *= uJS.w
 const GLOW = { value: 0 }; // shared by every glass material
 
 // A glass material over a kit atlas. opts: mode (0 medusa, 1 comb, 2 salp, 3 man o' war, 4 loose film),
-// pulse, trail, bell (kit meters), tint, look [pigment, rim, wall, rainbow], light [scatter, glow, warmth, specular].
+// dye: what its own colors are multiplied by. pulse, trail, bell (kit meters), tint, look [pigment, rim, wall, rainbow], light [scatter, glow, warmth, specular].
 export function glassMaterial(src, o = {}) {
   const look = o.look || [0.6, 1.0, 0.04, 0], light = o.light || [1.0, 1.0, 1.0, 0.15];
   const mat = std({
-    map: src.map, normalMap: src.normalMap || null, color: 0xffffff, roughness: 0.85, metalness: 0,
+    map: src.map, normalMap: src.normalMap || null, color: new THREE.Color().setRGB(...(o.dye || [1, 1, 1])), roughness: 0.85, metalness: 0,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   }, {
     key: 'jelly', caustics: 0.25,
@@ -214,13 +216,13 @@ const KINDS = {
   cannonball: { mesh: 'jelly_cannonball', mode: 0, pulse: 0.5, trail: 0.02, bell: 0.1, size: 0.2, rate: [1.5, 1.0], bob: 0.03, far: 110,
     tint: [0.85, 0.8, 0.62], look: [0.75, 0.8, 0.3, 0], light: [0.7, 0.7, 0.4, 0.2] },
   nettle: { mesh: 'jelly_sea_nettle', mode: 0, pulse: 0.9, trail: 0.3, bell: 0.085, size: 0.17, rate: [0.6, 0.36], bob: 0.05, far: 130,
-    tint: [1.0, 0.58, 0.2], look: [0.8, 1.0, 0.05, 0], light: [1.0, 1.0, 0.25, 0.12] },
+    sting: true, tint: [1.0, 0.5, 0.14], look: [1.5, 1.1, 0.24, 0], light: [0.8, 1.0, 0.25, 0.12], dye: [1.0, 0.36, 0.12], paint: [1.0, 0.26, 0.05] }, // (orange from far off: it is told by its color)
   comb: { mesh: 'jelly_comb', mode: 1, pulse: 0, trail: 0, bell: 0.025, size: 0.06, rate: [0.4, 0.4], bob: 0, far: 46,
     tint: [0.45, 0.8, 1.0], look: [0.5, 1.1, 0.03, 1], light: [1.0, 0.8, 0.5, 0.2] },
   salp: { mesh: 'salp_chain', mode: 2, pulse: 0.5, trail: 0.02, bell: 0.02, size: 0.3, rate: [1.3, 1.0], bob: 0, far: 60,
     tint: [1.0, 0.62, 0.3], look: [0.8, 1.2, 0.05, 0], light: [1.0, 0.6, 0.6, 0.25] },
   manowar: { mesh: 'portuguese_man_o_war', mode: 3, pulse: 0, trail: 0.5, bell: 0.11, size: 0.22, rate: [0.3, 0.3], bob: 0, far: 140,
-    tint: [0.45, 0.55, 1.0], look: [0.85, 0.9, 0.3, 0], light: [0.9, 0.5, 0.3, 0.3] },
+    sting: true, tint: [1.0, 0.42, 0.72], look: [0.85, 0.9, 0.3, 0], light: [0.9, 0.5, 0.3, 0.3] },
 };
 
 export const JELLY_KINDS = KINDS; // (the food module draws its edible jellies with these)
@@ -302,12 +304,13 @@ class Swarm {
     this.home = new Float32Array(n * 3); // a centre swarm: where each one lives. a stream: place along it, across it, height 0..1
     this.scale = new Float32Array(n); this.rate = new Float32Array(n); this.phase = new Float32Array(n); this.seed = new Float32Array(n);
     this.speed = new Float32Array(n);
-    this.pos = new Float32Array(n * 3); this.off = new Float32Array(n * 3); this.flash = new Float32Array(n); this.fade = new Float32Array(n).fill(1);
+    this.pos = new Float32Array(n * 3); this.off = new Float32Array(n * 3); this.flash = new Float32Array(n); this.squash = new Float32Array(n); this.fade = new Float32Array(n).fill(1);
     this.note = new Int8Array(n).fill(-1);
     this.d2 = new Float32Array(n); this.order = new Uint16Array(n);
     this.lean = new Float32Array(n * 3); // which way each one tilts (x, z) and how far
     this.center = new THREE.Vector3();
-    if (this.stream) {
+    if (o.along) this.string(o, R, dep);
+    else if (this.stream) {
       const S = this.stream;
       _p.set((S.x[0] + S.x[S.K - 1]) / 2, (dep[0] + dep[1]) / 2, (S.z[0] + S.z[S.K - 1]) / 2);
       this.center.copy(_p);
@@ -367,11 +370,27 @@ class Swarm {
     this.fresh = false; // positions have been worked out at least once
   }
 
+  // a garland strung along rivers in the sea (o.along: the lists of currents.js): small groups one behind the other, and a gap to the next one.
+  // The water that carries her comes by all of them. They drift the same way, only slowly
+  string(o, R, dep) {
+    const L = (this.along = o.along), n = this.n, each = Math.round(n / L.length / o.groups), b = [1e9, 1e9, -1e9, -1e9];
+    for (const C of L) for (const s of C.samples) { b[0] = Math.min(b[0], s.x); b[1] = Math.min(b[1], s.z); b[2] = Math.max(b[2], s.x); b[3] = Math.max(b[3], s.z); }
+    this.center.set((b[0] + b[2]) / 2, -6, (b[1] + b[3]) / 2); this.radius = Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 + 6;
+    for (let i = 0; i < n; i++) {
+      const c = i % L.length, k = Math.floor(i / L.length), g = Math.floor(k / each), j = k % each, a = j * 0.85 + g * 2.1; // (they wind about the middle of it, so that a chain has to be steered a little)
+      this.home[i * 3] = ((g + 0.35) / o.groups) * L[c].len + j * o.gap; this.home[i * 3 + 1] = Math.sin(a) * 1.3 + (R() - 0.5) * 0.5; this.home[i * 3 + 2] = Math.cos(a) * 0.8 + (R() - 0.5) * 0.4; this.speed[i] = o.speed;
+    }
+  }
+
   // Where animal i is at time t (into _p), its lean (into _ax) and how visible it is (returned).
   place(i, t) {
     const h = this.home, K = this.K, sc = this.scale[i], sd = this.seed[i];
     let fade = 1, lean = 0.22, lx = 0, lz = 0;
-    if (this.stream) {
+    if (this.along) {
+      const C = this.along[i % this.along.length], N = C.samples.length - 1, s = (h[i * 3] + this.speed[i] * t) % C.len, fk = (s / C.len) * N, k = Math.min(N - 1, Math.floor(fk)), f = fk - k, a = C.samples[k], b = C.samples[k + 1], g = C.tangents[k], l = Math.hypot(g.x, g.z) || 1, u = h[i * 3 + 1] + Math.sin(t * 0.13 + sd * 40) * 0.35;
+      _p.set(lerp(a.x, b.x, f) + (g.z / l) * u, Math.min(-0.9, lerp(a.y, b.y, f) + h[i * 3 + 2] + Math.sin(t * 0.17 + sd * 61) * 0.3), lerp(a.z, b.z, f) - (g.x / l) * u);
+      fade = smoothstep(0, 9, s) * smoothstep(C.len, C.len - 9, s); lx = g.x / l; lz = g.z / l; lean = 0.3 + 0.15 * Math.sin(t * 0.11 + sd * 23);
+    } else if (this.stream) {
       const S = this.stream;
       const s = (h[i * 3] + this.speed[i] * t) % S.len;
       const u = h[i * 3 + 1] + Math.sin(t * 0.05 + sd * 40) * 1.2, v = h[i * 3 + 2];
@@ -430,7 +449,7 @@ class Swarm {
     const touch = player && player.distanceTo(this.center) < this.radius + 4;
     const pos = this.pos, off = this.off, fl = this.flash;
     {
-      const kOff = Math.exp(-dt * 0.3), kFl = Math.exp(-dt * 1.5);
+      const kOff = Math.exp(-dt * 0.3), kFl = Math.exp(-dt * 1.5), soft = K.sting ? 1 : 0.4; // (she goes through a clear one, she does not shove it off)
       for (let i = 0; i < n; i++) {
         this.fade[i] = this.place(i, t);
         const o = i * 3;
@@ -440,7 +459,7 @@ class Swarm {
           const dx = _p.x + off[o] - player.x, dy = _p.y + off[o + 1] - player.y, dz = _p.z + off[o + 2] - player.z;
           const R = 1.5 + this.scale[i] * 0.45, d2 = dx * dx + dy * dy + dz * dz;
           if (d2 < R * R) {
-            const d = Math.sqrt(d2) || 0.01, k = 1 - d / R, push = k * 2.4 * dt / d;
+            const d = Math.sqrt(d2) || 0.01, k = 1 - d / R, push = k * 2.4 * soft * dt / d;
             off[o] += dx * push; off[o + 1] += dy * push; off[o + 2] += dz * push;
             const m = Math.hypot(off[o], off[o + 1], off[o + 2]);
             if (m > 1.6) { off[o] *= 1.6 / m; off[o + 1] *= 1.6 / m; off[o + 2] *= 1.6 / m; }
@@ -452,6 +471,7 @@ class Swarm {
           if (Math.abs(off[o]) + Math.abs(off[o + 1]) + Math.abs(off[o + 2]) < 1e-3) off[o] = off[o + 1] = off[o + 2] = 0;
         }
         if (fl[i] > 0) { fl[i] *= kFl; if (fl[i] < 0.004) fl[i] = 0; }
+        if (this.squash[i] > 0) this.squash[i] = Math.max(0, this.squash[i] - dt / 0.7);
         pos[o] = _p.x + off[o]; pos[o + 1] = _p.y + off[o + 1]; pos[o + 2] = _p.z + off[o + 2];
       }
       this.fresh = true;
@@ -485,7 +505,7 @@ class Swarm {
       const aJ = mesh.geometry.attributes.aJ.array, aF = mesh.geometry.attributes.aFx.array, q = slot * 4;
       const d = Math.sqrt(d2[i]);
       aJ[q] = this.phase[i]; aJ[q + 1] = this.rate[i]; aJ[q + 2] = sd; aJ[q + 3] = this.fade[i] * clamp(1 - (d - fadeIn) * fadeK, 0, 1);
-      aF[q] = fl[i]; aF[q + 1] = this.glow; aF[q + 2] = 0; aF[q + 3] = 0;
+      const z = this.squash[i]; aF[q] = K.sting ? fl[i] * 3 : fl[i]; aF[q + 1] = this.glow; aF[q + 2] = z > 0 ? Math.sin((1 - z) * 9.4) * z * z : 0; aF[q + 3] = 0; // (a spring that dies away)
       if (dm && d < 70) {
         _m.toArray(dm.instanceMatrix.array, nd * 16);
         const dJ = dm.geometry.attributes.aJ.array, e = nd++ * 4;
@@ -509,7 +529,7 @@ class Swarm {
 }
 
 // ---------------------------------------------------------------- all of them
-const HALO_MAX = 360, RING_MAX = 12;
+const HALO_MAX = 360;
 
 export class Jellies {
   constructor(scene) {
@@ -525,16 +545,15 @@ export class Jellies {
     this.glow = 0; // how dark it is around the camera (follows gloomAt); the glass glows by this much
     this.glowOverride = null; // set a number to force it (the lead's lighting, or a test)
     this.uGlow = GLOW;
-    this.rings = [];
     this.time = 0;
     this._lights = [];
     this._near = { id: -1, pos: new THREE.Vector3(), kind: '', note: -1, dist: 0 };
-    // halos and touch rings: soft additive discs that face the camera
+    // halos: soft additive discs that face the camera
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    this.haloPos = new Float32Array((HALO_MAX + RING_MAX) * 4);
-    this.haloCol = new Float32Array((HALO_MAX + RING_MAX) * 4);
+    this.haloPos = new Float32Array(HALO_MAX * 4);
+    this.haloCol = new Float32Array(HALO_MAX * 4);
     g.setAttribute('aPos', new THREE.InstancedBufferAttribute(this.haloPos, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aCol', new THREE.InstancedBufferAttribute(this.haloCol, 4).setUsage(THREE.DynamicDrawUsage));
     g.instanceCount = 0;
@@ -559,9 +578,7 @@ export class Jellies {
         void main(){
           float r = length(vQ);
           if (r > 1.0) discard;
-          // a ring that thins as it spreads (a touch), or a soft disc (a halo)
-          float a = vC.a > 0.0 ? smoothstep(0.11, 0.0, abs(r - 0.87)) * (1.0 - vC.a) : pow(1.0 - r, 2.4);
-          gl_FragColor = vec4(vC.rgb, a);
+          gl_FragColor = vec4(vC.rgb, pow(1.0 - r, 2.4));
         }`,
     }));
     this.halos.frustumCulled = false;
@@ -606,7 +623,8 @@ export class Jellies {
     ];
     // notes for the song: five steps, the biggest animals the lowest
     const all = [];
-    for (const s of this.trench) for (let i = 0; i < s.n; i++) all.push([s.scale[i] * s.K.size, s, i]);
+    // (not the ones that sting: no tune sends her into those)
+    for (const s of this.trench) if (!s.K.sting) for (let i = 0; i < s.n; i++) all.push([s.scale[i] * s.K.size, s, i]);
     all.sort((a, b) => b[0] - a[0]);
     all.forEach(([, s, i], r) => { s.note[i] = Math.min(4, Math.floor((r / all.length) * 5)); });
     // moon jelly blooms in the open Gulf, loose and wide
@@ -665,19 +683,7 @@ export class Jellies {
     GLOW.value = this.glow;
     this.haloN = 0;
     for (const s of this.swarms) s.update(dt, time, camPos, playerPos, this.glow);
-    // touch rings ride in the same draw as the halos
-    let n = this.haloN;
-    for (let r = this.rings.length - 1; r >= 0; r--) {
-      const R = this.rings[r];
-      R.age += dt;
-      const u = R.age / R.life;
-      if (u >= 1) { this.rings.splice(r, 1); continue; }
-      const i = n++ * 4, e = 1 - Math.pow(1 - u, 2.2);
-      this.haloPos[i] = R.x; this.haloPos[i + 1] = R.y; this.haloPos[i + 2] = R.z; this.haloPos[i + 3] = R.r0 + (R.r1 - R.r0) * e;
-      const k = 0.55 * (0.25 + 0.75 * Math.max(this.glow, R.dark));
-      this.haloCol[i] = R.c[0] * k; this.haloCol[i + 1] = R.c[1] * k; this.haloCol[i + 2] = R.c[2] * k; this.haloCol[i + 3] = Math.max(0.001, u);
-    }
-    const g = this.halos.geometry;
+    const n = this.haloN, g = this.halos.geometry;
     g.instanceCount = n;
     this.halos.visible = n > 0;
     if (n > 0) { g.attributes.aPos.needsUpdate = true; g.attributes.aCol.needsUpdate = true; }
@@ -735,14 +741,19 @@ export class Jellies {
     return N;
   }
 
-  // Make one animal flash and ring: a bright pulse that spreads from it. Returns what nearest() would say about it.
+  // the one of a kind that stands nearest to a place (what the other window met there: her numbers are not ours), or -1
+  like(kind, pos, most) {
+    let best = most * most, id = -1;
+    for (const s of this.swarms) { if (s.kind !== kind || !s.fresh || pos.distanceTo(s.center) > s.radius + most) continue; for (let i = 0; i < s.n; i++) { const o = i * 3, d = (s.pos[o] - pos.x) ** 2 + (s.pos[o + 1] - pos.y) ** 2 + (s.pos[o + 2] - pos.z) ** 2; if (d < best) { best = d; id = s.index * 1024 + i; } } }
+    return id;
+  }
+
+  // Make one animal flash and give under a touch. Returns what nearest() would say about it.
   touch(id) {
     const s = this.swarms[id >> 10], i = id & 1023;
     if (!s || i >= s.n) return null;
-    s.flash[i] = 1;
-    const o = i * 3, sz = s.scale[i] * s.K.size;
-    if (this.rings.length >= RING_MAX) this.rings.shift();
-    this.rings.push({ x: s.pos[o], y: s.pos[o + 1], z: s.pos[o + 2], r0: sz * 0.6, r1: sz * 3 + 3.2, age: 0, life: 1.5, c: s.K.tint, dark: s.glow * smoothstep(-70, -130, s.pos[o + 1]) });
+    s.flash[i] = 1; s.squash[i] = 1;
+    const o = i * 3;
     const N = this._near;
     N.id = id; N.pos.set(s.pos[o], s.pos[o + 1], s.pos[o + 2]); N.kind = s.kind; N.note = s.note[i]; N.dist = 0;
     return N;

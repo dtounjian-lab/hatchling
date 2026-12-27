@@ -13,7 +13,6 @@ import { River } from '../race-course.js';
 import { racer, resetRacer, follow, carry, canSling, sling, mayInk, inReach, swimmer, steer } from '../race-rules.js';
 import { RiverLook } from '../race-river.js';
 import { Wake, Squids, Ink, Ghost, WakeRing } from '../race-things.js';
-import { resolve as touchRock } from '../../world/colliders.js';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../../core/util.js';
 
 const EVERY = 0.075; // (how often race-rules.js drops a place of a wake)
@@ -165,7 +164,7 @@ export class RiverRace {
       else if (mayInk(q)) this.letInk();
     }
     // the rocks
-    _v.copy(P.pos); const hit = touchRock(_v, P.size * 0.35 + 0.05);
+    _v.copy(P.pos); const hit = G.solids.touches(_v, P.size * 0.35 + 0.05);
     if (hit && this.rock <= 0) { this.stats.rocks++; q.grip *= 0.35; P.vel.multiplyScalar(0.62); this.thump(_w.copy(P.pos).addScaledVector(_f.set(hit.x, hit.y, hit.z), -0.7), 0.7); this.rock = 0.7; } else if (hit) this.rock = Math.max(this.rock, 0.25);
     this.rock = Math.max(0, this.rock - dt);
     if (!wasArch && q.st.way === 1 && q.st.at > 38 && q.st.at < 44) this.inArch = true;

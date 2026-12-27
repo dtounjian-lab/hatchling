@@ -11,12 +11,13 @@ await p.goto(`${base}/?ch=3&g=0.5&nolock&mute&fresh&q=${args.q || 'low'}&sp=logg
 await p.waitForFunction(() => window.game && game.state === 'play' && game.chapter && !game.frozen && (game.ui.fadeValue || 0) === 0, { timeout: 120000 });
 await p.evaluate(async () => {
   const C = await import('/src/world/colliders.js'), P = game.player, V = P.pos.constructor;
-  window.T = { C, V, rows: [], on: false, g: 0.8, goal: null };
+  const S = game.solids, sees = (a, b) => { if (S) S.lens = true; const k = C.clearLine(a, b, 0); if (S) S.lens = false; return k; }; // (by the rock as it is drawn: solids.js)
+  window.T = { C, V, sees, rows: [], on: false, g: 0.8, goal: null };
   for (const s of game.sharks) s.cool = 1e9; if (game.hazards) { /* nets stay where they are */ }
   const f = () => {
     requestAnimationFrame(f); if (!T.on || game.time === T.last) return; T.last = game.time; P.growth = T.g; P.invuln = 9; P.breath = 1; P.health = P.maxHealth; P.entangled = null;
     const c = game.camera.position, d = c.distanceTo(P.pos) / P.size;
-    T.rows.push([game.time, d, T.C.clearLine(P.pos, c, 0) < 0.97 ? 1 : 0, game.rig.tight ? 1 : 0, c.x, c.y, c.z, 0, game.rig.clip ?? 1, game.rig.among ? 1 : 0, game.rig.full / P.size, P.vel.length(), game.rig.spot, Math.round(Math.max(...game.rig.score) * 100) / 100, game.rig.pos.distanceTo(game.rig.desired) / P.size, P.seen ?? 1, P.model.group.visible ? 1 : 0]);
+    T.rows.push([game.time, d, T.sees(P.pos, c) < 0.97 ? 1 : 0, game.rig.tight ? 1 : 0, c.x, c.y, c.z, 0, game.rig.clip ?? 1, game.rig.among ? 1 : 0, game.rig.full / P.size, P.vel.length(), game.rig.spot, Math.round(Math.max(...game.rig.score) * 100) / 100, game.rig.pos.distanceTo(game.rig.desired) / P.size, P.seen ?? 1, P.model.group.visible ? 1 : 0]);
     if (T.goal) { const g = T.goal, dx = g.x - P.pos.x, dz = g.z - P.pos.z, w = Math.atan2(dx, dz), e = Math.atan2(Math.sin(w - P.aimYaw), Math.cos(w - P.aimYaw)); P.aimYaw += Math.max(-0.035, Math.min(0.035, e)); const gy = Math.atan2(g.y - P.pos.y, Math.hypot(dx, dz)); P.aimPitch += Math.max(-0.02, Math.min(0.02, Math.max(-0.6, Math.min(0.6, gy)) - P.aimPitch)); }
   }; requestAnimationFrame(f);
 });

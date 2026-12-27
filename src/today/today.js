@@ -15,7 +15,7 @@
 // its date; tdD is the host's date, which is the room's date). Every change is merged, never overwritten:
 // whichever window is further along wins, bit by bit and count by count.
 import * as THREE from 'three';
-import { wrapAngle } from '../core/util.js';
+import { TUNE } from '../tuning.js';
 import { MOMENT } from '../world/ephemeris.js';
 import { TODAY, dayKey, validDay, dateLabel, dayNumber, hash, missionsFor, MISSIONS } from './day.js';
 import { makeMission } from './missions.js';
@@ -479,9 +479,10 @@ export class Today {
     else { const m = this.missions[this.track]; if (m && !m.done) tg = m.target(P); }
     if (tg) {
       const dx = tg.pos.x - P.pos.x, dz = tg.pos.z - P.pos.z, dist = Math.hypot(dx, dz, tg.pos.y - P.pos.y);
-      if (dist > 9) ui.compass(-wrapAngle(Math.atan2(dx, dz) - P.yaw), `${tg.label}  ·  ${Math.round(dist * 0.9)} m`); else ui.compass(null);
+      // (chosen by her, with Tab: it stands as long as she follows it, and is gone close by. A meal is shown to the last meter, above and below too)
+      if (tg.meal || dist > (G.parts.way.has('day') ? 9 : 10.5)) G.parts.way.offer('day', { key: tg.meal || `${this.track}|${tg.label}`, pos: (this.dayAt ||= new THREE.Vector3()).copy(tg.pos), label: tg.label, rank: 2, own: true, meal: !!tg.meal, patience: tg.meal ? TUNE.way.meal : 1e9 }); else G.parts.way.drop('day');
       this.aim = this.aim || new THREE.Vector3(); this.aim.copy(tg.pos); this.hasAim = true;
-    } else { ui.compass(null); this.hasAim = false; }
+    } else { G.parts.way.drop('day'); this.hasAim = false; }
     // a gentle hint after a while with nothing done: the nearest thing still open, and a few lights toward it
     this.quietT += dt;
     if (this.quietT > HINT_AFTER && !photo) {
@@ -533,7 +534,7 @@ export class Today {
   // ---------------------------------------------------------------- hooks from the rest of the game
   // (main.js handleEat)
   onEat(it, match) { if (!this.inOuting) return; const m = this.missions.find((q) => q.id === 'breakfast'); if (m) m.eat(match); }
-  // (wreckHunt.js updateMusic: a trench jellyfish rang under her flipper)
+  // (play/jelly-ride.js: a trench jellyfish rang under her flipper)
   onNote(n, id) { if (!this.inOuting) return; const m = this.missions.find((q) => q.id === 'tune'); if (m) m.note(n, id); }
   // (photo.js save: a picture was kept)
   onPhoto(cam) { if (!this.inOuting) return; const m = this.missions.find((q) => q.id === 'portrait'); if (m && m.photo(cam)) { this.photoText = ''; this.photoLine.classList.add('hidden'); } }
