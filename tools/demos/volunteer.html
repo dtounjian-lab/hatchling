@@ -148,12 +148,21 @@
     function setCameraView(mode = 'full') {
       const sc = curScale;
       const p = vol ? vol.state.pos : new THREE.Vector3();
-      if (mode === 'portrait') {
-        camera.position.set(p.x + 0.18 * sc, p.y + 1.54 * sc, p.z + 0.72 * sc);
-        controls.target.set(p.x, p.y + 1.48 * sc, p.z);
+      if (mode === 'portrait' || mode === 'face') {
+        camera.position.set(p.x + 0.14 * sc, p.y + 1.56 * sc, p.z + 0.56 * sc);
+        controls.target.set(p.x, p.y + 1.53 * sc, p.z);
+      } else if (mode === 'hands') {
+        camera.position.set(p.x + 0.30 * sc, p.y + 1.10 * sc, p.z + 0.62 * sc);
+        controls.target.set(p.x, p.y + 1.04 * sc, p.z + 0.16 * sc);
+      } else if (mode === 'knees') {
+        camera.position.set(p.x + 0.45 * sc, p.y + 0.42 * sc, p.z + 0.85 * sc);
+        controls.target.set(p.x, p.y + 0.36 * sc, p.z + 0.08 * sc);
+      } else if (mode === 'shoulders') {
+        camera.position.set(p.x + 0.42 * sc, p.y + 1.32 * sc, p.z + 0.88 * sc);
+        controls.target.set(p.x, p.y + 1.24 * sc, p.z);
       } else {
-        camera.position.set(p.x + 1.15 * sc, p.y + 1.35 * sc, p.z + 2.85 * sc);
-        controls.target.set(p.x, p.y + 0.96 * sc, p.z);
+        camera.position.set(p.x + 1.05 * sc, p.y + 1.28 * sc, p.z + 2.65 * sc);
+        controls.target.set(p.x, p.y + 0.90 * sc, p.z);
       }
       controls.update();
     }

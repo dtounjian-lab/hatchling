@@ -3,12 +3,31 @@ import { std } from '../core/shared.js';
 import { clamp, lerp, smoothstep, wrapAngle, mulberry32, TAU } from '../core/util.js';
 import { beachY } from '../world/terrain.js';
 
-// Pre-allocated scratch objects for zero per-frame heap allocations.
-const _vA = new THREE.Vector3();
-const _vB = new THREE.Vector3();
-const _vHeadW = new THREE.Vector3();
-const _qTmp = new THREE.Quaternion();
-const _eTmp = new THREE.Euler(0, 0, 0, 'YXZ');
+// Bone indices for the 24-bone continuous character skeleton
+const B_ROOT = 0;
+const B_HIPS = 1;
+const B_SPINE = 2;
+const B_CHEST = 3;
+const B_NECK = 4;
+const B_HEAD = 5;
+const B_PONY1 = 6;
+const B_PONY2 = 7;
+const B_CLAV_L = 8;
+const B_UARM_L = 9;
+const B_FARM_L = 10;
+const B_HAND_L = 11;
+const B_FING_L = 12;
+const B_CLAV_R = 13;
+const B_UARM_R = 14;
+const B_FARM_R = 15;
+const B_HAND_R = 16;
+const B_FING_R = 17;
+const B_THIGH_L = 18;
+const B_SHIN_L = 19;
+const B_FOOT_L = 20;
+const B_THIGH_R = 21;
+const B_SHIN_R = 22;
+const B_FOOT_R = 23;
 
 const VALID_ACTIONS = new Set([
   'idle',
@@ -21,7 +40,6 @@ const VALID_ACTIONS = new Set([
   'stake',
 ]);
 
-// Action durations (seconds) for busy state; looping/held poses mark busy=false after settling
 const ACTION_BUSY_DUR = {
   idle: 0,
   kneel: 1.2,
@@ -33,433 +51,1083 @@ const ACTION_BUSY_DUR = {
   stake: 3.6,
 };
 
-function makeFaceTexture() {
-  const w = 512;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
+// Pre-allocated scratch objects for zero per-frame heap allocations
+const _vA = new THREE.Vector3();
+const _vHeadW = new THREE.Vector3();
+const _ikOut = { hipX: 0, hipZ: 0, kneeX: 0, ankleX: 0 };
 
-  // Warm sunlit natural coastal skin base
-  const skinGrad = ctx.createLinearGradient(0, 0, 0, h);
-  skinGrad.addColorStop(0.0, '#f3ccb0');
-  skinGrad.addColorStop(0.55, '#efc1a2');
-  skinGrad.addColorStop(1.0, '#e3b292');
+// ---------------------------------------------------------------------------
+// 1. Shared 1024x1024 (High) / 512x512 (Low) Procedural PBR Atlas
+//    UV layout (Canvas Y=0 is UV v=1, Canvas Y=size is UV v=0):
+//    Top-Left     u[0.00..0.50], v[0.50..1.00]: Face & Skin (natural eyes, brows, lips, warm skin)
+//    Top-Right    u[0.50..1.00], v[0.50..1.00]: Sunlit Multi-Tone Blonde Hair
+//    Bottom-Left  u[0.00..0.50], v[0.00..0.50]: Field Clothes (teal shirt + turtle patch, khaki shorts, slate cap, sandals)
+//    Bottom-Right u[0.50..1.00], v[0.00..0.50]: Field Props (wood clipboard/stake, lined paper, camera, mallet)
+// ---------------------------------------------------------------------------
+function makeVolunteerAtlas(high) {
+  const S = high ? 1024 : 512;
+  const H = S * 0.5; // quadrant size
+
+  const colCanvas = document.createElement('canvas');
+  colCanvas.width = S;
+  colCanvas.height = S;
+  const ctx = colCanvas.getContext('2d');
+
+  const rghCanvas = document.createElement('canvas');
+  rghCanvas.width = S;
+  rghCanvas.height = S;
+  const rCtx = rghCanvas.getContext('2d');
+
+  const rng = mulberry32(84217);
+
+  // Default roughness = 0.72
+  rCtx.fillStyle = 'rgb(184,184,184)';
+  rCtx.fillRect(0, 0, S, S);
+
+  // --- QUADRANT 1 (Top-Left: 0..H, 0..H): FACE & SKIN ---
+  const skinGrad = ctx.createLinearGradient(0, 0, 0, H);
+  skinGrad.addColorStop(0.0, '#ecc3a6');
+  skinGrad.addColorStop(0.45, '#e8bc9d');
+  skinGrad.addColorStop(0.85, '#e1b292');
+  skinGrad.addColorStop(1.0, '#d8a686');
   ctx.fillStyle = skinGrad;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, H, H);
 
-  // Subtle sun-kissed cheek & nose bridge warmth (front of head maps around u = 0.5)
-  const addBlush = (cx, cy, rx, ry, color) => {
+  // Soft skin roughness (0.54 on face, glossy 0.14 on eyes/lips)
+  rCtx.fillStyle = 'rgb(142,142,142)';
+  rCtx.fillRect(0, 0, H, H);
+
+  // Subtle organic skin micro-variation & light coastal sun-kissed freckles across nose/cheeks
+  for (let i = 0; i < (high ? 2200 : 700); i++) {
+    const px = rng() * H;
+    const py = rng() * H;
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,232,214,0.04)' : 'rgba(165,112,84,0.035)';
+    ctx.fillRect(px, py, high ? 2 : 1, high ? 2 : 1);
+  }
+
+  const addSoftGlow = (cx, cy, rx, ry, colInner, colOuter) => {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(rx, ry);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    g.addColorStop(0, color);
-    g.addColorStop(1, 'rgba(225, 150, 130, 0)');
+    g.addColorStop(0, colInner);
+    g.addColorStop(1, colOuter);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, 1, 0, TAU);
     ctx.fill();
     ctx.restore();
   };
-  addBlush(w * 0.41, h * 0.56, 38, 22, 'rgba(224, 132, 118, 0.34)');
-  addBlush(w * 0.59, h * 0.56, 38, 22, 'rgba(224, 132, 118, 0.34)');
-  addBlush(w * 0.50, h * 0.53, 18, 12, 'rgba(228, 152, 130, 0.22)');
 
-  // Natural blonde-brown eyebrows
-  ctx.strokeStyle = '#8f724d';
-  ctx.lineWidth = 5.0;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(w * 0.382, h * 0.425);
-  ctx.quadraticCurveTo(w * 0.43, h * 0.402, w * 0.474, h * 0.422);
-  ctx.stroke();
+  // Warm rose-peach cheek blush, subtle brow/eye-socket depth, nose bridge highlight
+  addSoftGlow(H * 0.405, H * 0.565, H * 0.08, H * 0.05, 'rgba(218,128,112,0.28)', 'rgba(218,128,112,0)');
+  addSoftGlow(H * 0.595, H * 0.565, H * 0.08, H * 0.05, 'rgba(218,128,112,0.28)', 'rgba(218,128,112,0)');
+  addSoftGlow(H * 0.500, H * 0.535, H * 0.03, H * 0.055, 'rgba(255,236,220,0.22)', 'rgba(255,236,220,0)');
+  addSoftGlow(H * 0.428, H * 0.475, H * 0.055, H * 0.03, 'rgba(140,94,74,0.16)', 'rgba(140,94,74,0)');
+  addSoftGlow(H * 0.572, H * 0.475, H * 0.055, H * 0.03, 'rgba(140,94,74,0.16)', 'rgba(140,94,74,0)');
+  addSoftGlow(H * 0.500, H * 0.605, H * 0.036, H * 0.018, 'rgba(142,96,76,0.20)', 'rgba(142,96,76,0)');
+  addSoftGlow(H * 0.500, H * 0.745, H * 0.045, H * 0.025, 'rgba(255,232,216,0.16)', 'rgba(255,232,216,0)');
 
-  ctx.beginPath();
-  ctx.moveTo(w * 0.526, h * 0.422);
-  ctx.quadraticCurveTo(w * 0.57, h * 0.402, w * 0.618, h * 0.425);
-  ctx.stroke();
-
-  // Natural eyes (sclera, soft blue-hazel iris, pupil, lash line, and bright corneal catchlight)
-  const drawEye = (cx, cy) => {
-    ctx.fillStyle = '#f6f3ee';
+  // Faint sun-kissed freckles on cheekbones & nose bridge
+  for (let i = 0; i < 42; i++) {
+    const fx = H * (0.37 + rng() * 0.26);
+    const fy = H * (0.52 + rng() * 0.07);
+    ctx.fillStyle = 'rgba(155,102,72,0.18)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 19.5, 10.5, 0, 0, TAU);
+    ctx.arc(fx, fy, H * (0.0018 + rng() * 0.0016), 0, TAU);
+    ctx.fill();
+  }
+
+  // Natural feathered golden-taupe eyebrows (individual fine hair strokes)
+  const drawBrow = (side) => {
+    ctx.strokeStyle = 'rgba(134, 106, 72, 0.78)';
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 22; k++) {
+      const f = k / 21;
+      const bx = H * (0.5 + side * lerp(0.032, 0.118, f));
+      const arch = Math.sin(f * Math.PI) * 0.018 - f * 0.006;
+      const by = H * (0.432 - arch);
+      ctx.lineWidth = H * (0.0042 - f * 0.0016);
+      ctx.beginPath();
+      ctx.moveTo(bx - side * H * 0.005, by + H * 0.004);
+      ctx.lineTo(bx + side * H * 0.007, by - H * 0.003);
+      ctx.stroke();
+    }
+  };
+  drawBrow(-1);
+  drawBrow(1);
+
+  // Realistic human eyes (natural proportions, warm sclera shadow under upper lid, detailed hazel-blue iris, crisp corneal catchlight)
+  const drawEye = (cx, cy, side) => {
+    const ew = H * 0.035;
+    const eh = H * 0.0175;
+    // Soft tear-duct pink at inner corner
+    ctx.fillStyle = '#d4988a';
+    ctx.beginPath();
+    ctx.ellipse(cx - side * ew * 0.92, cy + eh * 0.1, ew * 0.22, eh * 0.42, 0, 0, TAU);
     ctx.fill();
 
-    const ig = ctx.createRadialGradient(cx, cy, 1.5, cx, cy, 9.6);
-    ig.addColorStop(0.0, '#1e2c36');
-    ig.addColorStop(0.36, '#5894aa');
-    ig.addColorStop(0.80, '#44768c');
-    ig.addColorStop(1.0, '#2c4c5c');
+    // Sclera with subtle upper-lid ambient shadow
+    const scGrad = ctx.createLinearGradient(cx, cy - eh, cx, cy + eh);
+    scGrad.addColorStop(0.0, '#c8c4be');
+    scGrad.addColorStop(0.35, '#f2efe9');
+    scGrad.addColorStop(1.0, '#e6e0d8');
+    ctx.fillStyle = scGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, ew, eh, 0, 0, TAU);
+    ctx.fill();
+
+    // Detailed iris (limbal ring + radial ocean-hazel fibers)
+    const ir = eh * 0.92;
+    const ig = ctx.createRadialGradient(cx, cy, ir * 0.15, cx, cy, ir);
+    ig.addColorStop(0.0, '#182228');
+    ig.addColorStop(0.32, '#5a8a98');
+    ig.addColorStop(0.68, '#467486');
+    ig.addColorStop(0.88, '#2d4e5c');
+    ig.addColorStop(1.0, '#1e323c');
     ctx.fillStyle = ig;
     ctx.beginPath();
-    ctx.arc(cx, cy, 9.2, 0, TAU);
+    ctx.arc(cx, cy, ir, 0, TAU);
     ctx.fill();
 
-    ctx.fillStyle = '#101518';
+    // Subtle iris fibers
+    ctx.strokeStyle = 'rgba(176, 212, 222, 0.28)';
+    ctx.lineWidth = Math.max(1, H * 0.0014);
+    for (let a = 0; a < 16; a++) {
+      const ang = (a / 16) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * ir * 0.35, cy + Math.sin(ang) * ir * 0.35);
+      ctx.lineTo(cx + Math.cos(ang) * ir * 0.85, cy + Math.sin(ang) * ir * 0.85);
+      ctx.stroke();
+    }
+
+    // Pupil
+    ctx.fillStyle = '#0e1216';
     ctx.beginPath();
-    ctx.arc(cx, cy, 3.8, 0, TAU);
+    ctx.arc(cx, cy, ir * 0.40, 0, TAU);
     ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
+    // Crisp corneal catchlight + secondary horizon reflection
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
     ctx.beginPath();
-    ctx.arc(cx + 2.8, cy - 2.6, 2.4, 0, TAU);
+    ctx.arc(cx + ir * 0.30, cy - ir * 0.32, ir * 0.22, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(220,240,255,0.45)';
+    ctx.beginPath();
+    ctx.arc(cx - ir * 0.26, cy + ir * 0.26, ir * 0.11, 0, TAU);
     ctx.fill();
 
-    ctx.strokeStyle = '#3b2b22';
-    ctx.lineWidth = 3.2;
+    // Upper lash line (dark brown-charcoal, thicker toward outer corner)
+    ctx.strokeStyle = '#36271e';
+    ctx.lineWidth = H * 0.0052;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cx - 20, cy + 1);
-    ctx.quadraticCurveTo(cx, cy - 13.5, cx + 20, cy + 1);
+    ctx.moveTo(cx - ew * 1.02, cy + eh * 0.12);
+    ctx.quadraticCurveTo(cx, cy - eh * 1.25, cx + ew * 1.05, cy + eh * 0.05);
     ctx.stroke();
+
+    // Soft lower lash rim & upper eyelid crease
+    ctx.strokeStyle = 'rgba(118, 82, 66, 0.38)';
+    ctx.lineWidth = H * 0.0022;
+    ctx.beginPath();
+    ctx.moveTo(cx - ew * 0.85, cy + eh * 0.65);
+    ctx.quadraticCurveTo(cx, cy + eh * 1.15, cx + ew * 0.85, cy + eh * 0.58);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(128, 86, 66, 0.42)';
+    ctx.lineWidth = H * 0.0024;
+    ctx.beginPath();
+    ctx.moveTo(cx - ew * 0.9, cy - eh * 1.15);
+    ctx.quadraticCurveTo(cx, cy - eh * 1.95, cx + ew * 0.95, cy - eh * 1.1);
+    ctx.stroke();
+
+    // Glossy eye roughness
+    rCtx.fillStyle = 'rgb(30,30,30)';
+    rCtx.beginPath();
+    rCtx.ellipse(cx, cy, ew, eh, 0, 0, TAU);
+    rCtx.fill();
   };
-  drawEye(w * 0.430, h * 0.478);
-  drawEye(w * 0.570, h * 0.478);
+  drawEye(H * 0.432, H * 0.486, -1);
+  drawEye(H * 0.568, H * 0.486, 1);
 
-  // Subtle nose nostrils
-  ctx.fillStyle = 'rgba(135, 88, 70, 0.36)';
+  // Subtle nostrils
+  ctx.fillStyle = 'rgba(124, 80, 62, 0.36)';
   ctx.beginPath();
-  ctx.ellipse(w * 0.486, h * 0.588, 3.4, 1.8, -0.2, 0, TAU);
-  ctx.ellipse(w * 0.514, h * 0.588, 3.4, 1.8, 0.2, 0, TAU);
+  ctx.ellipse(H * 0.486, H * 0.590, H * 0.0068, H * 0.0036, -0.25, 0, TAU);
+  ctx.ellipse(H * 0.514, H * 0.590, H * 0.0068, H * 0.0036, 0.25, 0, TAU);
   ctx.fill();
 
-  // Natural warm-rose smiling lips
-  ctx.fillStyle = '#d48278';
+  // Natural sculpted warm-rose lips with subtle Cupid's bow and relaxed smile
+  const lipGrad = ctx.createLinearGradient(0, H * 0.645, 0, H * 0.705);
+  lipGrad.addColorStop(0.0, '#c67c72');
+  lipGrad.addColorStop(0.45, '#d48c80');
+  lipGrad.addColorStop(1.0, '#c2786e');
+  ctx.fillStyle = lipGrad;
   ctx.beginPath();
-  ctx.moveTo(w * 0.440, h * 0.664);
-  ctx.quadraticCurveTo(w * 0.484, h * 0.650, w * 0.500, h * 0.658);
-  ctx.quadraticCurveTo(w * 0.516, h * 0.650, w * 0.560, h * 0.664);
-  ctx.quadraticCurveTo(w * 0.500, h * 0.708, w * 0.440, h * 0.664);
+  ctx.moveTo(H * 0.440, H * 0.668);
+  ctx.quadraticCurveTo(H * 0.478, H * 0.648, H * 0.500, H * 0.658);
+  ctx.quadraticCurveTo(H * 0.522, H * 0.648, H * 0.560, H * 0.668);
+  ctx.quadraticCurveTo(H * 0.530, H * 0.702, H * 0.500, H * 0.702);
+  ctx.quadraticCurveTo(H * 0.470, H * 0.702, H * 0.440, H * 0.668);
   ctx.fill();
 
-  // Subtle warm smile highlight
-  ctx.strokeStyle = 'rgba(255, 245, 238, 0.55)';
-  ctx.lineWidth = 2.4;
+  // Soft lip parting line + gentle lower-lip sheen
+  ctx.strokeStyle = 'rgba(126, 66, 62, 0.52)';
+  ctx.lineWidth = H * 0.0032;
   ctx.beginPath();
-  ctx.moveTo(w * 0.464, h * 0.672);
-  ctx.quadraticCurveTo(w * 0.500, h * 0.684, w * 0.536, h * 0.672);
+  ctx.moveTo(H * 0.442, H * 0.668);
+  ctx.quadraticCurveTo(H * 0.500, H * 0.680, H * 0.558, H * 0.668);
   ctx.stroke();
 
-  // Subtle warm blonde hairline framing top & back of scalp
-  const hairGrad = ctx.createLinearGradient(0, 0, 0, h * 0.34);
-  hairGrad.addColorStop(0.0, '#d8b46c');
-  hairGrad.addColorStop(0.75, '#cfb06e');
-  hairGrad.addColorStop(1.0, 'rgba(207, 176, 110, 0)');
-  ctx.fillStyle = hairGrad;
-  ctx.fillRect(0, 0, w, h * 0.32);
+  addSoftGlow(H * 0.500, H * 0.686, H * 0.032, H * 0.009, 'rgba(255,232,224,0.34)', 'rgba(255,232,224,0)');
+  rCtx.fillStyle = 'rgb(96,96,96)';
+  rCtx.beginPath();
+  rCtx.ellipse(H * 0.500, H * 0.676, H * 0.058, H * 0.022, 0, 0, TAU);
+  rCtx.fill();
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+  // Soft sunlit blonde hairline blend at top of head UV
+  const hlGrad = ctx.createLinearGradient(0, 0, 0, H * 0.30);
+  hlGrad.addColorStop(0.0, '#d8b672');
+  hlGrad.addColorStop(0.68, '#d4b26e');
+  hlGrad.addColorStop(1.0, 'rgba(212,178,110,0)');
+  ctx.fillStyle = hlGrad;
+  ctx.fillRect(0, 0, H, H * 0.30);
 
-function makeHairTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#d7b56d';
-  ctx.fillRect(0, 0, size, size);
+  // --- QUADRANT 2 (Top-Right: H..S, 0..H): SUNLIT MULTI-TONE BLONDE HAIR ---
+  ctx.fillStyle = '#d5b26a';
+  ctx.fillRect(H, 0, H, H);
+  rCtx.fillStyle = 'rgb(118,118,118)';
+  rCtx.fillRect(H, 0, H, H);
 
-  const rng = mulberry32(61423);
-  for (let i = 0; i < 420; i++) {
-    const x = rng() * size;
+  for (let i = 0; i < (high ? 900 : 420); i++) {
+    const x = H + rng() * H;
     const tone = rng();
-    // Sunlit golden blonde highlights + warm honey-blonde lowlights
-    ctx.strokeStyle = tone > 0.65
-      ? 'rgba(246, 224, 158, 0.55)'
-      : tone > 0.25
-        ? 'rgba(204, 166, 92, 0.45)'
-        : 'rgba(156, 120, 62, 0.42)';
-    ctx.lineWidth = 1.0 + rng() * 2.2;
+    ctx.strokeStyle = tone > 0.68
+      ? 'rgba(248, 228, 168, 0.56)' // sunlit champagne highlights
+      : tone > 0.32
+        ? 'rgba(210, 174, 102, 0.48)' // warm honey blonde
+        : 'rgba(154, 118, 64, 0.44)'; // natural golden-brown roots/lowlights
+    ctx.lineWidth = (high ? 1.5 : 1.0) + rng() * (high ? 2.8 : 1.6);
     ctx.beginPath();
     ctx.moveTo(x, 0);
-    ctx.bezierCurveTo(x + (rng() - 0.5) * 14, size * 0.33, x + (rng() - 0.5) * 14, size * 0.66, x + (rng() - 0.5) * 8, size);
+    ctx.bezierCurveTo(
+      x + (rng() - 0.5) * H * 0.06, H * 0.33,
+      x + (rng() - 0.5) * H * 0.06, H * 0.66,
+      x + (rng() - 0.5) * H * 0.03, H
+    );
     ctx.stroke();
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
 
-function makeShirtTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  // --- QUADRANT 3 (Bottom-Left: 0..H, H..S): FIELD CLOTHES ---
+  // Top half of Q3 (y: H..H*1.5): Sea-teal coastal conservation cotton t-shirt
+  const shirtY = H;
+  const shirtH = H * 0.5;
+  ctx.fillStyle = '#3f7d82';
+  ctx.fillRect(0, shirtY, H, shirtH);
+  rCtx.fillStyle = 'rgb(220,220,220)';
+  rCtx.fillRect(0, shirtY, H, H);
 
-  // Coastal conservation sea-teal cotton jersey
-  ctx.fillStyle = '#3d7c82';
-  ctx.fillRect(0, 0, size, size);
-
-  // Subtle cotton knit weave texture
-  const rng = mulberry32(19847);
-  ctx.fillStyle = 'rgba(255,255,255,0.035)';
-  for (let y = 0; y < size; y += 3) {
-    ctx.fillRect(0, y, size, 1);
-  }
-  for (let i = 0; i < 600; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)';
-    ctx.fillRect(rng() * size, rng() * size, 2, 2);
-  }
-
-  // Plain cream sea-turtle silhouette emblem on chest (zero text, logos, or brands)
-  const cx = size * 0.50;
-  const cy = size * 0.42;
-  ctx.fillStyle = 'rgba(236, 232, 218, 0.85)';
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, 11, 14, 0, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(cx, cy - 17, 4.5, 0, TAU);
-  ctx.fill();
-  // Front flippers
-  ctx.beginPath();
-  ctx.ellipse(cx - 16, cy - 6, 9, 3.5, -0.5, 0, TAU);
-  ctx.ellipse(cx + 16, cy - 6, 9, 3.5, 0.5, 0, TAU);
-  ctx.fill();
-  // Rear flippers
-  ctx.beginPath();
-  ctx.ellipse(cx - 10, cy + 12, 5.5, 2.5, 0.55, 0, TAU);
-  ctx.ellipse(cx + 10, cy + 12, 5.5, 2.5, -0.55, 0, TAU);
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeFabricTexture(baseHex, seed) {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, size, size);
-  const rng = mulberry32(seed);
-  for (let i = 0; i < 900; i++) {
+  // Subtle cotton heather knit weave
+  for (let i = 0; i < (high ? 2400 : 800); i++) {
     ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)';
-    ctx.fillRect(rng() * size, rng() * size, 2, 1);
+    ctx.fillRect(rng() * H, shirtY + rng() * shirtH, 2, 1);
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  // Tasteful plain cream sea-turtle silhouette emblem on shirt chest center (x=H*0.5, y=shirtY+shirtH*0.42)
+  const tx = H * 0.50;
+  const ty = shirtY + shirtH * 0.46;
+  const ts = H * 0.055;
+  ctx.fillStyle = 'rgba(238, 234, 222, 0.82)';
+  ctx.beginPath();
+  ctx.ellipse(tx, ty, ts * 0.58, ts * 0.74, 0, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(tx, ty - ts * 0.90, ts * 0.24, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(tx - ts * 0.84, ty - ts * 0.30, ts * 0.48, ts * 0.18, -0.5, 0, TAU);
+  ctx.ellipse(tx + ts * 0.84, ty - ts * 0.30, ts * 0.48, ts * 0.18, 0.5, 0, TAU);
+  ctx.ellipse(tx - ts * 0.52, ty + ts * 0.62, ts * 0.28, ts * 0.13, 0.55, 0, TAU);
+  ctx.ellipse(tx + ts * 0.52, ty + ts * 0.62, ts * 0.28, ts * 0.13, -0.55, 0, TAU);
+  ctx.fill();
+
+  // Bottom-Left of Q3 (x: 0..H*0.5, y: H*1.5..S): Sand-khaki woven field shorts
+  const shortsY = H * 1.5;
+  ctx.fillStyle = '#bca989';
+  ctx.fillRect(0, shortsY, H * 0.5, H * 0.5);
+  for (let i = 0; i < (high ? 1400 : 500); i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,250,240,0.05)' : 'rgba(60,48,32,0.05)';
+    ctx.fillRect(rng() * H * 0.5, shortsY + rng() * H * 0.5, 2, 2);
+  }
+  // Subtle stitched hem & waistband accent
+  ctx.strokeStyle = 'rgba(92,76,54,0.35)';
+  ctx.lineWidth = Math.max(1, H * 0.004);
+  ctx.strokeRect(2, shortsY + H * 0.04, H * 0.5 - 4, H * 0.42);
+
+  // Bottom-Right of Q3 (x: H*0.5..H, y: H*1.5..S): Slate-navy cotton twill cap + dark trail sandal straps
+  ctx.fillStyle = '#2e4e60';
+  ctx.fillRect(H * 0.5, shortsY, H * 0.5, H * 0.32);
+  for (let i = 0; i < 600; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(H * 0.5 + rng() * H * 0.5, shortsY + rng() * H * 0.32, 2, 1);
+  }
+  // Trail sandal dark leather/webbing (y: H*1.82..S)
+  ctx.fillStyle = '#403832';
+  ctx.fillRect(H * 0.5, H * 1.82, H * 0.5, H * 0.18);
+
+  // --- QUADRANT 4 (Bottom-Right: H..S, H..S): FIELD PROPS ---
+  // Wood (clipboard & nest stake): x H..H*1.5, y H..H*1.5
+  ctx.fillStyle = '#a3784c';
+  ctx.fillRect(H, H, H * 0.5, H * 0.5);
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,235,205,0.08)' : 'rgba(62,38,18,0.09)';
+    ctx.fillRect(H + rng() * H * 0.5, H, 2, H * 0.5);
+  }
+  // Lined field data paper: x H*1.5..S, y H..H*1.5
+  ctx.fillStyle = '#f2eee2';
+  ctx.fillRect(H * 1.5, H, H * 0.5, H * 0.5);
+  ctx.fillStyle = 'rgba(100,130,150,0.35)';
+  for (let row = 0; row < 12; row++) {
+    ctx.fillRect(H * 1.54, H + H * (0.06 + row * 0.036), H * 0.42, Math.max(1, H * 0.003));
+  }
+  // Charcoal camera & rubber mallet: x H..S, y H*1.5..S
+  ctx.fillStyle = '#282c32';
+  ctx.fillRect(H, H * 1.5, H, H * 0.5);
+  rCtx.fillStyle = 'rgb(110,110,110)';
+  rCtx.fillRect(H, H * 1.5, H, H * 0.5);
+
+  const map = new THREE.CanvasTexture(colCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = true;
+  map.anisotropy = high ? 4 : 1;
+
+  const roughnessMap = new THREE.CanvasTexture(rghCanvas);
+  roughnessMap.flipY = true;
+
+  return { map, roughnessMap };
 }
 
-function buildSculptedHeadGeometry(high) {
-  // Smooth anatomical female head (~0.21 m tall, +Z forward) with sculpted jaw, cheekbones, nose, and eye sockets
-  const segW = high ? 28 : 16;
-  const segH = high ? 22 : 12;
-  const geo = new THREE.SphereGeometry(0.102, segW, segH);
-  // Rotate so UV u=0.5 faces +Z (default Three SphereGeometry has u=0.5 at +X)
-  geo.rotateY(-Math.PI * 0.5);
+// ---------------------------------------------------------------------------
+// 2. Continuous SkinnedMesh Geometry Builder (zero seams across joints!)
+// ---------------------------------------------------------------------------
+class SkinnedBuilder {
+  constructor() {
+    this.pos = [];
+    this.uv = [];
+    this.sIdx = [];
+    this.sWgt = [];
+    this.idx = [];
+    this.vCount = 0;
+  }
 
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
+  addVert(x, y, z, u, v, b0, w0, b1 = 0, w1 = 0, b2 = 0, w2 = 0, b3 = 0, w3 = 0) {
+    const sum = w0 + w1 + w2 + w3;
+    const inv = sum > 1e-6 ? 1.0 / sum : 1.0;
+    this.pos.push(x, y, z);
+    this.uv.push(u, v);
+    this.sIdx.push(b0, b1, b2, b3);
+    this.sWgt.push(w0 * inv, w1 * inv, w2 * inv, w3 * inv);
+    return this.vCount++;
+  }
 
-    // Cranial oval proportions
-    x *= 0.84;
-    y *= 1.08;
-    z *= 0.96;
+  addTri(a, b, c) {
+    this.idx.push(a, b, c);
+  }
 
-    // Taper lower jaw & chin gracefully on front half (z > 0, y < 0)
-    if (y < 0) {
-      const lower = clamp(-y / 0.11, 0, 1);
-      const jawTaper = 1.0 - lower * 0.34;
-      x *= jawTaper;
-      if (z > 0) {
-        // Gentle chin prominence
-        const chin = Math.exp(-Math.pow((x) / 0.032, 2) - Math.pow((y + 0.088) / 0.024, 2));
-        z += chin * 0.014;
+  addQuad(a, b, c, d) {
+    this.idx.push(a, b, c, a, c, d);
+  }
+
+  // Loft a closed continuous tube from an array of rings:
+  // ring = { pts: [[x,y,z,u,v], ...], weights: [b0,w0,b1,w1,b2,w2,b3,w3] }
+  addLoft(rings, flip = false) {
+    const nR = rings.length;
+    const nC = rings[0].pts.length;
+    const base = this.vCount;
+    for (let r = 0; r < nR; r++) {
+      const ring = rings[r];
+      const w = ring.weights;
+      for (let c = 0; c < nC; c++) {
+        const p = ring.pts[c];
+        this.addVert(p[0], p[1], p[2], p[3], p[4], w[0], w[1], w[2] || 0, w[3] || 0, w[4] || 0, w[5] || 0, w[6] || 0, w[7] || 0);
       }
     }
-
-    // Subtle nose bridge and tip (+Z front center)
-    if (z > 0.04) {
-      const nose = Math.exp(-Math.pow(x / 0.015, 2) - Math.pow((y + 0.012) / 0.024, 2));
-      z += nose * 0.018;
-      // Soft cheek fullness
-      const cheekL = Math.exp(-Math.pow((x + 0.044) / 0.026, 2) - Math.pow((y + 0.018) / 0.025, 2));
-      const cheekR = Math.exp(-Math.pow((x - 0.044) / 0.026, 2) - Math.pow((y + 0.018) / 0.025, 2));
-      z += (cheekL + cheekR) * 0.008;
-      // Slight eye socket indentation
-      const eyeL = Math.exp(-Math.pow((x + 0.031) / 0.018, 2) - Math.pow((y - 0.012) / 0.014, 2));
-      const eyeR = Math.exp(-Math.pow((x - 0.031) / 0.018, 2) - Math.pow((y - 0.012) / 0.014, 2));
-      z -= (eyeL + eyeR) * 0.006;
+    for (let r = 0; r < nR - 1; r++) {
+      for (let c = 0; c < nC - 1; c++) {
+        const a = base + r * nC + c;
+        const b = a + 1;
+        const d = a + nC;
+        const e = d + 1;
+        if (flip) this.addQuad(a, d, e, b);
+        else this.addQuad(a, b, e, d);
+      }
     }
-
-    pos.setXYZ(i, x, y, z);
   }
-  geo.computeVertexNormals();
-  return geo;
+
+  toGeometry() {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.sIdx, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sWgt, 4));
+    geo.setIndex(this.idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
 }
 
-function buildLimbTube(rTop, rMid, rBot, len, segs) {
-  const pts = [
-    new THREE.Vector2(0.001, -len - rBot * 0.45),
-    new THREE.Vector2(rBot * 0.85, -len - rBot * 0.15),
-    new THREE.Vector2(rBot, -len * 0.90),
-    new THREE.Vector2(rMid, -len * 0.50),
-    new THREE.Vector2(rTop, -len * 0.10),
-    new THREE.Vector2(rTop * 0.85, rTop * 0.15),
-    new THREE.Vector2(0.001, rTop * 0.45),
+// Helper UV mappers into the 4 quadrants of the shared atlas
+// Face/Skin: u in [0.02..0.48], v in [0.52..0.98]
+const uvSkin = (u, v) => [0.04 + u * 0.08, 0.55 + v * 0.08]; // clean warm skin patch
+const uvFace = (u, v) => [u * 0.5, 0.5 + v * 0.5];
+const uvHair = (u, v) => [0.51 + u * 0.48, 0.51 + v * 0.48];
+const uvShirt = (u, v) => [0.01 + u * 0.48, 0.255 + v * 0.24];
+const uvShorts = (u, v) => [0.01 + u * 0.23, 0.01 + v * 0.23];
+const uvCap = (u, v) => [0.26 + u * 0.23, 0.10 + v * 0.14];
+const uvSandal = (u, v) => [0.26 + u * 0.23, 0.01 + v * 0.07];
+
+function buildContinuousCharacterGeometry(high) {
+  const b = new SkinnedBuilder();
+  const segT = high ? 24 : 14;
+  const segL = high ? 16 : 10;
+  const segH = high ? 28 : 16;
+
+  // -------------------------------------------------------------------------
+  // A. CONTINUOUS PELVIS -> SHORTS -> TORSO -> SHOULDERS -> NECK -> HEAD
+  // -------------------------------------------------------------------------
+  // 1) Pelvis & Field Shorts (continuous waist to upper thigh openings)
+  const pelvisRings = [
+    { y: 0.83, rx: 0.155, rz: 0.108, w: [B_HIPS, 1.0] },
+    { y: 0.88, rx: 0.168, rz: 0.118, w: [B_HIPS, 1.0] },
+    { y: 0.94, rx: 0.164, rz: 0.115, w: [B_HIPS, 0.85, B_SPINE, 0.15] },
+    { y: 1.00, rx: 0.146, rz: 0.102, w: [B_HIPS, 0.55, B_SPINE, 0.45] },
   ];
-  const geo = new THREE.LatheGeometry(pts, segs);
-  geo.computeVertexNormals();
-  return geo;
-}
+  const pLoft = pelvisRings.map((rn, ri) => {
+    const pts = [];
+    const vt = ri / (pelvisRings.length - 1);
+    for (let c = 0; c <= segT; c++) {
+      const ut = c / segT;
+      const ang = (ut - 0.5) * TAU;
+      const x = Math.sin(ang) * rn.rx;
+      // Natural hip/glute fullness in back (-Z)
+      const back = Math.max(0, -Math.cos(ang));
+      const z = Math.cos(ang) * rn.rz - (ri === 1 ? back * back * 0.022 : 0);
+      const [u, v] = uvShorts(ut, vt);
+      pts.push([x, rn.y, z, u, v]);
+    }
+    return { pts, weights: rn.w };
+  });
+  b.addLoft(pLoft);
 
-function buildTorsoGeometry(high) {
-  // Smooth anatomical female t-shirt torso from hips (y=0) to collar (y=0.46)
-  const segs = high ? 20 : 12;
-  const rings = [
-    [0.145, 0.105, 0.00],  // shirt hem at hips
-    [0.132, 0.095, 0.10],  // waist
-    [0.142, 0.112, 0.22],  // ribcage / bust lower
-    [0.156, 0.118, 0.31],  // chest / bust
-    [0.168, 0.095, 0.40],  // upper chest / shoulders
-    [0.068, 0.062, 0.455], // collar base
+  // 2) Continuous Volunteer Shirt Torso (waist -> ribcage -> bust -> shoulders -> collar)
+  const torsoRings = [
+    { y: 0.97, rx: 0.148, rz: 0.104, bust: 0.000, w: [B_HIPS, 0.65, B_SPINE, 0.35] },
+    { y: 1.04, rx: 0.132, rz: 0.095, bust: 0.000, w: [B_SPINE, 0.85, B_HIPS, 0.15] },
+    { y: 1.12, rx: 0.138, rz: 0.102, bust: 0.008, w: [B_SPINE, 0.45, B_CHEST, 0.55] },
+    { y: 1.20, rx: 0.150, rz: 0.112, bust: 0.026, w: [B_CHEST, 0.90, B_SPINE, 0.10] },
+    { y: 1.28, rx: 0.162, rz: 0.108, bust: 0.022, w: [B_CHEST, 1.0] },
+    { y: 1.34, rx: 0.174, rz: 0.092, bust: 0.005, w: [B_CHEST, 0.85, B_NECK, 0.15] },
+    { y: 1.385, rx: 0.115, rz: 0.072, bust: 0.000, w: [B_CHEST, 0.55, B_NECK, 0.45] },
+    { y: 1.402, rx: 0.062, rz: 0.058, bust: 0.000, w: [B_NECK, 0.85, B_CHEST, 0.15] },
   ];
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  for (let r = 0; r < rings.length; r++) {
-    const [rx, rz, y] = rings[r];
-    const v = r / (rings.length - 1);
-    for (let c = 0; c <= segs; c++) {
-      const u = c / segs;
-      // u = 0.5 maps to +Z front so chest turtle emblem sits squarely on front of shirt
-      const ang = (u - 0.5) * TAU;
-      const x = Math.sin(ang) * rx;
-      // Subtle anatomical bust contour on front (+Z)
-      const frontK = Math.max(0, Math.cos(ang));
-      const bust = r === 3 ? frontK * frontK * 0.026 : r === 2 ? frontK * frontK * 0.012 : 0;
-      const z = Math.cos(ang) * rz + bust;
-      positions.push(x, y, z);
-      uvs.push(u, 1.0 - v);
+  const tLoft = torsoRings.map((rn, ri) => {
+    const pts = [];
+    const vt = ri / (torsoRings.length - 1);
+    for (let c = 0; c <= segT; c++) {
+      const ut = c / segT;
+      const ang = (ut - 0.5) * TAU; // ut=0.5 is +Z front center
+      const sx = Math.sin(ang);
+      const cz = Math.cos(ang);
+      const front = Math.max(0, cz);
+      const x = sx * rn.rx;
+      const z = cz * rn.rz + front * front * rn.bust;
+      const [u, v] = uvShirt(ut, vt);
+      pts.push([x, rn.y, z, u, v]);
     }
-  }
-  const stride = segs + 1;
-  for (let r = 0; r < rings.length - 1; r++) {
-    for (let c = 0; c < segs; c++) {
-      const a = r * stride + c;
-      const b = a + 1;
-      const d = a + stride;
-      const e = d + 1;
-      indices.push(a, b, d, b, e, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
+    return { pts, weights: rn.w };
+  });
+  b.addLoft(tLoft);
 
-function buildShortsPelvisGeometry(high) {
-  const segs = high ? 18 : 11;
-  const pts = [
-    new THREE.Vector2(0.145, -0.10),
-    new THREE.Vector2(0.162, -0.04),
-    new THREE.Vector2(0.156, 0.04),
-    new THREE.Vector2(0.138, 0.09),
+  // 3) Continuous Neck -> Sculpted Natural Late-Twenties Face & Head
+  const neckRings = [
+    { y: 1.382, rx: 0.056, rz: 0.054, zOff: 0.002, w: [B_CHEST, 0.5, B_NECK, 0.5] },
+    { y: 1.420, rx: 0.047, rz: 0.047, zOff: 0.005, w: [B_NECK, 0.85, B_HEAD, 0.15] },
+    { y: 1.455, rx: 0.046, rz: 0.048, zOff: 0.007, w: [B_NECK, 0.45, B_HEAD, 0.55] },
+    { y: 1.480, rx: 0.049, rz: 0.052, zOff: 0.006, w: [B_HEAD, 0.90, B_NECK, 0.10] },
   ];
-  const geo = new THREE.LatheGeometry(pts, segs);
-  geo.scale(1.02, 1.0, 0.78);
-  geo.computeVertexNormals();
+  const nLoft = neckRings.map((rn, ri) => {
+    const pts = [];
+    const vt = ri / (neckRings.length - 1);
+    for (let c = 0; c <= segL; c++) {
+      const ut = c / segL;
+      const ang = (ut - 0.5) * TAU;
+      const x = Math.sin(ang) * rn.rx;
+      const z = Math.cos(ang) * rn.rz + rn.zOff;
+      const [u, v] = uvSkin(ut, vt);
+      pts.push([x, rn.y, z, u, v]);
+    }
+    return { pts, weights: rn.w };
+  });
+  b.addLoft(nLoft);
+
+  // Sculpted Female Head (center at y=1.548, z=0.012; soft natural oval jawline, cheekbones, nose, eye sockets, lips)
+  const headRows = high ? 24 : 14;
+  const hCenterY = 1.548;
+  const hCenterZ = 0.012;
+  const headLoft = [];
+  for (let r = 0; r <= headRows; r++) {
+    const phi = (r / headRows) * Math.PI; // 0 = crown (+Y), PI = chin/base (-Y)
+    const sinP = Math.sin(phi);
+    const cosP = Math.cos(phi);
+    const pts = [];
+    const headW = r >= headRows - 2 ? [B_HEAD, 0.85, B_NECK, 0.15] : [B_HEAD, 1.0];
+
+    for (let c = 0; c <= segH; c++) {
+      const ut = c / segH;
+      const theta = (ut - 0.5) * TAU; // ut=0.5 faces +Z
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+
+      // Soft natural late-twenties oval cranial proportions
+      let lx = sinP * sinT * 0.079;
+      let ly = cosP * 0.104;
+      let lz = sinP * cosT * 0.094;
+
+      // Gentle feminine jaw taper (soft oval, never pointy)
+      if (ly < 0) {
+        const lower = clamp(-ly / 0.104, 0, 1);
+        const jawTaper = 1.0 - smoothstep(0.08, 0.96, lower) * 0.27;
+        lx *= jawTaper;
+        if (lz > 0) {
+          const chin = Math.exp(-Math.pow(lx / 0.030, 2) - Math.pow((ly + 0.084) / 0.022, 2));
+          lz += chin * 0.012;
+        } else {
+          lz *= 1.0 - lower * 0.28;
+        }
+      }
+
+      // Sculpted facial features on front (+Z)
+      if (lz > 0.03) {
+        const noseBridge = Math.exp(-Math.pow(lx / 0.0095, 2) - Math.pow((ly + 0.002) / 0.023, 2));
+        const noseTip = Math.exp(-Math.pow(lx / 0.0115, 2) - Math.pow((ly + 0.017) / 0.0115, 2));
+        lz += noseBridge * 0.010 + noseTip * 0.014;
+
+        const wingL = Math.exp(-Math.pow((lx + 0.0125) / 0.007, 2) - Math.pow((ly + 0.020) / 0.0065, 2));
+        const wingR = Math.exp(-Math.pow((lx - 0.0125) / 0.007, 2) - Math.pow((ly + 0.020) / 0.0065, 2));
+        lz += (wingL + wingR) * 0.0045;
+
+        const cheekL = Math.exp(-Math.pow((lx + 0.041) / 0.025, 2) - Math.pow((ly + 0.014) / 0.022, 2));
+        const cheekR = Math.exp(-Math.pow((lx - 0.041) / 0.025, 2) - Math.pow((ly + 0.014) / 0.022, 2));
+        lz += (cheekL + cheekR) * 0.008;
+
+        const eyeL = Math.exp(-Math.pow((lx + 0.029) / 0.016, 2) - Math.pow((ly - 0.005) / 0.012, 2));
+        const eyeR = Math.exp(-Math.pow((lx - 0.029) / 0.016, 2) - Math.pow((ly - 0.005) / 0.012, 2));
+        lz -= (eyeL + eyeR) * 0.006;
+
+        const brow = Math.exp(-Math.pow(lx / 0.045, 2) - Math.pow((ly - 0.022) / 0.010, 2));
+        lz += brow * 0.0038;
+
+        const lipUp = Math.exp(-Math.pow(lx / 0.022, 2) - Math.pow((ly + 0.040) / 0.007, 2));
+        const lipLo = Math.exp(-Math.pow(lx / 0.020, 2) - Math.pow((ly + 0.048) / 0.008, 2));
+        lz += (lipUp * 0.006 + lipLo * 0.007);
+      }
+
+      const [u, v] = uvFace(ut, 1.0 - r / headRows);
+      pts.push([lx, hCenterY + ly, hCenterZ + lz, u, v]);
+    }
+    headLoft.push({ pts, weights: headW });
+  }
+  b.addLoft(headLoft, true);
+
+  // Subtle sculpted ears
+  for (const side of [-1, 1]) {
+    const earRows = 5;
+    const earSegs = 8;
+    const eLoft = [];
+    for (let r = 0; r <= earRows; r++) {
+      const f = r / earRows;
+      const rad = Math.sin(f * Math.PI) * 0.013 + 0.002;
+      const pts = [];
+      for (let c = 0; c <= earSegs; c++) {
+        const ang = (c / earSegs) * TAU;
+        const ex = side * (0.073 + Math.sin(f * Math.PI) * 0.010);
+        const ey = hCenterY - 0.006 + Math.cos(ang) * rad * 1.4;
+        const ez = hCenterZ - 0.006 + Math.sin(ang) * rad * 0.8;
+        const [u, v] = uvSkin(0.5, 0.5);
+        pts.push([ex, ey, ez, u, v]);
+      }
+      eLoft.push({ pts, weights: [B_HEAD, 1.0] });
+    }
+    b.addLoft(eLoft, false);
+  }
+
+  // -------------------------------------------------------------------------
+  // B. CONTINUOUS ARMS (SHOULDER DELTOID -> SLEEVE -> BICEP -> ELBOW -> FOREARM -> WRIST -> PALM + 5 FINGERS)
+  //    Outward-facing CCW winding (flip=false for downward-Y, cos/sin rings)
+  // -------------------------------------------------------------------------
+  const buildContinuousArm = (side) => {
+    const bClav = side < 0 ? B_CLAV_L : B_CLAV_R;
+    const bU = side < 0 ? B_UARM_L : B_UARM_R;
+    const bF = side < 0 ? B_FARM_L : B_FARM_R;
+    const bH = side < 0 ? B_HAND_L : B_HAND_R;
+    const bFg = side < 0 ? B_FING_L : B_FING_R;
+    const ax = side * 0.170;
+
+    // 1) Seamless shirt short-sleeve + rounded deltoid flare blending smoothly into torso chest/clavicle
+    const sleeveRings = [
+      { x: side * 0.120, y: 1.372, rx: 0.048, rz: 0.062, tilt: side * 0.52, w: [B_CHEST, 0.72, bClav, 0.28] },
+      { x: side * 0.152, y: 1.366, rx: 0.056, rz: 0.062, tilt: side * 0.28, w: [B_CHEST, 0.32, bClav, 0.42, bU, 0.26] },
+      { x: side * 0.172, y: 1.345, rx: 0.057, rz: 0.058, tilt: side * 0.06, w: [bClav, 0.35, bU, 0.65] },
+      { x: side * 0.173, y: 1.300, rx: 0.053, rz: 0.053, tilt: 0, w: [bU, 0.92, bClav, 0.08] },
+      { x: side * 0.171, y: 1.245, rx: 0.049, rz: 0.049, tilt: 0, w: [bU, 1.0] },
+      { x: side * 0.170, y: 1.244, rx: 0.041, rz: 0.041, tilt: 0, w: [bU, 1.0] },
+    ];
+    const sLoft = sleeveRings.map((rn, ri) => {
+      const pts = [];
+      const vt = ri / (sleeveRings.length - 1);
+      for (let c = 0; c <= segL; c++) {
+        const ut = c / segL;
+        const ang = ut * TAU;
+        const lx = Math.cos(ang) * rn.rx;
+        const lz = Math.sin(ang) * rn.rz;
+        const ly = -lx * rn.tilt * 0.32;
+        const [u, v] = uvShirt(ut * 0.25, 0.15 + vt * 0.4);
+        pts.push([rn.x + lx, rn.y + ly, lz, u, v]);
+      }
+      return { pts, weights: rn.w };
+    });
+    b.addLoft(sLoft, false);
+
+    // 2) Continuous seamless arm skin from inside sleeve (y=1.28) through ELBOW (y=1.080) to WRIST (y=0.840)
+    const armSpec = [
+      [1.280, 0.042, 0.042, 1.00, 0.00, 0.00],
+      [1.220, 0.039, 0.040, 1.00, 0.00, 0.00],
+      [1.150, 0.036, 0.037, 0.96, 0.04, 0.00],
+      [1.110, 0.035, 0.036, 0.80, 0.20, 0.00],
+      [1.080, 0.034, 0.036, 0.50, 0.50, 0.00],
+      [1.050, 0.035, 0.036, 0.20, 0.80, 0.00],
+      [1.000, 0.035, 0.035, 0.04, 0.96, 0.00],
+      [0.930, 0.029, 0.029, 0.00, 1.00, 0.00],
+      [0.870, 0.023, 0.022, 0.00, 0.85, 0.15],
+      [0.842, 0.022, 0.019, 0.00, 0.45, 0.55],
+      [0.822, 0.028, 0.015, 0.00, 0.10, 0.90],
+      [0.785, 0.034, 0.014, 0.00, 0.00, 1.00],
+      [0.766, 0.031, 0.012, 0.00, 0.00, 0.80],
+    ];
+    const aLoft = armSpec.map((sp, ri) => {
+      const [y, rx, rz, wu, wf, wh] = sp;
+      const pts = [];
+      const vt = ri / (armSpec.length - 1);
+      for (let c = 0; c <= segL; c++) {
+        const ut = c / segL;
+        const ang = ut * TAU;
+        const x = ax + Math.cos(ang) * rx;
+        const z = Math.sin(ang) * rz;
+        const [u, v] = uvSkin(ut, vt);
+        pts.push([x, y, z, u, v]);
+      }
+      const w = [];
+      if (wu > 0) w.push(bU, wu);
+      if (wf > 0) w.push(bF, wf);
+      if (wh > 0) w.push(bH, wh);
+      if (ri === armSpec.length - 1) w.push(bFg, 0.20);
+      return { pts, weights: w };
+    });
+    b.addLoft(aLoft, false);
+
+    // 3) Five sculpted natural fingers + thumb smoothly rooted into palm
+    const fSegs = high ? 8 : 5;
+    const fingerSpecs = [
+      [-side * 0.022, 0.002, 0.066, 0.0068],
+      [-side * 0.007, 0.003, 0.072, 0.0070],
+      [side * 0.008, 0.002, 0.067, 0.0066],
+      [side * 0.022, 0.000, 0.054, 0.0058],
+    ];
+    for (let fi = 0; fi < fingerSpecs.length; fi++) {
+      const [fx, fz, flen, frad] = fingerSpecs[fi];
+      const fRings = [
+        [0.00, frad * 1.05, [bH, 0.55, bFg, 0.45]],
+        [0.25, frad * 0.96, [bFg, 1.0]],
+        [0.62, frad * 0.86, [bFg, 1.0]],
+        [0.92, frad * 0.72, [bFg, 1.0]],
+        [1.00, 0.001, [bFg, 1.0]],
+      ];
+      const fLoft = fRings.map(([t, r, w]) => {
+        const pts = [];
+        for (let c = 0; c <= fSegs; c++) {
+          const ang = (c / fSegs) * TAU;
+          const [u, v] = uvSkin(0.5, 0.5);
+          pts.push([ax + fx + Math.cos(ang) * r, 0.770 - t * flen, fz + Math.sin(ang) * r, u, v]);
+        }
+        return { pts, weights: w };
+      });
+      b.addLoft(fLoft, false);
+    }
+
+    // Natural opposable thumb
+    const thRings = [
+      [0.00, 0.010, [bH, 1.0]],
+      [0.35, 0.0085, [bH, 0.55, bFg, 0.45]],
+      [0.78, 0.0072, [bH, 0.35, bFg, 0.65]],
+      [1.00, 0.001, [bH, 0.35, bFg, 0.65]],
+    ];
+    const thLoft = thRings.map(([t, r, w]) => {
+      const pts = [];
+      const cx = ax - side * (0.026 + t * 0.022);
+      const cy = 0.806 - t * 0.044;
+      const cz = 0.008 + t * 0.020;
+      for (let c = 0; c <= fSegs; c++) {
+        const ang = (c / fSegs) * TAU;
+        const [u, v] = uvSkin(0.5, 0.5);
+        pts.push([cx + Math.cos(ang) * r, cy, cz + Math.sin(ang) * r, u, v]);
+      }
+      return { pts, weights: w };
+    });
+    b.addLoft(thLoft, false);
+  };
+  buildContinuousArm(-1);
+  buildContinuousArm(1);
+
+  // -------------------------------------------------------------------------
+  // C. CONTINUOUS LEGS (SHORTS LEG -> THIGH -> KNEE -> CALF -> ANKLE -> FOOT + TRAIL SANDAL)
+  //    Outward-facing CCW winding (flip=false)
+  // -------------------------------------------------------------------------
+  const buildContinuousLeg = (side) => {
+    const bT = side < 0 ? B_THIGH_L : B_THIGH_R;
+    const bS = side < 0 ? B_SHIN_L : B_SHIN_R;
+    const bF = side < 0 ? B_FOOT_L : B_FOOT_R;
+    const lx = side * 0.092;
+
+    // 1) Khaki field shorts leg cuff (smoothly overlapping pelvis down to mid-upper thigh)
+    const shRings = [
+      { y: 0.915, rx: 0.092, rz: 0.096, w: [B_HIPS, 0.65, bT, 0.35] },
+      { y: 0.845, rx: 0.086, rz: 0.090, w: [bT, 0.82, B_HIPS, 0.18] },
+      { y: 0.775, rx: 0.080, rz: 0.083, w: [bT, 1.0] },
+      { y: 0.728, rx: 0.077, rz: 0.079, w: [bT, 1.0] },
+      { y: 0.727, rx: 0.067, rz: 0.069, w: [bT, 1.0] },
+    ];
+    const shLoft = shRings.map((rn, ri) => {
+      const pts = [];
+      const vt = ri / (shRings.length - 1);
+      for (let c = 0; c <= segL; c++) {
+        const ut = c / segL;
+        const ang = ut * TAU;
+        const [u, v] = uvShorts(ut, vt);
+        pts.push([lx + Math.cos(ang) * rn.rx, rn.y, Math.sin(ang) * rn.rz, u, v]);
+      }
+      return { pts, weights: rn.w };
+    });
+    b.addLoft(shLoft, false);
+
+    // 2) Continuous seamless leg skin from inside shorts (y=0.77) through KNEE (y=0.470) to ANKLE (y=0.060)
+    const legSpec = [
+      [0.770, 0.068, 0.071, 0.000, 1.00, 0.00, 0.00],
+      [0.680, 0.064, 0.067, 0.002, 1.00, 0.00, 0.00],
+      [0.575, 0.055, 0.058, 0.004, 0.96, 0.04, 0.00],
+      [0.510, 0.049, 0.052, 0.006, 0.80, 0.20, 0.00],
+      [0.470, 0.047, 0.050, 0.008, 0.50, 0.50, 0.00],
+      [0.430, 0.046, 0.049, 0.003, 0.20, 0.80, 0.00],
+      [0.350, 0.050, 0.053, -0.008, 0.04, 0.96, 0.00],
+      [0.240, 0.043, 0.045, -0.005, 0.00, 1.00, 0.00],
+      [0.130, 0.032, 0.034, -0.002, 0.00, 0.92, 0.08],
+      [0.070, 0.031, 0.036, 0.002, 0.00, 0.55, 0.45],
+      [0.032, 0.034, 0.050, 0.015, 0.00, 0.12, 0.88],
+    ];
+    const lLoft = legSpec.map((sp, ri) => {
+      const [y, rx, rz, zOff, wt, ws, wf] = sp;
+      const pts = [];
+      const vt = ri / (legSpec.length - 1);
+      for (let c = 0; c <= segL; c++) {
+        const ut = c / segL;
+        const ang = ut * TAU;
+        const [u, v] = uvSkin(ut, vt);
+        pts.push([lx + Math.cos(ang) * rx, y, zOff + Math.sin(ang) * rz, u, v]);
+      }
+      const w = [];
+      if (wt > 0) w.push(bT, wt);
+      if (ws > 0) w.push(bS, ws);
+      if (wf > 0) w.push(bF, wf);
+      return { pts, weights: w };
+    });
+    b.addLoft(lLoft, false);
+
+    // 3) Anatomical barefoot instep + toes resting on a sleek coastal trail sandal sole (sole bottom at y = 0.0)
+    const footRings = [
+      [-0.045, 0.024, 0.028, 0.016],
+      [0.010, 0.034, 0.036, 0.026],
+      [0.085, 0.028, 0.039, 0.018],
+      [0.138, 0.020, 0.035, 0.011],
+      [0.158, 0.014, 0.004, 0.002],
+    ];
+    const fLoft = footRings.map(([z, yc, rx, ry]) => {
+      const pts = [];
+      for (let c = 0; c <= 10; c++) {
+        const ang = (c / 10) * TAU;
+        const [u, v] = uvSkin(0.5, 0.5);
+        pts.push([lx + Math.cos(ang) * rx, Math.max(0.012, yc + Math.sin(ang) * ry), z, u, v]);
+      }
+      return { pts, weights: [bF, 1.0] };
+    });
+    b.addLoft(fLoft, true);
+
+    // Coastal trail sandal sole (y = 0.000 .. 0.014) + front strap
+    const soleRings = [
+      [-0.052, 0.032],
+      [0.010, 0.039],
+      [0.095, 0.043],
+      [0.155, 0.038],
+      [0.172, 0.006],
+    ];
+    const soleLoft = soleRings.map(([z, rx]) => {
+      const pts = [];
+      for (let c = 0; c <= 10; c++) {
+        const ang = (c / 10) * TAU;
+        const [u, v] = uvSandal(0.5, 0.5);
+        pts.push([lx + Math.cos(ang) * rx, 0.007 + Math.sin(ang) * 0.007, z, u, v]);
+      }
+      return { pts, weights: [bF, 1.0] };
+    });
+    b.addLoft(soleLoft, true);
+
+    const strapRings = [
+      [0.065, 0.041, 0.021],
+      [0.098, 0.041, 0.019],
+    ];
+    const strapLoft = strapRings.map(([z, rx, ry]) => {
+      const pts = [];
+      for (let c = 0; c <= 10; c++) {
+        const ang = (c / 10) * TAU;
+        const [u, v] = uvSandal(0.5, 0.5);
+        pts.push([lx + Math.cos(ang) * rx, 0.022 + Math.sin(ang) * ry, z, u, v]);
+      }
+      return { pts, weights: [bF, 1.0] };
+    });
+    b.addLoft(strapLoft, true);
+  };
+  buildContinuousLeg(-1);
+  buildContinuousLeg(1);
+
+  // -------------------------------------------------------------------------
+  // D. NATURAL LAYERED BLONDE HAIR + ARTICULATED PONYTAIL + BASEBALL CAP
+  // -------------------------------------------------------------------------
+  // 1) Scalp & nape blonde hair mass tucked cleanly beneath cap crown
+  const hCapRows = high ? 12 : 7;
+  const hCapSegs = high ? 20 : 12;
+  const hairShell = [];
+  for (let r = 0; r <= hCapRows; r++) {
+    const phi = (r / hCapRows) * Math.PI * 0.72;
+    const sinP = Math.sin(phi);
+    const cosP = Math.cos(phi);
+    const pts = [];
+    for (let c = 0; c <= hCapSegs; c++) {
+      const ut = c / hCapSegs;
+      const theta = (ut - 0.5) * TAU;
+      const frontMask = Math.max(0, Math.cos(theta));
+      const yLift = frontMask * 0.024;
+      const lx = sinP * Math.sin(theta) * 0.083;
+      const ly = cosP * 0.103 + yLift;
+      const lz = sinP * Math.cos(theta) * 0.096 - 0.007;
+      const [u, v] = uvHair(ut, r / hCapRows);
+      pts.push([lx, hCenterY + ly, hCenterZ + lz, u, v]);
+    }
+    hairShell.push({ pts, weights: [B_HEAD, 1.0] });
+  }
+  b.addLoft(hairShell, true);
+
+  // 2) Soft curved blonde face-framing locks tucked naturally along temples and behind ears
+  for (const side of [-1, 1]) {
+    const lockPts = [
+      [side * 0.068, hCenterY + 0.042, hCenterZ + 0.040, 0.013, 0.009],
+      [side * 0.078, hCenterY + 0.012, hCenterZ + 0.028, 0.012, 0.008],
+      [side * 0.080, hCenterY - 0.022, hCenterZ + 0.010, 0.010, 0.007],
+      [side * 0.072, hCenterY - 0.056, hCenterZ - 0.006, 0.007, 0.005],
+      [side * 0.062, hCenterY - 0.082, hCenterZ - 0.012, 0.002, 0.002],
+    ];
+    const lLoft = lockPts.map(([cx, cy, cz, rx, rz], ri) => {
+      const pts = [];
+      const vt = ri / (lockPts.length - 1);
+      for (let c = 0; c <= 8; c++) {
+        const ut = c / 8;
+        const ang = ut * TAU;
+        const [u, v] = uvHair(ut, vt);
+        pts.push([cx + Math.cos(ang) * rx, cy, cz + Math.sin(ang) * rz, u, v]);
+      }
+      return { pts, weights: [B_HEAD, 1.0] };
+    });
+    b.addLoft(lLoft, false);
+  }
+
+  // 3) Lush articulated blonde ponytail pulled through cap back
+  const ponySpec = [
+    [1.515, -0.082, 0.018, 0.018, 0.85, 0.15, 0.00],
+    [1.495, -0.108, 0.030, 0.028, 0.15, 0.85, 0.00],
+    [1.440, -0.122, 0.036, 0.032, 0.00, 0.90, 0.10],
+    [1.375, -0.120, 0.032, 0.028, 0.00, 0.50, 0.50],
+    [1.300, -0.114, 0.024, 0.021, 0.00, 0.15, 0.85],
+    [1.225, -0.118, 0.012, 0.011, 0.00, 0.00, 1.00],
+    [1.190, -0.122, 0.002, 0.002, 0.00, 0.00, 1.00],
+  ];
+  const pSegs = high ? 12 : 7;
+  const ponyLoft = ponySpec.map(([y, z, rx, rz, wh, w1, w2], ri) => {
+    const pts = [];
+    const vt = ri / (ponySpec.length - 1);
+    for (let c = 0; c <= pSegs; c++) {
+      const ut = c / pSegs;
+      const ang = ut * TAU;
+      const wave = Math.sin(vt * Math.PI * 2.0) * 0.006;
+      const [u, v] = uvHair(ut, vt);
+      pts.push([Math.cos(ang) * rx + wave, y, z + Math.sin(ang) * rz, u, v]);
+    }
+    const w = [];
+    if (wh > 0) w.push(B_HEAD, wh);
+    if (w1 > 0) w.push(B_PONY1, w1);
+    if (w2 > 0) w.push(B_PONY2, w2);
+    return { pts, weights: w };
+  });
+  b.addLoft(ponyLoft, false);
+
+  // 4) Coastal Volunteer Baseball Cap (covers scalp crown cleanly with zero hair poke-through)
+  const capTilt = -0.15;
+  const cCos = Math.cos(capTilt);
+  const cSin = Math.sin(capTilt);
+  const rotCap = (x, y, z) => {
+    const ry = y * cCos - z * cSin;
+    const rz = y * cSin + z * cCos;
+    return [x, hCenterY + 0.022 + ry, hCenterZ - 0.004 + rz];
+  };
+
+  const capRows = high ? 9 : 5;
+  const capSegs = high ? 20 : 12;
+  const capLoft = [];
+  for (let r = 0; r <= capRows; r++) {
+    const phi = (r / capRows) * Math.PI * 0.54;
+    const sinP = Math.sin(phi);
+    const cosP = Math.cos(phi);
+    const pts = [];
+    for (let c = 0; c <= capSegs; c++) {
+      const ut = c / capSegs;
+      const theta = (ut - 0.5) * TAU;
+      const lx = sinP * Math.sin(theta) * 0.091;
+      const ly = cosP * 0.114;
+      const lz = sinP * Math.cos(theta) * 0.108;
+      const [wx, wy, wz] = rotCap(lx, ly, lz);
+      const [u, v] = uvCap(ut, r / capRows);
+      pts.push([wx, wy, wz, u, v]);
+    }
+    capLoft.push({ pts, weights: [B_HEAD, 1.0] });
+  }
+  b.addLoft(capLoft, true);
+
+  // Curved baseball cap brim (top + underside)
+  const brimSegs = high ? 14 : 8;
+  const brimLoft = [];
+  for (let r = 0; r <= 3; r++) {
+    const t = r / 3;
+    const rad = 0.088 + t * 0.066;
+    const yOff = 0.008 - t * 0.014;
+    const pts = [];
+    for (let c = 0; c <= brimSegs; c++) {
+      const ut = c / brimSegs;
+      const ang = (ut - 0.5) * Math.PI * 0.70;
+      const arch = Math.cos(ang) * 0.010 * t;
+      const lx = Math.sin(ang) * rad * 0.90;
+      const lz = Math.cos(ang) * rad + 0.008;
+      const [wx, wy, wz] = rotCap(lx, yOff + arch, lz);
+      const [u, v] = uvCap(ut, t);
+      pts.push([wx, wy, wz, u, v]);
+    }
+    brimLoft.push({ pts, weights: [B_HEAD, 1.0] });
+  }
+  b.addLoft(brimLoft, true);
+  const brimUnder = brimLoft.map((rn) => ({
+    pts: rn.pts.map((p) => [p[0], p[1] - 0.003, p[2], p[3], p[4]]),
+    weights: rn.weights,
+  }));
+  b.addLoft(brimUnder, false);
+
+  return b.toGeometry();
+}
+
+// ---------------------------------------------------------------------------
+// 3. Shared-Atlas Prop Geometries (mapped into Quadrant 4 so zero extra materials!)
+// ---------------------------------------------------------------------------
+function mapBoxUV(geo, u0, v0, u1, v1) {
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, lerp(u0, u1, uv.getX(i)), lerp(v0, v1, uv.getY(i)));
+  }
   return geo;
 }
 
-function buildCapGeometry(high) {
-  // Coastal baseball cap: dome crown + curved front brim (+Z)
-  const crown = new THREE.SphereGeometry(0.108, high ? 20 : 12, high ? 12 : 8, 0, TAU, 0, Math.PI * 0.52);
-  crown.scale(0.87, 0.92, 0.99);
-  crown.translate(0, 0.015, -0.004);
-  return crown;
-}
-
-function buildCapBrimGeometry(high) {
-  const segs = high ? 14 : 8;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  for (let r = 0; r <= 2; r++) {
-    const t = r / 2;
-    const rad = 0.088 + t * 0.072;
-    const y = 0.014 - t * 0.018;
-    for (let c = 0; c <= segs; c++) {
-      const u = c / segs;
-      const ang = (u - 0.5) * Math.PI * 0.76;
-      const droop = Math.cos(ang) * 0.008 * t;
-      positions.push(Math.sin(ang) * rad * 0.92, y + droop, Math.cos(ang) * rad + 0.012);
-      uvs.push(u, t);
+function mergeSimpleGeos(geos) {
+  const pos = [];
+  const nrm = [];
+  const uv = [];
+  const idx = [];
+  let vOff = 0;
+  for (let g = 0; g < geos.length; g++) {
+    const src = geos[g];
+    const p = src.attributes.position;
+    const n = src.attributes.normal;
+    const t = src.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      nrm.push(n.getX(i), n.getY(i), n.getZ(i));
+      uv.push(t.getX(i), t.getY(i));
     }
-  }
-  const stride = segs + 1;
-  for (let r = 0; r < 2; r++) {
-    for (let c = 0; c < segs; c++) {
-      const a = r * stride + c;
-      const b = a + 1;
-      const d = a + stride;
-      const e = d + 1;
-      indices.push(a, d, b, b, d, e);
+    if (src.index) {
+      const ix = src.index;
+      for (let i = 0; i < ix.count; i++) idx.push(ix.getX(i) + vOff);
+    } else {
+      for (let i = 0; i < p.count; i++) idx.push(i + vOff);
     }
+    vOff += p.count;
+    src.dispose();
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(idx);
+  return out;
 }
 
-function buildHandGroup(skinMat, side, high, disposables) {
-  const g = new THREE.Group();
-  const palmGeo = new THREE.BoxGeometry(0.062, 0.078, 0.024);
-  palmGeo.translate(0, -0.038, 0);
-  const palm = new THREE.Mesh(palmGeo, skinMat);
-  palm.castShadow = high;
-  g.add(palm);
+// ---------------------------------------------------------------------------
+// 4. Analytical 2-Bone Leg IK (guarantees zero foot sliding & grounded kneeling!)
+//    Solves hipX, kneeX, ankleX in sagittal (Y-Z) plane for thigh=0.43, shin=0.41
+// ---------------------------------------------------------------------------
+function solveLegIK(hipY, hipZ, targetY, targetZ, footWorldPitch, out) {
+  const L1 = 0.43;
+  const L2 = 0.41;
+  // Vector from hip to ankle target
+  const dy = targetY - hipY; // negative (downward)
+  const dz = targetZ - hipZ;
+  const distSq = dy * dy + dz * dz;
+  const maxD = L1 + L2 - 0.006;
+  const minD = Math.abs(L1 - L2) + 0.02;
+  const d = clamp(Math.sqrt(distSq), minD, maxD);
 
-  const fingerGroup = new THREE.Group();
-  fingerGroup.position.set(0, -0.074, 0);
-  const fGeo = new THREE.CylinderGeometry(0.0062, 0.0072, 0.064, high ? 7 : 5);
-  fGeo.translate(0, -0.032, 0);
-  for (let i = 0; i < 4; i++) {
-    const f = new THREE.Mesh(fGeo, skinMat);
-    const fx = ((i - 1.5) / 1.5) * 0.023;
-    const lenK = i === 1 || i === 2 ? 1.05 : i === 0 ? 0.92 : 0.80;
-    f.position.set(fx, 0, 0);
-    f.scale.set(1, lenK, 1);
-    f.castShadow = high;
-    fingerGroup.add(f);
-  }
-  g.add(fingerGroup);
+  // Law of cosines for knee bend angle (positive X rotation bends shin backward in Three.js -Y bone chain!)
+  const cosK = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1);
+  const kneeBend = Math.PI - Math.acos(cosK); // 0 = straight, >0 = bent backward
 
-  const thumbGeo = new THREE.CylinderGeometry(0.007, 0.0085, 0.052, high ? 7 : 5);
-  thumbGeo.translate(0, -0.026, 0);
-  const thumb = new THREE.Mesh(thumbGeo, skinMat);
-  thumb.position.set(-side * 0.032, -0.035, 0.012);
-  thumb.rotation.set(0.35, 0, -side * 0.55);
-  g.add(thumb);
+  // Angle of hip-to-ankle vector relative to straight down (-Y)
+  // Rotating (0, -1, 0) around +X by theta gives (0, -cos(theta), -sin(theta))
+  // So forward (+Z) leg lift is NEGATIVE X rotation!
+  const baseAng = Math.atan2(-dz, -dy); // negative when dz > 0 (forward)
 
-  disposables.push(palmGeo, fGeo, thumbGeo);
-  return { group: g, fingers: fingerGroup };
+  const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+  const hipOffset = Math.acos(cosA);
+
+  // Hip rotates forward (more negative X) by hipOffset, then knee bends backward (+X) by kneeBend
+  out.hipX = baseAng - hipOffset;
+  out.kneeX = kneeBend;
+  out.ankleX = footWorldPitch - (out.hipX + out.kneeX);
+  return out;
 }
 
+// ---------------------------------------------------------------------------
+// 5. Volunteer Class (Exact API Contract)
+// ---------------------------------------------------------------------------
 export class Volunteer {
   constructor(scene, opts = {}) {
     this.scene = scene || null;
@@ -479,9 +1147,12 @@ export class Volunteer {
     this._loaded = false;
     this._tier = 'high';
     this._disposables = [];
-    this._root = null; // scaled inner character root (in real meters)
 
-    // Pose command state (closed-form evaluated from time)
+    this._rootGroup = null;
+    this._skinnedMesh = null;
+    this._bones = [];
+    this._props = {};
+
     this._pos = new THREE.Vector3(0, 0, 0);
     this._yaw = 0;
     this._walkActive = false;
@@ -489,16 +1160,13 @@ export class Volunteer {
     this._walkTo = new THREE.Vector3();
     this._walkT0 = 0;
     this._walkDur = 0;
+    this._walkDist = 0;
     this._walkYaw = 0;
 
     this._action = 'idle';
     this._actionT0 = 0;
     this._lookTarget = null;
     this._lookPos = new THREE.Vector3();
-
-    // Articulated rig joints
-    this._rig = {};
-    this._props = {};
   }
 
   async load(tier = 'high') {
@@ -508,262 +1176,156 @@ export class Volunteer {
 
     this._clearMeshes();
 
-    const faceTex = makeFaceTexture();
-    const hairTex = makeHairTexture();
-    const shirtTex = makeShirtTexture();
-    const shortsTex = makeFabricTexture('#b8a586', 23911);
-    const capTex = makeFabricTexture('#2c4d5e', 77213);
-    this._disposables.push(faceTex, hairTex, shirtTex, shortsTex, capTex);
+    // 1. Single shared PBR atlas material (character + all props = 1 material!)
+    const atlas = makeVolunteerAtlas(high);
+    this._disposables.push(atlas.map, atlas.roughnessMap);
 
-    const skinMat = std({ color: 0xefc1a2, roughness: 0.58, metalness: 0.0 }, { key: 'vol_skin', caustics: 0.0, rim: 0.08 });
-    const faceMat = std({ map: faceTex, roughness: 0.54, metalness: 0.0 }, { key: 'vol_face', caustics: 0.0, rim: 0.08 });
-    const hairMat = std({ map: hairTex, color: 0xf4dca0, roughness: 0.46, metalness: 0.05 }, { key: 'vol_hair', caustics: 0.0, rim: 0.14 });
-    const shirtMat = std({ map: shirtTex, roughness: 0.85, metalness: 0.0 }, { key: 'vol_shirt', caustics: 0.0 });
-    const shortsMat = std({ map: shortsTex, roughness: 0.88, metalness: 0.0 }, { key: 'vol_shorts', caustics: 0.0 });
-    const capMat = std({ map: capTex, roughness: 0.84, metalness: 0.0, side: THREE.DoubleSide }, { key: 'vol_cap', caustics: 0.0 });
-    const sandalMat = std({ color: 0x3b3530, roughness: 0.82, metalness: 0.0 }, { key: 'vol_sandal', caustics: 0.0 });
-    const woodMat = std({ color: 0x9c7248, roughness: 0.8, metalness: 0.0 }, { key: 'vol_wood', caustics: 0.0 });
-    const paperMat = std({ color: 0xf0ece0, roughness: 0.9, metalness: 0.0 }, { key: 'vol_paper', caustics: 0.0 });
-    const camMat = std({ color: 0x262a2e, roughness: 0.42, metalness: 0.35 }, { key: 'vol_cam', caustics: 0.0 });
-    this._disposables.push(skinMat, faceMat, hairMat, shirtMat, shortsMat, capMat, sandalMat, woodMat, paperMat, camMat);
-
-    const segs = high ? 14 : 8;
-    this._root = new THREE.Group();
-    this._root.scale.setScalar(this.scale);
-    this.object.add(this._root);
-
-    // Hips & Pelvis (~0.94 m above ground)
-    const hips = new THREE.Group();
-    hips.position.set(0, 0.94, 0);
-    this._root.add(hips);
-
-    const pelvisGeo = buildShortsPelvisGeometry(high);
-    const pelvisMesh = new THREE.Mesh(pelvisGeo, shortsMat);
-    pelvisMesh.castShadow = high;
-    pelvisMesh.receiveShadow = true;
-    hips.add(pelvisMesh);
-
-    // Spine & Chest
-    const spine = new THREE.Group();
-    spine.position.set(0, 0.06, 0);
-    hips.add(spine);
-
-    const torsoGeo = buildTorsoGeometry(high);
-    const torsoMesh = new THREE.Mesh(torsoGeo, shirtMat);
-    torsoMesh.castShadow = high;
-    torsoMesh.receiveShadow = true;
-    spine.add(torsoMesh);
-
-    // Neck & Head
-    const neck = new THREE.Group();
-    neck.position.set(0, 0.45, 0.005);
-    spine.add(neck);
-
-    const neckGeo = new THREE.CylinderGeometry(0.044, 0.052, 0.105, segs);
-    neckGeo.translate(0, 0.045, 0);
-    const neckMesh = new THREE.Mesh(neckGeo, skinMat);
-    neckMesh.castShadow = high;
-    neck.add(neckMesh);
-
-    const head = new THREE.Group();
-    head.position.set(0, 0.145, 0.008);
-    neck.add(head);
-
-    const headGeo = buildSculptedHeadGeometry(high);
-    const headMesh = new THREE.Mesh(headGeo, faceMat);
-    headMesh.castShadow = high;
-    headMesh.receiveShadow = true;
-    head.add(headMesh);
-
-    // Blonde hair crown + tucked temple hair curving naturally behind ears + articulated ponytail
-    const hairBackGeo = new THREE.SphereGeometry(0.107, high ? 18 : 10, high ? 12 : 8, 0, TAU, 0, Math.PI * 0.68);
-    hairBackGeo.scale(0.90, 1.02, 1.0);
-    const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
-    hairBack.position.set(0, 0.008, -0.014);
-    hairBack.rotation.x = -0.32;
-    head.add(hairBack);
-
-    const wispGeo = buildLimbTube(0.015, 0.013, 0.005, 0.11, high ? 8 : 5);
-    const wispL = new THREE.Mesh(wispGeo, hairMat);
-    wispL.position.set(-0.082, 0.018, 0.006);
-    wispL.rotation.set(0.28, 0, -0.08);
-    const wispR = new THREE.Mesh(wispGeo, hairMat);
-    wispR.position.set(0.082, 0.018, 0.006);
-    wispR.rotation.set(0.28, 0, 0.08);
-    head.add(wispL, wispR);
-
-    // Articulated blonde ponytail (2 segments for natural sway)
-    const ponyRoot = new THREE.Group();
-    ponyRoot.position.set(0, 0.012, -0.105);
-    head.add(ponyRoot);
-    const ponyGeo1 = buildLimbTube(0.026, 0.038, 0.030, 0.17, high ? 10 : 6);
-    const ponyMesh1 = new THREE.Mesh(ponyGeo1, hairMat);
-    ponyMesh1.castShadow = high;
-    ponyRoot.add(ponyMesh1);
-
-    const ponyTip = new THREE.Group();
-    ponyTip.position.set(0, -0.16, 0);
-    ponyRoot.add(ponyTip);
-    const ponyGeo2 = buildLimbTube(0.028, 0.024, 0.007, 0.16, high ? 10 : 6);
-    const ponyMesh2 = new THREE.Mesh(ponyGeo2, hairMat);
-    ponyMesh2.castShadow = high;
-    ponyTip.add(ponyMesh2);
-
-    // Coastal volunteer baseball cap (tilted slightly back so sunlight illuminates her eyes and smile)
-    const capGroup = new THREE.Group();
-    capGroup.position.set(0, 0.014, -0.004);
-    capGroup.rotation.x = -0.16;
-    head.add(capGroup);
-    const capCrownGeo = buildCapGeometry(high);
-    const capBrimGeo = buildCapBrimGeometry(high);
-    const capCrown = new THREE.Mesh(capCrownGeo, capMat);
-    const capBrim = new THREE.Mesh(capBrimGeo, capMat);
-    capCrown.castShadow = high;
-    capBrim.castShadow = high;
-    capGroup.add(capCrown, capBrim);
-
-    // Arms (Left = -X, Right = +X) with rounded deltoid shoulder caps
-    const sleeveCapGeo = new THREE.SphereGeometry(0.056, segs, high ? 10 : 6);
-    sleeveCapGeo.scale(0.95, 0.92, 0.95);
-    const sleeveGeo = new THREE.CylinderGeometry(0.054, 0.047, 0.115, segs);
-    sleeveGeo.translate(0, -0.058, 0);
-    const upperArmGeo = buildLimbTube(0.042, 0.037, 0.032, 0.27, segs);
-    const forearmGeo = buildLimbTube(0.032, 0.028, 0.022, 0.25, segs);
-
-    const buildArm = (side) => {
-      const sh = new THREE.Group();
-      sh.position.set(side * 0.172, 0.388, 0);
-      spine.add(sh);
-      const sCap = new THREE.Mesh(sleeveCapGeo, shirtMat);
-      sCap.castShadow = high;
-      sh.add(sCap);
-      const sleeve = new THREE.Mesh(sleeveGeo, shirtMat);
-      sleeve.castShadow = high;
-      sh.add(sleeve);
-      const uArm = new THREE.Mesh(upperArmGeo, skinMat);
-      uArm.castShadow = high;
-      sh.add(uArm);
-
-      const elbow = new THREE.Group();
-      elbow.position.set(0, -0.27, 0);
-      sh.add(elbow);
-      const fArm = new THREE.Mesh(forearmGeo, skinMat);
-      fArm.castShadow = high;
-      elbow.add(fArm);
-
-      const hand = buildHandGroup(skinMat, side, high, this._disposables);
-      hand.group.position.set(0, -0.25, 0);
-      elbow.add(hand.group);
-
-      return { sh, elbow, hand: hand.group, fingers: hand.fingers };
-    };
-    const armL = buildArm(-1);
-    const armR = buildArm(1);
-
-    // Legs (shorts cuff + smooth thighs, shins, and feet with coastal sandals)
-    const shortsLegGeo = new THREE.CylinderGeometry(0.088, 0.080, 0.16, segs);
-    shortsLegGeo.translate(0, -0.08, 0);
-    const thighGeo = buildLimbTube(0.072, 0.062, 0.048, 0.43, segs);
-    const shinGeo = buildLimbTube(0.047, 0.046, 0.031, 0.43, segs);
-    const footGeo = new THREE.BoxGeometry(0.078, 0.038, 0.21);
-    footGeo.translate(0, -0.022, 0.055);
-    const soleGeo = new THREE.BoxGeometry(0.084, 0.016, 0.225);
-    soleGeo.translate(0, -0.045, 0.055);
-
-    const buildLeg = (side) => {
-      const hip = new THREE.Group();
-      hip.position.set(side * 0.095, -0.04, 0);
-      hips.add(hip);
-      const sLeg = new THREE.Mesh(shortsLegGeo, shortsMat);
-      sLeg.castShadow = high;
-      hip.add(sLeg);
-      const thigh = new THREE.Mesh(thighGeo, skinMat);
-      thigh.castShadow = high;
-      hip.add(thigh);
-
-      const knee = new THREE.Group();
-      knee.position.set(0, -0.43, 0);
-      hip.add(knee);
-      const shin = new THREE.Mesh(shinGeo, skinMat);
-      shin.castShadow = high;
-      knee.add(shin);
-
-      const ankle = new THREE.Group();
-      ankle.position.set(0, -0.42, 0);
-      knee.add(ankle);
-      const foot = new THREE.Mesh(footGeo, skinMat);
-      const sole = new THREE.Mesh(soleGeo, sandalMat);
-      foot.castShadow = high;
-      ankle.add(foot, sole);
-
-      return { hip, knee, ankle };
-    };
-    const legL = buildLeg(-1);
-    const legR = buildLeg(1);
-
-    // Pre-built field props (zero allocations during play)
-    // 1. Wooden clipboard + paper sheet (in left hand for 'write' / 'inspect')
-    const clipboard = new THREE.Group();
-    const boardGeo = new THREE.BoxGeometry(0.22, 0.29, 0.012);
-    const paperGeo = new THREE.BoxGeometry(0.19, 0.25, 0.004);
-    const boardMesh = new THREE.Mesh(boardGeo, woodMat);
-    const paperMesh = new THREE.Mesh(paperGeo, paperMat);
-    paperMesh.position.z = 0.008;
-    clipboard.add(boardMesh, paperMesh);
-    clipboard.position.set(0.02, -0.08, 0.05);
-    clipboard.rotation.set(-0.75, 0.15, 0.1);
-    clipboard.visible = false;
-    armL.hand.add(clipboard);
-
-    // 2. Pen (in right hand for 'write')
-    const penGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.13, 6);
-    const pen = new THREE.Mesh(penGeo, camMat);
-    pen.position.set(-0.01, -0.07, 0.03);
-    pen.rotation.set(0.9, 0, 0.35);
-    pen.visible = false;
-    armR.hand.add(pen);
-
-    // 3. Compact field camera (in right hand for 'photo')
-    const cameraProp = new THREE.Group();
-    const camBodyGeo = new THREE.BoxGeometry(0.11, 0.072, 0.052);
-    const camLensGeo = new THREE.CylinderGeometry(0.024, 0.026, 0.048, 10);
-    camLensGeo.rotateX(Math.PI * 0.5);
-    const camBody = new THREE.Mesh(camBodyGeo, camMat);
-    const camLens = new THREE.Mesh(camLensGeo, camMat);
-    camLens.position.z = 0.04;
-    cameraProp.add(camBody, camLens);
-    cameraProp.position.set(-0.05, -0.06, 0.06);
-    cameraProp.visible = false;
-    armR.hand.add(cameraProp);
-
-    // 4. Wooden nest stake (in left hand) + rubber mallet (in right hand) for 'stake'
-    const stakeGeo = new THREE.BoxGeometry(0.032, 0.56, 0.018);
-    const stake = new THREE.Mesh(stakeGeo, woodMat);
-    stake.position.set(0, -0.14, 0.03);
-    stake.visible = false;
-    armL.hand.add(stake);
-
-    const mallet = new THREE.Group();
-    const mHandleGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.28, 7);
-    const mHeadGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.095, 10);
-    mHeadGeo.rotateZ(Math.PI * 0.5);
-    const mHandle = new THREE.Mesh(mHandleGeo, woodMat);
-    const mHead = new THREE.Mesh(mHeadGeo, camMat);
-    mHead.position.y = 0.14;
-    mallet.add(mHandle, mHead);
-    mallet.position.set(0, -0.07, 0.04);
-    mallet.rotation.set(1.2, 0, 0);
-    mallet.visible = false;
-    armR.hand.add(mallet);
-
-    this._disposables.push(
-      pelvisGeo, torsoGeo, neckGeo, headGeo, hairBackGeo, wispGeo, ponyGeo1, ponyGeo2,
-      capCrownGeo, capBrimGeo, sleeveCapGeo, sleeveGeo, upperArmGeo, forearmGeo, shortsLegGeo,
-      thighGeo, shinGeo, footGeo, soleGeo, boardGeo, paperGeo, penGeo, camBodyGeo,
-      camLensGeo, stakeGeo, mHandleGeo, mHeadGeo
+    const charMat = std(
+      {
+        map: atlas.map,
+        roughnessMap: atlas.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.0,
+      },
+      { key: high ? 'vol_v2_hi' : 'vol_v2_lo', caustics: 0.0, rim: 0.07 }
     );
+    this._disposables.push(charMat);
 
-    this._rig = { hips, spine, neck, head, ponyRoot, ponyTip, armL, armR, legL, legR };
+    // 2. Build 24-bone THREE.Skeleton (real meters)
+    const bones = [];
+    for (let i = 0; i < 24; i++) bones.push(new THREE.Bone());
+
+    bones[B_ROOT].position.set(0, 0, 0);
+    bones[B_HIPS].position.set(0, 0.93, 0);
+    bones[B_SPINE].position.set(0, 0.11, 0);
+    bones[B_CHEST].position.set(0, 0.16, 0);
+    bones[B_NECK].position.set(0, 0.18, 0.005);
+    bones[B_HEAD].position.set(0, 0.10, 0.006);
+    bones[B_PONY1].position.set(0, 0.04, -0.10);
+    bones[B_PONY2].position.set(0, -0.15, -0.015);
+
+    bones[B_CLAV_L].position.set(-0.055, 0.15, 0);
+    bones[B_UARM_L].position.set(-0.115, -0.005, 0);
+    bones[B_FARM_L].position.set(0, -0.265, 0);
+    bones[B_HAND_L].position.set(0, -0.240, 0);
+    bones[B_FING_L].position.set(0, -0.072, 0);
+
+    bones[B_CLAV_R].position.set(0.055, 0.15, 0);
+    bones[B_UARM_R].position.set(0.115, -0.005, 0);
+    bones[B_FARM_R].position.set(0, -0.265, 0);
+    bones[B_HAND_R].position.set(0, -0.240, 0);
+    bones[B_FING_R].position.set(0, -0.072, 0);
+
+    bones[B_THIGH_L].position.set(-0.092, -0.03, 0);
+    bones[B_SHIN_L].position.set(0, -0.43, 0);
+    bones[B_FOOT_L].position.set(0, -0.41, 0);
+
+    bones[B_THIGH_R].position.set(0.092, -0.03, 0);
+    bones[B_SHIN_R].position.set(0, -0.43, 0);
+    bones[B_FOOT_R].position.set(0, -0.41, 0);
+
+    // Hierarchy
+    bones[B_ROOT].add(bones[B_HIPS]);
+    bones[B_HIPS].add(bones[B_SPINE], bones[B_THIGH_L], bones[B_THIGH_R]);
+    bones[B_SPINE].add(bones[B_CHEST]);
+    bones[B_CHEST].add(bones[B_NECK], bones[B_CLAV_L], bones[B_CLAV_R]);
+    bones[B_NECK].add(bones[B_HEAD]);
+    bones[B_HEAD].add(bones[B_PONY1]);
+    bones[B_PONY1].add(bones[B_PONY2]);
+
+    bones[B_CLAV_L].add(bones[B_UARM_L]);
+    bones[B_UARM_L].add(bones[B_FARM_L]);
+    bones[B_FARM_L].add(bones[B_HAND_L]);
+    bones[B_HAND_L].add(bones[B_FING_L]);
+
+    bones[B_CLAV_R].add(bones[B_UARM_R]);
+    bones[B_UARM_R].add(bones[B_FARM_R]);
+    bones[B_FARM_R].add(bones[B_HAND_R]);
+    bones[B_HAND_R].add(bones[B_FING_R]);
+
+    bones[B_THIGH_L].add(bones[B_SHIN_L]);
+    bones[B_SHIN_L].add(bones[B_FOOT_L]);
+
+    bones[B_THIGH_R].add(bones[B_SHIN_R]);
+    bones[B_SHIN_R].add(bones[B_FOOT_R]);
+
+    // 3. Build ONE continuous SkinnedMesh for the entire character (1 draw call!)
+    const charGeo = buildContinuousCharacterGeometry(high);
+    this._disposables.push(charGeo);
+
+    this._rootGroup = new THREE.Group();
+    this._rootGroup.scale.setScalar(this.scale);
+    this.object.add(this._rootGroup);
+
+    this._skinnedMesh = new THREE.SkinnedMesh(charGeo, charMat);
+    this._skinnedMesh.add(bones[B_ROOT]);
+    const skeleton = new THREE.Skeleton(bones);
+    this._skinnedMesh.bind(skeleton);
+    this._skinnedMesh.frustumCulled = false;
+    this._skinnedMesh.castShadow = high;
+    this._skinnedMesh.receiveShadow = true;
+    this._rootGroup.add(this._skinnedMesh);
+    this._bones = bones;
+
+    // 4. Pre-built merged field props attached to hand bones using the SAME atlas material
+    //    (at most 2 props visible simultaneously -> 1 to 3 draw calls total without shadows!)
+    // Clipboard + lined paper (1 mesh on handL)
+    const clipBoardG = mapBoxUV(new THREE.BoxGeometry(0.22, 0.29, 0.011), 0.52, 0.26, 0.73, 0.48);
+    const clipPaperG = mapBoxUV(new THREE.BoxGeometry(0.19, 0.25, 0.004), 0.76, 0.26, 0.98, 0.48);
+    clipPaperG.translate(0, -0.008, 0.0075);
+    const clipMetalG = mapBoxUV(new THREE.BoxGeometry(0.08, 0.025, 0.018), 0.52, 0.02, 0.72, 0.22);
+    clipMetalG.translate(0, 0.125, 0.006);
+    const clipboardGeo = mergeSimpleGeos([clipBoardG, clipPaperG, clipMetalG]);
+    const clipboard = new THREE.Mesh(clipboardGeo, charMat);
+    clipboard.position.set(0.05, -0.06, 0.05);
+    clipboard.rotation.set(0.95, 0.25, -0.15);
+    clipboard.castShadow = high;
+    clipboard.visible = false;
+    bones[B_HAND_L].add(clipboard);
+
+    // Pen (1 mesh on handR)
+    const penGeo = mapBoxUV(new THREE.CylinderGeometry(0.004, 0.0035, 0.135, 6), 0.52, 0.02, 0.72, 0.22);
+    const pen = new THREE.Mesh(penGeo, charMat);
+    pen.position.set(-0.015, -0.068, 0.032);
+    pen.rotation.set(0.95, 0, 0.32);
+    pen.visible = false;
+    bones[B_HAND_R].add(pen);
+
+    // Compact field camera (1 merged mesh on handR)
+    const camBodyG = mapBoxUV(new THREE.BoxGeometry(0.115, 0.072, 0.052), 0.52, 0.02, 0.72, 0.22);
+    const camLensG = mapBoxUV(new THREE.CylinderGeometry(0.024, 0.027, 0.048, 12), 0.52, 0.02, 0.72, 0.22);
+    camLensG.rotateX(Math.PI * 0.5);
+    camLensG.translate(0, 0, 0.042);
+    const cameraGeo = mergeSimpleGeos([camBodyG, camLensG]);
+    const cameraProp = new THREE.Mesh(cameraGeo, charMat);
+    cameraProp.position.set(-0.055, -0.06, 0.055);
+    cameraProp.rotation.set(0.25, 0.1, 0);
+    cameraProp.castShadow = high;
+    cameraProp.visible = false;
+    bones[B_HAND_R].add(cameraProp);
+
+    // Wooden nest stake (1 mesh on handL)
+    const stakeGeo = mapBoxUV(new THREE.BoxGeometry(0.032, 0.58, 0.020), 0.52, 0.26, 0.73, 0.48);
+    const stake = new THREE.Mesh(stakeGeo, charMat);
+    stake.position.set(0.01, -0.14, 0.03);
+    stake.castShadow = high;
+    stake.visible = false;
+    bones[B_HAND_L].add(stake);
+
+    // Rubber mallet (1 merged mesh on handR)
+    const mHandleG = mapBoxUV(new THREE.CylinderGeometry(0.012, 0.014, 0.28, 7), 0.52, 0.26, 0.73, 0.48);
+    const mHeadG = mapBoxUV(new THREE.CylinderGeometry(0.032, 0.032, 0.098, 10), 0.52, 0.02, 0.72, 0.22);
+    mHeadG.rotateZ(Math.PI * 0.5);
+    mHeadG.translate(0, 0.14, 0);
+    const malletGeo = mergeSimpleGeos([mHandleG, mHeadG]);
+    const mallet = new THREE.Mesh(malletGeo, charMat);
+    mallet.position.set(0, -0.07, 0.04);
+    mallet.rotation.set(1.25, 0, 0);
+    mallet.castShadow = high;
+    mallet.visible = false;
+    bones[B_HAND_R].add(mallet);
+
+    this._disposables.push(clipboardGeo, penGeo, cameraGeo, stakeGeo, malletGeo);
     this._props = { clipboard, pen, cameraProp, stake, mallet };
 
     this._loaded = true;
@@ -802,8 +1364,9 @@ export class Volunteer {
       this._actionT0 = Number(t0) || 0;
       return;
     }
-    const speed = 1.35 * this.scale; // ~1.35 m/s natural beach walk
+    const speed = 1.35 * this.scale;
     this._walkT0 = Number(t0) || 0;
+    this._walkDist = dist;
     this._walkDur = dist / speed;
     this._walkYaw = Math.atan2(dx, dz);
     this._walkActive = true;
@@ -831,10 +1394,11 @@ export class Volunteer {
     if (!this._loaded) return;
     const t = Number(time) || 0;
 
-    // 1. Evaluate closed-form locomotion and active action
+    // 1. Evaluate closed-form locomotion & action state
     let curAction = this._action;
     let actAge = Math.max(0, t - this._actionT0);
     let busy = false;
+    let distTraveledM = 0;
 
     if (this._walkActive) {
       const wt = t - this._walkT0;
@@ -851,6 +1415,7 @@ export class Volunteer {
         this._yaw = this._walkYaw;
         curAction = 'walk';
         actAge = wt;
+        distTraveledM = (this._walkDist * u) / Math.max(0.01, this.scale);
         busy = true;
       } else {
         this._pos.copy(this._walkTo);
@@ -872,187 +1437,245 @@ export class Volunteer {
     this.state.action = curAction;
     this.state.busy = busy;
 
-    // 2. Reset rig joints to clean neutral standing pose
-    const r = this._rig;
-    const breath = Math.sin(t * 2.1 + 0.5) * 0.015;
-    r.hips.position.set(0, 0.94, 0);
-    r.hips.rotation.set(0, 0, 0);
-    r.spine.rotation.set(0.02 + breath, 0, 0);
-    r.neck.rotation.set(0, 0, 0);
-    r.head.rotation.set(0, 0, 0);
+    // 2. Reset 24 bones to relaxed natural standing posture
+    const b = this._bones;
+    for (let i = 0; i < b.length; i++) b[i].rotation.set(0, 0, 0);
+    b[B_HIPS].position.set(0, 0.93, 0);
 
-    r.armL.sh.rotation.set(0.05, 0, -0.10);
-    r.armL.elbow.rotation.set(-0.22, 0, 0);
-    r.armL.hand.rotation.set(0, 0, 0);
-    r.armL.fingers.rotation.set(0.28, 0, 0);
+    const breath = Math.sin(t * 1.9 + 0.4) * 0.012;
+    b[B_SPINE].rotation.x = 0.02 + breath * 0.5;
+    b[B_CHEST].rotation.x = 0.01 + breath;
 
-    r.armR.sh.rotation.set(0.05, 0, 0.10);
-    r.armR.elbow.rotation.set(-0.22, 0, 0);
-    r.armR.hand.rotation.set(0, 0, 0);
-    r.armR.fingers.rotation.set(0.28, 0, 0);
+    // Natural relaxed arms hanging gently at sides (no stiff T/A pose)
+    b[B_CLAV_L].rotation.z = 0.03;
+    b[B_UARM_L].rotation.set(0.04, 0.06, -0.09);
+    b[B_FARM_L].rotation.set(-0.20, 0, 0);
+    b[B_FING_L].rotation.set(0.28, 0, 0);
 
-    r.legL.hip.rotation.set(0, 0, 0.02);
-    r.legL.knee.rotation.set(0.04, 0, 0);
-    r.legL.ankle.rotation.set(0, 0, 0);
+    b[B_CLAV_R].rotation.z = -0.03;
+    b[B_UARM_R].rotation.set(0.04, -0.06, 0.09);
+    b[B_FARM_R].rotation.set(-0.20, 0, 0);
+    b[B_FING_R].rotation.set(0.28, 0, 0);
 
-    r.legR.hip.rotation.set(0, 0, -0.02);
-    r.legR.knee.rotation.set(0.04, 0, 0);
-    r.legR.ankle.rotation.set(0, 0, 0);
-
-    // Toggle props off by default
+    // Hide props by default
     this._props.clipboard.visible = false;
     this._props.pen.visible = false;
     this._props.cameraProp.visible = false;
     this._props.stake.visible = false;
     this._props.mallet.visible = false;
 
-    // Helper for kneeling lower-body pose (right knee on sand, left foot planted forward)
-    const applyKneel = (k) => {
-      r.hips.position.y = lerp(0.94, 0.50, k);
-      r.hips.position.z = lerp(0, -0.05, k);
-      r.legL.hip.rotation.x = lerp(0, -1.48, k);
-      r.legL.knee.rotation.x = lerp(0.04, 1.52, k);
-      r.legL.ankle.rotation.x = lerp(0, -0.06, k);
-      r.legR.hip.rotation.x = lerp(0, 0.14, k);
-      r.legR.knee.rotation.x = lerp(0.04, 1.62, k);
-      r.legR.ankle.rotation.x = lerp(0, 0.72, k);
+    // Helper: grounded one-knee coastal kneel using exact 2-bone Leg IK
+    // Left foot planted solidly forward at (y=0.06, z=+0.34), right knee resting on sand (y=0.045, z=-0.06)
+    const applyKneelIK = (k) => {
+      const hipY = lerp(0.93, 0.48, k);
+      const hipZ = lerp(0.0, -0.04, k);
+      b[B_HIPS].position.set(0, hipY, hipZ);
+
+      // Left leg: front planted foot stays locked at y=0.06 (sole at y=0)
+      solveLegIK(hipY - 0.03, hipZ, 0.06, lerp(0.0, 0.33, k), 0.0, _ikOut);
+      b[B_THIGH_L].rotation.x = _ikOut.hipX;
+      b[B_SHIN_L].rotation.x = _ikOut.kneeX;
+      b[B_FOOT_L].rotation.x = _ikOut.ankleX;
+
+      // Right leg: knee drops onto sand, lower shin trails back with toes resting on sand
+      b[B_THIGH_R].rotation.x = lerp(0.0, 0.08, k);
+      b[B_SHIN_R].rotation.x = lerp(0.04, 1.56, k);
+      b[B_FOOT_R].rotation.x = lerp(0.0, 0.72, k);
     };
 
-    // 3. Apply action-specific choreography
+    // 3. Action choreography
     if (curAction === 'walk') {
-      const cyc = actAge * 6.4;
-      const s = Math.sin(cyc);
-      const c = Math.cos(cyc);
-      r.hips.position.y = 0.93 + Math.abs(c) * 0.032;
-      r.hips.rotation.y = s * 0.11;
-      r.hips.rotation.z = c * 0.03;
-      r.spine.rotation.y = -s * 0.12;
-      r.spine.rotation.x = 0.06;
+      // Exact kinematic non-sliding walk cycle locked to distTraveledM!
+      // Full 2-step cycle = 1.36 m (strideLen = 0.68 m per step).
+      // During stance (u in [0..0.52]), foot moves backward in local Z at exact speed -v -> ZERO SLIDING!
+      const strideLen = 0.68;
+      const cycleLen = strideLen * 2.0;
+      const cyclePhase = (distTraveledM / cycleLen) % 1.0;
 
-      r.legL.hip.rotation.x = s * 0.52;
-      r.legL.knee.rotation.x = Math.max(0.04, -c * 0.65 + 0.15);
-      r.legR.hip.rotation.x = -s * 0.52;
-      r.legR.knee.rotation.x = Math.max(0.04, c * 0.65 + 0.15);
+      // Natural subtle vertical pelvis bob + hip sway
+      const bob = Math.sin(cyclePhase * TAU * 2.0) * 0.022;
+      const hipY = 0.905 + bob;
+      b[B_HIPS].position.set(Math.sin(cyclePhase * TAU) * 0.018, hipY, 0);
+      b[B_HIPS].rotation.y = Math.sin(cyclePhase * TAU) * 0.09;
+      b[B_HIPS].rotation.z = Math.cos(cyclePhase * TAU) * 0.03;
+      b[B_SPINE].rotation.y = -Math.sin(cyclePhase * TAU) * 0.06;
+      b[B_CHEST].rotation.y = -Math.sin(cyclePhase * TAU) * 0.07;
+      b[B_SPINE].rotation.x = 0.04;
 
-      r.armL.sh.rotation.x = -s * 0.42;
-      r.armL.elbow.rotation.x = -0.25 - Math.max(0, s) * 0.35;
-      r.armR.sh.rotation.x = s * 0.42;
-      r.armR.elbow.rotation.x = -0.25 - Math.max(0, -s) * 0.35;
+      const evalFoot = (phaseOffset, bThigh, bShin, bFoot) => {
+        const u = (cyclePhase + phaseOffset) % 1.0;
+        const stanceEnd = 0.50;
+        let fz = 0;
+        let fy = 0.06;
+        let pitch = 0;
+        if (u < stanceEnd) {
+          // Stance: planted solidly on y=0.06, moving linearly at exact speed -v -> ZERO SLIDING!
+          const s = u / stanceEnd;
+          fz = lerp(strideLen * 0.5, -strideLen * 0.5, s);
+          fy = 0.06;
+          pitch = s < 0.12 ? lerp(-0.16, 0.0, s / 0.12) : s > 0.82 ? lerp(0.0, 0.24, (s - 0.82) / 0.18) : 0.0;
+        } else {
+          // Swing: lifts smoothly over sand and swings forward
+          const s = (u - stanceEnd) / (1.0 - stanceEnd);
+          fz = lerp(-strideLen * 0.5, strideLen * 0.5, smoothstep(0.0, 1.0, s));
+          fy = 0.06 + Math.sin(s * Math.PI) * 0.095;
+          pitch = lerp(0.22, -0.16, s);
+        }
+        solveLegIK(hipY - 0.03, 0, fy, fz, pitch, _ikOut);
+        bThigh.rotation.x = _ikOut.hipX;
+        bShin.rotation.x = _ikOut.kneeX;
+        bFoot.rotation.x = _ikOut.ankleX;
+      };
+
+      evalFoot(0.0, b[B_THIGH_L], b[B_SHIN_L], b[B_FOOT_L]);
+      evalFoot(0.5, b[B_THIGH_R], b[B_SHIN_R], b[B_FOOT_R]);
+
+      // Natural counter-swinging arms
+      const swing = Math.sin(cyclePhase * TAU);
+      b[B_UARM_L].rotation.x = swing * 0.36;
+      b[B_FARM_L].rotation.x = -0.22 - Math.max(0, -swing) * 0.30;
+      b[B_UARM_R].rotation.x = -swing * 0.36;
+      b[B_FARM_R].rotation.x = -0.22 - Math.max(0, swing) * 0.30;
     } else if (curAction === 'idle') {
-      const sway = Math.sin(t * 0.85) * 0.035;
-      r.hips.rotation.z = sway;
-      r.spine.rotation.z = -sway * 0.8;
-      r.head.rotation.y = Math.sin(t * 0.55) * 0.14;
-      r.head.rotation.x = Math.sin(t * 0.42 + 1.0) * 0.04;
+      // Relaxed natural contrapposto weight shift on right hip, soft grounded feet
+      const sway = Math.sin(t * 0.75) * 0.02;
+      b[B_HIPS].position.set(0.018 + sway * 0.4, 0.922, 0);
+      b[B_HIPS].rotation.z = 0.038 + sway;
+      b[B_SPINE].rotation.z = -0.025 - sway * 0.7;
+      b[B_CHEST].rotation.z = -0.015;
+      b[B_HEAD].rotation.y = Math.sin(t * 0.52) * 0.12;
+      b[B_HEAD].rotation.x = Math.sin(t * 0.38 + 0.9) * 0.035;
+      // Left knee gently relaxed forward while both soles stay planted at y=0
+      solveLegIK(0.892, 0, 0.06, 0.05, 0, _ikOut);
+      b[B_THIGH_L].rotation.x = _ikOut.hipX;
+      b[B_SHIN_L].rotation.x = _ikOut.kneeX;
+      b[B_FOOT_L].rotation.x = _ikOut.ankleX;
+      solveLegIK(0.892, 0, 0.06, -0.02, 0, _ikOut);
+      b[B_THIGH_R].rotation.x = _ikOut.hipX;
+      b[B_SHIN_R].rotation.x = _ikOut.kneeX;
+      b[B_FOOT_R].rotation.x = _ikOut.ankleX;
     } else if (curAction === 'kneel') {
       const k = smoothstep(0.0, 0.65, actAge);
-      applyKneel(k);
-      r.spine.rotation.x = lerp(0.02, 0.24, k) + breath;
-      r.armL.sh.rotation.set(lerp(0.06, -0.45, k), 0, 0.12);
-      r.armL.elbow.rotation.x = lerp(-0.22, -0.52, k);
-      r.armR.sh.rotation.set(lerp(0.06, -0.35, k), 0, -0.12);
-      r.armR.elbow.rotation.x = lerp(-0.22, -0.45, k);
+      applyKneelIK(k);
+      b[B_SPINE].rotation.x = lerp(0.02, 0.16, k) + breath;
+      b[B_CHEST].rotation.x = lerp(0.01, 0.10, k);
+      b[B_UARM_L].rotation.set(lerp(0.04, -0.42, k), 0.08, -0.08);
+      b[B_FARM_L].rotation.x = lerp(-0.20, -0.54, k);
+      b[B_UARM_R].rotation.set(lerp(0.04, -0.34, k), -0.08, 0.08);
+      b[B_FARM_R].rotation.x = lerp(-0.20, -0.46, k);
     } else if (curAction === 'inspect') {
       const k = smoothstep(0.0, 0.5, actAge);
-      applyKneel(k);
-      r.spine.rotation.x = lerp(0.02, 0.48, k) + breath;
-      r.head.rotation.x = 0.28 + Math.sin(t * 1.6) * 0.06;
-      r.head.rotation.y = Math.sin(t * 1.1) * 0.22;
-      r.armL.sh.rotation.set(-0.55, 0.1, 0.14);
-      r.armL.elbow.rotation.x = -0.65;
-      // Right hand hovering over sand/nest inspecting
-      r.armR.sh.rotation.set(-0.88 + Math.sin(t * 2.2) * 0.08, -0.18, -0.08);
-      r.armR.elbow.rotation.x = -0.58 + Math.cos(t * 2.2) * 0.12;
+      applyKneelIK(k);
+      b[B_SPINE].rotation.x = lerp(0.02, 0.28, k) + breath;
+      b[B_CHEST].rotation.x = lerp(0.01, 0.18, k);
+      b[B_NECK].rotation.x = 0.12;
+      b[B_HEAD].rotation.x = 0.20 + Math.sin(t * 1.4) * 0.05;
+      b[B_HEAD].rotation.y = Math.sin(t * 0.95) * 0.18;
+      // Left arm rests clipboard naturally on left thigh
+      b[B_UARM_L].rotation.set(-0.48, 0.16, -0.08);
+      b[B_FARM_L].rotation.x = -0.82;
+      // Right hand gently reaches toward nest rim
+      b[B_UARM_R].rotation.set(-0.82 + Math.sin(t * 2.0) * 0.06, -0.20, 0.06);
+      b[B_FARM_R].rotation.x = -0.52 + Math.cos(t * 2.0) * 0.10;
       this._props.clipboard.visible = true;
     } else if (curAction === 'write') {
-      const scribble = Math.sin(t * 7.5);
-      r.spine.rotation.x = 0.12 + breath;
-      r.head.rotation.x = 0.34 + Math.sin(t * 0.9) * 0.06;
-      r.head.rotation.y = -0.08;
-      // Left arm holds clipboard in front of chest
-      r.armL.sh.rotation.set(-0.58, 0.28, 0.08);
-      r.armL.elbow.rotation.x = -1.28;
-      r.armL.fingers.rotation.x = 0.85;
-      // Right arm writes with pen on clipboard
-      r.armR.sh.rotation.set(-0.62, -0.36, -0.06);
-      r.armR.elbow.rotation.x = -1.32 + scribble * 0.06;
-      r.armR.hand.rotation.z = scribble * 0.14;
-      r.armR.fingers.rotation.x = 0.95;
+      const scribble = Math.sin(t * 7.2);
+      b[B_HIPS].position.set(0.012, 0.922, 0);
+      b[B_SPINE].rotation.x = 0.07 + breath;
+      b[B_CHEST].rotation.x = 0.06;
+      b[B_NECK].rotation.x = 0.14;
+      b[B_HEAD].rotation.x = 0.22 + Math.sin(t * 0.8) * 0.04;
+      b[B_HEAD].rotation.y = -0.06;
+      // Left arm cradles wooden clipboard naturally in front of torso
+      b[B_UARM_L].rotation.set(-0.52, 0.26, -0.06);
+      b[B_FARM_L].rotation.x = -1.26;
+      b[B_FING_L].rotation.x = 0.85;
+      // Right arm writes with pen directly on lined log sheet
+      b[B_UARM_R].rotation.set(-0.58, -0.34, 0.05);
+      b[B_FARM_R].rotation.x = -1.28 + scribble * 0.04;
+      b[B_HAND_R].rotation.z = scribble * 0.12;
+      b[B_FING_R].rotation.x = 0.95;
       this._props.clipboard.visible = true;
       this._props.pen.visible = true;
     } else if (curAction === 'photo') {
-      const steady = Math.sin(t * 1.3) * 0.025;
-      r.spine.rotation.x = 0.14 + steady;
-      r.head.rotation.x = 0.08;
-      // Both hands hold compact camera up to eye level
-      r.armR.sh.rotation.set(-1.38, -0.28, -0.12);
-      r.armR.elbow.rotation.x = -1.48;
-      r.armR.fingers.rotation.x = 0.85;
-      r.armL.sh.rotation.set(-1.36, 0.32, 0.14);
-      r.armL.elbow.rotation.x = -1.52;
-      r.armL.fingers.rotation.x = 0.85;
+      const steady = Math.sin(t * 1.2) * 0.015;
+      b[B_SPINE].rotation.x = 0.08 + steady;
+      b[B_CHEST].rotation.x = 0.06;
+      b[B_HEAD].rotation.x = 0.06;
+      // Both elbows tucked naturally while hands hold camera cleanly at eye level
+      b[B_CLAV_R].rotation.z = 0.06;
+      b[B_UARM_R].rotation.set(-1.32, -0.26, 0.12);
+      b[B_FARM_R].rotation.x = -1.48;
+      b[B_FING_R].rotation.x = 0.85;
+      b[B_CLAV_L].rotation.z = -0.06;
+      b[B_UARM_L].rotation.set(-1.30, 0.30, -0.14);
+      b[B_FARM_L].rotation.x = -1.50;
+      b[B_FING_L].rotation.x = 0.85;
       this._props.cameraProp.visible = true;
     } else if (curAction === 'smile') {
-      r.hips.rotation.z = 0.04;
-      r.spine.rotation.z = -0.03;
-      r.spine.rotation.x = -0.02 + breath;
-      r.head.rotation.z = 0.08;
-      r.head.rotation.y = Math.sin(t * 0.9) * 0.08;
-      r.armL.sh.rotation.set(0.06, 0.10, -0.14);
-      r.armL.elbow.rotation.x = -0.28;
-      r.armR.sh.rotation.set(0.06, -0.10, 0.14);
-      r.armR.elbow.rotation.x = -0.28;
+      b[B_HIPS].position.set(0.016, 0.922, 0);
+      b[B_HIPS].rotation.z = 0.036;
+      b[B_SPINE].rotation.z = -0.025;
+      b[B_HEAD].rotation.z = 0.07;
+      b[B_HEAD].rotation.y = Math.sin(t * 0.85) * 0.07;
+      b[B_UARM_L].rotation.set(0.05, 0.08, -0.12);
+      b[B_FARM_L].rotation.x = -0.26;
+      b[B_UARM_R].rotation.set(0.05, -0.08, 0.12);
+      b[B_FARM_R].rotation.x = -0.26;
     } else if (curAction === 'wave') {
-      const wave = Math.sin(t * 6.5);
-      r.hips.rotation.z = -0.04;
-      r.spine.rotation.z = 0.04;
-      r.head.rotation.z = -0.07;
-      // Open friendly raised right-arm wave (+Z swings right arm outward and up)
-      r.armR.sh.rotation.set(-0.18, 0, 2.38 + wave * 0.16);
-      r.armR.elbow.rotation.set(-0.22, 0, 0.22 + wave * 0.26);
-      r.armR.hand.rotation.z = wave * 0.22;
-      r.armR.fingers.rotation.x = 0.06;
+      const wave = Math.sin(t * 6.2);
+      b[B_HIPS].rotation.z = -0.03;
+      b[B_SPINE].rotation.z = 0.03;
+      b[B_HEAD].rotation.z = -0.06;
+      b[B_CLAV_R].rotation.z = 0.18;
+      // Open friendly raised right-arm wave
+      b[B_UARM_R].rotation.set(-0.18, 0, 2.28 + wave * 0.14);
+      b[B_FARM_R].rotation.set(-0.22, 0, 0.24 + wave * 0.26);
+      b[B_HAND_R].rotation.z = wave * 0.20;
+      b[B_FING_R].rotation.x = 0.05;
     } else if (curAction === 'stake') {
       const k = smoothstep(0.0, 0.45, actAge);
-      applyKneel(k);
-      r.spine.rotation.x = 0.32;
-      r.head.rotation.x = 0.34;
-      // Left hand holds wooden stake upright
-      r.armL.sh.rotation.set(-0.78, 0.22, 0.08);
-      r.armL.elbow.rotation.x = -0.72;
-      r.armL.fingers.rotation.x = 1.05;
-      // Right hand taps stake rhythmically with mallet
-      const tapPhase = (actAge * 2.2) % 1.0;
+      applyKneelIK(k);
+      b[B_SPINE].rotation.x = 0.20;
+      b[B_CHEST].rotation.x = 0.12;
+      b[B_NECK].rotation.x = 0.12;
+      b[B_HEAD].rotation.x = 0.22;
+      // Left hand steadies vertical wooden nest stake
+      b[B_UARM_L].rotation.set(-0.72, 0.22, -0.06);
+      b[B_FARM_L].rotation.x = -0.76;
+      b[B_FING_L].rotation.x = 1.05;
+      // Right hand drives stake with rhythmic mallet taps
+      const tapPhase = (actAge * 2.1) % 1.0;
       const swing = Math.sin(tapPhase * TAU);
-      r.armR.sh.rotation.set(-0.92 - swing * 0.42, -0.22, -0.06);
-      r.armR.elbow.rotation.x = -0.98 + swing * 0.35;
-      r.armR.fingers.rotation.x = 1.05;
+      b[B_UARM_R].rotation.set(-0.88 - swing * 0.36, -0.22, 0.06);
+      b[B_FARM_R].rotation.x = -0.96 + swing * 0.32;
+      b[B_FING_R].rotation.x = 1.05;
       this._props.stake.visible = true;
       this._props.mallet.visible = true;
     }
 
     // 4. Anatomically clamped lookAt tracking
     if (this._lookTarget) {
-      _vHeadW.set(this._pos.x, this._pos.y + 1.55 * this.scale, this._pos.z);
+      _vHeadW.set(this._pos.x, this._pos.y + 1.56 * this.scale, this._pos.z);
       _vA.subVectors(this._lookTarget, _vHeadW);
       const distXZ = Math.hypot(_vA.x, _vA.z);
       if (distXZ > 0.05) {
         const targetYaw = Math.atan2(_vA.x, _vA.z);
-        const relYaw = clamp(wrapAngle(targetYaw - this._yaw), -0.92, 0.92);
-        const relPitch = clamp(-Math.atan2(_vA.y, distXZ), -0.45, 0.48);
-        r.neck.rotation.y += relYaw * 0.35;
-        r.head.rotation.y += relYaw * 0.65;
-        r.neck.rotation.x += relPitch * 0.35;
-        r.head.rotation.x += relPitch * 0.65;
+        const relYaw = clamp(wrapAngle(targetYaw - this._yaw), -0.90, 0.90);
+        const relPitch = clamp(-Math.atan2(_vA.y, distXZ), -0.42, 0.46);
+        b[B_NECK].rotation.y += relYaw * 0.35;
+        b[B_HEAD].rotation.y += relYaw * 0.65;
+        b[B_NECK].rotation.x += relPitch * 0.35;
+        b[B_HEAD].rotation.x += relPitch * 0.65;
       }
     }
 
-    // 5. Secondary motion: sunlit blonde ponytail breeze & stride sway
+    // 5. Secondary motion: natural blonde ponytail sway
     const walkK = curAction === 'walk' ? 1.0 : 0.25;
-    r.ponyRoot.rotation.x = 0.24 + Math.sin(t * 2.4) * 0.06 * walkK;
-    r.ponyRoot.rotation.z = Math.sin(t * 3.1 + 0.7) * (0.08 + 0.14 * walkK);
-    r.ponyTip.rotation.x = 0.12 + Math.cos(t * 2.4) * 0.08 * walkK;
-    r.ponyTip.rotation.z = Math.cos(t * 3.1 + 0.3) * (0.06 + 0.14 * walkK);
+    b[B_PONY1].rotation.x = 0.14 + Math.sin(t * 2.3) * 0.05 * walkK;
+    b[B_PONY1].rotation.z = Math.sin(t * 3.0 + 0.6) * (0.06 + 0.14 * walkK);
+    b[B_PONY2].rotation.x = 0.10 + Math.cos(t * 2.3) * 0.07 * walkK;
+    b[B_PONY2].rotation.z = Math.cos(t * 3.0 + 0.2) * (0.05 + 0.13 * walkK);
   }
 
   _clearMeshes() {
@@ -1064,8 +1687,9 @@ export class Volunteer {
       if (d && typeof d.dispose === 'function') d.dispose();
     }
     this._disposables.length = 0;
-    this._root = null;
-    this._rig = {};
+    this._rootGroup = null;
+    this._skinnedMesh = null;
+    this._bones = [];
     this._props = {};
   }
 
