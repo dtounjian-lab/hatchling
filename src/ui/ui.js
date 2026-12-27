@@ -152,6 +152,7 @@ export class UI {
     h.classList.remove('hidden');
     $('holdArc').style.strokeDashoffset = `${252 * (1 - progress)}`;
   }
+  // (calm: she leads the school, or chooses her mate. Small notes about food and finds wait until she is on her way home: whoever has one asks for this)
   toast(text, kind = 'good', always = false) {
     if (this.hush && !always) return; // [play] (a game for two has words of its own; the line to the other one is always spoken of)
     const t = document.createElement('div');

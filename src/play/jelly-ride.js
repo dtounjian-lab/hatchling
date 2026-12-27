@@ -52,7 +52,7 @@ export class JellyRide extends Part {
     const k = clamp((this.up - 1) / 0.4, 0, 1), wide = Math.min(T.lens[1], T.lens[0] * this.c) * k;
     this.wide = damp(this.wide, wide, wide > this.wide ? 5 : 1.6, dt); if (this.wide < 0.01) this.wide = 0; if (this.wide || G.rig.wide) G.rig.wide = this.wide;
     if (k > 0.12) this.light(P, dt, k);
-    if (G.food.metJelly && !this.told.gold && !G.ui.hush) { this.told.gold = true; G.ui.toast(P.species.id === 'leatherback' ? 'Golden jellyfish are her favorite meal' : 'Golden jellyfish are a small snack', 'gold'); }
+    if (G.food.metJelly && !this.told.gold && !G.ui.hush && !G.ui.calm) { this.told.gold = true; G.ui.toast(P.species.id === 'leatherback' ? 'Golden jellyfish are her favorite meal' : 'Golden jellyfish are a small snack', 'gold'); }
   }
 
   // every animal she passes on the way of this frame
@@ -102,13 +102,13 @@ export class JellyRide extends Part {
     if (this.c % T.dash === 0) P.dashCD = 0;
     _p.set(s.pos[o], s.pos[o + 1], s.pos[o + 2]); G.jellies.touch(id); this.wreath(_p, f, Math.max(s.scale[i] * s.K.size * 0.6, P.size * 0.42), P.vel, 1);
     this.sound(this.c, 1, rang);
-    if (this.c === 1 && !this.told.push) { this.told.push = true; G.ui.toast('Clear jellyfish give her a push. Chain them', 'good'); }
+    if (this.c === 1 && !this.told.push && !G.ui.calm) { this.told.push = true; G.ui.toast('Clear jellyfish give her a push. Chain them', 'good'); }
     if (G.net.active) G.net.event('jnote', { id, n: s.note[i], k: s.kind, c: this.c, p: [_p.x, _p.y, _p.z].map((v) => Math.round(v * 10) / 10) });
   }
   // the chain is over: what it came to
   over() {
     const G = this.game, n = this.c, two = this.pair; this.c = 0; this.pair = false;
-    if (n >= 5 && n > this.best) { const first = !this.best; this.best = G.stats.jride = n; G.ui.toast(two ? `A ride for two  ·  ${n} in a row` : first ? `Jellyfish ride  ·  ${n} in a row` : `Her longest ride yet  ·  ${n}`, 'gold'); }
+    if (n >= 5 && n > this.best && !G.ui.calm) { const first = !this.best; this.best = G.stats.jride = n; G.ui.toast(two ? `A ride for two  ·  ${n} in a row` : first ? `Jellyfish ride  ·  ${n} in a row` : `Her longest ride yet  ·  ${n}`, 'gold'); }
   }
 
   sting(P, s, i, id) {

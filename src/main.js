@@ -1051,7 +1051,8 @@ class Game {
       if (two && gain > 0) this.net.event('meal', { g: +gain.toFixed(4), z: zi });
       this.grow(gain, cap);
     }
-    if (match >= 0.75) this.ui.toast(`+ ${name}`, 'good');
+    if (this.ui.calm); // (she leads them, or chooses: a bite by the way is not spoken of)
+    else if (match >= 0.75) this.ui.toast(`+ ${name}`, 'good');
     else if (match >= 0.25) this.ui.toast(`${name}  ·  a little nourishment`, 'meh');
     else this.ui.toast(`${name} are not her food`, 'meh');
   }
@@ -1416,7 +1417,7 @@ class Game {
     if (dd < 70) {
       this.dolphinT = (this.dolphinT ?? 0) - dt;
       if (this.dolphinT <= 0) { this.dolphinT = rand(3, 6); this.audio.dolphin(clamp(1.3 - dd / 70, 0.3, 1)); }
-      if (!this.sawDolphins && dd < 50 && !this.ui.hush) { this.sawDolphins = true; this.ui.toast('Bottlenose dolphins, like the resident pod of Sarasota Bay', 'gold'); }
+      if (!this.sawDolphins && dd < 50 && !this.ui.hush && !this.ui.calm) { this.sawDolphins = true; this.ui.toast('Bottlenose dolphins, like the resident pod of Sarasota Bay', 'gold'); }
     }
     const active = this.state === 'play' && P.alive && P.control;
     // food
@@ -1431,7 +1432,7 @@ class Game {
       }
       const it = this.food.update(dt, time, P, active && underPlayer, diet);
       if (it) this.handleEat(it);
-      if (this.food.metJelly && !this.toldJelly && active && !this.ui.hush) { this.toldJelly = true; this.ui.toast(this.species.id === 'leatherback' ? 'Golden jellyfish are her favorite meal. The clear ones only drift by' : 'Golden jellyfish are a small snack. The clear ones only drift by', 'gold'); }
+      if (this.food.metJelly && !this.toldJelly && active && !this.ui.hush && !this.ui.calm) { this.toldJelly = true; this.ui.toast(this.species.id === 'leatherback' ? 'Golden jellyfish are her favorite meal. The clear ones only drift by' : 'Golden jellyfish are a small snack. The clear ones only drift by', 'gold'); }
     }
     const tv = this.sys.shells;
     this.shells.setVisible(tv === 'land' || tv === 'both', tv === 'sea' || tv === 'both');
@@ -1451,7 +1452,7 @@ class Game {
       const inside = this.currents.update(dt, P, f, this.chapterIndex === 6, this.somethingNear(P));
       if (underPlayer) P.ext.add(f);
       if (inside && underPlayer) {
-        if (!this.inCurrent && this.time - (this.rodeAt ?? -99) > 12) { this.ui.toast('Riding the current', 'good'); this.audio.swell(); this.audio.dash(); }
+        if (!this.inCurrent && !this.ui.calm && this.time - (this.rodeAt ?? -99) > 12) { this.ui.toast('Riding the current', 'good'); this.audio.swell(); this.audio.dash(); }
       }
       if (inside && underPlayer) this.rodeAt = this.time;
       this.inCurrent = inside && underPlayer;
