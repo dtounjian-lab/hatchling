@@ -672,12 +672,13 @@ function buildContinuousCharacterGeometry(high) {
     const bFg = side < 0 ? B_FING_L : B_FING_R;
     const ax = side * 0.170;
 
-    // 1) Seamless shirt short-sleeve + rounded deltoid flare blending smoothly into torso chest/clavicle
+    // 1) Seamless shirt short-sleeve + rounded deltoid flare closed cleanly inside torso chest/clavicle
     const sleeveRings = [
-      { x: side * 0.120, y: 1.372, rx: 0.048, rz: 0.062, tilt: side * 0.52, w: [B_CHEST, 0.72, bClav, 0.28] },
-      { x: side * 0.152, y: 1.366, rx: 0.056, rz: 0.062, tilt: side * 0.28, w: [B_CHEST, 0.32, bClav, 0.42, bU, 0.26] },
-      { x: side * 0.172, y: 1.345, rx: 0.057, rz: 0.058, tilt: side * 0.06, w: [bClav, 0.35, bU, 0.65] },
-      { x: side * 0.173, y: 1.300, rx: 0.053, rz: 0.053, tilt: 0, w: [bU, 0.92, bClav, 0.08] },
+      { x: side * 0.088, y: 1.355, rx: 0.014, rz: 0.018, tilt: side * 0.50, w: [B_CHEST, 0.90, bClav, 0.10] },
+      { x: side * 0.125, y: 1.368, rx: 0.048, rz: 0.060, tilt: side * 0.42, w: [B_CHEST, 0.65, bClav, 0.35] },
+      { x: side * 0.156, y: 1.362, rx: 0.056, rz: 0.060, tilt: side * 0.22, w: [B_CHEST, 0.28, bClav, 0.42, bU, 0.30] },
+      { x: side * 0.172, y: 1.342, rx: 0.056, rz: 0.057, tilt: side * 0.05, w: [bClav, 0.30, bU, 0.70] },
+      { x: side * 0.173, y: 1.298, rx: 0.052, rz: 0.052, tilt: 0, w: [bU, 0.92, bClav, 0.08] },
       { x: side * 0.171, y: 1.245, rx: 0.049, rz: 0.049, tilt: 0, w: [bU, 1.0] },
       { x: side * 0.170, y: 1.244, rx: 0.041, rz: 0.041, tilt: 0, w: [bU, 1.0] },
     ];
@@ -797,12 +798,12 @@ function buildContinuousCharacterGeometry(high) {
     const bF = side < 0 ? B_FOOT_L : B_FOOT_R;
     const lx = side * 0.092;
 
-    // 1) Khaki field shorts leg cuff (smoothly overlapping pelvis down to mid-upper thigh)
+    // 1) Khaki field shorts leg cuff tucked smoothly inside pelvis hip curve (zero outer-hip notch)
     const shRings = [
-      { y: 0.915, rx: 0.092, rz: 0.096, w: [B_HIPS, 0.65, bT, 0.35] },
-      { y: 0.845, rx: 0.086, rz: 0.090, w: [bT, 0.82, B_HIPS, 0.18] },
-      { y: 0.775, rx: 0.080, rz: 0.083, w: [bT, 1.0] },
-      { y: 0.728, rx: 0.077, rz: 0.079, w: [bT, 1.0] },
+      { y: 0.915, rx: 0.072, rz: 0.086, w: [B_HIPS, 0.72, bT, 0.28] },
+      { y: 0.855, rx: 0.076, rz: 0.086, w: [B_HIPS, 0.28, bT, 0.72] },
+      { y: 0.790, rx: 0.078, rz: 0.082, w: [bT, 0.96, B_HIPS, 0.04] },
+      { y: 0.728, rx: 0.076, rz: 0.078, w: [bT, 1.0] },
       { y: 0.727, rx: 0.067, rz: 0.069, w: [bT, 1.0] },
     ];
     const shLoft = shRings.map((rn, ri) => {
@@ -1307,7 +1308,8 @@ export class Volunteer {
     // Wooden nest stake (1 mesh on handL)
     const stakeGeo = mapBoxUV(new THREE.BoxGeometry(0.032, 0.58, 0.020), 0.52, 0.26, 0.73, 0.48);
     const stake = new THREE.Mesh(stakeGeo, charMat);
-    stake.position.set(0.01, -0.14, 0.03);
+    stake.position.set(0.02, -0.06, 0.04);
+    stake.rotation.set(1.38, 0, -0.18);
     stake.castShadow = high;
     stake.visible = false;
     bones[B_HAND_L].add(stake);
@@ -1602,15 +1604,15 @@ export class Volunteer {
       b[B_SPINE].rotation.x = 0.08 + steady;
       b[B_CHEST].rotation.x = 0.06;
       b[B_HEAD].rotation.x = 0.06;
-      // Both elbows tucked naturally while hands hold camera cleanly at eye level
-      b[B_CLAV_R].rotation.z = 0.06;
-      b[B_UARM_R].rotation.set(-1.32, -0.26, 0.12);
-      b[B_FARM_R].rotation.x = -1.48;
-      b[B_FING_R].rotation.x = 0.85;
-      b[B_CLAV_L].rotation.z = -0.06;
-      b[B_UARM_L].rotation.set(-1.30, 0.30, -0.14);
-      b[B_FARM_L].rotation.x = -1.50;
-      b[B_FING_L].rotation.x = 0.85;
+      // Both elbows tucked naturally while hands cup camera cleanly at eye level
+      b[B_CLAV_R].rotation.z = 0.04;
+      b[B_UARM_R].rotation.set(-1.26, -0.44, 0.04);
+      b[B_FARM_R].rotation.x = -1.52;
+      b[B_FING_R].rotation.x = 0.88;
+      b[B_CLAV_L].rotation.z = -0.04;
+      b[B_UARM_L].rotation.set(-1.24, 0.44, -0.04);
+      b[B_FARM_L].rotation.x = -1.54;
+      b[B_FING_L].rotation.x = 0.88;
       this._props.cameraProp.visible = true;
     } else if (curAction === 'smile') {
       b[B_HIPS].position.set(0.016, 0.922, 0);
