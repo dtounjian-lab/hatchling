@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Hatchling Demo - NightSky</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #040812; font-family: system-ui, -apple-system, sans-serif; color: #eef3f7; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; z-index: 10;
+      background: rgba(8, 12, 20, 0.8); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+      padding: 10px 12px; font-size: 12px; max-width: 330px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; align-items: center; }
+    .row label { min-width: 60px; opacity: 0.85; }
+    button {
+      background: rgba(255,255,255,0.1); color: #eef3f7; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 4px; padding: 3px 7px; font-size: 11px; cursor: pointer;
+    }
+    button.on { background: #2c7a7b; border-color: #63b3ed; }
+    input[type="range"] { flex: 1; }
+    #stats { font-family: ui-monospace, monospace; font-size: 11px; opacity: 0.85; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="row">
+      <label>Light</label>
+      <button data-light="day">Day</button>
+      <button data-light="sunset">Sunset</button>
+      <button data-light="moonlight" class="on">Moonlight</button>
+    </div>
+    <div class="row">
+      <label>Tier</label>
+      <button data-tier="high" class="on">High</button>
+      <button data-tier="low">Low</button>
+      <button id="btnNewMoon">New Moon</button>
+      <button id="btnFullMoon" class="on">Full Moon</button>
+    </div>
+    <div class="row">
+      <label>Fade</label>
+      <input id="slFade" type="range" min="0" max="1" step="0.01" value="1" />
+      <span id="valFade">1.00</span>
+    </div>
+    <div class="row">
+      <label>Moon Ph</label>
+      <input id="slPhase" type="range" min="0" max="1" step="0.01" value="1" />
+      <span id="valPhase">1.00</span>
+    </div>
+    <div class="row">
+      <button id="btnMeteor">Jump to Meteor</button>
+    </div>
+    <div id="stats">Loading...</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+    import NightSky from '../../src/world/nightsky.js';
+
+    const errors = [];
+    window.addEventListener('error', (e) => errors.push(e.message));
+    window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+
+    const params = new URLSearchParams(location.search);
+    let curLight = (params.get('light') || 'moonlight').toLowerCase();
+    let curTier = (params.get('tier') || 'high').toLowerCase() === 'low' ? 'low' : 'high';
+    let curFade = Number(params.get('fade') ?? 1.0);
+    let curPhase = Number(params.get('phase') ?? 1.0);
+    let playing = params.get('play') !== '0';
+    let simTime = Number(params.get('time')) || 2.0;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(0, 2.2, 0);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 18, -50);
+    controls.enableDamping = true;
+    controls.update();
+
+    // Demo sky gradient backdrop (behind NightSky) so Day / Sunset / Moonlight horizons read naturally
+    const skyGeo = new THREE.SphereGeometry(950, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTop: { value: new THREE.Color(0x030712) },
+        uMid: { value: new THREE.Color(0x081326) },
+        uHor: { value: new THREE.Color(0x102038) },
+        uMoonDir: { value: new THREE.Vector3(-0.24, 0.34, -0.91).normalize() },
+        uMoonPhase: { value: 1.0 },
+        uShowMoon: { value: 1.0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + vDir * 950.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uTop, uMid, uHor, uMoonDir;
+        uniform float uMoonPhase, uShowMoon;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.25, h));
+          col = mix(col, uTop, smoothstep(0.22, 0.85, h));
+
+          // Demo full moon disc + soft atmospheric lunar halo
+          if (uShowMoon > 0.5 && uMoonPhase > 0.05) {
+            float mDot = dot(d, normalize(uMoonDir));
+            float ang = acos(clamp(mDot, -1.0, 1.0));
+            float halo = exp(-ang * 5.2) * 0.22 * uMoonPhase + exp(-ang * 24.0) * 0.35 * uMoonPhase;
+            float disc = smoothstep(0.029, 0.025, ang) * (0.35 + 0.65 * uMoonPhase);
+            col += vec3(0.72, 0.82, 0.98) * halo + vec3(0.96, 0.97, 0.94) * disc * 1.15;
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+      side: THREE.BackSide,
+      depthWrite: false,
+    });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    skyDome.renderOrder = -20;
+    scene.add(skyDome);
+
+    // Calm dark Gulf ocean horizon plane
+    const seaGeo = new THREE.CircleGeometry(900, 48);
+    seaGeo.rotateX(-Math.PI * 0.5);
+    const seaMat = new THREE.MeshBasicMaterial({ color: 0x050e1a });
+    const sea = new THREE.Mesh(seaGeo, seaMat);
+    sea.position.y = 0;
+    scene.add(sea);
+
+    const moonDir = new THREE.Vector3(-0.24, 0.34, -0.91).normalize();
+    let sky = null;
+
+    function applyLight(mode) {
+      curLight = mode;
+      document.querySelectorAll('[data-light]').forEach((b) => b.classList.toggle('on', b.dataset.light === mode));
+      if (mode === 'day') {
+        skyMat.uniforms.uTop.value.setHex(0x2d74b8);
+        skyMat.uniforms.uMid.value.setHex(0x64a6db);
+        skyMat.uniforms.uHor.value.setHex(0xc2dff2);
+        skyMat.uniforms.uShowMoon.value = 0.0;
+        seaMat.color.setHex(0x1b5c78);
+        curFade = 0.0;
+      } else if (mode === 'sunset') {
+        skyMat.uniforms.uTop.value.setHex(0x162240);
+        skyMat.uniforms.uMid.value.setHex(0x4b3b52);
+        skyMat.uniforms.uHor.value.setHex(0xd47144);
+        skyMat.uniforms.uShowMoon.value = 0.4;
+        seaMat.color.setHex(0x281e2c);
+        curFade = 0.42;
+      } else {
+        skyMat.uniforms.uTop.value.setHex(0x02060f);
+        skyMat.uniforms.uMid.value.setHex(0x061020);
+        skyMat.uniforms.uHor.value.setHex(0x0d1c33);
+        skyMat.uniforms.uShowMoon.value = 1.0;
+        seaMat.color.setHex(0x040b14);
+        curFade = 1.0;
+      }
+      slFade.value = String(curFade);
+      document.getElementById('valFade').textContent = curFade.toFixed(2);
+      if (sky) sky.setFade(curFade);
+    }
+
+    async function rebuild() {
+      if (sky) sky.dispose();
+      sky = new NightSky(scene, { seed: 2026 });
+      await sky.load(curTier);
+      sky.setMoon(moonDir, curPhase);
+      sky.setFade(curFade);
+      renderFrame(0);
+    }
+
+    function renderFrame(dt) {
+      skyMat.uniforms.uMoonPhase.value = curPhase;
+      if (sky) sky.update(dt, simTime, camera);
+      controls.update();
+      renderer.render(scene, camera);
+      const info = renderer.info.render;
+      document.getElementById('stats').textContent =
+        `${curTier.toUpperCase()} | ${curLight} | fade=${curFade.toFixed(2)} | moon=${curPhase.toFixed(2)} | calls=${info.calls} | tris=${info.triangles} | err=${errors.length}`;
+    }
+
+    const slFade = document.getElementById('slFade');
+    const slPhase = document.getElementById('slPhase');
+    slFade.value = String(curFade);
+    slPhase.value = String(curPhase);
+    document.getElementById('valFade').textContent = curFade.toFixed(2);
+    document.getElementById('valPhase').textContent = curPhase.toFixed(2);
+
+    document.querySelectorAll('[data-light]').forEach((b) => b.addEventListener('click', () => window.demo.setLight(b.dataset.light)));
+    document.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => window.demo.setTier(b.dataset.tier)));
+    document.getElementById('btnNewMoon').addEventListener('click', () => window.demo.setMoonPhase(0.0));
+    document.getElementById('btnFullMoon').addEventListener('click', () => window.demo.setMoonPhase(1.0));
+    slFade.addEventListener('input', () => window.demo.setFade(Number(slFade.value)));
+    slPhase.addEventListener('input', () => window.demo.setMoonPhase(Number(slPhase.value)));
+    document.getElementById('btnMeteor').addEventListener('click', () => window.demo.jumpToMeteor());
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderFrame(0);
+    });
+
+    let last = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (playing) {
+        simTime += dt;
+        renderFrame(dt);
+      }
+    }
+
+    applyLight(curLight);
+    const readyPromise = rebuild().then(() => {
+      requestAnimationFrame(tick);
+    });
+
+    window.demo = {
+      ready: readyPromise,
+      get sky() { return sky; },
+      camera,
+      controls,
+      setLight(l) { applyLight(l); renderFrame(0); },
+      async setTier(t) {
+        curTier = t === 'low' ? 'low' : 'high';
+        document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === curTier));
+        await rebuild();
+      },
+      setFade(f) {
+        curFade = Math.max(0, Math.min(1, Number(f) || 0));
+        slFade.value = String(curFade);
+        document.getElementById('valFade').textContent = curFade.toFixed(2);
+        if (sky) sky.setFade(curFade);
+        renderFrame(0);
+      },
+      setMoonPhase(p) {
+        curPhase = Math.max(0, Math.min(1, Number(p) || 0));
+        slPhase.value = String(curPhase);
+        document.getElementById('valPhase').textContent = curPhase.toFixed(2);
+        document.getElementById('btnNewMoon').classList.toggle('on', curPhase < 0.2);
+        document.getElementById('btnFullMoon').classList.toggle('on', curPhase > 0.8);
+        if (sky) sky.setMoon(moonDir, curPhase);
+        renderFrame(0);
+      },
+      jumpToMeteor() {
+        // Scan forward in 0.1s steps until an active meteor head is in the forward view hemisphere (z < -0.2)
+        if (!sky) return;
+        for (let dtScan = 0; dtScan < 30.0; dtScan += 0.1) {
+          const testT = dtScan;
+          sky.update(0, testT, camera);
+          const pos = sky._meteorGeo.attributes.position.array;
+          const alp = sky._meteorGeo.attributes.aAlpha.array;
+          for (let i = 0; i < alp.length; i++) {
+            if (alp[i] > 0.45 && pos[i * 3 + 2] < -0.35 && pos[i * 3 + 1] > 0.22) {
+              simTime = testT;
+              playing = false;
+              renderFrame(0);
+              return testT;
+            }
+          }
+        }
+        return simTime;
+      },
+      setTime(t) { playing = false; simTime = Number(t) || 0; renderFrame(0); },
+      stats() {
+        return {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          errors: errors.slice(),
+        };
+      },
+    };
+  </script>
+</body>
+</html>
