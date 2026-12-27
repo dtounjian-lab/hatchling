@@ -36,7 +36,7 @@ export class Outro {
     this.led = B.lead; B.setVisible(true); this.wild((g, i) => { g.state = i < r.gulls.length ? 'patrol' : 'loaf'; g.t = i * 2.3; g.center.set(r.mid + (i - 2) * 6, 0, 22 + (i % 3) * 6); if (i < r.gulls.length) g.pos.set(g.center.x + Math.cos(g.ang) * g.radius, 14, g.center.z + Math.sin(g.ang) * g.radius); }, (c) => { c.state = 'hidden'; c.t = 9; c.pos.copy(c.home); c.tired = 99; });
     // the machine and the boards, a little smaller than a hatchling sees them: beside the volunteer they are people
     if (r.o.quad) {
-      const Q = G.parts.traffic, q = r.o.quad, t0 = d.t0; Q.clear(); this.size(T.quad.scale); this.toldQ = Q.told1; Q.told1 = true; const from = { x: -r.dir * q.half, z: r.zq }, to = { x: r.dir * q.half, z: r.zq };
+      const Q = G.parts.traffic, q = r.o.quad, t0 = d.t0; Q.clear(); this.wasScale = Q.quad.scale; this.size(T.quad.scale); this.toldQ = Q.told1; Q.told1 = true; const from = { x: -r.dir * q.half, z: r.zq }, to = { x: r.dir * q.half, z: r.zq };
       Q.pass = { n: -1, t0: t0 + r.tQuad, dir: r.dir, z0: r.zq, z1: r.zq, seed: d.seed }; Q.quad.start({ seed: d.seed, t0: t0 + r.tQuad, from, to, speed: q.speed }); const w = Q.quad.go && Q.quad.go.w; if (w) { w[0] = 0.02; w[3] = 0.01; } // (it holds its line: where its wheels go is part of the plan)
       Q.lane = { n: -1, t0: t0 + r.tSkim, x: r.xSkim, z: r.zs, dir: r.sdir, count: 2, seed: d.seed }; Q.folk.start(Q.lane); Q.metS = [2, 2]; Q.stepS = [-1, -1];
     }
@@ -55,7 +55,7 @@ export class Outro {
   end() {
     if (!this.on) return; this.on = false; const G = this.game, B = G.beachLife;
     if (this.el) { const e = this.el; this.el = null; e.classList.remove('on'); setTimeout(() => e.remove(), 900); }
-    if (this.run.o.quad) { const Q = G.parts.traffic; Q.clear(); Q.told1 = this.toldQ; this.size(this.wasScale || 3.74); }
+    if (this.run.o.quad) { const Q = G.parts.traffic; Q.clear(); Q.told1 = this.toldQ; this.size(this.wasScale); }
     if (this.lure) G.beach.setLure(this.lure, false); this.wild((g, i) => { g.state = g.hunter ? 'away' : 'loaf'; void i; }, (c) => { c.state = 'hidden'; c.pos.copy(c.home); c.tired = 0; }); B.lead = this.led; B.setVisible(false); G.crowd.clear();
   }
 
@@ -139,7 +139,7 @@ export class Outro {
     else if (w === 'quad') { this.off ||= this.stand(r.mid + r.dir * 8.6, r.zq + 5.4, r.mid - r.dir, r.zq - 0.6); const k = smoothstep(tq - 0.6, tq + 1.6, t); pos.set(this.off.x, 0, this.off.z); look.set(r.mid - r.dir * lerp(2.2, -1.2, k), beachY(r.mid, r.zq) + 0.5, r.zq - lerp(0.4, 1.4, k)); high = 1.15; fov = 47; ease = 5; }
     else if (w === 'turn') { const p = r.post; this.off ||= this.stand(p.x - s * 5.6, p.z - 3.7, p.x, p.z - 0.8); pos.set(this.off.x, 0, this.off.z - 0.2 * q); look.set(p.x - 0.5 * s, beachY(p.x, p.z) + 0.95, p.z - 1.2); high = 0.8; fov = 48; ease = 3; }
     else if (w === 'skim') { this.off ||= this.stand(r.mid + r.sdir * 7.6, r.zs + 6.4, r.mid, r.zs - 0.6); const k = smoothstep(ts - 0.4, ts + 1.8, t); pos.set(this.off.x, 0, this.off.z); look.set(r.mid - r.sdir * lerp(2.6, -2, k), Math.max(0, beachY(r.mid, r.zs)) + 0.75, r.zs - 0.9); high = 1.2; fov = 50; ease = 5; }
-    else if (w === 'last') { const a = this.who[last.i], x = a ? a.pos.x : last.x, z = a ? a.pos.z : last.z, k = smoothstep(12, 1, z); pos.set(x + lerp(1.25, 2.2, k) * s, 0, z + lerp(1.7, 3, k)); look.set(x - 0.15 * s, (a ? a.pos.y : 0) + 0.12, z - lerp(0.9, 2.6, k)); high = lerp(0.62, 1.1, k); fov = 50; ease = 3.4; }
+    else if (w === 'last') { const a = this.who[last.i], x = a ? a.pos.x : last.x, z = a ? a.pos.z : last.z, k = smoothstep(12, 1, z); pos.set(x + lerp(0.95, 2, k) * s, 0, z + lerp(1.3, 2.7, k)); look.set(x - 0.12 * s, (a ? a.pos.y : 0) + 0.12, z - lerp(0.75, 2.4, k)); high = lerp(0.5, 1.0, k); fov = 50; ease = 3.4; }
     else { const x = clamp(E.look.x, -40, 40); if (!this.off) this.off = { x: E.pos.x, z: E.pos.z, y: E.pos.y, lx: x }; const k = smoothstep(0, T.rise, q), o = this.off; pos.set(lerp(o.x, o.lx, k), 0, lerp(o.z, 7, k)); look.set(o.lx, lerp(0.4, 1.4, k), lerp(o.z - 4, -22, k)); high = lerp(o.y - groundHeight(o.x, o.z), T.high, k); fov = 54; ease = 2.4; }
     pos.y = Math.max(groundHeight(pos.x, pos.z), pos.z < 9 ? surfaceHeight(pos.x, pos.z, G.time) : -9) + high;
     if (cut) { E.pos.copy(pos); E.look.copy(look); G.rig.pos.copy(pos); G.rig.look.copy(look); G.rig.fov = fov; } else { const e = 1 - Math.exp(-ease * dt); E.pos.lerp(pos, e); E.look.lerp(look, e); }

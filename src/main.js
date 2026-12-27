@@ -1089,10 +1089,10 @@ class Game {
       const heir = inherit(this.shellshop.design); if (heir.note) { next.shell = shellCode(heir.d); next.shellNote = heir.note; saveDesign(heir.d); }
       saveLineage(next);
       const why = [];
-why.push(`She nested ${SITES[siteId].label}: ${SITES[siteId].why}`);
+      why.push(`She nested ${SITES[siteId].label}: ${SITES[siteId].why}`);
       why.push(next.sire === 'strong' ? 'Their father was the big old male: they will be hard to hold' : 'Their father was the swift young male: they will be quick');
       if (heir.note) why.push(`One daughter wears ${heir.note}`);
-      this.ui.legacy(`${why.join('. ')}. Of ${next.eggs} eggs, ${out} hatched, and ${sib} of them set out beside her daughter`, `Begin her daughter's life`);
+      this.ui.legacy(`${why.join('. ')}. Of ${next.eggs} eggs, ${out} hatched${s.wave && out > s.wave ? `: ${s.wave} came up the first night, the others the next` : `, and ${sib} of them set out beside her daughter`}`, `Begin her daughter's life`);
     }
     const total = s.siblingsTotal || 12;
     const saved = Math.min(total, s.siblingsSaved || 0);
