@@ -111,3 +111,23 @@ node /home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_d
 - Procedural stylized-realist facial detail: Close-up portraits (`< 1.5 m` from camera) read cleanly with natural jawlines, brows, noses, lips, and eye catchlights, but remain procedural game-ready meshes (`~5k` tris per rider on High) rather than photogrammetry scans with individual eyelashes or pore-level subsurface scattering.
 - Articulated fingers use a single grouped finger-curl bone (`fingers_L`, `fingers_R`) plus rigid thumb share per hand rather than 15 individual phalanx bones per hand, which is sufficient for board-rail gripping at beach gameplay camera distances but cannot pose individual fingers independently.
 - Water interaction (`V-wake` and ballistic spray plumes) overlays additively/alpha-blended onto the shared `water.js` surface without writing height perturbations back into the global ocean FFT or `swashFront` heightfield.
+
+## 9. Current Status: What Is Done, What Is Left, and Exact Next Step
+
+### What Is Done
+- **Round 1 (`23a0b73`) and Round 2 (`6203e5b`)**: Built procedural Blender 4.0 generator (`tools/blender/skimboarders.py`), compressed `public/assets/models/skimboarders.glb` (4 distinct rigged characters + 4 skimboards, High and Low LODs, shared `1024x1024` WebP PBR atlas), closed-form deterministic 6-phase runtime (`src/creatures/skimboarders.js`), and standalone demo (`tools/demos/skimboarders.html`).
+- **Round 3 Verifier-Fix Pass (committed in this revision)**:
+  1. Anchored `_cycleWaterlineZ` directly to live `swashFront(x, t).f` across both `scale = 6.8` and `scale = 2.1` and gated V-wake and spray strictly on actual water depth so dry sand never emits spray.
+  2. Fixed `'walk'`, `'drop'`, and `'fall'` board offsets and outer-arm carry angles so skimboards stay outside the torso/hip with cupped-hand rail support and zero forearm/leg-through-board clipping, and kept hair hanging downward with gravity during wipeouts.
+  3. Widened shorts cuff clearance, aligned hem skinning weights, and clamped `clothFlutter` outward-only (`>= 0`) to eliminate thigh-through-shorts sawtooth clipping.
+  4. Refined deltoid-shoulder blending, softened nose/chin profiles, strengthened `rider_1` facial contrast and back-clamped ponytail orientation, integrated `rider_0` hairline, widened `rider_3` damp hair waves, and built contiguous-knuckle palms/fingers.
+  5. Lowered carve rail spray into a fan-shaped low water-surface sheet (`700.1 KB` updated `skimboarders.glb`), matched return `'walk'` speed to `~1.1 - 1.35 m/s` stride cadence, and extended the demo beach plane (`draws=22, tris=127,436, errs=0` on High Day).
+  6. Verified `npm run build` (`0` errors) and captured all 6 Round 3 WebGL2 screenshots (`high`/`low` x `day`/`sunset`/`moonlight`).
+
+### What Is Left
+- Run independent `package_verifier` against this Round 3 commit (including close-up inspection of `scale = 2.1` grounding, all 6 phase close-ups, and checking that trailing carve spray clears cleanly when a rider transitions into `'walk'`).
+- Flip line 1 of `docs/gemini/skimboarders.md` from `PARTIAL` to `READY` once `package_verifier` returns `VERDICT: PASS`.
+
+### Exact Next Step
+1. In `/home/antigravity/worktrees/skimboarders`, run `npm run build` and run the headless WebGL2 verification captures across `scale=6.8`, `scale=2.1`, and all 6 phases (`run`, `drop`, `glide`, `carve`, `fall`, `walk`) on port `5183` / `5190`.
+2. Visually verify every phase PNG (and fix any minor lingering spray fade on the `carve -> walk` boundary if flagged), then change line 1 of `docs/gemini/skimboarders.md` from `PARTIAL` to `READY`, commit, and `git push origin gemini/skimboarders`.

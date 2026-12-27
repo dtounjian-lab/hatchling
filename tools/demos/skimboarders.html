@@ -83,7 +83,7 @@ if (!['day', 'sunset', 'moonlight'].includes(curLight)) curLight = 'day';
 let curTier = (params.get('tier') || 'high').toLowerCase() === 'low' ? 'low' : 'high';
 let curScale = Number(params.get('scale')) || 6.8;
 let focusMode = params.get('focus') ?? 'wide';
-let simTime = Number(params.get('time')) || 6.3;
+let simTime = Number(params.get('time')) || 12.65;
 let playing = params.get('play') !== '0';
 
 const errors = [];
@@ -164,14 +164,14 @@ const skyMat = new THREE.ShaderMaterial({
 scene.add(new THREE.Mesh(skyGeo, skyMat));
 
 // Beach mesh grounded on exact beachY(x, z) with live wet-swash mirror film shading
-const BX = 240, BZ = 88, NX = 160, NZ = 72;
+const BX = 360, BZ = 220, NX = 200, NZ = 110;
 const beachGeo = new THREE.PlaneGeometry(BX, BZ, NX, NZ);
 beachGeo.rotateX(-Math.PI / 2);
 {
   const pos = beachGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
-    const z = pos.getZ(i) + 6.0;
+    const z = pos.getZ(i) + 46.0;
     pos.setXYZ(i, x, beachY(x, z), z);
   }
   beachGeo.computeVertexNormals();
@@ -211,13 +211,13 @@ beachMesh.receiveShadow = true;
 scene.add(beachMesh);
 
 // GPU-animated thin swash water film + shallow surf sheet (zero CPU per-frame vertex loop!)
-const waterGeo = new THREE.PlaneGeometry(BX, 56, 150, 48);
+const waterGeo = new THREE.PlaneGeometry(BX, 96, 180, 64);
 waterGeo.rotateX(-Math.PI / 2);
 {
   const wPos = waterGeo.attributes.position;
   for (let i = 0; i < wPos.count; i++) {
     const x = wPos.getX(i);
-    const z = wPos.getZ(i) - 17.0;
+    const z = wPos.getZ(i) - 34.0;
     wPos.setXYZ(i, x, beachY(x, z), z);
   }
   waterGeo.computeVertexNormals();
