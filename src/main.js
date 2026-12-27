@@ -69,6 +69,7 @@ import { Boats, Nets } from './creatures/hazards.js';
 import { TurtleCrowd } from './creatures/turtleCrowd.js';
 import { Player } from './player/player.js';
 import { TURTLE_WET, loadTurtle, loadTurtleSpecies } from './player/turtleModel.js';
+import { simplifierReady } from './core/simplify.js';
 import { CameraRig } from './player/cameraRig.js';
 import { Hatching } from './chapters/hatching.js';
 import { Run } from './chapters/run.js';
@@ -179,6 +180,7 @@ class Game {
     this.skyfx = new SkyFX(R, S, this.camera);
     await this.skyfx.init(this.quality.tier);
     this.sandSet = await loadSand(this.quality.tier);
+    await simplifierReady; // [life] (the far shape of the school is cut from the turtle's own parts)
     await loadTurtle(speciesById(params.get('sp') || (this.lineage && this.lineage.species) || 'loggerhead'));
     this.trackMap = new TrackMap(R, this.quality.tier.trackRes || 4096);
     setSandScale(1);
@@ -1526,6 +1528,7 @@ class Game {
     TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.setWet(TURTLE_WET.value);
     this.crowd.update(camPos, this.player, dt);
+    this.crowd.farAt = this.tier.id === 'high' ? 14 : 9; // [life] beyond so many of its own lengths a grown turtle of the crowd is drawn in one light piece
     // (a crab or a gull right in front of the lens is only legs or a wall of white: it is not drawn until it is clear)
     if (this.beachLife.group.visible) {
       const her = camPos.distanceTo(P.pos);

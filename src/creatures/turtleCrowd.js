@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { turtleGeos, makeTurtleMaterials, computeRig, flipperPose, newPose, loadTurtleSpecies, shellGloss, EYE } from '../player/turtleModel.js';
 import { speciesColors } from '../species.js';
+import { CrowdFar } from './crowdFar.js';
 
 const _m = new THREE.Matrix4();
 const _b = new THREE.Matrix4();
@@ -23,21 +24,15 @@ export class TurtleCrowd {
     const G = turtleGeos(true); // the crowd draws the lighter set of parts
     const mats = makeTurtleMaterials(true);
     this.mats = mats;
+    // the colors of everybody, by their own number. What is drawn is packed together (see update): each kind of part has its own list of
+    // who is in it this frame, and its own copy of their colors in that order, so nothing is ever drawn for somebody who is not there
     const mk = (n) => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n);
     this.aColA = mk(3); this.aColB = mk(3); this.aColC = mk(3); this.aPat = mk(2);
     this.aSkinA = mk(3); this.aSkinB = mk(3); this.aSkinPat = mk(2);
-
-    const shelled = (g) => {
-      const c = g.clone();
-      c.setAttribute('aColA', this.aColA); c.setAttribute('aColB', this.aColB);
-      c.setAttribute('aColC', this.aColC); c.setAttribute('aPat', this.aPat);
-      return c;
-    };
-    const skinned = (g) => {
-      const c = g.clone();
-      c.setAttribute('aSkinA', this.aSkinA); c.setAttribute('aSkinB', this.aSkinB); c.setAttribute('aSkinPat', this.aSkinPat);
-      return c;
-    };
+    this.own = [this.aColA, this.aColB, this.aColC, this.aPat, this.aSkinA, this.aSkinB, this.aSkinPat]; this.version = -1;
+    this.lists = [];
+    const list = (names) => { const L = { n: 0, dirty: false, who: new Int32Array(max).fill(-1), at: names.map((k) => [this[k], mk(this[k].itemSize), k]) }; this.lists.push(L); return L; };
+    const dress = (g, L) => { const c = g.clone(); for (const [, at, k] of L.at) c.setAttribute(k, at); return c; };
     const im = (g, mat, n) => {
       const m = new THREE.InstancedMesh(g, mat, n);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -46,21 +41,24 @@ export class TurtleCrowd {
       scene.add(m);
       return m;
     };
-    // one mesh per species shell and per head type: each agent writes its matrix into its own kind
-    this.shells = {};
-    for (const k of Object.keys(G.shells)) this.shells[k] = im(shelled(G.shells[k]), mats.shells[k], max);
-    this.heads = {};
-    for (const k of Object.keys(G.heads)) this.heads[k] = im(skinned(G.heads[k]), mats.heads[k], max);
+    // one mesh per species shell and per head type: each agent is written into its own kind
+    this.shells = {}; this.heads = {}; this.shellL = {}; this.headL = {};
+    for (const k of Object.keys(G.shells)) this.shells[k] = im(dress(G.shells[k], (this.shellL[k] = list(['aColA', 'aColB', 'aColC', 'aPat']))), mats.shells[k], max);
+    for (const k of Object.keys(G.heads)) this.heads[k] = im(dress(G.heads[k], (this.headL[k] = list(['aSkinA', 'aSkinB', 'aSkinPat']))), mats.heads[k], max);
+    const skin = (this.skinL = list(['aSkinA', 'aSkinB', 'aSkinPat']));
+    // [far] whoever is so many lengths from the lens is drawn in one light piece (crowdFar.js). 0: nobody
+    this.farAt = 0; this.far = new CrowdFar(scene, G, mats, max);
     this.meshes = {
       ...Object.fromEntries(Object.entries(this.shells).map(([k, v]) => ['shell_' + k, v])),
       ...Object.fromEntries(Object.entries(this.heads).map(([k, v]) => ['head_' + k, v])),
-      flesh: im(skinned(G.body), mats.body, max),
-      ffR: im(skinned(G.ffR), mats.ff, max),
-      ffL: im(skinned(G.ffL), mats.ff, max),
-      rfR: im(skinned(G.rfR), mats.rf, max),
-      rfL: im(skinned(G.rfL), mats.rf, max),
-      tail: im(skinned(G.tail), mats.body, max),
+      flesh: im(dress(G.body, skin), mats.body, max),
+      ffR: im(dress(G.ffR, skin), mats.ff, max),
+      ffL: im(dress(G.ffL, skin), mats.ff, max),
+      rfR: im(dress(G.rfR, skin), mats.rf, max),
+      rfL: im(dress(G.rfL, skin), mats.rf, max),
+      tail: im(dress(G.tail, skin), mats.body, max),
       eye: im(G.eye, mats.eye, max * 2),
+      far: this.far.mesh,
     };
     this.agents = [];
     for (let i = 0; i < max; i++) {
@@ -86,7 +84,7 @@ export class TurtleCrowd {
     this.aSkinA.setXYZ(i, c.skinA.r, c.skinA.g, c.skinA.b);
     this.aSkinB.setXYZ(i, c.skinB.r, c.skinB.g, c.skinB.b);
     this.aSkinPat.setXY(i, sp.skinPattern, m);
-    for (const at of [this.aColA, this.aColB, this.aColC, this.aPat, this.aSkinA, this.aSkinB, this.aSkinPat]) at.needsUpdate = true;
+    for (const at of this.own) at.needsUpdate = true;
     a.rig = computeRig(m, sp.shape);
   }
 
@@ -96,7 +94,7 @@ export class TurtleCrowd {
     a.active = true;
     a.pos.copy(pos);
     a.vel.set(0, 0, 0);
-    a.state = ''; a.t = 0; a.data = {};
+    a.state = ''; a.t = 0; a.data = {}; a.isFar = false;
     a.roll = 0; a.pitch = 0; a.turn = 0; a.glide = 0; a.amp = 1;
     this.setSpecies(a, sp, m);
     return a;
@@ -151,28 +149,26 @@ export class TurtleCrowd {
     }
     this.hiddenApplied = false;
     const P = this.pose;
-    // (which shells and heads have anyone in them this frame: the rest are not drawn at all.
-    // A clutch is one species, so on the beach three of the four shells and one of the two heads sit out.)
-    const used = (this.used = this.used || {});
-    for (const k in used) used[k] = false;
+    let ver = 0; for (const at of this.own) ver += at.version;
+    const fresh = ver !== this.version; this.version = ver;
+    for (const L of this.lists) { L.n = 0; if (fresh) L.who.fill(-1); }
+    this.far.begin(fresh);
     for (const a of this.agents) {
-      const i = a.i;
-      if (a.active) { used['shell_' + (this.shells[a.sp.id] ? a.sp.id : 'loggerhead')] = true; used['head_' + (a.sp.headType === 'hooked' ? 'hooked' : 'normal')] = true; }
-      for (const k in this.shells) this.shells[k].setMatrixAt(i, ZERO);
-      for (const k in this.heads) this.heads[k].setMatrixAt(i, ZERO);
-      if (!a.active) {
-        for (const k of ['flesh', 'ffR', 'ffL', 'rfR', 'rfL', 'tail']) M[k].setMatrixAt(i, ZERO);
-        M.eye.setMatrixAt(i * 2, ZERO); M.eye.setMatrixAt(i * 2 + 1, ZERO);
-        continue;
-      }
+      if (!a.active) continue;
       const r = a.rig;
       _q.setFromEuler(_e.set(-a.pitch, a.yaw, a.roll, 'YXZ'));
       _b.compose(_at.set(a.pos.x + (a.shift ? a.sx : 0), a.pos.y, a.pos.z + (a.shift ? a.sz : 0)), _q, _s.setScalar(a.size));
+      if (this.farAt && cam && a.mode === 'swim' && a.m > 0.9) {
+        const k = this.farAt * a.size * (a.isFar ? 0.92 : 1.02); a.isFar = _at.distanceToSquared(cam) > k * k;
+        if (a.isFar) { this.far.put(a, _b, this); continue; }
+      } else a.isFar = false;
+      const sk = this.shells[a.sp.id] ? a.sp.id : 'loggerhead', hk = a.sp.headType === 'hooked' ? 'hooked' : 'normal';
+      const si = this.seat(this.shellL[sk], a), hi = this.seat(this.headL[hk], a), i = this.seat(this.skinL, a);
       flipperPose(a.mode, a.phase, a.amp, a.glide, a.turn, a.sp.gaitSync, P);
-      this.setPart(this.shells[this.shells[a.sp.id] ? a.sp.id : 'loggerhead'], i, _b, r.shell.p, null, r.shell.s);
-      this.setPart(M.flesh, i, _b, r.shell.p, null, r.shell.s);
+      this.setPart(this.shells[sk], si, _b, r.shell.p, null, r.shell.s);
+      if (a.sp.id === 'leatherback') M.flesh.setMatrixAt(i, ZERO); else this.setPart(M.flesh, i, _b, r.shell.p, null, r.shell.s);
       const hp0 = r.head.p, land = a.mode === 'land' ? 1 : 0;
-      this.setPart(this.heads[a.sp.headType === 'hooked' ? 'hooked' : 'normal'], i, _b, land ? [hp0[0], hp0[1] + 0.035, hp0[2] - 0.01] : hp0, land ? HEAD_UP : null, r.head.s);
+      this.setPart(this.heads[hk], hi, _b, land ? [hp0[0], hp0[1] + 0.035, hp0[2] - 0.01] : hp0, land ? HEAD_UP : null, r.head.s);
       this.setPart(M.tail, i, _b, r.tail.p, null, r.tail.s);
       this.setPart(M.ffR, i, _b, r.ff.p, P.fR, [r.ff.s, r.ff.s * r.ff.thick, r.ff.s]);
       _e.set(P.fL.x, -P.fL.y, -P.fL.z);
@@ -188,16 +184,21 @@ export class TurtleCrowd {
         if (land) _ev.applyQuaternion(_hq);
         this.setPart(M.eye, i * 2 + side, _b, [hp[0] + _ev.x, hp[1] + _ev.y, hp[2] + _ev.z], land ? HEAD_UP : null, es);
       }
-      if (a.sp.id === 'leatherback') M.flesh.setMatrixAt(i, ZERO);
     }
-    // only draw up to the highest active agent
-    let hi = -1;
-    for (const a of this.agents) if (a.active) hi = a.i;
-    for (const k in M) {
-      const n = k === 'eye' ? (hi + 1) * 2 : hi + 1;
-      M[k].count = n;
-      M[k].visible = n > 0 && !((k.startsWith('shell_') || k.startsWith('head_')) && !used[k]);
-      M[k].instanceMatrix.needsUpdate = true;
-    }
+    for (const L of this.lists) if (L.dirty) { L.dirty = false; for (const [, at] of L.at) at.needsUpdate = true; }
+    const show = (m, n) => { m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; };
+    for (const k in this.shells) show(this.shells[k], this.shellL[k].n);
+    for (const k in this.heads) show(this.heads[k], this.headL[k].n);
+    const n = this.skinL.n; for (const k of ['flesh', 'ffR', 'ffL', 'rfR', 'rfL', 'tail']) show(M[k], n);
+    show(M.eye, n * 2);
+    this.far.end();
+  }
+
+  // the next free place in a list, with this one's colors in it
+  seat(L, a) {
+    const j = L.n++; if (L.who[j] === a.i) return j;
+    L.who[j] = a.i; L.dirty = true;
+    for (const [from, to] of L.at) { const w = from.itemSize; for (let c = 0; c < w; c++) to.array[j * w + c] = from.array[a.i * w + c]; }
+    return j;
   }
 }
