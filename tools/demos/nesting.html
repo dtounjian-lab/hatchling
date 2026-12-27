@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Hatchling Demo - NestKit</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #141a24; font-family: system-ui, -apple-system, sans-serif; color: #eef3f7; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; z-index: 10;
+      background: rgba(12, 16, 22, 0.8); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+      padding: 10px 12px; font-size: 12px; max-width: 320px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; align-items: center; }
+    .row label { min-width: 56px; opacity: 0.85; }
+    button {
+      background: rgba(255,255,255,0.1); color: #eef3f7; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 4px; padding: 3px 7px; font-size: 11px; cursor: pointer;
+    }
+    button.on { background: #2c7a7b; border-color: #63b3ed; }
+    input[type="range"] { flex: 1; }
+    #stats { font-family: ui-monospace, monospace; font-size: 11px; opacity: 0.85; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="row">
+      <label>Light</label>
+      <button data-light="day" class="on">Day</button>
+      <button data-light="sunset">Sunset</button>
+      <button data-light="moonlight">Moonlight</button>
+    </div>
+    <div class="row">
+      <label>Tier</label>
+      <button data-tier="high" class="on">High</button>
+      <button data-tier="low">Low</button>
+      <label style="min-width:40px;margin-left:6px">Scale</label>
+      <button data-scale="2.1" class="on">2.1</button>
+      <button data-scale="6.8">6.8</button>
+    </div>
+    <div class="row">
+      <label>Dig</label>
+      <input id="slDig" type="range" min="0" max="1" step="0.01" value="1" />
+      <span id="valDig">1.00</span>
+    </div>
+    <div class="row">
+      <label>Eggs</label>
+      <input id="slEggs" type="range" min="0" max="160" step="1" value="65" />
+      <span id="valEggs">65</span>
+    </div>
+    <div class="row">
+      <label>Cover</label>
+      <input id="slCover" type="range" min="0" max="1" step="0.01" value="0" />
+      <span id="valCover">0.00</span>
+    </div>
+    <div class="row">
+      <button id="btnLay">Lay Egg</button>
+      <button id="btnThrowL">Throw Left</button>
+      <button id="btnThrowR">Throw Right</button>
+      <button id="btnClear">Clear</button>
+    </div>
+    <div id="stats">Loading...</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+    import { U, std } from '../../src/core/shared.js';
+    import NestKit from '../../src/world/nestKit.js';
+
+    const errors = [];
+    window.addEventListener('error', (e) => errors.push(e.message));
+    window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+
+    const params = new URLSearchParams(location.search);
+    let curLight = (params.get('light') || 'moonlight').toLowerCase();
+    let curTier = (params.get('tier') || 'high').toLowerCase() === 'low' ? 'low' : 'high';
+    let curScale = Number(params.get('scale')) || 2.1;
+    let curDig = Number(params.get('dig') ?? 1.0);
+    let curCount = Number(params.get('eggs') ?? 65);
+    let curCover = Number(params.get('cover') ?? 0.0);
+    let playing = params.get('play') !== '0';
+    let simTime = Number(params.get('time')) || 4.0;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.02, 300);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const keyLight = new THREE.DirectionalLight(0xfff4de, 2.4);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    scene.add(keyLight);
+
+    const hemiLight = new THREE.HemisphereLight(0x8ec5e8, 0x3b3124, 0.95);
+    scene.add(hemiLight);
+
+    // Dry beach sand plane (rendered at default renderOrder=0 so NestKit's aperture cleanly reveals chamber depth)
+    const sandGeo = new THREE.PlaneGeometry(120, 120);
+    sandGeo.rotateX(-Math.PI * 0.5);
+    const sandMat = std({ color: 0xcab592, roughness: 0.92, metalness: 0.0 }, { key: 'demo_nest_beach', caustics: 0.0 });
+    const beach = new THREE.Mesh(sandGeo, sandMat);
+    beach.receiveShadow = true;
+    scene.add(beach);
+
+    let kit = null;
+
+    function applyLight(mode) {
+      curLight = mode;
+      document.querySelectorAll('[data-light]').forEach((b) => b.classList.toggle('on', b.dataset.light === mode));
+      if (mode === 'sunset') {
+        scene.background = new THREE.Color(0xc96c45);
+        keyLight.color.setHex(0xff9b52);
+        keyLight.intensity = 2.3;
+        keyLight.position.set(14, 7, 10);
+        hemiLight.color.setHex(0xdf8962);
+        hemiLight.groundColor.setHex(0x3b281c);
+        hemiLight.intensity = 0.85;
+        U.uDay.value = 0.45;
+        U.uSunDir.value.set(0.76, 0.32, 0.56).normalize();
+        U.uSunColor.value.setHex(0xff9b52);
+      } else if (mode === 'moonlight') {
+        scene.background = new THREE.Color(0x0c1726);
+        keyLight.color.setHex(0xa8c7f0);
+        keyLight.intensity = 1.45;
+        keyLight.position.set(-8, 16, 10);
+        hemiLight.color.setHex(0x41648c);
+        hemiLight.groundColor.setHex(0x141920);
+        hemiLight.intensity = 0.72;
+        U.uDay.value = 0.12;
+        U.uSunDir.value.set(-0.4, 0.78, 0.48).normalize();
+        U.uSunColor.value.setHex(0x9abde8);
+      } else {
+        scene.background = new THREE.Color(0x88bfe8);
+        keyLight.color.setHex(0xfff5e0);
+        keyLight.intensity = 2.55;
+        keyLight.position.set(9, 20, 11);
+        hemiLight.color.setHex(0xa8d8f8);
+        hemiLight.groundColor.setHex(0x524634);
+        hemiLight.intensity = 1.05;
+        U.uDay.value = 1.0;
+        U.uSunDir.value.set(0.38, 0.82, 0.43).normalize();
+        U.uSunColor.value.setHex(0xfff5e0);
+      }
+      U.uFogExt.value = 0.002;
+    }
+
+    function positionCamera() {
+      const sc = curScale;
+      camera.position.set(0.52 * sc, 0.72 * sc, 0.68 * sc);
+      controls.target.set(0, -0.06 * sc, 0);
+      controls.update();
+    }
+
+    async function rebuild() {
+      if (kit) kit.dispose();
+      renderer.shadowMap.enabled = curTier === 'high';
+      const eggR = 0.10 * (curScale / 2.1);
+      kit = new NestKit(scene, { scale: curScale, eggRadius: eggR, seed: 5021 });
+      await kit.load(curTier);
+      kit.place({ pos: { x: 0, y: 0, z: 0 }, yaw: 0, eggRadius: eggR });
+      kit.setDig(curDig);
+      kit.setCount(curCount);
+      kit.setCover(curCover);
+      positionCamera();
+      renderFrame(0);
+    }
+
+    function renderFrame(dt) {
+      U.uTime.value = simTime;
+      if (kit) kit.update(dt, simTime, camera);
+      controls.update();
+      renderer.render(scene, camera);
+      const info = renderer.info.render;
+      document.getElementById('stats').textContent =
+        `${curTier.toUpperCase()} | ${curLight} | s=${curScale} | calls=${info.calls} | tris=${info.triangles} | err=${errors.length}`;
+    }
+
+    // Wire UI
+    document.querySelectorAll('[data-light]').forEach((b) => b.addEventListener('click', () => window.demo.setLight(b.dataset.light)));
+    document.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => window.demo.setTier(b.dataset.tier)));
+    document.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => window.demo.setScale(Number(b.dataset.scale))));
+
+    const slDig = document.getElementById('slDig');
+    const slEggs = document.getElementById('slEggs');
+    const slCover = document.getElementById('slCover');
+    slDig.value = String(curDig);
+    slEggs.value = String(curCount);
+    slCover.value = String(curCover);
+    document.getElementById('valDig').textContent = curDig.toFixed(2);
+    document.getElementById('valEggs').textContent = String(curCount);
+    document.getElementById('valCover').textContent = curCover.toFixed(2);
+
+    slDig.addEventListener('input', () => window.demo.setDig(Number(slDig.value)));
+    slEggs.addEventListener('input', () => window.demo.setCount(Number(slEggs.value)));
+    slCover.addEventListener('input', () => window.demo.setCover(Number(slCover.value)));
+
+    document.getElementById('btnLay').addEventListener('click', () => {
+      if (!kit) return;
+      if (curCount < 160) {
+        kit.layEgg(curCount);
+        curCount++;
+        slEggs.value = String(curCount);
+        document.getElementById('valEggs').textContent = String(curCount);
+        renderFrame(0);
+      }
+    });
+    document.getElementById('btnThrowL').addEventListener('click', () => { if (kit) { kit.throwSand(-1, 0.9); renderFrame(0); } });
+    document.getElementById('btnThrowR').addEventListener('click', () => { if (kit) { kit.throwSand(1, 0.9); renderFrame(0); } });
+    document.getElementById('btnClear').addEventListener('click', () => {
+      if (!kit) return;
+      kit.clear();
+      curDig = 0; curCount = 0; curCover = 0;
+      slDig.value = '0'; slEggs.value = '0'; slCover.value = '0';
+      document.getElementById('valDig').textContent = '0.00';
+      document.getElementById('valEggs').textContent = '0';
+      document.getElementById('valCover').textContent = '0.00';
+      renderFrame(0);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderFrame(0);
+    });
+
+    let last = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (playing) {
+        simTime += dt;
+        renderFrame(dt);
+      }
+    }
+
+    applyLight(curLight);
+    const readyPromise = rebuild().then(() => {
+      requestAnimationFrame(tick);
+    });
+
+    window.demo = {
+      ready: readyPromise,
+      get kit() { return kit; },
+      camera,
+      controls,
+      setLight(l) { applyLight(l); renderFrame(0); },
+      async setTier(t) {
+        curTier = t === 'low' ? 'low' : 'high';
+        document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === curTier));
+        await rebuild();
+      },
+      async setScale(s) {
+        curScale = Number(s) || 2.1;
+        document.querySelectorAll('[data-scale]').forEach((b) => b.classList.toggle('on', Number(b.dataset.scale) === curScale));
+        await rebuild();
+      },
+      setDig(p) {
+        curDig = Math.max(0, Math.min(1, Number(p) || 0));
+        slDig.value = String(curDig);
+        document.getElementById('valDig').textContent = curDig.toFixed(2);
+        if (kit) kit.setDig(curDig);
+        renderFrame(0);
+      },
+      setCount(n) {
+        curCount = Math.max(0, Math.min(160, Math.floor(Number(n) || 0)));
+        slEggs.value = String(curCount);
+        document.getElementById('valEggs').textContent = String(curCount);
+        if (kit) kit.setCount(curCount);
+        renderFrame(0);
+      },
+      setCover(p) {
+        curCover = Math.max(0, Math.min(1, Number(p) || 0));
+        slCover.value = String(curCover);
+        document.getElementById('valCover').textContent = curCover.toFixed(2);
+        if (kit) kit.setCover(curCover);
+        renderFrame(0);
+      },
+      layEgg(i) { if (kit) kit.layEgg(i); renderFrame(0); },
+      throwSand(side, str) { if (kit) kit.throwSand(side, str); renderFrame(0); },
+      setTime(t) { playing = false; simTime = Number(t) || 0; renderFrame(0); },
+      stats() {
+        return {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          errors: errors.slice(),
+        };
+      },
+    };
+  </script>
+</body>
+</html>
