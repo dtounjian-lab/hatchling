@@ -8,6 +8,8 @@ import { surfaceHeight } from '../world/water.js';
 import { beachY } from '../world/terrain.js';
 
 const N = 128, NEAR = 24;
+// (toward its rim it fades to nothing: the shader reads the last row on and on, and a light in it was a straight line to the horizon)
+const RIM = Float32Array.from({ length: N * N }, (_, i) => { const x = i % N, z = Math.floor(i / N), d = Math.min(x, z, N - 1 - x, N - 1 - z); return smoothstep(1, 9, d); });
 
 export class SeaGlow extends Part {
   static id = 'glow';
@@ -21,7 +23,7 @@ export class SeaGlow extends Part {
   get by() { const S = this.game.skyfx, F = TUNE.glow, el = Math.asin(clamp(S.sunW.y, -1, 1)) * 360 / TAU; return smoothstep(F.sun[0], F.sun[1], el) * (S.moonW.y > 0.12 ? F.moon : F.dark); }
   wipe() { this.f.fill(0); this.dirty = true; }
   dark() { const w = this.game.water; if (!w || !w.uniforms.uStir) return; w.uniforms.uBio.value = 0; if (this.dirty) { this.f.fill(0); this.send(w); this.dirty = false; } }
-  send(w) { const d = w.uniforms.uStir.value.image.data, f = this.f; for (let i = 0; i < d.length; i++) d[i] = Math.min(255, f[i] * 255); w.uniforms.uStir.value.needsUpdate = true; }
+  send(w) { const d = w.uniforms.uStir.value.image.data, f = this.f; for (let i = 0; i < d.length; i++) d[i] = Math.min(255, f[i] * RIM[i] * 255); w.uniforms.uStir.value.needsUpdate = true; }
 
   late(dt) {
     const G = this.game, w = G.water, F = TUNE.glow; if (!w || !w.uniforms.uStir) return;
