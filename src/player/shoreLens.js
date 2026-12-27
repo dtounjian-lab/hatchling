@@ -61,12 +61,13 @@ export class ShoreLens {
   }
 
   // Last of all: she stays in the picture. When the lens has risen for a wave that has not come to her yet, or a wave throws her back toward
-  // it, it looks down after her, instead of losing her at the lower edge behind the meters. (look: moved)
+  // it, it looks down after her, instead of losing her at the lower edge behind the meters.
+  // (on the sand the picture is as it always was. look: moved)
   keep(cam, look, P, fov, dt) {
     const T = TUNE.shore.lens, dx = look.x - cam.x, dz = look.z - cam.z, h = Math.hypot(dx, dz); let need = 0;
     if (this.on && h > 1e-3) {
       const el = Math.atan2(look.y - cam.y, h), far = Math.max(P.size * 0.6, ((P.pos.x - cam.x) * dx + (P.pos.z - cam.z) * dz) / h);
-      need = clamp(el - (fov * Math.PI / 360) * T.keep - Math.atan2(P.pos.y - cam.y, far), 0, 0.7);
+      need = clamp(el - (fov * Math.PI / 360) * lerp(0.65, T.keep, Math.max(this.share, Math.min(1, (this.push || 0) / 0.05))) - Math.atan2(P.pos.y - cam.y, far), 0, 0.7);
     }
     // (a nod with weight to it: it sets out and comes to rest softly)
     const w = need > (this.dip ||= 0) ? 8 : 3; this.dipV = clamp((this.dipV || 0) + ((need - this.dip) * w * w - (this.dipV || 0) * 2 * w) * Math.min(dt, 0.05), -T.nod, T.nod); this.dip = Math.max(0, this.dip + this.dipV * dt);

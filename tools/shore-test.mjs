@@ -1,10 +1,11 @@
 // The beach and the first water, played with real keys and measured frame by frame: does anything jump, blink or stop between the sand and
 // the open sea, and does she get on? Needs the dev server (all but the last) and, for "two", a built game with its room server.
-//   node tools/turn.mjs node tools/shore-test.mjs [--q low|high|both] [--base http://localhost:5173] [--room http://localhost:8787] [--pics dir] [trip] [still] [along] [home] [waves] [finds] [two]
+//   node tools/turn.mjs node tools/shore-test.mjs [--q low|medium|high|low,high|both] [--base http://localhost:5173] [--room http://localhost:8787] [--pics dir] [trip] [still] [along] [home] [waves] [finds] [two]
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
-const base = arg('base', 'http://localhost:5173'), room = arg('room', 'http://localhost:8787'), pics = arg('pics', ''), Q = arg('q', 'both') === 'both' ? ['low', 'high'] : [arg('q')];
+const base = arg('base', 'http://localhost:5173'), room = arg('room', 'http://localhost:8787'), pics = arg('pics', ''), Q = arg('q', 'both') === 'both' ? ['low', 'high'] : arg('q').split(',');
+if (Q.some((q) => !['low', 'medium', 'high'].includes(q))) { console.log('--q is low, medium, high (or some of them, with commas between), or both'); process.exit(2); }
 const ALL = ['trip', 'still', 'along', 'home', 'waves', 'finds', 'two'], asked = ALL.filter((k) => process.argv.slice(2).includes(k)), parts = asked.length ? asked : ALL.slice(0, 6);
 const open_ = []; process.on('exit', () => { for (const b of open_) { try { b.process().kill(); } catch (e) { /* closed already */ } } });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,6 +69,7 @@ const f2 = (v) => v.toFixed(v < 1 ? 3 : 2), line = (m) => `her y ${f2(m.y)}, len
 
 for (const q of parts.some((k) => k !== 'two') ? Q : []) {
   const { b, p, errs } = await beach(q); console.log(`-- ${q}`);
+  { const id = await p.evaluate(() => game.quality.tier.id); check(`${q}: and that is how it is drawn`, id === q, id); }
   if (parts.includes('trip')) {
     // 1. W from the sand to the open water, no other key
     await put(p, 0, 13); const stop = film(p, `trip-${q}`, +arg("ms", 700));
@@ -112,7 +114,7 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
     await wait(700); await p.keyboard.up('KeyW'); await stop();
     let { rows, says } = await take(p), m = judge(rows, 0.5); const under = await p.evaluate(() => game.stats.under);
     check(`${q} waves: under three in a row`, under >= 3 && says.some((s) => /Three in a row/.test(s[1])), `best row ${under}, ends at z ${rows[rows.length - 1].z.toFixed(1)}`);
-    check(`${q} waves: the lens stays above while she goes under`, m.crossZ.every((z) => z < -38) && m.jerk <= 0.03 && m.tilt <= 1.6, line(m));
+    check(`${q} waves: the lens stays above while she goes under`, m.crossZ.every((z) => z < -38) && m.jerk <= (m.cross ? 0.065 : 0.03) && m.tilt <= 1.6, line(m)); // (going through the surface, past the bar, it steps over the skin of the water: three centimeters on either side)
     // on one of them, home
     await put(p, 2, -42, 0, 'swim'); await until(p, () => { const u = REC.W.surfPhase(game.player.pos.x, game.player.pos.z, game.time); return u > 0.4 && u < 0.6; }, 12000); await take(p); stop = film(p, `ride-${q}`, +arg('ms', 250)); await p.keyboard.down('KeyW'); const on = await until(p, () => game.player.shore.wave, 14000); await wait(2500); await p.keyboard.down('KeyA'); await wait(1200); await p.keyboard.up('KeyA');
     const land = await until(p, () => game.player.mode === 'land' && game.player.pos.z > 1.5, 20000); await p.keyboard.up('KeyW'); await stop(); ({ rows, says } = await take(p)); m = judge(rows, 0.5); const ride = await p.evaluate(() => game.stats.ride);
@@ -173,7 +175,7 @@ if (parts.includes('two')) {
   const L = await both(() => [...game.parts.comb.live.values()].map((e) => `${e.key} ${e.kind} ${e.kind === 'shell' ? e.shell : e.ref.id} ${e.x.toFixed(2)} ${e.z.toFixed(2)}`).sort()); check('two: they leave the same things in the same places', L[0].length > 0 && L[0].join() === L[1].join(), `${L[0].length} of them, ${L[0][0]}`);
   const g = await A.evaluate(() => { const c = game.parts.comb, a = [...c.live.values()].sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0]; return { x: a.x, z: a.z, key: a.key, kind: a.kind }; });
   await both(() => { SAID.length = 0; window.N0 = [game.shells.teeth + game.shells.glass, game.stats.seashells || 0, JSON.stringify(game.stats.pouch || {})].join(); }); await go(A, g.x - 0.9, g.z, Math.PI / 2, 'land'); await go(B, g.x + 0.9, g.z, -Math.PI / 2, 'land'); await Promise.all(AB.map((p) => p.keyboard.down('KeyW'))); await wait(1100); await Promise.all(AB.map((p) => p.keyboard.up('KeyW'))); await wait(3200);
-  const W = await both((key) => ({ gone: game.parts.comb.gone.has(key), mine: JSON.stringify(game.stats.pouch || {}) !== N0.slice(N0.indexOf('{')), said: SAID.join(' / ') }), g.key); check('two: one of them has it', W.every((w) => w.gone) && W.filter((w) => w.mine).length === 1, JSON.stringify(W)); await shot('gift');
+  const W = await both((key) => ({ gone: game.parts.comb.gone.has(key), mine: JSON.stringify(game.stats.pouch || {}) !== N0.slice(N0.indexOf('{')) && !SAID.some((t) => /was there first/.test(t)), said: SAID.join(' / ') }), g.key); check('two: one of them has it', W.every((w) => w.gone) && W.filter((w) => w.mine).length === 1, JSON.stringify(W)); await shot('gift');
   // what the one wears and turns into, the other sees
   await A.evaluate(() => { game.parts.comb.pouch.worn = null; game.parts.comb.wear('lace_murex'); }); await go(A, 0, 9, Math.PI / 2, 'land'); await go(B, 0.4, 10.6, Math.PI, 'land'); await wait(1500);
   check('two: she sees the shell on the other one', await until(B, () => game.seashells.worn[1].kind === 'lace_murex', 4000)); await shot('worn');

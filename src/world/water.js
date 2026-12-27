@@ -194,7 +194,7 @@ const VERT = /* glsl */ `
     if (wp.z > -22.0 && wp.z < 12.0) {
       vec3 sw = swashFront(wp.x, uTime);
       // vertices just past the front rise too, so no triangle sags into the sand before it
-      if (wp.z < max(sw.x, 1.3) + 1.2) {
+      if (wp.z < sw.x + 1.2) {
         // (+3.5 cm keeps the coarse sheet above the finer sand between its vertices;
         // the fragment shader trims it at the exact front)
         float th = (0.07 + 0.06 * smoothstep(0.0, 0.05, sw.y) * (1.0 - smoothstep(0.26, 0.42, sw.y))) * smoothstep(sw.x + 0.2, sw.x - 2.5, wp.z) + 0.035;
@@ -333,8 +333,7 @@ const FRAG = /* glsl */ `
     // wash ended in a staircase of triangles a hand high, with a dark rim)
     float filmK = 1.0;
     if (q.y > -3.0 && q.y < 13.0) {
-      // (the lowest hand of sand never falls dry: laid bare between two waves it was a straight dark band along the whole beach)
-      float dF0 = max(swashFront(q.x, uTime).x, 0.5 + 0.8 * vnoise(vec2(q.x * 0.7, 3.0))) - q.y, b0 = surfH(vBase, uTime) - groundAt(q);
+      float dF0 = swashFront(q.x, uTime).x - q.y, b0 = surfH(vBase, uTime) - groundAt(q);
       if (dF0 < -0.03 && b0 < 0.0) discard;
       filmK = mix(1.0, max(smoothstep(-0.03, 0.5, dF0), smoothstep(0.0, 0.07, b0)), smoothstep(-3.0, -1.5, q.y));
     }
