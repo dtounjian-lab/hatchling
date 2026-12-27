@@ -226,7 +226,9 @@ export class Solids {
   rub(P, n, hard) {
     if (P.mode !== 'swim' || P.entangled) return;
     this.rubT = 0.25; if (!P.pushing || !P.control) return;
-    this.along(P, this.dt, n.x, n.y, n.z, hard, P.maxSpeed, P.size, this.list);
+    // (in the rooms of the ship more gently: there the lens has no way back, and led on fast she turned into it)
+    const W = this.game.wreck, k = W && W.ready && W.roomAt(P.pos) ? TUNE.solid.ship : 1;
+    this.along(P, this.dt, n.x, n.y, n.z, hard * k, P.maxSpeed * k, P.size, this.list);
     this.veer(P, this.dt, P.forward(_f), n.x, n.y, n.z, 1); this.brush(P);
   }
   stopped(P, n) { const v = P.vel, vn = v.x * n.x + v.y * n.y + v.z * n.z; if (vn >= 0) return; P.bump(-vn, n.x, n.y, n.z, P.maxSpeed); v.x -= n.x * vn; v.y -= n.y * vn; v.z -= n.z * vn; this.rub(P, n, -vn); }

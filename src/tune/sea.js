@@ -32,6 +32,7 @@ export default {
     nose: [0.42, 0.16], middle: 0.3, tail: [-0.34, 0.15], // she is three balls: how far before her middle, how wide
     skin: 0.12, out: 7, // so near to a surface her speed into it fades; and at most so many units a second she is eased out of it
     along: [0.6, 0.4], quick: 3, steer: 0.9, // swimming straight at it she goes along it at this share of her speed (as a small one, grown), brought up to it at so many times her top speed a second, and her nose is turned by it (radians a second)
+    ship: 0.5, // in the rooms of the ship: so much of that
     cells: [24, 16], fine: { arch: 48, pinnacle: 48 }, close: 1.5, // how finely rock and coral are measured, along their longest side (the two largest things finer), and how wide a gap between branches is shut (cells)
   },
   // Passing through jellyfish (play/jelly-ride.js)
