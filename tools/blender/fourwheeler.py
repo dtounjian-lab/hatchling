@@ -248,82 +248,77 @@ def mirror_x(part):
 def define_atlas():
     atlas = Atlas("fourwheeler", 2048, pad=6, alpha=False, bg=(0.24, 0.25, 0.22), max_scale=1.35)
 
-    # 1. Sun-faded coastal olive-drab molded utility fenders
+    # 1. Sun-faded coastal olive-drab molded utility fenders with panel seam & damp sand splatter
     def paint_fender(ctx):
         x, y = ctx.U * 1.4, ctx.V * 1.0
         q3 = np.stack([x * 7.0, y * 7.0, np.zeros_like(x)], -1)
         grain = fbm(np.stack([x * 180.0, y * 180.0, np.zeros_like(x)], -1), 3, seed=11)
         mottle = fbm(q3, 4, seed=12)
-        base = np.array([0.34, 0.38, 0.28], dtype=F)      # weathered utility olive
-        sun_fade = np.array([0.47, 0.51, 0.39], dtype=F)  # UV sun-bleached crown
-        shade = np.array([0.23, 0.26, 0.19], dtype=F)
+        base = np.array([0.33, 0.375, 0.27], dtype=F)
+        sun_fade = np.array([0.49, 0.53, 0.40], dtype=F)
+        shade = np.array([0.21, 0.245, 0.175], dtype=F)
         col = mix(shade, base, smoothstep(-0.4, 0.35, mottle))
-        col = mix(col, sun_fade, 0.55 * smoothstep(0.35, 0.92, ctx.V) * (0.65 + 0.35 * mottle))
+        col = mix(col, sun_fade, 0.60 * smoothstep(0.32, 0.92, ctx.V) * (0.65 + 0.35 * mottle))
+        # Molded body crease line along upper shoulder (V ~ 0.62)
+        crease = smoothstep(0.022, 0.005, np.abs(ctx.V - 0.62))
+        col = col * (1.0 - 0.14 * crease[..., None])
         # Coastal trail brush scratches & scuffs
-        scr = smoothstep(0.86, 0.96, ridged(np.stack([x * 48.0 + y * 14.0, y * 110.0, np.zeros_like(x)], -1), 3, seed=13))
-        col = mix(col, np.array([0.55, 0.57, 0.48], dtype=F), 0.35 * scr)
-        # Fine damp quartz sand splash along lower wheel-arch edges (low V)
-        sand_mask = smoothstep(0.24, 0.02, ctx.V) * smoothstep(-0.15, 0.45, fbm(np.stack([x * 26.0, y * 26.0, np.zeros_like(x)], -1), 3, seed=14))
-        col = mix(col, np.array([0.72, 0.68, 0.58], dtype=F), 0.48 * sand_mask)
-        h = (0.00014 * grain - 0.00022 * scr + 0.00018 * sand_mask).astype(F)
-        rough = np.clip(0.46 + 0.12 * grain + 0.22 * scr + 0.26 * sand_mask - 0.06 * smoothstep(0.5, 0.95, ctx.V), 0.28, 0.95)
-        return {"color": col, "height": h, "rough": rough, "ao": 1.0 - 0.22 * sand_mask, "metal": 0.0}
+        scr = smoothstep(0.85, 0.96, ridged(np.stack([x * 48.0 + y * 14.0, y * 110.0, np.zeros_like(x)], -1), 3, seed=13))
+        col = mix(col, np.array([0.58, 0.60, 0.50], dtype=F), 0.38 * scr)
+        # Damp quartz sand spray & salt film along lower wheel-arch skirts (low V)
+        sp_n = fbm(np.stack([x * 34.0, y * 28.0, np.zeros_like(x)], -1), 4, seed=14)
+        sand_mask = smoothstep(0.34, 0.02, ctx.V) * smoothstep(-0.18, 0.48, sp_n)
+        col = mix(col, np.array([0.76, 0.71, 0.60], dtype=F), 0.58 * sand_mask)
+        h = (0.00014 * grain - 0.00045 * crease - 0.00022 * scr + 0.00022 * sand_mask).astype(F)
+        rough = np.clip(0.44 + 0.12 * grain + 0.22 * scr + 0.30 * sand_mask - 0.06 * smoothstep(0.5, 0.95, ctx.V), 0.26, 0.95)
+        return {"color": col, "height": h, "rough": rough, "ao": 1.0 - 0.22 * sand_mask - 0.25 * crease, "metal": 0.0}
 
     # 2. Matte black textured plastic trim, footwells, flares, grille, pod
     def paint_black_trim(ctx):
         x, y = ctx.U * 0.9, ctx.V * 0.7
         pebble = fbm(np.stack([x * 210.0, y * 210.0, np.zeros_like(x)], -1), 3, seed=21)
-        # Molded diamond anti-slip ribs in lower half for footwells
         rib_a = np.abs(np.sin((x + y) * 145.0))
         rib_b = np.abs(np.sin((x - y) * 145.0))
         diamond = smoothstep(0.75, 0.95, np.maximum(rib_a, rib_b)) * smoothstep(0.55, 0.45, ctx.V)
-        col = np.array([0.115, 0.12, 0.12], dtype=F) * (0.9 + 0.16 * pebble[..., None])
-        col = col + 0.025 * diamond[..., None]
-        # Tracked beach sand grains in footwell crevices
-        grit = smoothstep(0.15, 0.65, fbm(np.stack([x * 32.0, y * 32.0, np.zeros_like(x)], -1), 4, seed=22)) * (1.0 - 0.6 * diamond)
-        sand_amt = 0.34 * grit * smoothstep(0.65, 0.15, ctx.V)
-        col = mix(col, np.array([0.74, 0.69, 0.58], dtype=F), sand_amt)
+        col = np.array([0.11, 0.115, 0.118], dtype=F) * (0.9 + 0.16 * pebble[..., None])
+        col = col + 0.028 * diamond[..., None]
+        grit = smoothstep(0.10, 0.62, fbm(np.stack([x * 32.0, y * 32.0, np.zeros_like(x)], -1), 4, seed=22)) * (1.0 - 0.55 * diamond)
+        sand_amt = 0.42 * grit * smoothstep(0.70, 0.12, ctx.V)
+        col = mix(col, np.array([0.76, 0.71, 0.60], dtype=F), sand_amt)
         h = (0.00018 * pebble + 0.00085 * diamond).astype(F)
-        return {"color": col, "height": h, "rough": 0.68 + 0.18 * sand_amt, "ao": 0.92 - 0.2 * (1.0 - diamond) * smoothstep(0.55, 0.45, ctx.V), "metal": 0.0}
+        return {"color": col, "height": h, "rough": 0.66 + 0.20 * sand_amt, "ao": 0.92 - 0.2 * (1.0 - diamond) * smoothstep(0.55, 0.45, ctx.V), "metal": 0.0}
 
-    # 3. Chunky directional V-lug balloon ATV tire tread + damp sand dusting on sidewalls
+    # 3. Chunky directional V-lug balloon ATV tire tread + high-contrast damp sand dusting in grooves & sidewalls
     def paint_tire(ctx):
-        # U wraps around tire circumference (16 V-lug pairs), V goes across cross-section:
-        # V in [0.0..0.24] left sidewall, [0.24..0.76] tread crown, [0.76..1.0] right sidewall
         U, V = ctx.U, ctx.V
-        lat = (V - 0.5) * 2.0  # -1..+1 across tire profile
+        lat = (V - 0.5) * 2.0
         al = np.abs(lat)
         n_lugs = 16.0
-        # Directional V-chevron sweep: center leads, shoulders trail
         phase = U * n_lugs - 0.42 * (al / 0.56) ** 1.25
-        # Stagger left and right lug bars slightly and leave a narrow center channel
         side_shift = np.where(lat >= 0.0, 0.0, 0.5)
         bar_wave = np.cos((phase + side_shift) * TAU)
-        in_crown = smoothstep(0.76, 0.62, al)
+        in_crown = smoothstep(0.76, 0.60, al)
         center_gap = smoothstep(0.03, 0.11, al)
-        # Secondary shoulder side-biters
-        shoulder_knob = smoothstep(0.35, 0.72, np.cos((U * n_lugs * 0.5 + side_shift) * TAU)) * smoothstep(0.52, 0.64, al) * smoothstep(0.84, 0.72, al)
-        lug = np.maximum(smoothstep(0.08, 0.42, bar_wave) * in_crown * center_gap, shoulder_knob)
+        shoulder_knob = smoothstep(0.32, 0.70, np.cos((U * n_lugs * 0.5 + side_shift) * TAU)) * smoothstep(0.50, 0.62, al) * smoothstep(0.82, 0.70, al)
+        lug = np.maximum(smoothstep(0.06, 0.40, bar_wave) * in_crown * center_gap, shoulder_knob)
 
         rubber_grain = fbm(np.stack([U * 140.0, V * 90.0, np.zeros_like(U)], -1), 3, seed=31)
         sand_noise = fbm(np.stack([U * 24.0, V * 18.0, np.zeros_like(U)], -1), 4, seed=32)
 
-        dark_rub = np.array([0.105, 0.108, 0.114], dtype=F) * (0.92 + 0.14 * rubber_grain[..., None])
-        lug_top = np.array([0.135, 0.138, 0.145], dtype=F) * (0.94 + 0.10 * rubber_grain[..., None])
+        dark_rub = np.array([0.085, 0.088, 0.094], dtype=F) * (0.92 + 0.14 * rubber_grain[..., None])
+        lug_top = np.array([0.115, 0.118, 0.125], dtype=F) * (0.94 + 0.10 * rubber_grain[..., None])
         col = mix(dark_rub, lug_top, lug)
 
-        # Sidewall concentric mold rings
-        sw_ring = smoothstep(0.75, 0.95, np.sin(al * 120.0)) * smoothstep(0.65, 0.78, al)
-        # Damp quartz sand & pale shell dust packed in tread valleys and dusting lower sidewalls
-        valley_sand = (1.0 - lug) * in_crown * (0.38 + 0.34 * smoothstep(-0.2, 0.5, sand_noise))
-        sidewall_sand = smoothstep(0.58, 0.88, al) * (0.28 + 0.38 * smoothstep(-0.1, 0.6, sand_noise))
-        sand_tot = np.clip(np.maximum(valley_sand, sidewall_sand), 0.0, 0.82)
-        col = mix(col, np.array([0.74, 0.69, 0.58], dtype=F), sand_tot * 0.62)
+        sw_ring = smoothstep(0.75, 0.95, np.sin(al * 120.0)) * smoothstep(0.62, 0.76, al) * smoothstep(0.92, 0.84, al)
+        valley_sand = (1.0 - lug) * in_crown * (0.45 + 0.36 * smoothstep(-0.2, 0.5, sand_noise))
+        sidewall_sand = smoothstep(0.54, 0.82, al) * smoothstep(0.97, 0.86, al) * (0.34 + 0.38 * smoothstep(-0.1, 0.6, sand_noise))
+        sand_tot = np.clip(np.maximum(valley_sand, sidewall_sand), 0.0, 0.86)
+        col = mix(col, np.array([0.76, 0.71, 0.60], dtype=F), sand_tot * 0.68)
 
-        height = (0.0042 * lug + 0.00035 * sw_ring + 0.00012 * rubber_grain).astype(F)
-        disp = (0.0115 * lug).astype(F)  # 11.5 mm real 3D lug extrusion on High wheels!
-        rough = np.clip(0.80 - 0.06 * lug + 0.14 * sand_tot, 0.62, 0.96)
-        ao = np.clip(0.68 + 0.32 * lug - 0.12 * in_crown * (1.0 - lug), 0.45, 1.0)
+        height = (0.0046 * lug + 0.00035 * sw_ring + 0.00012 * rubber_grain).astype(F)
+        disp = (0.012 * lug * smoothstep(0.84, 0.68, al)).astype(F)
+        rough = np.clip(0.78 - 0.06 * lug + 0.15 * sand_tot, 0.62, 0.96)
+        ao = np.clip(0.64 + 0.36 * lug - 0.14 * in_crown * (1.0 - lug), 0.42, 1.0)
         return {"color": col, "height": height, "disp": disp, "rough": rough, "ao": ao, "metal": 0.0}
 
     # 4. Pressed steel / gunmetal wheel rim & brake disc
@@ -332,13 +327,11 @@ def define_atlas():
         r = np.hypot(x, y)
         ang = np.arctan2(y, x)
         brushed = fbm(np.stack([r * 80.0, ang * 18.0, np.zeros_like(r)], -1), 3, seed=41)
-        # 8 circular ventilation holes darkened + recessed in rim dish
         holes = np.zeros_like(r)
         for k in range(8):
             ak = k * TAU / 8.0
             hx, hy = 0.54 * math.cos(ak), 0.54 * math.sin(ak)
             holes = np.maximum(holes, smoothstep(0.145, 0.11, np.hypot(x - hx, y - hy)))
-        # 4 lug bolts around center hub
         bolts = np.zeros_like(r)
         for k in range(4):
             ak = k * TAU / 4.0 + 0.39
@@ -347,11 +340,10 @@ def define_atlas():
 
         steel = np.array([0.17, 0.185, 0.195], dtype=F) * (0.92 + 0.14 * brushed[..., None])
         lip = smoothstep(0.82, 0.92, r) * smoothstep(0.99, 0.93, r)
-        col = mix(steel, np.array([0.46, 0.49, 0.51], dtype=F), 0.55 * lip + 0.75 * bolts)
+        col = mix(steel, np.array([0.48, 0.51, 0.53], dtype=F), 0.58 * lip + 0.78 * bolts)
         col = mix(col, np.array([0.04, 0.04, 0.045], dtype=F), 0.88 * holes)
-        # Salt/sand film on rim dish
         dust = smoothstep(0.1, 0.65, fbm(np.stack([x * 9.0, y * 9.0, np.zeros_like(r)], -1), 3, seed=42))
-        col = mix(col, np.array([0.70, 0.66, 0.56], dtype=F), 0.18 * dust * (1.0 - holes))
+        col = mix(col, np.array([0.72, 0.68, 0.58], dtype=F), 0.22 * dust * (1.0 - holes))
         h = (0.0012 * lip + 0.0014 * bolts - 0.0028 * holes + 0.00008 * brushed).astype(F)
         metal = np.clip(0.82 * (1.0 - holes) * (1.0 - 0.4 * dust), 0.0, 0.95)
         rough = np.clip(0.36 + 0.22 * dust + 0.4 * holes - 0.1 * bolts, 0.2, 0.92)
@@ -366,7 +358,7 @@ def define_atlas():
         rust = smoothstep(0.42, 0.78, fbm(np.stack([x * 18.0, y * 18.0, np.zeros_like(x)], -1), 3, seed=53)) * wear
         coat = np.array([0.13, 0.14, 0.145], dtype=F) * (0.93 + 0.12 * n[..., None])
         bare = np.array([0.52, 0.55, 0.57], dtype=F)
-        ox = np.array([0.44, 0.29, 0.19], dtype=F)  # faint coastal salt rust spot
+        ox = np.array([0.44, 0.29, 0.19], dtype=F)
         col = mix(coat, bare, 0.65 * wear)
         col = mix(col, ox, 0.45 * rust)
         h = (-0.00018 * wear + 0.00006 * n).astype(F)
@@ -375,25 +367,16 @@ def define_atlas():
         return {"color": col, "height": h, "rough": rough, "ao": 1.0 - 0.15 * wear, "metal": metal}
 
     # 6. Engine aluminum, exhaust bronze/rust, yellow coil spring & chrome shaft
-    # Split horizontally into 3 bands:
-    # V in [0.0..0.42]: cast aluminum crankcase/fins
-    # V in [0.42..0.72]: heat-weathered steel exhaust & muffler
-    # V in [0.72..1.00]: U < 0.65 yellow powder-coat spring, U >= 0.65 bright chrome shock rod
     def paint_engine(ctx):
         U, V = ctx.U, ctx.V
         n = fbm(np.stack([U * 60.0, V * 60.0, np.zeros_like(U)], -1), 4, seed=61)
         fins = smoothstep(0.55, 0.88, np.sin(V * 220.0))
-
-        # Aluminum band
         alu = np.array([0.56, 0.58, 0.60], dtype=F) * (0.88 + 0.18 * n[..., None])
         alu = mix(alu, np.array([0.22, 0.21, 0.19], dtype=F), 0.35 * (1.0 - fins) * smoothstep(0.2, 0.38, V))
-        # Exhaust band
         exh = mix(np.array([0.38, 0.29, 0.23], dtype=F), np.array([0.26, 0.22, 0.20], dtype=F), smoothstep(-0.3, 0.5, n))
-        # Spring / Chrome band
-        spr = np.array([0.82, 0.62, 0.14], dtype=F) * (0.94 + 0.1 * n[..., None])
+        spr = np.array([0.85, 0.65, 0.14], dtype=F) * (0.94 + 0.1 * n[..., None])
         chr_c = np.array([0.86, 0.89, 0.91], dtype=F)
         top_band = np.where((U < 0.65)[..., None], spr, chr_c)
-
         col = np.where((V < 0.42)[..., None], alu, np.where((V < 0.72)[..., None], exh, top_band))
         metal = np.where(V < 0.42, 0.84, np.where(V < 0.72, 0.72, np.where(U < 0.65, 0.15, 0.96)))
         rough = np.where(V < 0.42, 0.38 + 0.12 * n, np.where(V < 0.72, 0.58 + 0.14 * n, np.where(U < 0.65, 0.32, 0.12)))
@@ -404,7 +387,6 @@ def define_atlas():
     def paint_saddle(ctx):
         x, y = ctx.U * 0.8, ctx.V * 0.5
         grain = fbm(np.stack([x * 260.0, y * 260.0, np.zeros_like(x)], -1), 3, seed=71)
-        # Stitched seam line near V = 0.22 and V = 0.78
         seam = smoothstep(0.016, 0.004, np.minimum(np.abs(ctx.V - 0.22), np.abs(ctx.V - 0.78)))
         stitch = seam * smoothstep(0.3, 0.7, np.sin(ctx.U * 340.0))
         col = np.array([0.125, 0.13, 0.138], dtype=F) * (0.93 + 0.12 * grain[..., None])
@@ -419,7 +401,6 @@ def define_atlas():
         cream = np.array([0.87, 0.85, 0.79], dtype=F) * (0.95 + 0.07 * n[..., None])
         scuff = smoothstep(0.78, 0.94, ridged(np.stack([U * 40.0, V * 60.0, np.zeros_like(U)], -1), 2, seed=82))
         cream = mix(cream, np.array([0.62, 0.59, 0.53], dtype=F), 0.35 * scuff)
-        # Top strip V > 0.82 is woven orange/black bungee strap + dark latch hardware
         bungee = mix(np.array([0.86, 0.35, 0.10], dtype=F), np.array([0.15, 0.15, 0.16], dtype=F),
                      smoothstep(0.2, 0.8, np.sin((U * 90.0 + V * 120.0))))
         col = np.where((V > 0.82)[..., None], bungee, cream)
@@ -427,22 +408,26 @@ def define_atlas():
         h = np.where(V > 0.82, 0.0004 * np.sin((U * 90.0 + V * 120.0)), -0.00012 * scuff).astype(F)
         return {"color": col.astype(F), "height": h, "rough": rough.astype(F), "ao": np.ones_like(U, dtype=F), "metal": 0.0}
 
-    # 9. Rider coastal windbreaker / sun-hoodie (weathered sage-slate ripstop nylon)
+    # 9. Rider coastal patrol windbreaker (sage-slate ripstop nylon + subtle reflective chest/back piping seam)
     def paint_jacket(ctx):
         x, y = ctx.U * 0.9, ctx.V * 0.9
         weave = (np.sin(x * 620.0) * np.sin(y * 620.0)) * 0.5 + 0.5
         drape = fbm(np.stack([x * 11.0, y * 16.0, np.zeros_like(x)], -1), 4, seed=91)
         wrinkle = ridged(np.stack([x * 24.0, y * 42.0, np.zeros_like(x)], -1), 3, seed=92)
-        base = np.array([0.31, 0.365, 0.315], dtype=F)     # coastal sage-slate windbreaker
-        sun = np.array([0.41, 0.465, 0.405], dtype=F)      # sun-faded shoulders
-        dark = np.array([0.21, 0.255, 0.22], dtype=F)
+        base = np.array([0.30, 0.365, 0.32], dtype=F)
+        sun = np.array([0.42, 0.48, 0.42], dtype=F)
+        dark = np.array([0.20, 0.25, 0.215], dtype=F)
         col = mix(dark, base, smoothstep(-0.35, 0.45, drape))
-        col = mix(col, sun, 0.42 * smoothstep(0.45, 0.95, ctx.V))
-        # Center front zipper line near U = 0.5
-        zip_m = smoothstep(0.012, 0.004, np.abs(ctx.U - 0.5))
-        col = mix(col, np.array([0.16, 0.17, 0.17], dtype=F), 0.75 * zip_m)
-        h = (0.00008 * weave + 0.00075 * wrinkle - 0.0004 * zip_m).astype(F)
-        return {"color": col, "height": h, "rough": 0.78 + 0.08 * weave, "ao": 1.0 - 0.22 * smoothstep(0.6, 0.95, wrinkle), "metal": 0.0}
+        col = mix(col, sun, 0.45 * smoothstep(0.45, 0.95, ctx.V))
+        # Subtle coastal-patrol pale-amber/silver reflective yoke piping at U ~ 0.62 (chest/upper-back level)
+        piping = smoothstep(0.011, 0.003, np.abs(ctx.U - 0.62))
+        col = mix(col, np.array([0.78, 0.77, 0.68], dtype=F), 0.72 * piping)
+        # Front zipper placket near V = 0.25 (since V wraps torso circumference, ang=pi/2 front is V=0.25!)
+        zip_m = smoothstep(0.010, 0.003, np.abs(ctx.V - 0.25))
+        col = mix(col, np.array([0.14, 0.15, 0.15], dtype=F), 0.78 * zip_m)
+        h = (0.00008 * weave + 0.00075 * wrinkle + 0.0003 * piping - 0.0004 * zip_m).astype(F)
+        rough = np.clip(0.78 + 0.08 * weave - 0.32 * piping, 0.35, 0.92)
+        return {"color": col, "height": h, "rough": rough, "ao": 1.0 - 0.22 * smoothstep(0.6, 0.95, wrinkle), "metal": 0.0}
 
     # 10. Passenger oatmeal / heather-sand cotton tee
     def paint_tee(ctx):
@@ -587,12 +572,12 @@ def build_wheel(atlas, side=1, low=False):
         (0.092 * s_sgn, 0.044),
         (0.070 * s_sgn, 0.052),
         (0.048 * s_sgn, 0.118),
-        (0.080 * s_sgn, 0.146),
-        (0.095 * s_sgn, 0.156),
-        (0.086 * s_sgn, 0.148),
-        (-0.084 * s_sgn, 0.148),
-        (-0.092 * s_sgn, 0.155),
-        (-0.072 * s_sgn, 0.130),
+        (0.082 * s_sgn, 0.145),
+        (0.095 * s_sgn, 0.153),
+        (0.074 * s_sgn, 0.124),
+        (-0.074 * s_sgn, 0.124),
+        (-0.092 * s_sgn, 0.152),
+        (-0.072 * s_sgn, 0.128),
         (-0.056 * s_sgn, 0.062),
         (-0.056 * s_sgn, 0.002),
     ]
@@ -928,38 +913,38 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
         parts.append(tube_part(r_rack, np.array([[-0.23, 0.62, -0.96], [-0.23, 0.59, -1.02]]), 0.019, sides=8))
 
     # 5. Recessed Front Grille, Full-Round Dual Parabolic Headlight Housings & Rear Tail Lamps
-    parts.append(rounded_box(r_trim, (0.0, 0.625, 0.895), (0.76, 0.22, 0.12), rx_ang=0.08, sides=8 if low else 12, stacks=2))
+    parts.append(rounded_box(r_trim, (0.0, 0.625, 0.875), (0.76, 0.22, 0.10), rx_ang=0.05, sides=8 if low else 12, stacks=2))
     if not low:
         for ky in range(4):
             yv = 0.555 + ky * 0.042
-            parts.append(rounded_box(r_trim, (0.0, yv, 0.958), (0.24, 0.014, 0.025), sides=6, stacks=1))
+            parts.append(rounded_box(r_trim, (0.0, yv, 0.935), (0.23, 0.014, 0.025), sides=6, stacks=1))
 
     # Unobstructed full-round dual recessed parabolic headlights at x = +/- 0.285
     for s in (1.0, -1.0):
         hx, hy, hz = 0.285 * s, 0.632, 0.946
-        n_l = 10 if low else 20
+        n_l = 12 if low else 22
         bezel_rings = [
-            superellipse_ring((hx, hy, hz - 0.038), (1, 0, 0), (0, 1, 0), 0.068, 0.062, n_l, power=2.1),
-            superellipse_ring((hx, hy, hz + 0.018), (1, 0, 0), (0, 1, 0), 0.074, 0.067, n_l, power=2.1),
-            superellipse_ring((hx, hy, hz + 0.008), (1, 0, 0), (0, 1, 0), 0.060, 0.054, n_l, power=2.1),
+            superellipse_ring((hx, hy, hz - 0.032), (1, 0, 0), (0, 1, 0), 0.070, 0.064, n_l, power=2.05),
+            superellipse_ring((hx, hy, hz + 0.018), (1, 0, 0), (0, 1, 0), 0.076, 0.070, n_l, power=2.05),
+            superellipse_ring((hx, hy, hz + 0.010), (1, 0, 0), (0, 1, 0), 0.063, 0.057, n_l, power=2.05),
         ]
         parts.append(loft_sections(r_trim, bezel_rings, closed_ring=True, cap_a=False, cap_b=False))
 
         if not low:
             # Inner chrome parabolic reflector bowl
             refl_rings = [
-                superellipse_ring((hx, hy, hz - 0.026), (1, 0, 0), (0, 1, 0), 0.016, 0.015, n_l, power=2.0),
-                superellipse_ring((hx, hy, hz - 0.012), (1, 0, 0), (0, 1, 0), 0.042, 0.038, n_l, power=2.0),
-                superellipse_ring((hx, hy, hz + 0.006), (1, 0, 0), (0, 1, 0), 0.059, 0.053, n_l, power=2.0),
+                superellipse_ring((hx, hy, hz - 0.016), (1, 0, 0), (0, 1, 0), 0.016, 0.015, n_l, power=2.0),
+                superellipse_ring((hx, hy, hz - 0.004), (1, 0, 0), (0, 1, 0), 0.042, 0.038, n_l, power=2.0),
+                superellipse_ring((hx, hy, hz + 0.010), (1, 0, 0), (0, 1, 0), 0.061, 0.055, n_l, power=2.0),
             ]
             parts.append(loft_sections(r_eng, refl_rings, closed_ring=True, cap_a=True, cap_b=False, u0=0.70, u1=0.96, v0=0.76, v1=0.96))
 
-        # Convex fluted halogen glass lens
+        # Convex fluted halogen glass lens cleanly proud of grille backing
         ang = np.linspace(0.0, TAU, n_l, endpoint=False)
         ca, sa = np.cos(ang), np.sin(ang)
-        rx_l, ry_l = 0.060, 0.054
-        ctr = np.array([hx, hy, hz + 0.018])
-        rim_v = np.stack([hx + rx_l * ca, hy + ry_l * sa, np.full(n_l, hz + 0.008)], axis=1)
+        rx_l, ry_l = 0.061, 0.055
+        ctr = np.array([hx, hy, hz + 0.024])
+        rim_v = np.stack([hx + rx_l * ca, hy + ry_l * sa, np.full(n_l, hz + 0.013)], axis=1)
         lv = np.vstack([ctr[None, :], rim_v])
         ln = np.vstack([np.array([[0.0, 0.04, 1.0]]), _norm(np.stack([0.24 * ca, 0.24 * sa, np.ones(n_l)], axis=1))])
         lu_r = np.concatenate([[0.25], 0.25 + 0.20 * ca])
@@ -1134,15 +1119,13 @@ def _build_human_head(atlas, pivot, cap_olive=True, scale=1.0, low=False):
         for s in (1.0, -1.0):
             parts.append(rounded_box(r_skin, (px + 0.076 * s * scale, py + 0.128 * scale, pz + 0.004 * scale),
                                      (0.015 * scale, 0.044 * scale, 0.025 * scale), ry_ang=-0.22 * s, sides=8, stacks=1, u0=0.2, u1=0.6, v0=0.2, v1=0.6))
-        # Form-fitting curved occipital hair hugging back of skull & temples (2.5 mm thin contour, NO blocky box!)
-        hair_angs = np.linspace(math.pi * 0.92, TAU + math.pi * 0.08, 13)
+        # Form-fitting curved occipital hair hugging back of skull cleanly behind ears
         hair_sec = []
-        for yo, zo, rx, rz, taper in ((0.068, 0.008, 0.055, 0.064, 0.65), (0.108, 0.016, 0.074, 0.094, 0.95), (0.148, 0.014, 0.078, 0.100, 1.0), (0.172, 0.010, 0.077, 0.099, 1.0)):
-            # Restrict lower nape arc slightly narrower than temple level
-            span = math.pi * (0.56 * taper)
+        for yo, zo, rx, rz, taper in ((0.068, 0.008, 0.055, 0.064, 0.68), (0.108, 0.016, 0.074, 0.094, 0.92), (0.148, 0.014, 0.077, 0.099, 1.0), (0.172, 0.010, 0.076, 0.098, 1.0)):
+            span = math.pi * (0.42 * taper)
             aa = np.linspace(-math.pi * 0.5 - span, -math.pi * 0.5 + span, 11)
-            hx = np.cos(aa) * (rx + 0.003) * scale + px
-            hz = (zo + np.sin(aa) * (rz + 0.0035)) * scale + pz
+            hx = np.cos(aa) * (rx + 0.0025) * scale + px
+            hz = (zo + np.sin(aa) * (rz + 0.003)) * scale + pz
             hy = np.full_like(hx, yo * scale + py)
             hair_sec.append(np.stack([hx, hy, hz], axis=1))
         parts.append(loft_sections(r_skin, hair_sec, closed_ring=False, cap_a=False, cap_b=False, u0=0.1, u1=0.9, v0=0.84, v1=0.97))
@@ -1162,17 +1145,17 @@ def _build_human_head(atlas, pivot, cap_olive=True, scale=1.0, low=False):
     parts.append(ribbon_part(r_app, brim_pts, np.array([0.148, 0.138, 0.100]) * scale, (0.0, 1.0, 0.15),
                              u0=0.1, u1=0.9, v0=v_cap[0], v1=v_cap[1], across=4, fold=-0.019 * scale, double=True))
 
-    # Wraparound polarized sunglasses reaching cleanly back to ears
+    # Sleek wraparound polarized sunglasses with thin temple stems resting over ears
     glass_pts = np.array([
-        [px + 0.076 * scale, py + 0.142 * scale, pz + 0.012 * scale],
-        [px + 0.072 * scale, py + 0.144 * scale, pz + 0.065 * scale],
+        [px + 0.076 * scale, py + 0.144 * scale, pz + 0.016 * scale],
+        [px + 0.071 * scale, py + 0.145 * scale, pz + 0.068 * scale],
         [px + 0.054 * scale, py + 0.145 * scale, pz + 0.105 * scale],
         [px, py + 0.147 * scale, pz + 0.116 * scale],
         [px - 0.054 * scale, py + 0.145 * scale, pz + 0.105 * scale],
-        [px - 0.072 * scale, py + 0.144 * scale, pz + 0.065 * scale],
-        [px - 0.076 * scale, py + 0.142 * scale, pz + 0.012 * scale],
+        [px - 0.071 * scale, py + 0.145 * scale, pz + 0.068 * scale],
+        [px - 0.076 * scale, py + 0.144 * scale, pz + 0.016 * scale],
     ])
-    parts.append(ribbon_part(r_app, glass_pts, np.array([0.009, 0.016, 0.032, 0.022, 0.032, 0.016, 0.009]) * scale, (0.0, 0.05, 1.0),
+    parts.append(ribbon_part(r_app, glass_pts, np.array([0.0055, 0.011, 0.030, 0.020, 0.030, 0.011, 0.0055]) * scale, (0.0, 0.05, 1.0),
                              u0=0.1, u1=0.9, v0=0.86, v1=0.98, across=1, double=True))
 
     return clean_part(merge_parts(parts))

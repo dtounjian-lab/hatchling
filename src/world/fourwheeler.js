@@ -1112,21 +1112,21 @@ export class FourWheeler {
       aimSegmentAlongZ(this.riderFArmR, _elR, _grR, _upHint);
     }
 
-    // Optional passenger subtle counter-lean and head look
+    // Optional passenger subtle lean (kept anchored so hands stay planted on side grab rails during swerves)
     if (this.hasPassenger && this.passengerGroup) {
       this.passengerGroup.visible = true;
       if (this.passTorso) {
         this.passTorso.rotation.set(
-          riderLeanPitch * 0.7 + 0.02 * Math.sin(time * 3.1 + 1.4),
-          riderTorsoYaw * 0.5,
-          riderLeanRoll * 0.72
+          riderLeanPitch * 0.22 + 0.015 * Math.sin(time * 3.1 + 1.4),
+          riderTorsoYaw * 0.25,
+          riderLeanRoll * 0.15
         );
       }
       if (this.passHead) {
         this.passHead.rotation.set(
-          -riderLeanPitch * 0.35,
-          clamp(steerAngle * 0.35, -0.22, 0.22) + 0.05 * Math.sin(time * 1.1 + this.seed),
-          -riderLeanRoll * 0.3
+          -riderLeanPitch * 0.20,
+          clamp(steerAngle * 0.38, -0.24, 0.24) + 0.04 * Math.sin(time * 1.1 + this.seed),
+          -riderLeanRoll * 0.12
         );
       }
     }
