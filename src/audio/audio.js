@@ -123,6 +123,20 @@ export class AudioEngine {
     engF.connect(engAmp).connect(this.engGain).connect(this.sfxBus);
     const engN = this.loop(this.brown, 'bandpass', 140, 0, this.engGain, 3);
     engN.gain.value = 0.6;
+
+    // the four wheeler: a small one-cylinder engine that throbs, the tires in the sand, all of it from where the machine is
+    this.quadPan = ctx.createStereoPanner(); this.quadPan.connect(this.sfxBus);
+    this.quadGain = ctx.createGain(); this.quadGain.gain.value = 0; const qH = ctx.createBiquadFilter(); qH.type = 'highpass'; qH.frequency.value = 45; this.quadGain.connect(qH).connect(this.quadPan);
+    this.quadF = ctx.createBiquadFilter(); this.quadF.type = 'lowpass'; this.quadF.frequency.value = 300; this.quadF.Q.value = 0.8;
+    const qAmp = ctx.createGain(); qAmp.gain.value = 0.66; this.quadLfo = ctx.createOscillator(); this.quadLfo.type = 'triangle'; this.quadLfo.frequency.value = 17; const qL = ctx.createGain(); qL.gain.value = 0.34; this.quadLfo.connect(qL).connect(qAmp.gain);
+    // (its exhaust: the bark that carries over the surf, and the only part of an engine the small speakers of a laptop can say, 250 to 1200 Hz)
+    const qB = ctx.createGain(), qD = ctx.createWaveShaper(), bend2 = new Float32Array(513); for (let i = 0; i < 513; i++) bend2[i] = Math.tanh((i / 256 - 1) * 2.6); qD.curve = bend2; qB.gain.value = 1;
+    this.quadO = [[1, 'sawtooth', 0.55], [2.01, 'square', 0.2], [0.5, 'triangle', 0.7]].map(([k, type, v]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = 52 * k; g.gain.value = v; o.connect(g).connect(this.quadF); if (type !== 'triangle') g.connect(qB); o.start(); return [o, k]; });
+    this.quadBark = ctx.createGain(); this.quadBark.gain.value = 0;
+    this.quadHorn = [[390, 1.1, 2.2], [840, 1.4, 1.7]].map(([f, q, v]) => { const b = ctx.createBiquadFilter(), g = ctx.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = v; qB.connect(b).connect(g).connect(qD); return [b, f]; });
+    qD.connect(this.quadBark).connect(qAmp); const qR = ctx.createGain(); qR.gain.value = 0.5; this.quadF.connect(qR).connect(qAmp).connect(this.quadGain); this.quadLfo.start();
+    this.quadSand = this.loop(this.white, 'bandpass', 900, 0, this.quadPan, 0.5);
+    this.boardGain = this.loop(this.white, 'highpass', 2600, 0, this.sfxBus, 0.4);
     this.engO1.start(); this.engO2.start(); this.engLfo.start();
 
     this.nextChord = ctx.currentTime + 0.5;
@@ -187,12 +201,13 @@ export class AudioEngine {
     const ctx = this.ctx, t = ctx.currentTime;
     // (what has not changed is not sent again)
     const set = (param, v, tc = 0.25) => { const was = param.told; if (was !== undefined && Math.abs(v - was) <= Math.abs(v) * 0.012 + 1e-5) return; param.told = v; param.setTargetAtTime(v, t, tc); };
-    const under = s.under ? 1 : 0, calm = 1 - (this.hush || 0); // [deep] (the silence before something shows itself: world/deep*.js)
+    const under = s.under ? 1 : 0, back = Math.pow(10, -(this.yield || 0) / 20), calm = (1 - (this.hush || 0)) * back; // (back: something is coming that has to be heard, see quad)
+    // [deep] (the silence before something shows itself: world/deep*.js)
     set(this.ambFilter.frequency, under ? 420 : 14000, 0.15);
     set(this.sfxFilter.frequency, under ? 2600 : 18000, 0.15);
-    set(this.surfGain.gain, (1 - under) * s.surf * 0.9 + under * s.surf * 0.25);
-    set(this.surfHiss.gain, (1 - under) * s.surf * 0.12);
-    set(this.windGain.gain, (1 - under) * s.wind * 0.18);
+    set(this.surfGain.gain, ((1 - under) * s.surf * 0.9 + under * s.surf * 0.25) * back);
+    set(this.surfHiss.gain, (1 - under) * s.surf * 0.12 * back);
+    set(this.windGain.gain, (1 - under) * s.wind * 0.18 * back);
     set(this.underGain.gain, under * (0.45 + Math.min(0.24, s.depth * 0.004)) * calm); // (no more of it below 60 m: down there it drowned the music)
     const v = s.rush || 0, r = clamp01((v - 0.45) / 0.55) + 0.9 * clamp01((v - 1) / 0.9);
     set(this.rushGain.gain, r * TUNE.swim.rush * calm, 0.18); set(this.rushGain.filt.frequency, 300 + 420 * Math.min(1.9, v), 0.2);
@@ -200,7 +215,7 @@ export class AudioEngine {
     set(this.engGain.gain, Math.min(1, s.engine) * 0.55, 0.1);
     set(this.engO1.frequency, 40 + s.engine * 16 + s.enginePitch * 4, 0.2);
     set(this.engO2.frequency, 81 + s.engine * 32 + s.enginePitch * 8, 0.2);
-    set(this.musicBus.gain, (0.32 + this.intensity * 0.3) * calm, this.hush > 0.5 ? 0.7 : 1.5);
+    set(this.musicBus.gain, (0.32 + this.intensity * 0.3) * calm, this.hush > 0.5 || this.yield > 0.5 ? 0.7 : 1.5);
 
     if (s.mood && s.mood !== this.mood) { this.mood = s.mood; this.turned = true; this.nextChord = Math.min(this.nextChord, Math.max(t + 1.2, (this.chordAt || 0) + 4)); }
     this.intensity += ((s.intensity ?? 0.4) - this.intensity) * Math.min(1, dt * 0.8);
@@ -351,6 +366,23 @@ export class AudioEngine {
   whistle(v = 0.5, long = 0.8) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 1900, 620, long, 0.07 * v); this.noiseHit(t, long, 'bandpass', 600, 2600, 0.16 * v, 1.4); }
   // face first into the beach
   flump(v = 1) { if (!this.ready) return; v *= this.crowd('flump'); if (!v) return; const t = this.now; this.tone(t, 'sine', 150, 42, 0.22, 0.55 * v); this.noiseHit(t, 0.38, 'bandpass', 1500, 380, 0.5 * v, 0.6); this.noiseHit(t + 0.1, 0.5, 'highpass', 3600, 2600, 0.09 * v); }
+  // the four wheeler: how near (0: far off, 1: here), how high (1 is as it is), from the left or the right (-1..1), how near its tires are (0..1),
+  // and how much of it there is to hear (less with her head under water). While it comes the surf, the wind and the music give way to it
+  quad(v, pitch = 1, pan = 0, near = 0, much = 1) {
+    if (!this.ready || (!v && !this.quadOn)) return; this.quadOn = v > 0; const T = TUNE.traffic.loud, t = this.ctx.currentTime, set = (p, x, k = 0.07) => p.setTargetAtTime(x, t, k);
+    const up = v > 0 ? clamp01(v / T.rise) * Math.pow(10, (T.far * (1 - v) + T.here * v) / 20) * much : 0; this.yield = clamp01(v / T.rise) * T.yield * much;
+    set(this.quadGain.gain, up); set(this.quadPan.pan, pan); set(this.quadF.frequency, 160 + 1500 * v * v); set(this.quadLfo.frequency, 17 * pitch); set(this.quadSand.gain, (0.12 * v * v + near * near * 0.5) * much);
+    set(this.quadBark.gain, T.bark); for (const [b, f] of this.quadHorn) set(b.frequency, f * (0.86 + 0.14 * v) * pitch);
+    for (const [o, k] of this.quadO) set(o.frequency, 52 * k * pitch);
+  }
+  // a board on a film of water
+  hiss(v) { if (!this.ready || (!v && !this.boardOn)) return; this.boardOn = v > 0; this.boardGain.gain.setTargetAtTime(v * 0.22, this.ctx.currentTime, 0.08); }
+  // a bare foot of somebody large, heard through the sand
+  thump(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 74, 34, 0.16, 0.6 * v); this.noiseHit(t, 0.09, 'lowpass', 520, 160, 0.3 * v); }
+  // (and its slap on wet sand, which is what the small speakers of a laptop can say of it)
+  slap(v = 1) { if (!this.ready) return; this.thump(v); this.noiseHit(this.now, 0.12, 'bandpass', 820, 360, 3 * v, 0.6); }
+  // a wing hauling air, close by
+  wing(v = 0.6) { if (!this.ready) return; const t = this.now; this.noiseHit(t, 0.2, 'bandpass', 520, 210, 0.26 * v, 0.9); this.tone(t, 'sine', 120, 70, 0.14, 0.12 * v); }
   // a cork coming out, and a little slide up after it (k: how far through the wriggle she is)
   pop(v = 1) { if (!this.ready) return; const t = this.now; this.tone(t, 'sine', 260, 1150, 0.085, 0.45 * v); this.noiseHit(t, 0.05, 'highpass', 1800, 1200, 0.2 * v); [74, 81, 86].forEach((n, i) => this.pluck(t + 0.09 + i * 0.07, mtof(n), 0.1 * v)); }
   wriggle(k = 0) { if (!this.ready) return; const t = this.now; this.tone(t, 'triangle', 420 + k * 260, 760 + k * 420, 0.1, 0.22); this.tone(t + 0.09, 'triangle', 700 + k * 380, 480 + k * 260, 0.09, 0.16); this.noiseHit(t, 0.16, 'bandpass', 1200, 700, 0.22, 0.8); }
@@ -422,6 +454,14 @@ export class AudioEngine {
     if (!this.ready) return;
     const v = this.crowd('dig', 3, 0.2); if (v) this.noiseHit(this.now, 0.35, 'bandpass', 900, 500, 0.35 * v, 0.8);
   }
+  // the egg tooth going through leather: a dry tick, lower every time, and the rip after it (k 0 to 1). far: from the egg beside hers
+  slit(k = 0, far = false) {
+    if (!this.ready) return; const t = this.now, v = far ? 0.3 : 1;
+    this.tone(t, 'triangle', 980 - 520 * k, 380 - 190 * k, 0.045, 0.2 * v); this.noiseHit(t, 0.05, far ? 'lowpass' : 'bandpass', far ? 700 : 2700 - 1300 * k, 500, 0.5 * v, 1.6);
+    if (!far) { this.noiseHit(t + 0.03, 0.13 + 0.12 * k, 'bandpass', 1900 - 700 * k, 3300 - 900 * k, 0.26, 1.1); this.tone(t, 'sine', 88, 46, 0.12, 0.3); }
+  }
+  // a flap of the shell giving way
+  flap(v = 1) { if (!this.ready) return; const t = this.now; this.noiseHit(t, 0.32, 'bandpass', 700, 1700, 0.3 * v, 0.7); this.tone(t, 'sine', 130, 62, 0.2, 0.22 * v); }
   egg() {
     if (!this.ready) return;
     const t = this.now;
@@ -461,12 +501,12 @@ export class AudioEngine {
     o.start(t); vib.start(t); o.stop(t + 0.7); vib.stop(t + 0.7);
     for (let i = 0; i < 10; i++) this.noiseHit(t + 0.75 + i * 0.035, 0.01, 'highpass', 5000, 4500, 0.12 * v);
   }
-  heartbeat() {
+  heartbeat(v = 1) {
     if (!this.ready) return;
     const t = this.now;
-    this.tone(t, 'sine', 60, 40, 0.15, 0.5);
-    this.tone(t + 0.22, 'sine', 55, 38, 0.15, 0.35);
-    this.knock(t, 0.5); this.knock(t + 0.22, 0.35);
+    this.tone(t, 'sine', 60, 40, 0.15, 0.5 * v);
+    this.tone(t + 0.22, 'sine', 55, 38, 0.15, 0.35 * v);
+    this.knock(t, 0.5 * v); this.knock(t + 0.22, 0.35 * v);
   }
   // the part of a heartbeat that a laptop can say: its speakers have next to nothing under 150 or so, and the warning that
   // her air is running out was not to be heard on one at all. Soft enough that headphones only make it rounder
