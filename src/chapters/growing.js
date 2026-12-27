@@ -26,6 +26,7 @@ const MULTS = [1, 1, 1.15 * TUNE.grow.weed, 1.45 * TUNE.grow.open, 1.45 * TUNE.g
 const ZONE_START = [-80, -80, -420, -720, -1050];
 
 const DROP_WAIT = 24; // [deep] seconds the drop goes on calling while she comes no nearer
+const riverY = (x, z) => groundHeight(x, z) + 5; // where the river of jellyfish runs
 const FEEDS = { reef: 0.3, kelp: 0.55, open: 1, deep: 1 }; // how large she can grow on what lives there (main.js CAP): beyond that a meal is worth a tenth
 const GOAL = { food: 'eat', back: 'eat', on: 'on', rip: 'on', glow: 'trench', river: 'river', drop: 'drop' }; // what the compass shows, and what the goal line says to it
 
@@ -53,8 +54,8 @@ export class Growing extends Chapter {
     this.goal = 'eat'; this.waters = 1; this.dropOff = this.under = false; // [deep]
     this.meal = this.skip = null; this.weedT = this.weedMeals = 0; this.eaten = G.stats.eaten; this.ship = this.shipDone = false; this.trenchRest = this.riverRest = null; this.ripRest = 0; this.offT = 0; this.ripPath = null; this.ripI = -1; this.rideAt = -99;
     G.food.worth = (zone) => G.chapter !== this || FEEDS[zone] > P.growth + 0.001;
-    // (what a meal is worth in the weed and in the open Gulf. Her own and what the other one's meals give her go through here alike)
-    G.grow = (gain, cap) => Object.getPrototypeOf(G).grow.call(G, gain * (cap === CAPS[2] ? TUNE.grow.weed : cap === CAPS[3] ? TUNE.grow.open : 1), cap);
+    // (what a meal is worth in the weed and in the open Gulf. On her way to the drop she does not outgrow it: the chapter ended a moment after it was named. Her own and what the other one's meals give her go through here alike)
+    G.grow = (gain, cap) => Object.getPrototypeOf(G).grow.call(G, gain * (cap === CAPS[2] ? TUNE.grow.weed : cap === CAPS[3] ? TUNE.grow.open : 1), this.toDrop ? Math.min(cap, Math.max(P.growth, TUNE.grow.drop)) : cap);
     if (!G.ghostNet) G.ghostNet = new GhostNet(G.scene);
   }
 
@@ -72,7 +73,7 @@ export class Growing extends Chapter {
     this.warnT -= dt;
     const nearGate = msg && (P.pos.z < minZ + 12 || (P.pos.y < -80 && g < this.deepGate));
     if (nearGate) {
-      if (this.warnT <= 0) { G.ui.toast(msg, 'meh'); this.warnT = 6; }
+      if (this.warnT <= 0) { G.ui.toast(msg, 'meh'); this.warnT = 18; }
       if (Math.random() < 0.8) {
         const p = new THREE.Vector3(P.pos.x + rand(-10, 10), Math.min(-0.5, P.pos.y + rand(-4, 4)), (P.pos.y < -80 && g < this.deepGate) ? P.pos.z + rand(-6, 6) : minZ + rand(-2, 2));
         G.particles.glow.spawn(p.x, p.y, p.z, rand(-3, 3), 0, rand(2, 4), 1.2, rand(0.08, 0.16), new THREE.Color(0.6, 0.85, 1.0));
@@ -91,7 +92,8 @@ export class Growing extends Chapter {
     // zone title banners the first time she reaches each zone
     const zi = zoneIndexAt(P.pos.z, P.pos.y);
     const zk = Math.max(1, zi);
-    if (!this.visited.has(zk)) {
+    // (not on the strip before a border that is still shut to her: beside the old ship she read "The Open Gulf" and was then told to grow first)
+    if (!this.visited.has(zk) && !(zk === 3 && g < 0.5)) {
       this.visited.add(zk);
       if (this.t > 8) G.ui.banner(ZONES[zk].name, ZONE_SUBS[zk]);
     }
@@ -116,6 +118,8 @@ export class Growing extends Chapter {
     const C = G.currents, riding = !!C.rip && P.pos.z > -462 && way.state('on') === 'lead', outgrown = (g >= cap - 0.001 && g < 0.999) || riding, next = riding ? (this.onTo ||= 2) : (this.onTo = Math.min(3, Z + 1));
     if (C.ripNear) G.rodeAt = G.time; // (a rip has words of its own, main.js need not say "Riding the current")
     if (C.rip) { if (outgrown && Z === 1 && this.t - this.rideAt > 8) { G.ui.toast('The rip has her. Swim with it', 'good'); G.audio.swell(); G.audio.dash(); } this.rideAt = this.t; }
+    // (nothing hunts her in a rip: the first ride was cut short by a shark that lives beside it)
+    P.safe = !!C.rip || this.t - this.rideAt < TUNE.rips.safe; const mate = G.coop && G.coop.partner; if (mate) mate.safe = C.carries(mate);
     // (the one the other has been told of, if it is near; else the nearest. Let be, it rests a while, and then the nearest is shown again)
     const call = way.called('rip'); this.ripRest = Math.max(0, this.ripRest - dt);
     const rip = outgrown && Z === 1 && !this.ripRest && this.t - this.rideAt > 8 ? (way.state('rip') === 'lead' ? C.ripFor(P.pos, this.ripI) : (call && C.ripFor(P.pos, call.x)) || C.ripFor(P.pos)) : null;
@@ -135,17 +139,19 @@ export class Growing extends Chapter {
       way.offer('glow', { pos: { x: glowAt[0], y: groundHeight(glowAt[0], glowAt[1]) + 3, z: glowAt[1] }, label: 'The glow', rank: 2.2, pair: true, patience: T.place, there: (d) => d < G1.there || (d < G1.dark && gloom > 0.35), onThere: seen, onLeft: () => { this.trenchRest = rest(); } });
     else if (way.state('glow') !== 'here') way.drop('glow');
     if (trenchOn && this.trenchSeen && !this.ship && !this.shipDone && rested(this.riverRest))
-      way.offer('river', { path: this.riverPath ||= [...TRENCH.pts.slice(1), [WRECK_SITE.x, WRECK_SITE.z]], y: groundHeight(WRECK_SITE.x, WRECK_SITE.z) + 6, label: 'The wreck', rank: 2.3, after: 'glow', patience: T.place, onLeft: () => { this.riverRest = rest(); } });
+      way.offer('river', { path: this.riverPath ||= [...TRENCH.pts.slice(1), [WRECK_SITE.x, WRECK_SITE.z]], y: riverY, label: 'The wreck', rank: 2.3, after: 'glow', patience: T.place, onLeft: () => { this.riverRest = rest(); } });
     else way.drop('river');
     // (once in a life, and never for somebody who is only passing on her way to the next waters)
     if (!this.ship && !this.shipDone && hunt && H.hudOn && toShip < T.ship) { this.shipDone = true; way.drop('river'); this.ship = way.state('on') !== 'lead'; this.offT = 0; }
-    if (this.ship) { this.offT = toShip > T.off || !hunt ? this.offT + dt : 0; if (this.offT > T.back) this.ship = false; else way.rest(); }
+    // (while the open Gulf is still shut to her there is nowhere to swim on to: a little way off she is shown the next meal)
+    const shut = g < 0.5; if (this.ship) { this.offT = toShip > (shut ? T.beside : T.off) || !hunt ? this.offT + dt : 0; if (this.offT > T.back) this.ship = false; else way.rest(); }
 
     // ---- [deep] Once she is large enough for it the drop calls her, once, as the trench did. (She was fully grown long before she had swum far enough
     // to be asked there: nobody saw the animals down there.) She need not go: if she comes no nearer for a while it lets her be, and her life goes on
     const dn = D && D.place.ready && D.seed !== null ? D.notes : null, dropX = dn && dn.x !== null ? dn.x : clamp(P.pos.x, -110, 110), dropZ = brinkZ(dropX) - 17, dropAt = Math.hypot(dropX - P.pos.x, dropZ - P.pos.z);
-    if (dn && !dn.been && !this.dropOff && !rise && !below && g >= this.deepGate && (P.pos.z < -735 || way.has('drop'))) way.offer('drop', { pos: { x: dropX, y: -138, z: dropZ }, label: 'The drop', rank: 2.4, pair: true, patience: DROP_WAIT, onLead: () => G.audio.swell(), onLeft: () => { this.dropOff = true; } });
+    if (dn && !dn.been && !this.dropOff && !rise && !below && g >= this.deepGate && (Z === 3 || way.has('drop'))) way.offer('drop', { pos: { x: dropX, y: -138, z: dropZ }, label: 'The drop', rank: 2.4, pair: true, patience: DROP_WAIT, onLead: () => G.audio.swell(), onLeft: () => { this.dropOff = true; } });
     else way.drop('drop');
+    this.toDrop = way.state('drop') === 'lead' || way.state('drop') === 'here';
 
     // ---- and else a meal. She is led to one at a time: until it is eaten, gone, or she plainly does not care for it
     const full = dietGuide(G.species, g).full, ahead = ['wait', 'lead', 'here'].includes(way.state('glow')) || way.has('river');
@@ -158,7 +164,7 @@ export class Growing extends Chapter {
         this.foodT = 0.4;
         // (the next one of those through the arch, unless there is something right beside her)
         let w = null; if (A && Math.abs(P.pos.x - A.x) < 60 && toArch < 75) for (const it of G.food.items) if (it.way && it.alive && it !== this.skip && full.includes(it.type) && G.food.feeds(it) && it.pos.z < P.pos.z + 3 && (!w || it.way < w.way)) w = it;
-        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, P.bounds.minZ + 4, this.skip), b = best(90) || best(300);
+        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, P.bounds.minZ + 4, this.skip, Z === 3 && P.pos.z > T.blue ? T.out : 0), b = best(90) || best(300);
         this.meal = w && !(b && !b.way && b.pos.distanceTo(P.pos) < 9) ? w : b;
       }
       if (this.meal) { way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
@@ -190,9 +196,9 @@ export class Growing extends Chapter {
     }
     else if (goal === 'rise') { obj = 'Up into the light'; way.rest(); }
     else if (goal === 'grown') { const off = G.coop.mate3; obj = !this.doneFlag && off && G.deep && G.deep.mateDown ? `Fully grown. Waiting for ${off.name || 'her'} to come up from the deep` : 'Fully grown'; way.rest(); }
-    else if (goal === 'ship') obj = 'Look around the old ship, or swim on';
+    else if (goal === 'ship') obj = shut ? 'Look around the old ship, or eat to grow' : 'Look around the old ship, or swim on';
     else if (goal === 'trench') obj = 'Something glows beyond the weed. Follow the compass';
-    else if (goal === 'river') obj = 'Follow the river of jellyfish';
+    else if (goal === 'river') obj = N && N.under ? 'Dive into the river of jellyfish' : 'Follow the river of jellyfish';
     else if (goal === 'on') obj = N && N.id === 'rip' ? 'A rip tide runs out to the weed line. Swim into it' : `She has outgrown these waters. Swim on to ${ZONES[next].name}`;
     else {
       const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
@@ -303,7 +309,7 @@ export class Growing extends Chapter {
 
   exit() {
     const G = this.game;
-    G.player.depthLimit = -1e9; G.food.worth = null; delete G.grow; G.currents.asked = -1;
+    G.player.depthLimit = -1e9; G.food.worth = null; delete G.grow; G.currents.asked = -1; G.player.safe = false; if (G.coop && G.coop.partner) G.coop.partner.safe = false;
     G.ui.compass(null);
     if (G.ghostNet) G.ghostNet.mesh.visible = false;
     G.player.entangled = null;

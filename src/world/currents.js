@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
-import { rand, clamp } from '../core/util.js';
+import { rand, clamp, wrapAngle } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
 // ------------------------------------------------------------------ currents
@@ -89,6 +89,7 @@ export class Currents {
   riding = 0; // 0..1: how far it has taken hold of her
   rip = null; // the rip she is in, if it has hold of her
   ripNear = false; // there is one beside her
+  own = 0; held = 0; // seconds until a rip may turn her again after she has steered herself, and where it left her aim
   asked = -1; // the one the compass names (its place in the list)
 
   // The nearest rip she could swim into on her way out: { i, x, y, z }, or null. (i: one in particular)
@@ -138,7 +139,7 @@ export class Currents {
     out.set(0, 0, 0);
     // (held fast in a net it cannot take her, and does not save itself up for when she is free)
     if (player.entangled) { this.riding = 0; this.rip = null; return false; }
-    let inside = false, near = false, rip = null; this.ripNear = false;
+    let inside = false, near = false, rip = null, spot = 0; this.ripNear = false;
     const T = TUNE.current, cp = Math.cos(player.pitch), nx = Math.sin(player.yaw) * cp, ny = Math.sin(player.pitch), nz = Math.cos(player.yaw) * cp;
     for (const C of this.list) {
       if ((C.home && !allowHome) || (C.rip && allowHome)) continue; // (the rips would run against her on the way home)
@@ -160,13 +161,30 @@ export class Currents {
         near = true;
         // (what lies beside a river holds her back. Not once a rip has her: it dropped her again for every piece of glass on its way)
         const with_ = !(busy && !(C.rip && this.riding > 0.5)) && player.pushing && along > T.along - (this.riding > 0.5 ? 0.2 : 0);
-        if (with_) { inside = true; if (C.rip) rip = C; }
+        if (with_) { inside = true; if (C.rip) { rip = C; spot = bi; } }
         out.addScaledVector(t, (T.drift + ((C.rip ? TUNE.rips.ride : T.ride) - T.drift) * this.riding) * (0.4 + 0.6 * k) * ends);
       }
     }
     this.riding += ((inside ? 1 : 0) - this.riding) * Math.min(1, dt * (inside ? 2.5 : 5));
     if (!near) this.riding = 0;
     this.rip = this.riding > 0.4 ? rip : null;
+    if (this.rip) this.keep(dt, player, this.rip, spot, out); else { this.own = 0; this.held = player.aimYaw; }
     return inside;
+  }
+  // She need only swim. While she steers nothing herself a rip turns her with its bends and draws her to its middle: whoever held W and
+  // nothing else slid out of it at the first bend, halfway to the weed
+  keep(dt, P, C, i, out) {
+    const T = TUNE.rips, S = C.samples, m = S[i], a = S[Math.min(S.length - 1, i + Math.round((T.ahead / C.len) * (S.length - 1)))], p = P.pos;
+    if (P.keyTurn || Math.abs(wrapAngle(P.aimYaw - this.held)) > 0.002) this.own = T.own; else this.own = Math.max(0, this.own - dt);
+    if (!this.own && P.control && !P.fair) {
+      const off = wrapAngle(Math.atan2(a.x - p.x, a.z - p.z) - P.yaw), by = clamp(off * 2.5, -1, 1) * (T.turn / 57.3) * dt; P.yaw += by; P.aimYaw += by;
+      out.x += (m.x - p.x) * T.middle; out.y += (m.y - p.y) * T.middle; out.z += (m.z - p.z) * T.middle;
+    }
+    this.held = P.aimYaw;
+  }
+  // is somebody being carried by one of them? (The other turtle: how it feels from inside only her own window knows)
+  carries(q) {
+    for (const C of this.list) if (C.rip) { let bd = 1e9, bi = 0; for (let i = 0; i < C.samples.length; i += 4) { const d = C.samples[i].distanceToSquared(q.pos); if (d < bd) { bd = d; bi = i; } } if (Math.sqrt(bd) < C.radius + q.size && C.tangents[bi].dot(q.vel) > 6) return true; }
+    return false;
   }
 }
