@@ -31,7 +31,8 @@ export class Caught {
   constructor(game) {
     this.game = game; this.on = false; this.stage = 'off'; this.times = 0;
     this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 56, follow: 60, lambda: 0 };
-    this.from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 56 }; this.at = new THREE.Vector3(); this.near = []; this.guests = []; this.hush = 0; this.log = [];
+    this.from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 56 }; this.at = new THREE.Vector3(); this.near = []; this.guests = []; this.hush = 0; this.sharp = new THREE.Vector3(); // (where the lens is sharp)
+    this.log = [];
     const call = (o) => this.open(o || {});
     Object.defineProperty(call, 'on', { get: () => this.on });
     for (const k of ['update', 'idle', 'hear', 'nearest', 'choose', 'pick', 'close']) call[k] = (...a) => this[k](...a);
@@ -56,7 +57,7 @@ export class Caught {
     this.sel = 0; this.who = 0; this.near = []; this.sent = null; this.side = null; this.seen = false; if (!G.ui.hush) { G.ui.hush = true; this.hushed = true; } // (nothing else is told now)
     this.was = P.mode;
     if (pos && carry) P.pos.copy(pos);
-    this.at.copy(P.pos);
+    this.at.copy(P.pos); this.sharp.copy(P.pos);
     G.dying = true; G.parts.each('onDeath');
     if (LAND.includes(this.how)) G.stats.caught++; else G.stats.deaths++;
     P.control = false; P.alive = false; P.health = 0; P.vel.set(0, 0, 0); P.landSpeed = 0; P.grabbed = false; P.aloft = 0;
@@ -82,7 +83,7 @@ export class Caught {
 
   // ---------------------------------------------------------------- every frame, just before the lens is set
   update(dt) {
-    const G = this.game, C = TUNE.caught, want = this.on && this.stage !== 'fly' ? 1 : 0;
+    const G = this.game, P = G.player, C = TUNE.caught, want = this.on && this.stage !== 'fly' ? 1 : 0;
     this.hush = damp(this.hush, want, want ? 2.4 : 3.2, dt); if (this.hush < 0.004) this.hush = 0;
     G.atmos.grade.hush = this.hush; // (the colors step back while she is gone, see post.js)
     this.swimGuests(dt);
@@ -100,6 +101,7 @@ export class Caught {
     if (this.stage === 'ask' || this.stage === 'shut') this.float(dt);
     if (this.stage === 'shut' && (G.passage.covers.shut || this.t - this.shutT > 1.5)) this.land_();
     if (this.stage === 'fly') this.fly(dt);
+    const who = this.stage !== 'taken' && this.stage !== 'fly' && this.near[this.who]; this.sharp.lerp(who ? who.a.pos : P.pos, 1 - Math.exp(-dt * 5));
     if (this.on) this.marks();
   }
   // (the pause panel is open in the middle of it)
@@ -146,7 +148,9 @@ export class Caught {
       const dry = a.state === 'run' || a.state === 'lured' || a.state === 'emerge';
       if (id <= 2 ? (this.land && this.dry !== false ? !dry || a.pos.z < 3 : dry || a.pos.z < -112 || a.state === 'taken') : a.sp.id !== G.species.id) continue;
       if (this.asks && !a.data.rid) continue;
-      list.push({ a, d: a.pos.distanceTo(pos) + (a.state === 'emerge' ? 40 : 0) });
+      // (in the middle of the school the nearest one can be behind the lens, or fill all of it)
+      let far = a.state === 'emerge' ? 40 : 0; if (!this.land && this.on) { const c = this.cam.pos, d = _v.copy(a.pos).sub(c).length(), w = _w.copy(this.at).sub(c).normalize(); if (_v.dot(w) < d * 0.8 || d < a.size * 3) far = 9; }
+      list.push({ a, d: a.pos.distanceTo(pos) + far });
     }
     return list.sort((x, y) => x.d - y.d).slice(0, 3);
   }
@@ -162,7 +166,7 @@ export class Caught {
     this.near = L.map(({ a, d }) => { let i = Math.abs((a.data.rid || Math.floor((a.data.seed || Math.random() * 10) * 7))) % NAMES.length; while (used.has(i)) i = (i + 1) % NAMES.length; used.add(i); return { a, d, name: NAMES[i], fact: this.fact(a, d) }; });
   }
   fact(a, d) {
-    if (this.land && this.dry !== false) { if (a.state === 'emerge') return 'last one out'; if (a.state === 'lured') return 'lost by the lights'; const n = Math.max(1, Math.round(a.pos.z / 0.9)), v = a.data.speed || 1.6; return `${v > 1.75 ? 'quick' : v < 1.45 ? 'small but stubborn' : 'strong'} · ${n} steps from the sea`; }
+    if (this.land && this.dry !== false) { if (a.state === 'emerge') return 'last one out'; if (a.state === 'lured') return 'lost by the lights'; const n = Math.max(1, Math.round(a.pos.z / 0.9)), v = a.data.speed || 1.6; return `${v > 1.75 ? 'quick' : v < 1.45 ? 'stubborn' : 'strong'} · ${n} steps from the sea`; }
     return this.id <= 2 ? (a.pos.z < -60 ? 'far out already' : 'close by') : this.id === 6 ? 'on her way home too' : this.id === 4 ? 'from the school' : a.size > this.game.player.size * 0.99 ? 'as big as she was' : 'a little smaller';
   }
   // out at sea there is nobody near: three of her size come in, one from either side and one from under the lens (none of them stands there all at once)

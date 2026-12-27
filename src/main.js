@@ -1386,8 +1386,8 @@ class Game {
       if (this.wreck && this.wreck.ready) u.uColor.value.multiplyScalar(1 - 0.95 * (this.wreck.darkness || 0));
     }
     this.godrays.update(cam, sh.active ? 0 : rays * lerp(1, 0.55, smoothstep(2.5, 6, depth)), U.uSunColor.value.clone().lerp(this.atmos.fog.color, 0.3 - warm * 0.2).multiplyScalar(0.8 + warm * 0.5).multiply(_rayTint.setRGB(lerp(1, 0.12, smoothstep(3, 14, depth)), 1, lerp(1, 1.5, smoothstep(3, 14, depth)))), P.size, under ? Math.max(0.8, -groundHeight(camPos.x, camPos.z)) : 99);
-    const onLand = P.mode === 'land' || P.mode === 'locked';
-    this.post.update(dt, time, this.atmos.grade, P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : Math.max(lerp(0.72, 1.15, this.day), this.atmos.real ? 0.72 + 0.9 * (this.atmos.grade.discs || 0) : 0), !under && this.atmos.real ? this.skyfx.wb : null);
+    const lost = this.caught.on ? this.caught.me : null, onLand = P.mode === 'land' || (P.mode === 'locked' && !(lost && !lost.land)); // (she is held still for the moment she is caught, in the sea too)
+    this.post.update(dt, time, this.atmos.grade, lost ? lost.sharp : P.pos, onLand ? lerp(60, 29, clamp(1 - (P.size - 0.34) / 1.2, 0, 1)) : P.size * 12 + 14, under ? 0.72 : Math.max(lerp(0.72, 1.15, this.day), this.atmos.real ? 0.72 + 0.9 * (this.atmos.grade.discs || 0) : 0), !under && this.atmos.real ? this.skyfx.wb : null);
     // on the sand the lens is a macro lens at a hatchling's eye level: the far beach falls softly out of focus
     const small = clamp(1 - (P.size - 0.34) / 1.2, 0, 1);
     // (at night and with the sun on the horizon the lens stops down: the moon and the sun stay discs, the stars points)
