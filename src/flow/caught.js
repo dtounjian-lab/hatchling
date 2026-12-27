@@ -53,7 +53,8 @@ export class Caught {
     if ((G.caughtTimes = (G.caughtTimes || 0) + 1) <= TUNE.caught.grace) return false; // (tune/flow.js: so often she is only let down again)
     this.on = true; this.stage = 'taken'; this.t = 0; this.ch = G.chapter; this.id = ch; this.how = SAY[how] ? how : 'hurt'; this.by = by; this.carry = carry; this.land = ch <= 2 && (P.mode === 'land' || LAND.includes(how)); // (the first waves too: she can be on the sand again there)
     this.dry = true; this.held = new Set(HOLDS.filter((k) => G.input.keys.has(k))); // (she was hammering Space a moment ago: that chooses nothing)
-    this.sel = 0; this.who = 0; this.near = []; this.sent = null; this.side = null; this.was = P.mode;
+    this.sel = 0; this.who = 0; this.near = []; this.sent = null; this.side = null; this.seen = false; if (!G.ui.hush) { G.ui.hush = true; this.hushed = true; } // (nothing else is told now)
+    this.was = P.mode;
     if (pos && carry) P.pos.copy(pos);
     this.at.copy(P.pos);
     G.dying = true; G.parts.each('onDeath');
@@ -85,12 +86,14 @@ export class Caught {
     this.hush = damp(this.hush, want, want ? 2.4 : 3.2, dt); if (this.hush < 0.004) this.hush = 0;
     G.atmos.grade.hush = this.hush; // (the colors step back while she is gone, see post.js)
     this.swimGuests(dt);
+    if (this.hushed && (!this.on || this.stage === 'fly')) { G.ui.hush = false; this.hushed = false; }
     if (!this.on) return;
     // (the story has taken her on meanwhile, or she has left: nothing is asked any more)
     if (G.state !== 'play' || G.chapter !== this.ch || G.passage.on) { this.close(true); return; }
     this.t += dt;
     if (this.stage === 'taken' || this.stage === 'choose') { this.goes(dt); this.float(dt); }
-    if (this.stage === 'taken' && this.t >= Math.min(C.taken, C.tiles) * this.brisk) { this.look(); this.stage = 'rise'; }
+    if (this.stage === 'taken' && !this.land && !this.seen && this.t > 0.25) { this.seen = true; this.look(); } // (they have a way to come, and are to be there when she is asked)
+    if (this.stage === 'taken' && this.t >= Math.min(C.taken, C.tiles) * this.brisk) { if (!this.seen) this.look(); this.stage = 'rise'; }
     if (this.stage === 'rise') { this.goes(dt); this.float(dt); if (this.t >= C.tiles * this.brisk) this.tiles(); }
     if (this.stage === 'choose') this.wait(dt);
     if (this.stage === 'ask' && performance.now() - this.sent.at > 700) this.told(false, this.sent.rid);
@@ -153,9 +156,9 @@ export class Caught {
     if (id === 2 && this.land && !L.length) { this.dry = false; L = this.nearest(this.at); } // (all of them are in the water already: then one of those)
     // (too few left on the sand: some are still digging their way out)
     if (id === 1 && L.length < 3 && !this.asks) { const n = WORLD.nest; for (let i = L.length; i < 3; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(n.x + rand(-0.8, 0.8), 0, n.z + rand(-0.8, 0.4)), 0); L = this.nearest(this.at); }
-    this.came = id === 3 || id === 6 || (id === 2 && !(this.land && this.dry) && !this.asks && (!L.length || L[0].d > 12)); // (her sisters are too far out to be seen)
+    this.came = id === 3 || id === 6 || (id === 2 && !(this.land && this.dry) && !this.asks && (!L.length || L[0].d > 12)) || (id === 4 && (!L.length || L[0].d > 14)); // (her sisters are too far out to be seen)
     if (this.came) L = this.invite();
-    const used = new Set();
+    const used = new Set([NAMES.indexOf(this.game.turtleName)]); // (never her own name)
     this.near = L.map(({ a, d }) => { let i = Math.abs((a.data.rid || Math.floor((a.data.seed || Math.random() * 10) * 7))) % NAMES.length; while (used.has(i)) i = (i + 1) % NAMES.length; used.add(i); return { a, d, name: NAMES[i], fact: this.fact(a, d) }; });
   }
   fact(a, d) {
@@ -172,10 +175,11 @@ export class Caught {
     let f = f0, best = -9; for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) { const r = free(f0 + o); if (r > S + 0.4) { f = f0 + o; break; } if (r > best) { best = r; f = f0 + o; } }
     this.side = f === f0 ? null : f;
     for (let i = 0; i < 3; i++) {
-      const w = f + (i - 1) * 0.5 + rand(-0.08, 0.08), from = i === 1 ? f + Math.PI : f + (i - 1) * 1.75, off = i === 1 ? S * 6.5 + 4 : S * 5 + 6, p = new THREE.Vector3(c.x + Math.sin(from) * off, c.y - (i === 1 ? S * 1.6 : rand(-0.4, 0.4)), c.z + Math.cos(from) * off), y = this.wet(p, S);
+      const w = f + (i - 1) * 0.5 + rand(-0.08, 0.08), from = i === 1 ? f + Math.PI : f + (i - 1) * 1.15, off = i === 1 ? S * 4.6 + 2.6 : S * 4.5 + 4.6, // (just out of the picture)
+        p = new THREE.Vector3(c.x + Math.sin(from) * off, c.y - (i === 1 ? S * 1.6 : rand(-0.4, 0.4)), c.z + Math.cos(from) * off), y = this.wet(p, S);
       p.y = y; const a = G.crowd.spawn(G.species, P.growth > 0.5 ? 1 : 0, p); if (!a) break;
       a.size = S * rand(0.95, 1.01); // (the one from under the lens is the first of the three)
-      a.mode = 'swim'; a.state = 'guest'; a.yaw = from + Math.PI; a.phase = rand(0, 1); a.data = { guest: true, seed: rand(0, 100), slot: new THREE.Vector3(c.x + Math.sin(w) * (S * 2.2 + 2.4), 0, c.z + Math.cos(w) * (S * 2.2 + 2.4)), y: c.y + (i - 1) * S * 0.4, t: 0, yaw: w };
+      a.mode = 'swim'; a.state = 'guest'; a.yaw = from + Math.PI; a.phase = rand(0, 1); a.data = { guest: true, seed: rand(0, 100), slot: new THREE.Vector3(c.x + Math.sin(w) * (S * 2.2 + 2.4), 0, c.z + Math.cos(w) * (S * 2.2 + 2.4)), y: c.y + S * (0.3 + (i - 1) * 0.35), t: 0, yaw: w };
       this.guests.push(a); out.push({ a, d: i === 1 ? 1 : 2 + i });
     }
     return out.sort((x, y) => x.d - y.d);
@@ -189,7 +193,7 @@ export class Caught {
       const D = a.data; D.t += dt;
       if (stay) { const w = D.yaw + 0.25 * Math.sin(D.t * 0.35 + D.seed); _v.copy(D.slot); _v.x += Math.sin(w * 3 + D.t * 0.5) * 0.6; _v.z += Math.cos(w * 3 + D.t * 0.5) * 0.6; _v.y = D.y + Math.sin(D.t * 0.8 + D.seed) * 0.25; }
       else { D.off = (D.off || 0) + dt; _v.set(a.pos.x + Math.sin(D.yaw) * 9, a.pos.y, a.pos.z + Math.cos(D.yaw) * 9); if (D.off > 9 || !G.chapter || G.chapter !== this.ch) { a.active = false; continue; } }
-      _v.sub(a.pos); const d = _v.length(), v = Math.min(5.5, d * 1.1); a.vel.lerp(_v.multiplyScalar(v / Math.max(d, 0.01)), 1 - Math.exp(-dt * 2.2)); a.pos.addScaledVector(a.vel, dt);
+      _v.sub(a.pos); const d = _v.length(), v = Math.min(4.5 + 3 * a.size, d * 1.5); a.vel.lerp(_v.multiplyScalar(v / Math.max(d, 0.01)), 1 - Math.exp(-dt * 3)); a.pos.addScaledVector(a.vel, dt);
       a.pos.y = this.wet(a.pos, a.size);
       const sp = a.vel.length(), to = sp > 0.9 ? Math.atan2(a.vel.x, a.vel.z) : Math.atan2(this.at.x - a.pos.x, this.at.z - a.pos.z), turn = clamp(wrapAngle(to - a.yaw), -2 * dt, 2 * dt);
       a.yaw += turn; a.pitch = damp(a.pitch, clamp(a.vel.y / Math.max(sp, 1), -0.5, 0.5), 3, dt); a.roll = damp(a.roll, -turn / Math.max(dt, 1e-3) * 0.25, 3, dt);
@@ -252,7 +256,7 @@ export class Caught {
       n.sx = ok ? _v.x * innerWidth / 2 : null; n.sy = _v.y * innerHeight / 2 + r;
     });
     // (two names would lie on each other: only that of the chosen one is written)
-    if (on) this.near.forEach((n, i) => { const c = this.near[this.who], hit = i !== this.who && this.near.some((m, j) => (m === c || j < i) && m !== n && m.sx !== null && n.sx !== null && Math.abs(m.sx - n.sx) < 74 && Math.abs(m.sy - n.sy) < 22); if (this.mark[i]) this.mark[i].lastChild.style.opacity = hit ? 0 : ''; });
+    if (on) this.near.forEach((n, i) => { const c = this.near[this.who], hit = i !== this.who && this.near.some((m, j) => (m === c || j < i) && m !== n && m.sx !== null && n.sx !== null && Math.abs(m.sx - n.sx) < 74 && Math.abs(m.sy - n.sy) < 40); if (this.mark[i]) this.mark[i].lastChild.style.opacity = hit ? 0 : ''; });
   }
 
   key(e) {
@@ -327,7 +331,7 @@ export class Caught {
     // (its own place behind her is worked out anew each frame: she is on her way already)
     if (r.desired) { c.look.lerp(r.desiredLook, k); }
     r.override = c; r.blend = 1 - k; c.follow = 60;
-    if (!this.given && t > T - 0.35) { this.given = true; P.control = true; P.auto = { ...P.auto, forward: false }; if (this.name) G.ui.toast(`Go on, ${this.name}`, 'good'); }
+    if (!this.given && t > T - 0.35) { this.given = true; P.control = true; P.auto = { ...P.auto, forward: false }; if (this.name) G.ui.toast(`Go on, ${this.name}`, 'good', true); }
     if (t >= T) { r.override = null; r.blend = 0; P.displayScale = 1; this.close(false); }
   }
 
