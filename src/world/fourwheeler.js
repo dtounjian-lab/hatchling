@@ -24,8 +24,8 @@ const GRIP_NEUTRAL_R = new THREE.Vector3(-0.352, 1.138, 0.278);
 
 const TORSO_PIVOT = new THREE.Vector3(0, 0.90, -0.17);
 const HEAD_OFFSET = new THREE.Vector3(0, 0.385, 0.085);
-const SHOULDER_REL_L = new THREE.Vector3(0.195, 0.33, 0.07);
-const SHOULDER_REL_R = new THREE.Vector3(-0.195, 0.33, 0.07);
+const SHOULDER_REL_L = new THREE.Vector3(0.176, 0.312, 0.07);
+const SHOULDER_REL_R = new THREE.Vector3(-0.176, 0.312, 0.07);
 const L_UPPER_ARM = 0.275;
 const L_FORE_ARM = 0.255;
 
@@ -157,12 +157,12 @@ function aimSegmentAlongZ(obj, p0, p1, upVec) {
 }
 
 function buildVolumetricBeamGeo(isLow) {
-  // Dual tapered halogen light haze cones starting at (+/-0.245, 0.625, 0.96) angling forward & -8 deg down
+  // Dual tapered halogen light haze cones starting at (+/-0.285, 0.632, 0.96) angling forward & -7.5 deg down
   const radial = isLow ? 10 : 18;
-  const lengthM = isLow ? 3.4 : 4.5;
-  const rNear = 0.058;
-  const rFar = isLow ? 0.62 : 0.78;
-  const dropY = -0.54;
+  const lengthM = isLow ? 3.5 : 4.6;
+  const rNear = 0.056;
+  const rFar = isLow ? 0.64 : 0.80;
+  const dropY = -0.53;
   const pos = [];
   const nrm = [];
   const uvs = [];
@@ -170,10 +170,10 @@ function buildVolumetricBeamGeo(isLow) {
 
   for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
     const s = sideIdx === 0 ? 1 : -1;
-    const x0 = 0.245 * s;
-    const y0 = 0.625;
-    const z0 = 0.965;
-    const x1 = 0.34 * s;
+    const x0 = 0.285 * s;
+    const y0 = 0.632;
+    const z0 = 0.960;
+    const x1 = 0.38 * s;
     const y1 = y0 + dropY;
     const z1 = z0 + lengthM;
     const base = pos.length / 3;
@@ -645,6 +645,15 @@ export class FourWheeler {
           p3 += dot(p3, p3.yzx + 33.33);
           return fract((p3.x + p3.y) * p3.z);
         }
+        float smoothNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(h12(i), h12(i + vec2(1.0, 0.0)), u.x),
+            mix(h12(i + vec2(0.0, 1.0)), h12(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
         void main() {
           float lowLight = 1.0 - smoothstep(0.05, 0.80, uDay);
           if (lowLight < 0.004) discard;
@@ -654,12 +663,13 @@ export class FourWheeler {
           if (z > 0.7) {
             // Dual overlapping halogen ellipses spreading forward onto the beach sand
             float dF = z - 0.85;
-            float spread = 0.24 + dF * 0.29;
-            float lobeL = exp(-pow((x - 0.26 - dF * 0.04) / spread, 2.0));
-            float lobeR = exp(-pow((x + 0.26 + dF * 0.04) / spread, 2.0));
+            float spread = 0.25 + dF * 0.29;
+            float lobeL = exp(-pow((x - 0.285 - dF * 0.045) / spread, 2.0));
+            float lobeR = exp(-pow((x + 0.285 + dF * 0.045) / spread, 2.0));
             float reach = smoothstep(0.7, 1.45, z) * exp(-dF * 0.36) * (1.0 - smoothstep(6.2, 8.3, z));
-            float sparkle = 0.88 + 0.24 * step(0.82, h12(floor(vLocalXZ * 38.0)));
-            float inten = (lobeL + lobeR) * reach * sparkle * lowLight * 0.42;
+            // Smooth continuous micro-ripple sheen (no blocky floor grid!)
+            float ripple = 0.86 + 0.18 * smoothNoise(vLocalXZ * vec2(7.5, 12.0)) + 0.08 * smoothNoise(vLocalXZ * 29.0);
+            float inten = (lobeL + lobeR) * reach * ripple * lowLight * 0.40;
             glow += vec3(1.0, 0.86, 0.58) * inten;
           } else if (z < -0.95) {
             // Subtle ruby tail-lamp reflection on sand behind rear tires
@@ -667,7 +677,7 @@ export class FourWheeler {
             float spreadB = 0.32 + dB * 0.35;
             float lobeB = exp(-pow((x - 0.23) / spreadB, 2.0)) + exp(-pow((x + 0.23) / spreadB, 2.0));
             float reachB = smoothstep(-0.95, -1.2, z) * exp(-dB * 1.45) * (1.0 - smoothstep(-1.9, -2.28, z));
-            float rInten = lobeB * reachB * (lowLight * 0.16 + uBrake * 0.18);
+            float rInten = lobeB * reachB * (lowLight * 0.17 + uBrake * 0.20);
             glow += vec3(0.95, 0.10, 0.05) * rInten;
           }
           if (dot(glow, glow) < 1e-6) discard;
@@ -682,18 +692,18 @@ export class FourWheeler {
     this.poolMesh.renderOrder = 4;
     this.root.add(this.poolMesh);
 
-    // 6. Pre-create Closed-Form Ballistic Sand Spray (THREE.InstancedMesh)
-    const sprayCount = isLow ? 40 : 120;
-    const sprayGeo = isLow ? new THREE.TetrahedronGeometry(0.026, 0) : new THREE.DodecahedronGeometry(0.024, 0);
+    // 6. Pre-create Closed-Form Ballistic Sand Spray (THREE.InstancedMesh of fine quartz sand plumes)
+    const sprayCount = isLow ? 48 : 168;
+    const sprayGeo = isLow ? new THREE.TetrahedronGeometry(0.015, 0) : new THREE.IcosahedronGeometry(0.0135, 0);
     const sprayMat = new THREE.MeshStandardMaterial({
-      color: 0xd2c5ab,
-      roughness: 0.92,
+      color: 0xdccfb7,
+      roughness: 0.94,
       metalness: 0.0,
     });
     patchMaterial(sprayMat, {
       key: isLow ? 'fw_spray_low' : 'fw_spray_high',
       caustics: 0,
-      fragDiffuse: isLow ? '' : 'diffuseColor.rgb *= 0.88 + 0.22 * hash13(floor(vWPos * 16.0));',
+      fragDiffuse: isLow ? '' : 'diffuseColor.rgb *= 0.90 + 0.18 * hash13(floor(vWPos * 22.0));',
     });
     this._disposables.push(sprayGeo, sprayMat);
 
@@ -709,10 +719,10 @@ export class FourWheeler {
     for (let i = 0; i < sprayCount; i++) {
       const o = i * 6;
       slots[o] = i % 4;                     // wheel index 0..3
-      slots[o + 1] = 0.34 + 0.34 * srnd();  // cycle period T_i (seconds)
+      slots[o + 1] = 0.28 + 0.30 * srnd();  // cycle period T_i (seconds)
       slots[o + 2] = srnd();                // normalized phase 0..1
-      slots[o + 3] = srnd();                // burst threshold (0..0.45 always active, 0.45..1.0 swerve rooster-tail burst!)
-      slots[o + 4] = 0.65 + 0.85 * srnd();  // grain clump size multiplier
+      slots[o + 3] = srnd();                // burst threshold (0..0.48 baseline, 0.48..1.0 swerve rooster-tail!)
+      slots[o + 4] = 0.55 + 0.95 * srnd();  // fine-to-medium sand clump size
       slots[o + 5] = (srnd() - 0.5) * 2.0;  // lateral spread factor
     }
     this._spraySlots = slots;

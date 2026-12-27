@@ -80,8 +80,8 @@ PIVOTS = {
     "rider_lower": (0.0, 0.0, 0.0),
     "rider_torso": (0.0, 0.90, -0.17),
     "rider_head": (0.0, 1.285, -0.085),
-    "rider_uarm_l": (0.195, 1.23, -0.10),
-    "rider_uarm_r": (-0.195, 1.23, -0.10),
+    "rider_uarm_l": (0.176, 1.212, -0.10),
+    "rider_uarm_r": (-0.176, 1.212, -0.10),
     "rider_farm_l": (0.0, 0.0, 0.0),
     "rider_farm_r": (0.0, 0.0, 0.0),
     "pass_lower": (0.0, 0.0, 0.0),
@@ -561,44 +561,43 @@ def build_wheel(atlas, side=1, low=False):
     us = np.linspace(0.0, 1.0, n_u + 1)
     vs = np.linspace(0.0, 1.0, n_v + 1)
 
-    r_outer = TIRE_R - (0.0 if not low else 0.004)
-    r_rim_bead = 0.155
+    r_outer = TIRE_R - (0.0 if not low else 0.003)
+    r_rim_bead = 0.134
     half_w = TIRE_W * 0.5
 
     def carcass(U, V):
         ang = U * TAU
-        # Cross-section angle from left bead (-pi*0.72) across crown (0) to right bead (+pi*0.72)
-        phi = (V - 0.5) * (math.pi * 1.48)
-        # Balloon profile: wide rounded crown + plump sidewalls pinching into 12-inch rim bead
+        # Cross-section angle from left inner bead (-pi*0.84) across crown (0) to right inner bead (+pi*0.84)
+        phi = (V - 0.5) * (math.pi * 1.68)
         c_phi = np.cos(phi)
         s_phi = np.sin(phi)
-        rad = r_rim_bead + (r_outer - r_rim_bead) * np.clip((c_phi + 0.34) / 1.34, 0.0, 1.0) ** 0.58
-        lat_x = half_w * np.sign(s_phi) * (np.abs(s_phi) ** 0.78) * (0.72 + 0.28 * np.clip(c_phi + 0.5, 0.0, 1.0))
-        # Rolling forward (+Z) corresponds to +Rx: at ang=0 (+Y top), ang increases toward +Z
+        rad = r_rim_bead + (r_outer - r_rim_bead) * np.clip((c_phi + 0.52) / 1.52, 0.0, 1.0) ** 0.56
+        lat_x = half_w * np.sign(s_phi) * (np.abs(s_phi) ** 0.76) * (0.66 + 0.34 * np.clip(c_phi + 0.65, 0.0, 1.0))
         y = rad * np.cos(ang)
         z = rad * np.sin(ang)
         return np.stack([lat_x, y, z], axis=-1)
 
     tire_part = grid_part(r_tire, carcass, us, vs, disp=(not low), disp_scale=1.0)
 
-    # Steel wheel rim (outer dish + inner drum)
-    rim_sides = 14 if low else 28
+    # Steel wheel rim (match n_u angular segments so rim flange meets rubber sidewall seamlessly on High and Low!)
+    rim_sides = n_u
     s_sgn = float(side)
-    # Profile stations along X from outer hub cap inward
     rim_stations_x = [
-        (0.095 * s_sgn, 0.002),
-        (0.095 * s_sgn, 0.044),
-        (0.072 * s_sgn, 0.052),
-        (0.050 * s_sgn, 0.118),
-        (0.082 * s_sgn, 0.146),
-        (0.096 * s_sgn, 0.158),
-        (-0.088 * s_sgn, 0.158),
-        (-0.074 * s_sgn, 0.132),
-        (-0.058 * s_sgn, 0.065),
-        (-0.058 * s_sgn, 0.002),
+        (0.092 * s_sgn, 0.002),
+        (0.092 * s_sgn, 0.044),
+        (0.070 * s_sgn, 0.052),
+        (0.048 * s_sgn, 0.118),
+        (0.080 * s_sgn, 0.146),
+        (0.095 * s_sgn, 0.156),
+        (0.086 * s_sgn, 0.148),
+        (-0.084 * s_sgn, 0.148),
+        (-0.092 * s_sgn, 0.155),
+        (-0.072 * s_sgn, 0.130),
+        (-0.056 * s_sgn, 0.062),
+        (-0.056 * s_sgn, 0.002),
     ]
     if low:
-        rim_stations_x = [rim_stations_x[i] for i in (0, 1, 3, 5, 6, 8, 9)]
+        rim_stations_x = [rim_stations_x[i] for i in (0, 1, 3, 4, 5, 6, 7, 9, 11)]
 
     rings = []
     for x_pos, rad in rim_stations_x:
@@ -781,39 +780,37 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
     lens_parts = []
     t_sides = 6 if low else 10
 
-    # 1. Molded olive-drab bodywork: continuous multi-station upper shell from front nose (+0.97) to rear tail (-0.98)
+    # 1. Molded olive-drab bodywork: continuous multi-station upper shell from front nose (+0.965) to rear tail (-0.99)
     # Stations: (z, y_center, y_edge, half_width, arch_drop)
     body_stations = [
-        (0.97, 0.72, 0.65, 0.36, 0.02),   # front nose brow above grille
-        (0.91, 0.80, 0.72, 0.49, 0.03),   # front cowling curve
-        (0.76, 0.84, 0.78, 0.575, 0.02),  # front wheel arch peak
-        (0.54, 0.85, 0.76, 0.575, 0.03),  # behind front wheel crown
-        (0.37, 0.91, 0.56, 0.44, 0.08),   # front fender trailing skirt narrowing to tank
-        (0.24, 0.95, 0.60, 0.25, 0.05),   # fuel tank shroud peak
-        (0.06, 0.88, 0.56, 0.22, 0.04),   # tank-to-saddle waist
-        (-0.18, 0.84, 0.56, 0.23, 0.04),  # under rider saddle side panels
-        (-0.35, 0.85, 0.58, 0.45, 0.06),  # rear fender rising flare
-        (-0.54, 0.87, 0.79, 0.585, 0.02), # rear wheel arch forward peak
-        (-0.76, 0.86, 0.78, 0.585, 0.02), # rear wheel arch aft peak
-        (-0.94, 0.81, 0.66, 0.50, 0.04),  # rear fender tail curve
-        (-0.99, 0.73, 0.56, 0.42, 0.04),  # rear tail valance
+        (0.965, 0.768, 0.736, 0.43, 0.012), # front hood brow cleanly ABOVE recessed headlights
+        (0.905, 0.812, 0.752, 0.51, 0.020), # front cowling curve
+        (0.760, 0.848, 0.785, 0.578, 0.020),# front wheel arch peak
+        (0.540, 0.855, 0.765, 0.578, 0.028),# behind front wheel crown
+        (0.370, 0.912, 0.565, 0.440, 0.075),# front fender trailing skirt narrowing to tank
+        (0.240, 0.952, 0.605, 0.252, 0.050),# fuel tank shroud peak
+        (0.060, 0.882, 0.562, 0.222, 0.040),# tank-to-saddle waist
+        (-0.18, 0.842, 0.562, 0.232, 0.040),# under rider saddle side panels
+        (-0.35, 0.852, 0.582, 0.452, 0.058),# rear fender rising flare
+        (-0.54, 0.872, 0.792, 0.585, 0.020),# rear wheel arch forward peak
+        (-0.76, 0.862, 0.782, 0.585, 0.020),# rear wheel arch aft peak
+        (-0.94, 0.812, 0.665, 0.502, 0.038),# rear fender tail curve
+        (-0.99, 0.735, 0.565, 0.422, 0.038),# rear tail valance
     ]
     if low:
         body_stations = [body_stations[i] for i in (0, 2, 4, 5, 7, 9, 11, 12)]
 
-    m_lat = 9 if low else 19
+    m_lat = 9 if low else 21
     xs_u = np.linspace(-1.0, 1.0, m_lat)  # -1 right edge .. 0 center .. +1 left edge
     shell_top = []
     shell_bot = []
     for z, yc, ye, hw, drop in body_stations:
         ax = np.abs(xs_u)
         x = xs_u * hw
-        # Crowned top deck curving smoothly into turned-down outer fender lips
-        y = yc * (1.0 - ax ** 2.1) + ye * (ax ** 2.1) - drop * smoothstep(0.82, 1.0, ax)
+        y = yc * (1.0 - ax ** 2.2) + ye * (ax ** 2.2) - drop * smoothstep(0.84, 1.0, ax)
         shell_top.append(np.stack([x, y, np.full_like(x, z)], axis=1))
         shell_bot.append(np.stack([x * 0.985, y - 0.022, np.full_like(x, z)], axis=1))
 
-    # Build top molded surface & inner underside (so wheel wells are dark and opaque from low angles!)
     P_top = np.asarray(shell_top, dtype=np.float64)
     n_s = len(body_stations)
     us_b = np.linspace(0.0, 1.0, n_s)
@@ -821,7 +818,6 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
 
     def eval_grid(arr):
         def fn(U, V):
-            # Bilinear lookup into arr (n_s, m_lat, 3)
             fi = np.clip(U * (n_s - 1), 0.0, n_s - 1 - 1e-7)
             fj = np.clip(V * (m_lat - 1), 0.0, m_lat - 1 - 1e-7)
             i0 = np.floor(fi).astype(int)
@@ -835,7 +831,6 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
             return (p00 * (1 - ti) + p10 * ti) * (1 - tj) + (p01 * (1 - ti) + p11 * ti) * tj
         return fn
 
-    # UV map V higher at center crown (sun-faded) and lower at wheel-arch skirts (sand-dusted)
     def fender_uv(U, V):
         crown = 1.0 - np.abs(V - 0.5) * 2.0
         return U, 0.08 + 0.86 * crown
@@ -848,8 +843,8 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
     # Matte-black outer fender flares & rear mudflaps
     for s in (1.0, -1.0):
         flare_f = np.array([
-            [0.45 * s, 0.65, 0.93],
-            [0.578 * s, 0.77, 0.78],
+            [0.44 * s, 0.72, 0.94],
+            [0.580 * s, 0.78, 0.78],
             [0.582 * s, 0.77, 0.55],
             [0.50 * s, 0.48, 0.34],
         ])
@@ -864,12 +859,12 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
 
     # 2. Contoured 2-Up Marine Vinyl Saddle + Fuel Tank Cap
     saddle_st = [
-        (0.18, 0.91, 0.07, 0.035),   # front nose climbing fuel tank
+        (0.18, 0.91, 0.07, 0.035),
         (0.04, 0.86, 0.135, 0.055),
-        (-0.16, 0.85, 0.168, 0.065), # rider seat pocket
-        (-0.34, 0.865, 0.172, 0.068),# step-up bolster
-        (-0.53, 0.875, 0.168, 0.065),# passenger seat pad
-        (-0.67, 0.87, 0.145, 0.052), # rear tail of saddle
+        (-0.16, 0.85, 0.168, 0.065),
+        (-0.34, 0.865, 0.172, 0.068),
+        (-0.53, 0.875, 0.168, 0.065),
+        (-0.67, 0.87, 0.145, 0.052),
     ]
     if low:
         saddle_st = [saddle_st[i] for i in (0, 2, 4, 5)]
@@ -879,7 +874,6 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
     ]
     parts.append(loft_sections(r_sad, sad_rings, closed_ring=True, cap_a=True, cap_b=True))
     if not low:
-        # Fuel cap ahead of saddle
         cap_rings = [
             superellipse_ring((0.0, 0.955 + dy, 0.25), (1, 0, 0), (0, 0, 1), rad, rad, 12)
             for dy, rad in ((0.0, 0.042), (0.018, 0.040), (0.024, 0.028))
@@ -896,7 +890,6 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
             [0.35 * s, 0.45, -0.35],
         ])
         parts.append(ribbon_part(r_trim, fw_pts, 0.31, (0.0, 1.0, 0.0), across=2, fold=0.022, double=True))
-        # Rider & passenger footpegs
         for zp in (0.02, -0.24):
             parts.append(rounded_box(r_rack, (0.31 * s, 0.312, zp), (0.19, 0.024, 0.048), sides=8, stacks=1))
 
@@ -909,7 +902,6 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
     ])
     parts.append(ribbon_part(r_rack, skid_pts, 0.30, (0.0, -1.0, 0.25), across=2, fold=0.025, double=True))
 
-    # Frame side rails
     for s in (1.0, -1.0):
         rail = np.array([
             [0.145 * s, 0.26, -0.82],
@@ -918,13 +910,10 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
         ])
         parts.append(tube_part(r_rack, rail, 0.017, sides=t_sides))
 
-    # Engine crankcase, CVT cover, finned cylinder & exhaust muffler
     parts.append(rounded_box(r_eng, (0.0, 0.38, -0.02), (0.29, 0.22, 0.34), sides=8 if low else 14, stacks=2, u0=0.05, u1=0.95, v0=0.02, v1=0.38))
     parts.append(rounded_box(r_trim, (0.155, 0.37, -0.06), (0.08, 0.16, 0.32), sides=8 if low else 12, stacks=2))
-    # Finned cylinder barrel
     parts.append(rounded_box(r_eng, (0.0, 0.54, 0.03), (0.19, 0.17, 0.19), rx_ang=0.12, sides=8 if low else 12, stacks=3, u0=0.1, u1=0.9, v0=0.05, v1=0.40))
     if not low:
-        # Sweeping exhaust header pipe -> rear right cylindrical muffler
         hdr = np.array([
             [-0.05, 0.55, 0.13],
             [-0.17, 0.51, 0.19],
@@ -938,32 +927,41 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
     if not low:
         parts.append(tube_part(r_rack, np.array([[-0.23, 0.62, -0.96], [-0.23, 0.59, -1.02]]), 0.019, sides=8))
 
-    # 5. Recessed Front Grille, Dual Headlight Housings & Rear Tail Lamps
-    parts.append(rounded_box(r_trim, (0.0, 0.61, 0.90), (0.64, 0.21, 0.12), rx_ang=0.16, sides=8 if low else 12, stacks=2))
+    # 5. Recessed Front Grille, Full-Round Dual Parabolic Headlight Housings & Rear Tail Lamps
+    parts.append(rounded_box(r_trim, (0.0, 0.625, 0.895), (0.76, 0.22, 0.12), rx_ang=0.08, sides=8 if low else 12, stacks=2))
     if not low:
         for ky in range(4):
-            yv = 0.545 + ky * 0.042
-            parts.append(rounded_box(r_trim, (0.0, yv, 0.965), (0.28, 0.014, 0.025), sides=6, stacks=1))
+            yv = 0.555 + ky * 0.042
+            parts.append(rounded_box(r_trim, (0.0, yv, 0.958), (0.24, 0.014, 0.025), sides=6, stacks=1))
 
-    # Dual recessed front headlight bezels + fluted emissive halogen lenses
+    # Unobstructed full-round dual recessed parabolic headlights at x = +/- 0.285
     for s in (1.0, -1.0):
-        hx, hy, hz = 0.245 * s, 0.625, 0.952
+        hx, hy, hz = 0.285 * s, 0.632, 0.946
+        n_l = 10 if low else 20
         bezel_rings = [
-            superellipse_ring((hx, hy, hz - 0.03), (1, 0, 0), (0, 1, 0), 0.072, 0.056, 8 if low else 16, power=2.4),
-            superellipse_ring((hx, hy, hz + 0.015), (1, 0, 0), (0, 1, 0), 0.078, 0.060, 8 if low else 16, power=2.4),
-            superellipse_ring((hx, hy, hz + 0.005), (1, 0, 0), (0, 1, 0), 0.064, 0.048, 8 if low else 16, power=2.4),
+            superellipse_ring((hx, hy, hz - 0.038), (1, 0, 0), (0, 1, 0), 0.068, 0.062, n_l, power=2.1),
+            superellipse_ring((hx, hy, hz + 0.018), (1, 0, 0), (0, 1, 0), 0.074, 0.067, n_l, power=2.1),
+            superellipse_ring((hx, hy, hz + 0.008), (1, 0, 0), (0, 1, 0), 0.060, 0.054, n_l, power=2.1),
         ]
         parts.append(loft_sections(r_trim, bezel_rings, closed_ring=True, cap_a=False, cap_b=False))
 
-        # Emissive fluted glass lens (U in [0.04..0.46], V in [0.06..0.94] of lights_atlas)
-        n_l = 8 if low else 16
+        if not low:
+            # Inner chrome parabolic reflector bowl
+            refl_rings = [
+                superellipse_ring((hx, hy, hz - 0.026), (1, 0, 0), (0, 1, 0), 0.016, 0.015, n_l, power=2.0),
+                superellipse_ring((hx, hy, hz - 0.012), (1, 0, 0), (0, 1, 0), 0.042, 0.038, n_l, power=2.0),
+                superellipse_ring((hx, hy, hz + 0.006), (1, 0, 0), (0, 1, 0), 0.059, 0.053, n_l, power=2.0),
+            ]
+            parts.append(loft_sections(r_eng, refl_rings, closed_ring=True, cap_a=True, cap_b=False, u0=0.70, u1=0.96, v0=0.76, v1=0.96))
+
+        # Convex fluted halogen glass lens
         ang = np.linspace(0.0, TAU, n_l, endpoint=False)
         ca, sa = np.cos(ang), np.sin(ang)
-        rx_l, ry_l = 0.065, 0.049
-        ctr = np.array([hx, hy, hz + 0.014])
-        rim_v = np.stack([hx + rx_l * ca, hy + ry_l * sa, np.full(n_l, hz + 0.006)], axis=1)
+        rx_l, ry_l = 0.060, 0.054
+        ctr = np.array([hx, hy, hz + 0.018])
+        rim_v = np.stack([hx + rx_l * ca, hy + ry_l * sa, np.full(n_l, hz + 0.008)], axis=1)
         lv = np.vstack([ctr[None, :], rim_v])
-        ln = np.vstack([np.array([[0.0, 0.05, 1.0]]), _norm(np.stack([0.22 * ca, 0.22 * sa, np.ones(n_l)], axis=1))])
+        ln = np.vstack([np.array([[0.0, 0.04, 1.0]]), _norm(np.stack([0.24 * ca, 0.24 * sa, np.ones(n_l)], axis=1))])
         lu_r = np.concatenate([[0.25], 0.25 + 0.20 * ca])
         lv_r = np.concatenate([[0.50], 0.50 + 0.42 * sa])
         lt = np.array([[0, 1 + j, 1 + (j + 1) % n_l] for j in range(n_l)])
@@ -985,28 +983,27 @@ def build_chassis_and_lenses(atlas, lights_atlas, low=False):
         tt = np.array([[0, 1 + (j + 1) % n_t, 1 + j] for j in range(n_t)])
         lens_parts.append(fix_winding(mesh_part(r_lens, tv, tn, np.stack([tu_r, tv_r], 1), tt)))
 
-    # 6. Heavy Tubular Steel Front Brush Guard
+    # 6. Heavy Tubular Steel Front Brush Guard (uprights inboard at +/-0.155 so headlights at +/-0.285 sit cleanly framed!)
     for s in (1.0, -1.0):
         upright = np.array([
-            [0.16 * s, 0.45, 0.98],
-            [0.18 * s, 0.56, 1.045],
-            [0.18 * s, 0.77, 1.035],
-            [0.17 * s, 0.85, 0.94],
+            [0.15 * s, 0.45, 0.98],
+            [0.155 * s, 0.55, 1.042],
+            [0.155 * s, 0.76, 1.032],
+            [0.15 * s, 0.855, 0.935],
         ])
-        parts.append(tube_part(r_rack, upright, 0.0175, sides=t_sides))
-    # Brush guard horizontal crossbars & wide headlight guard hoops
+        parts.append(tube_part(r_rack, upright, 0.017, sides=t_sides))
     hoop_top = np.array([
-        [0.45, 0.72, 0.94], [0.47, 0.73, 1.01], [0.20, 0.74, 1.045],
-        [-0.20, 0.74, 1.045], [-0.47, 0.73, 1.01], [-0.45, 0.72, 0.94],
+        [0.45, 0.725, 0.935], [0.465, 0.732, 1.005], [0.16, 0.742, 1.040],
+        [-0.16, 0.742, 1.040], [-0.465, 0.732, 1.005], [-0.45, 0.725, 0.935],
     ])
     hoop_low = np.array([
-        [0.44, 0.55, 0.93], [0.46, 0.56, 1.00], [0.20, 0.57, 1.048],
-        [-0.20, 0.57, 1.048], [-0.46, 0.56, 1.00], [-0.44, 0.55, 0.93],
+        [0.44, 0.535, 0.925], [0.455, 0.542, 0.995], [0.16, 0.552, 1.044],
+        [-0.16, 0.552, 1.044], [-0.455, 0.542, 0.995], [-0.44, 0.535, 0.925],
     ])
-    parts.append(tube_part(r_rack, hoop_top, 0.014, sides=t_sides))
-    parts.append(tube_part(r_rack, hoop_low, 0.014, sides=t_sides))
+    parts.append(tube_part(r_rack, hoop_top, 0.0135, sides=t_sides))
+    parts.append(tube_part(r_rack, hoop_low, 0.0135, sides=t_sides))
     for s in (1.0, -1.0):
-        parts.append(tube_part(r_rack, np.array([[0.46 * s, 0.56, 1.00], [0.47 * s, 0.73, 1.01]]), 0.013, sides=t_sides))
+        parts.append(tube_part(r_rack, np.array([[0.455 * s, 0.542, 0.995], [0.465 * s, 0.732, 1.005]]), 0.013, sides=t_sides))
 
     # 7. Front & Rear Tubular Steel Cargo Racks (+ passenger side grab rails on rear rack!)
     # Front rack: z in [0.44..0.89], y = 0.875, x in [-0.45..+0.45]
@@ -1088,95 +1085,101 @@ def build_cooler(atlas, low=False):
 # --------------------------------------------------------------------------- Anatomical Human Builders (Rider & Passenger)
 
 def _build_human_head(atlas, pivot, cap_olive=True, scale=1.0, low=False):
-    """Natural human neck, jaw, nose, ears, hair/nape, curved-brim cap, and polarized sunglasses."""
+    """Natural human neck, jaw, nose, ears, form-fitting occipital hair, curved-brim cap, and polarized sunglasses."""
     r_skin = atlas["skin"]
     r_app = atlas["apparel"]
     px, py, pz = pivot
-    sides = 10 if low else 20
+    sides = 10 if low else 22
     parts = []
 
-    # Neck + Head profile stations in local coordinates relative to neck base pivot
-    # (y_off, z_off, rx, rz, jaw_forward)
     head_st = [
-        (-0.035, -0.008, 0.054, 0.056),  # neck root tucked into collar
-        (0.015, 0.002, 0.051, 0.053),    # mid neck
-        (0.052, 0.022, 0.058, 0.072),    # under chin / jaw angle
-        (0.088, 0.026, 0.070, 0.092),    # mouth / lower cheek
-        (0.128, 0.022, 0.075, 0.098),    # cheekbones / nose level
-        (0.165, 0.014, 0.076, 0.098),    # brow / temples
-        (0.205, 0.004, 0.070, 0.090),    # upper cranium
-        (0.232, -0.004, 0.042, 0.054),   # crown
+        (-0.038, -0.008, 0.054, 0.056),  # neck root tucked inside collar
+        (0.014, 0.002, 0.050, 0.052),    # mid neck
+        (0.050, 0.020, 0.058, 0.072),    # under chin / jaw angle
+        (0.086, 0.025, 0.069, 0.091),    # mouth / lower cheek
+        (0.126, 0.021, 0.074, 0.097),    # cheekbones / nose level
+        (0.164, 0.013, 0.075, 0.097),    # brow / temples
+        (0.204, 0.003, 0.069, 0.089),    # upper cranium
+        (0.230, -0.004, 0.040, 0.052),   # crown
     ]
     if low:
         head_st = [head_st[i] for i in (0, 2, 4, 6, 7)]
 
     ang = np.linspace(0.0, TAU, sides, endpoint=False)
-    # ang=0 -> +X (left), ang=pi/2 -> +Z (face front!), ang=-pi/2 -> -Z (occiput/nape)
     ca, sa = np.cos(ang), np.sin(ang)
     rings = []
-    for k, (yo, zo, rx, rz) in enumerate(head_st):
+    for yo, zo, rx, rz in head_st:
         x = ca * rx * scale
         z = zo * scale + sa * rz * scale
-        # Subtle nose & chin ridge along front centerline (sa > 0.7)
         front_ridge = np.maximum(sa, 0.0) ** 6
         if 0.07 < yo < 0.15:
-            z += 0.014 * scale * front_ridge
-        elif 0.045 < yo <= 0.07:
-            z += 0.008 * scale * front_ridge
+            z += 0.015 * scale * front_ridge
+        elif 0.044 < yo <= 0.07:
+            z += 0.010 * scale * front_ridge
         y = np.full(sides, yo * scale)
         rings.append(np.stack([x + px, y + py, z + pz], axis=1))
 
-    # Map back/top of head near hair band slightly, face in warm skin region (V in [0.08..0.74])
-    parts.append(loft_sections(r_skin, rings, closed_ring=True, cap_a=True, cap_b=True, u0=0.08, u1=0.92, v0=0.08, v1=0.74))
+    # Strict skin UV band V in [0.08..0.68] so dark hair band never touches skin
+    parts.append(loft_sections(r_skin, rings, closed_ring=True, cap_a=True, cap_b=True, u0=0.08, u1=0.92, v0=0.08, v1=0.68))
 
     if not low:
         # Sculpted nose bridge & tip
         nose_pts = np.array([
-            [px, py + 0.155 * scale, pz + 0.106 * scale],
-            [px, py + 0.126 * scale, pz + 0.126 * scale],
-            [px, py + 0.114 * scale, pz + 0.114 * scale],
+            [px, py + 0.154 * scale, pz + 0.105 * scale],
+            [px, py + 0.125 * scale, pz + 0.126 * scale],
+            [px, py + 0.113 * scale, pz + 0.114 * scale],
         ])
-        parts.append(tube_part(r_skin, nose_pts, [0.009 * scale, 0.012 * scale, 0.010 * scale], sides=8, u0=0.3, u1=0.7, v0=0.2, v1=0.6))
+        parts.append(tube_part(r_skin, nose_pts, [0.0085 * scale, 0.012 * scale, 0.0095 * scale], sides=8, u0=0.3, u1=0.7, v0=0.2, v1=0.6))
         # Ears
         for s in (1.0, -1.0):
-            parts.append(rounded_box(r_skin, (px + 0.077 * s * scale, py + 0.128 * scale, pz + 0.005 * scale),
-                                     (0.016 * scale, 0.046 * scale, 0.026 * scale), ry_ang=-0.22 * s, sides=8, stacks=1, u0=0.2, u1=0.6, v0=0.2, v1=0.6))
-        # Nape hair visible under rear cap strap
-        parts.append(rounded_box(r_skin, (px, py + 0.125 * scale, pz - 0.076 * scale),
-                                 (0.125 * scale, 0.075 * scale, 0.045 * scale), sides=10, stacks=1, u0=0.1, u1=0.9, v0=0.83, v1=0.97))
+            parts.append(rounded_box(r_skin, (px + 0.076 * s * scale, py + 0.128 * scale, pz + 0.004 * scale),
+                                     (0.015 * scale, 0.044 * scale, 0.025 * scale), ry_ang=-0.22 * s, sides=8, stacks=1, u0=0.2, u1=0.6, v0=0.2, v1=0.6))
+        # Form-fitting curved occipital hair hugging back of skull & temples (2.5 mm thin contour, NO blocky box!)
+        hair_angs = np.linspace(math.pi * 0.92, TAU + math.pi * 0.08, 13)
+        hair_sec = []
+        for yo, zo, rx, rz, taper in ((0.068, 0.008, 0.055, 0.064, 0.65), (0.108, 0.016, 0.074, 0.094, 0.95), (0.148, 0.014, 0.078, 0.100, 1.0), (0.172, 0.010, 0.077, 0.099, 1.0)):
+            # Restrict lower nape arc slightly narrower than temple level
+            span = math.pi * (0.56 * taper)
+            aa = np.linspace(-math.pi * 0.5 - span, -math.pi * 0.5 + span, 11)
+            hx = np.cos(aa) * (rx + 0.003) * scale + px
+            hz = (zo + np.sin(aa) * (rz + 0.0035)) * scale + pz
+            hy = np.full_like(hx, yo * scale + py)
+            hair_sec.append(np.stack([hx, hy, hz], axis=1))
+        parts.append(loft_sections(r_skin, hair_sec, closed_ring=False, cap_a=False, cap_b=False, u0=0.1, u1=0.9, v0=0.84, v1=0.97))
 
     # Fitted coastal baseball cap (crown dome + curved sun brim)
     v_cap = (0.35, 0.55) if cap_olive else (0.04, 0.28)
     cap_rings = []
-    for yo, zo, rx, rz in ((0.160, 0.008, 0.081, 0.104), (0.195, 0.004, 0.079, 0.100), (0.228, -0.002, 0.064, 0.082), (0.244, -0.006, 0.022, 0.028)):
+    for yo, zo, rx, rz in ((0.158, 0.008, 0.080, 0.103), (0.194, 0.004, 0.078, 0.099), (0.227, -0.002, 0.063, 0.081), (0.243, -0.006, 0.020, 0.026)):
         cap_rings.append(superellipse_ring((px, py + yo * scale, pz + zo * scale), (1, 0, 0), (0, 0, 1), rx * scale, rz * scale, sides, power=2.1))
     parts.append(loft_sections(r_app, cap_rings, closed_ring=True, cap_a=False, cap_b=True, u0=0.08, u1=0.92, v0=v_cap[0], v1=v_cap[1]))
 
-    # Curved cap visor/brim projecting forward (+Z)
     brim_pts = np.array([
-        [px, py + 0.166 * scale, pz + 0.088 * scale],
-        [px, py + 0.162 * scale, pz + 0.138 * scale],
-        [px, py + 0.153 * scale, pz + 0.182 * scale],
+        [px, py + 0.164 * scale, pz + 0.088 * scale],
+        [px, py + 0.160 * scale, pz + 0.138 * scale],
+        [px, py + 0.150 * scale, pz + 0.184 * scale],
     ])
-    parts.append(ribbon_part(r_app, brim_pts, np.array([0.148, 0.138, 0.102]) * scale, (0.0, 1.0, 0.15),
-                             u0=0.1, u1=0.9, v0=v_cap[0], v1=v_cap[1], across=4, fold=-0.018 * scale, double=True))
+    parts.append(ribbon_part(r_app, brim_pts, np.array([0.148, 0.138, 0.100]) * scale, (0.0, 1.0, 0.15),
+                             u0=0.1, u1=0.9, v0=v_cap[0], v1=v_cap[1], across=4, fold=-0.019 * scale, double=True))
 
-    # Dark wraparound polarized sunglasses
+    # Wraparound polarized sunglasses reaching cleanly back to ears
     glass_pts = np.array([
-        [px + 0.074 * scale, py + 0.144 * scale, pz + 0.045 * scale],
-        [px + 0.056 * scale, py + 0.145 * scale, pz + 0.104 * scale],
+        [px + 0.076 * scale, py + 0.142 * scale, pz + 0.012 * scale],
+        [px + 0.072 * scale, py + 0.144 * scale, pz + 0.065 * scale],
+        [px + 0.054 * scale, py + 0.145 * scale, pz + 0.105 * scale],
         [px, py + 0.147 * scale, pz + 0.116 * scale],
-        [px - 0.056 * scale, py + 0.145 * scale, pz + 0.104 * scale],
-        [px - 0.074 * scale, py + 0.144 * scale, pz + 0.045 * scale],
+        [px - 0.054 * scale, py + 0.145 * scale, pz + 0.105 * scale],
+        [px - 0.072 * scale, py + 0.144 * scale, pz + 0.065 * scale],
+        [px - 0.076 * scale, py + 0.142 * scale, pz + 0.012 * scale],
     ])
-    parts.append(ribbon_part(r_app, glass_pts, np.array([0.014, 0.032, 0.024, 0.032, 0.014]) * scale, (0.0, 0.05, 1.0),
+    parts.append(ribbon_part(r_app, glass_pts, np.array([0.009, 0.016, 0.032, 0.022, 0.032, 0.016, 0.009]) * scale, (0.0, 0.05, 1.0),
                              u0=0.1, u1=0.9, v0=0.86, v1=0.98, across=1, double=True))
 
     return clean_part(merge_parts(parts))
 
 
 def _build_seated_leg(atlas, hip, knee, ankle, toe, shorts_v=(0.03, 0.29), scale=1.0, low=False):
-    """Anatomical thigh in shorts -> bare knee & gastrocnemius calf -> sock & rugged trail shoe."""
+    """Seamless anatomical thigh in shorts -> curved patella knee -> gastrocnemius calf -> ankle & rugged trail boot."""
     r_app = atlas["apparel"]
     r_skin = atlas["skin"]
     sides = 8 if low else 16
@@ -1187,64 +1190,102 @@ def _build_seated_leg(atlas, hip, knee, ankle, toe, shorts_v=(0.03, 0.29), scale
     ankle = np.asarray(ankle, dtype=np.float64)
     toe = np.asarray(toe, dtype=np.float64)
 
-    # 1. Thigh inside loose-fit coastal shorts (hip -> 78% toward knee)
+    # 1. Thigh inside loose-fit coastal shorts (hip -> 75% toward knee, open/tucked cuff)
     t_ax = _norm(knee - hip)
     t_right = _norm(np.cross(np.array([0.0, 1.0, 0.0]), t_ax))
     t_up = _norm(np.cross(t_ax, t_right))
     shorts_rings = []
-    for u, rx, ry in ((0.0, 0.095, 0.102), (0.28, 0.092, 0.098), (0.58, 0.088, 0.092), (0.80, 0.090, 0.092), (0.82, 0.072, 0.074)):
+    for u, rx, ry in ((0.0, 0.096, 0.104), (0.28, 0.093, 0.099), (0.56, 0.089, 0.094), (0.74, 0.091, 0.094), (0.76, 0.068, 0.070)):
         c = hip + (knee - hip) * u
         shorts_rings.append(superellipse_ring(c, t_right, t_up, rx * scale, ry * scale, sides, power=2.2))
     parts.append(loft_sections(r_app, shorts_rings, closed_ring=True, cap_a=True, cap_b=True, u0=0.06, u1=0.94, v0=shorts_v[0], v1=shorts_v[1]))
 
-    # 2. Bare lower thigh -> patella knee -> gastrocnemius calf muscle -> Achilles ankle
+    # 2. Continuous organic bare leg from mid-thigh (u=0.56 inside shorts) smoothly curving around knee patella down to ankle!
     c_ax = _norm(ankle - knee)
     c_right = _norm(np.cross(np.array([0.0, 0.0, 1.0]), c_ax))
     if np.linalg.norm(c_right) < 0.2:
         c_right = np.array([1.0, 0.0, 0.0])
     c_fwd = _norm(np.cross(c_right, c_ax))
+    bisect_fwd = _norm(t_up + c_fwd)
 
-    leg_stations = [
-        (hip + (knee - hip) * 0.74, t_right, t_up, 0.068, 0.070),
-        (knee + c_fwd * 0.008, c_right, c_fwd, 0.060, 0.064),                       # patella knee
-        (knee + (ankle - knee) * 0.28 - c_fwd * 0.010, c_right, c_fwd, 0.061, 0.068), # upper calf muscle belly
-        (knee + (ankle - knee) * 0.56 - c_fwd * 0.006, c_right, c_fwd, 0.052, 0.057), # mid shin
-        (knee + (ankle - knee) * 0.86, c_right, c_fwd, 0.039, 0.044),                 # narrow ankle
-        (ankle, c_right, c_fwd, 0.042, 0.046),
+    p_thigh = hip + (knee - hip) * 0.58
+    p_pre_k = hip + (knee - hip) * 0.86
+    p_knee = knee + bisect_fwd * (0.012 * scale)
+    p_post_k = knee + (ankle - knee) * 0.13 + c_fwd * (0.004 * scale)
+    p_calf_hi = knee + (ankle - knee) * 0.30 - c_fwd * (0.012 * scale)  # gastrocnemius swell behind shin!
+    p_calf_mid = knee + (ankle - knee) * 0.56 - c_fwd * (0.006 * scale)
+    p_ank_hi = knee + (ankle - knee) * 0.84
+    p_ank = ankle
+
+    raw_pts = [
+        (p_thigh, 0.074, 0.076),
+        (p_pre_k, 0.066, 0.068),
+        (p_knee, 0.061, 0.065),
+        (p_post_k, 0.058, 0.062),
+        (p_calf_hi, 0.062, 0.069),
+        (p_calf_mid, 0.051, 0.056),
+        (p_ank_hi, 0.039, 0.043),
+        (p_ank, 0.041, 0.045),
     ]
     if low:
-        leg_stations = [leg_stations[i] for i in (0, 1, 2, 5)]
-    leg_rings = [superellipse_ring(c, rv, uv, rx * scale, ry * scale, sides, power=2.1) for c, rv, uv, rx, ry in leg_stations]
-    parts.append(loft_sections(r_skin, leg_rings, closed_ring=True, cap_a=True, cap_b=True, u0=0.1, u1=0.9, v0=0.1, v1=0.72))
+        raw_pts = [raw_pts[i] for i in (0, 2, 4, 6, 7)]
 
-    # 3. Sculpted coastal trail boot / sneaker from heel back to rounded toe box
+    # Compute smooth Frenet/parallel-transport frames along leg centerline so knee bend has zero twist or pinch!
+    centers = np.array([p[0] for p in raw_pts], dtype=np.float64)
+    tang = np.zeros_like(centers)
+    tang[1:-1] = centers[2:] - centers[:-2]
+    tang[0] = centers[1] - centers[0]
+    tang[-1] = centers[-1] - centers[-2]
+    tang = _norm(tang, axis=-1)
+
+    leg_rings = []
+    lat_ref = t_right.copy()
+    for idx_s, (_, rx, ry) in enumerate(raw_pts):
+        tg = tang[idx_s]
+        rv = _norm(lat_ref - tg * np.dot(lat_ref, tg))
+        lat_ref = rv
+        fv = _norm(np.cross(rv, tg))
+        leg_rings.append(superellipse_ring(centers[idx_s], rv, fv, rx * scale, ry * scale, sides, power=2.05))
+
+    parts.append(loft_sections(r_skin, leg_rings, closed_ring=True, cap_a=True, cap_b=True, u0=0.1, u1=0.9, v0=0.10, v1=0.66))
+
+    # 3. Sculpted coastal trail boot / sneaker with ankle cuff, instep tongue, and lugged rubber sole
     f_dir = _norm(np.array([toe[0] - ankle[0], 0.0, toe[2] - ankle[2]]))
     f_right = _norm(np.cross(np.array([0.0, 1.0, 0.0]), f_dir))
-    heel = np.array([ankle[0], toe[1] + 0.038 * scale, ankle[2]]) - f_dir * (0.048 * scale)
+    if not low:
+        # Sock & padded boot collar around lower ankle
+        cuff_r = [
+            superellipse_ring(ankle + np.array([0, 0.032 * scale, 0]), f_right, f_dir, 0.044 * scale, 0.048 * scale, 12, power=2.2),
+            superellipse_ring(ankle - np.array([0, 0.012 * scale, 0]), f_right, f_dir, 0.049 * scale, 0.055 * scale, 12, power=2.2),
+        ]
+        parts.append(loft_sections(r_app, cuff_r, closed_ring=True, cap_a=True, cap_b=True, u0=0.40, u1=0.92, v0=0.60, v1=0.82))
+
+    heel = np.array([ankle[0], toe[1] + 0.036 * scale, ankle[2]]) - f_dir * (0.048 * scale)
     shoe_st = [
-        (heel, 0.044, 0.042),
-        (heel + f_dir * 0.055 * scale + np.array([0, 0.014 * scale, 0]), 0.050, 0.054), # ankle collar / instep
-        (heel + f_dir * 0.135 * scale - np.array([0, 0.004 * scale, 0]), 0.052, 0.038), # ball of foot
-        (toe + np.array([0, 0.022 * scale, 0]), 0.044, 0.028),                          # rounded toe box
+        (heel, 0.045, 0.040),
+        (heel + f_dir * 0.058 * scale + np.array([0, 0.014 * scale, 0]), 0.051, 0.052),
+        (heel + f_dir * 0.132 * scale - np.array([0, 0.003 * scale, 0]), 0.052, 0.038),
+        (toe + np.array([0, 0.020 * scale, 0]), 0.044, 0.027),
     ]
-    shoe_rings = [superellipse_ring(c, f_right, (0, 1, 0), rx * scale, ry * scale, 8 if low else 14, power=2.5) for c, rx, ry in shoe_st]
-    parts.append(loft_sections(r_app, shoe_rings, closed_ring=True, cap_a=True, cap_b=True, u0=0.05, u1=0.95, v0=0.60, v1=0.82))
+    shoe_rings = [superellipse_ring(c, f_right, (0, 1, 0), rx * scale, ry * scale, 8 if low else 14, power=2.4) for c, rx, ry in shoe_st]
+    parts.append(loft_sections(r_app, shoe_rings, closed_ring=True, cap_a=True, cap_b=True, u0=0.38, u1=0.95, v0=0.60, v1=0.82))
+    if not low:
+        # Dark rubber lugged sole plate underneath
+        sole_c = heel * 0.45 + (toe + np.array([0, 0.01 * scale, 0])) * 0.55 - np.array([0, 0.022 * scale, 0])
+        ry_foot = math.atan2(f_dir[0], f_dir[2])
+        parts.append(rounded_box(r_app, sole_c, (0.098 * scale, 0.018 * scale, 0.235 * scale), ry_ang=ry_foot, sides=10, stacks=1, u0=0.04, u1=0.32, v0=0.60, v1=0.82))
 
     return clean_part(merge_parts(parts))
 
 
 def build_rider(atlas, low=False):
-    """Articulated beach-patrol rider:
-      - rider_lower: seated pelvis + khaki cargo shorts + bare knees/calves + trail boots on footpegs
-      - rider_torso: coastal sage windbreaker jacket + collar/folded hood (pivots at waist)
-      - rider_head: natural face, cap, sunglasses (pivots at neck)
-      - rider_uarm_l/r & rider_farm_l/r: 2-link IK arms authored along +Z from origin (0,0,0)!"""
+    """Articulated beach-patrol rider with seamless deltoid shoulder caps, 2-link IK arms, and natural hands."""
     r_app = atlas["apparel"]
     r_jkt = atlas["jacket"]
     r_skin = atlas["skin"]
     sides = 10 if low else 18
 
-    # 1. Rider Lower Body (pelvis + both seated legs)
+    # 1. Rider Lower Body
     pelvis_rings = [
         superellipse_ring((0.0, 0.845, -0.18), (1, 0, 0), (0, 0, 1), 0.145, 0.115, sides, power=2.3),
         superellipse_ring((0.0, 0.885, -0.175), (1, 0, 0), (0, 0, 1), 0.162, 0.122, sides, power=2.3),
@@ -1258,79 +1299,85 @@ def build_rider(atlas, low=False):
         toe = (0.282 * s, 0.312, 0.145)
         lower_parts.append(_build_seated_leg(atlas, hip, knee, ankle, toe, shorts_v=(0.04, 0.29), scale=1.0, low=low))
         if not low:
-            # Cargo pocket on outer thigh
             mid_t = np.array(hip) * 0.45 + np.array(knee) * 0.55 + np.array([0.078 * s, 0.01, 0.0])
             lower_parts.append(rounded_box(r_app, mid_t, (0.028, 0.095, 0.11), ry_ang=0.28 * s, sides=8, stacks=1, u0=0.1, u1=0.8, v0=0.05, v1=0.28))
     rider_lower = clean_part(merge_parts(lower_parts))
 
-    # 2. Rider Torso (windbreaker jacket, pitched forward ~14 deg from waist (0, 0.90, -0.17))
+    # 2. Rider Torso (sloped natural deltoid shoulder contour)
     torso_st = [
-        (0.875, -0.175, 0.146, 0.106),  # rounded socket overlap tucked into waistband
-        (0.925, -0.170, 0.158, 0.115),  # jacket elastic hem
-        (1.020, -0.148, 0.165, 0.122),  # mid waist / ribs
-        (1.135, -0.120, 0.186, 0.132),  # chest / pectorals
-        (1.235, -0.098, 0.208, 0.122),  # broad deltoid shoulders
-        (1.282, -0.088, 0.115, 0.088),  # trapezius / collar base
-        (1.308, -0.084, 0.074, 0.072),  # windbreaker stand collar
+        (0.875, -0.175, 0.146, 0.106),
+        (0.925, -0.170, 0.158, 0.115),
+        (1.025, -0.148, 0.166, 0.122),
+        (1.135, -0.120, 0.188, 0.132),
+        (1.215, -0.102, 0.204, 0.124),  # natural shoulder socket level
+        (1.258, -0.092, 0.158, 0.102),  # sloped trapezius transition (no boxy shelf!)
+        (1.285, -0.088, 0.102, 0.082),
+        (1.308, -0.084, 0.072, 0.070),
     ]
     if low:
-        torso_st = [torso_st[i] for i in (0, 1, 3, 4, 6)]
-    t_rings = [superellipse_ring((0.0, y, z), (1, 0, 0), (0, 0, 1), rx, rz, sides, power=2.25) for y, z, rx, rz in torso_st]
+        torso_st = [torso_st[i] for i in (0, 1, 3, 4, 6, 7)]
+    t_rings = [superellipse_ring((0.0, y, z), (1, 0, 0), (0, 0, 1), rx, rz, sides, power=2.15) for y, z, rx, rz in torso_st]
     torso_parts = [loft_sections(r_jkt, t_rings, closed_ring=True, cap_a=True, cap_b=True)]
     if not low:
-        # Folded windbreaker hood resting behind collar
         hood_pts = np.array([
-            [0.095, 1.275, -0.095],
-            [0.075, 1.255, -0.175],
-            [0.0, 1.245, -0.205],
-            [-0.075, 1.255, -0.175],
-            [-0.095, 1.275, -0.095],
+            [0.092, 1.275, -0.095],
+            [0.075, 1.255, -0.172],
+            [0.0, 1.245, -0.200],
+            [-0.075, 1.255, -0.172],
+            [-0.092, 1.275, -0.095],
         ])
-        torso_parts.append(tube_part(r_jkt, hood_pts, [0.026, 0.036, 0.040, 0.036, 0.026], sides=10))
+        torso_parts.append(tube_part(r_jkt, hood_pts, [0.025, 0.035, 0.039, 0.035, 0.025], sides=10))
     rider_torso = clean_part(merge_parts(torso_parts))
 
-    # 3. Rider Head (world coords around neck pivot PIVOTS['rider_head'] = (0, 1.285, -0.085))
+    # 3. Rider Head
     rider_head = _build_human_head(atlas, PIVOTS["rider_head"], cap_olive=True, scale=1.0, low=low)
 
-    # 4. Rider 2-Link IK Arms (authored DIRECTLY in bone-local space at origin (0,0,0) along +Z!)
-    # L_UPPER = 0.275 m, L_FORE = 0.255 m (to grip palm center!)
+    # 4. Rider 2-Link IK Arms with smooth hemispherical deltoid ball at shoulder pivot (0,0,0)
     arm_sides = 8 if low else 14
     uarm_st = [
-        (-0.025, 0.056, 0.058),  # spherical shoulder socket cap (zero gap when rotating!)
-        (0.030, 0.064, 0.066),   # deltoid sleeve swell
-        (0.145, 0.055, 0.057),   # mid bicep sleeve
-        (0.260, 0.048, 0.050),   # elbow cuff
-        (0.285, 0.042, 0.044),   # rounded elbow overlap cap
+        (-0.048, 0.022, 0.022),
+        (-0.030, 0.048, 0.050),
+        (0.0,    0.060, 0.062),
+        (0.045,  0.062, 0.064),
+        (0.150,  0.054, 0.056),
+        (0.258,  0.047, 0.049),
+        (0.285,  0.038, 0.040),
     ]
-    uarm_rings = [superellipse_ring((0.0, 0.0, z), (1, 0, 0), (0, 1, 0), rx, ry, arm_sides, power=2.1) for z, rx, ry in uarm_st]
+    if low:
+        uarm_st = [uarm_st[i] for i in (0, 2, 4, 5, 6)]
+    uarm_rings = [superellipse_ring((0.0, 0.0, z), (1, 0, 0), (0, 1, 0), rx, ry, arm_sides, power=2.05) for z, rx, ry in uarm_st]
     uarm_mesh = loft_sections(r_jkt, uarm_rings, closed_ring=True, cap_a=True, cap_b=True)
 
     def make_forearm(side=1):
         s = float(side)
-        # Rolled windbreaker cuff at elbow (0..0.095 m) + bare anatomical forearm -> wrist -> gripping hand at z = 0.255 m!
         cuff_rings = [
-            superellipse_ring((0.0, 0.0, z), (1, 0, 0), (0, 1, 0), r, r * 1.03, arm_sides, power=2.1)
-            for z, r in ((-0.018, 0.043), (0.025, 0.049), (0.085, 0.051), (0.095, 0.043))
+            superellipse_ring((0.0, 0.0, z), (1, 0, 0), (0, 1, 0), r, r * 1.03, arm_sides, power=2.05)
+            for z, r in ((-0.022, 0.039), (0.018, 0.048), (0.082, 0.050), (0.094, 0.042))
         ]
-        skin_rings = [
-            superellipse_ring((0.0, 0.0, z), (1, 0, 0), (0, 1, 0), rx, ry, arm_sides, power=2.1)
-            for z, rx, ry in ((0.085, 0.041, 0.042), (0.145, 0.037, 0.038), (0.215, 0.030, 0.024), (0.242, 0.040, 0.022))
+        # Continuous loft from rolled cuff -> bare forearm -> wrist -> broadened metacarpal palm -> curled fingers around grip!
+        hand_st = [
+            (0.084, 0.0,   0.040, 0.041, 2.05),
+            (0.145, 0.0,   0.036, 0.037, 2.05),
+            (0.212, 0.0,   0.029, 0.022, 2.15),  # slender oval wrist
+            (0.242, 0.003, 0.041, 0.018, 2.40),  # back of hand / palm
+            (0.264, 0.001, 0.041, 0.017, 2.50),  # knuckles over top of grip
+            (0.276, -0.015, 0.039, 0.014, 2.50), # fingers curling around front of bar
+            (0.262, -0.026, 0.036, 0.012, 2.40), # fingertips tucked under grip
         ]
+        if low:
+            hand_st = [hand_st[i] for i in (0, 2, 3, 5, 6)]
+        skin_rings = [superellipse_ring((0.0, yo, z), (1, 0, 0), (0, 1, 0), rx, ry, arm_sides, power=pw) for z, yo, rx, ry, pw in hand_st]
         f_parts = [
             loft_sections(r_jkt, cuff_rings, closed_ring=True, cap_a=True, cap_b=True),
-            loft_sections(r_skin, skin_rings, closed_ring=True, cap_a=False, cap_b=True, u0=0.1, u1=0.9, v0=0.1, v1=0.7),
-            # Gripping palm & curled fingers wrapping around handlebar grip at z = 0.255 m
-            rounded_box(r_skin, (0.0, 0.004, 0.256), (0.084, 0.034, 0.048), rx_ang=0.2, sides=8 if low else 12, stacks=2, u0=0.15, u1=0.85, v0=0.15, v1=0.68),
-            rounded_box(r_skin, (0.0, -0.018, 0.272), (0.080, 0.026, 0.032), rx_ang=0.6, sides=8, stacks=1, u0=0.15, u1=0.85, v0=0.15, v1=0.68),
+            loft_sections(r_skin, skin_rings, closed_ring=True, cap_a=False, cap_b=True, u0=0.12, u1=0.88, v0=0.12, v1=0.64),
         ]
         if not low:
-            # Opposed thumb hooking inboard under the handlebar grip / throttle
             thumb = np.array([
-                [-0.034 * s, -0.004, 0.242],
-                [-0.048 * s, -0.018, 0.256],
-                [-0.038 * s, -0.024, 0.268],
+                [-0.032 * s, -0.002, 0.236],
+                [-0.046 * s, -0.016, 0.252],
+                [-0.035 * s, -0.024, 0.264],
             ])
-            f_parts.append(tube_part(r_skin, thumb, [0.013, 0.011, 0.009], sides=8, u0=0.2, u1=0.7, v0=0.2, v1=0.6))
+            f_parts.append(tube_part(r_skin, thumb, [0.013, 0.011, 0.009], sides=8, u0=0.2, u1=0.7, v0=0.15, v1=0.60))
         return clean_part(merge_parts(f_parts))
 
     return {
@@ -1350,9 +1397,8 @@ def build_passenger(atlas, low=False):
     r_tee = atlas["tee"]
     r_skin = atlas["skin"]
     sides = 10 if low else 18
-    sc = 0.95  # slightly leaner volunteer build for realistic two-person contrast
+    sc = 0.95
 
-    # 1. Passenger Lower Body (seated on rear 2-up pad at z = -0.52, legs outside rider's hips to rear footwells)
     pelvis_rings = [
         superellipse_ring((0.0, 0.865, -0.53), (1, 0, 0), (0, 0, 1), 0.140, 0.108, sides, power=2.3),
         superellipse_ring((0.0, 0.905, -0.525), (1, 0, 0), (0, 0, 1), 0.152, 0.114, sides, power=2.3),
@@ -1367,31 +1413,33 @@ def build_passenger(atlas, low=False):
         lower_parts.append(_build_seated_leg(atlas, hip, knee, ankle, toe, shorts_v=(0.35, 0.56), scale=sc, low=low))
     pass_lower = clean_part(merge_parts(lower_parts))
 
-    # 2. Passenger Torso + Arms gripping rear side grab rails (+/- 0.40, 0.92, -0.53)
     torso_st = [
         (0.890, -0.525, 0.136, 0.098),
         (0.935, -0.520, 0.148, 0.105),
         (1.035, -0.508, 0.152, 0.108),
         (1.145, -0.498, 0.168, 0.115),
-        (1.230, -0.492, 0.188, 0.108),
-        (1.278, -0.490, 0.095, 0.078),
+        (1.215, -0.493, 0.182, 0.108),
+        (1.255, -0.491, 0.138, 0.092),
+        (1.278, -0.490, 0.088, 0.074),
     ]
     if low:
-        torso_st = [torso_st[i] for i in (0, 2, 4, 5)]
-    t_rings = [superellipse_ring((0.0, y, z), (1, 0, 0), (0, 0, 1), rx, rz, sides, power=2.2) for y, z, rx, rz in torso_st]
+        torso_st = [torso_st[i] for i in (0, 2, 4, 6)]
+    t_rings = [superellipse_ring((0.0, y, z), (1, 0, 0), (0, 0, 1), rx, rz, sides, power=2.15) for y, z, rx, rz in torso_st]
     t_parts = [loft_sections(r_tee, t_rings, closed_ring=True, cap_a=True, cap_b=True)]
 
-    # Short tee sleeves + natural bare arms reaching down to rear grab rails
+    # Smoothly integrated short tee sleeves + curved anatomical arms gripping rear side grab rails
     for s in (1.0, -1.0):
-        sh = np.array([0.182 * s, 1.215, -0.492])
-        el = np.array([0.295 * s, 1.055, -0.525])
-        wr = np.array([0.388 * s, 0.935, -0.525])
-        sl_end = sh + (el - sh) * 0.48
-        t_parts.append(tube_part(r_tee, np.array([sh - (el - sh) * 0.12, sl_end]), [0.056, 0.052], sides=8 if low else 12))
-        arm_curve = np.array([sh + (el - sh) * 0.38, el, wr])
-        t_parts.append(tube_part(r_skin, arm_curve, [0.041, 0.037, 0.027], sides=8 if low else 12, u0=0.1, u1=0.9, v0=0.1, v1=0.7))
-        # Hand curled around side grab rail
-        t_parts.append(rounded_box(r_skin, (0.398 * s, 0.922, -0.525), (0.042, 0.038, 0.072), sides=8, stacks=1, u0=0.15, u1=0.85, v0=0.15, v1=0.68))
+        sh_in = np.array([0.140 * s, 1.212, -0.493])
+        sh_out = np.array([0.198 * s, 1.188, -0.500])
+        sl_cuff = np.array([0.242 * s, 1.125, -0.514])
+        el = np.array([0.296 * s, 1.045, -0.534])
+        fore = np.array([0.352 * s, 0.978, -0.532])
+        wr = np.array([0.392 * s, 0.935, -0.525])
+        t_parts.append(tube_part(r_tee, np.array([sh_in, sh_out, sl_cuff]), [0.056, 0.054, 0.049], sides=8 if low else 12))
+        t_parts.append(tube_part(r_skin, np.array([sh_out + (sl_cuff - sh_out) * 0.65, el, fore, wr]),
+                                 [0.041, 0.038, 0.033, 0.026], sides=8 if low else 12, u0=0.1, u1=0.9, v0=0.12, v1=0.64))
+        # Sculpted hand curled around tubular grab rail at x = 0.398 * s
+        t_parts.append(rounded_box(r_skin, (0.398 * s, 0.922, -0.525), (0.044, 0.036, 0.070), rz_ang=-0.25 * s, sides=8 if low else 10, stacks=2, u0=0.15, u1=0.85, v0=0.15, v1=0.62))
 
     pass_torso = clean_part(merge_parts(t_parts))
     pass_head = _build_human_head(atlas, PIVOTS["pass_head"], cap_olive=False, scale=0.96, low=low)

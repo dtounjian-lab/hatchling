@@ -93,7 +93,7 @@ scene.add(skyDome);
 // x in [-160, +160], z in [-4, +60]
 const RUT_X0 = -160, RUT_W = 320;
 const RUT_Z0 = -4, RUT_H = 64;
-const RUT_NX = 1024, RUT_NZ = 256;
+const RUT_NX = 2048, RUT_NZ = 512;
 const rutBytes = new Uint8Array(RUT_NX * RUT_NZ * 2); // R = pressed depth, G = raised sand lip
 const rutTex = new THREE.DataTexture(rutBytes, RUT_NX, RUT_NZ, THREE.RGFormat, THREE.UnsignedByteType);
 rutTex.wrapS = rutTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -120,7 +120,7 @@ function stampWheelRut(wx, wz, width, yaw, dist) {
   const dx = Math.sin(yaw), dz = Math.cos(yaw);
   const lx = dz, lz = -dx;
   const halfW = Math.max(width * 0.5, 0.08);
-  const lugPitch = Math.max(width * 0.62, 0.12);
+  const lugPitch = Math.max(width * 0.58, 0.12);
 
   for (let j = j0; j <= j1; j++) {
     const pz = RUT_Z0 + ((j + 0.5) / RUT_NZ) * RUT_H;
@@ -135,13 +135,13 @@ function stampWheelRut(wx, wz, width, yaw, dist) {
 
       const longMask = 1 - smoothstep(0.45, 1.15, Math.abs(along));
       // V-chevron lug pattern pressed into damp sand
-      const chev = 0.72 + 0.28 * Math.cos(((dist + (rx * dx + rz * dz) - aa * halfW * 0.45) / lugPitch) * Math.PI * 2);
+      const chev = 0.65 + 0.35 * Math.cos(((dist + (rx * dx + rz * dz) - aa * halfW * 0.48) / lugPitch) * Math.PI * 2);
       const groove = (1 - smoothstep(0.68, 1.02, aa)) * longMask * chev;
       const lip = smoothstep(0.75, 1.08, aa) * (1 - smoothstep(1.12, 1.55, aa)) * longMask;
 
       const idx = (j * RUT_NX + i) * 2;
-      const dByte = Math.min(255, Math.round(groove * 225));
-      const lByte = Math.min(255, Math.round(lip * 175));
+      const dByte = Math.min(255, Math.round(groove * 240));
+      const lByte = Math.min(255, Math.round(lip * 195));
       if (dByte > rutBytes[idx]) rutBytes[idx] = dByte;
       if (lByte > rutBytes[idx + 1]) rutBytes[idx + 1] = lByte;
     }
@@ -218,15 +218,15 @@ const beachMat = std(
       // Sample pressed V-lug tire ruts
       vec2 rUv = (sp - uRutRect.xy) * uRutRect.zw;
       if (rUv.x > 0.002 && rUv.x < 0.998 && rUv.y > 0.002 && rUv.y < 0.998) {
-        vec2 du = vec2(1.0 / 1024.0, 1.0 / 256.0);
+        vec2 du = vec2(1.0 / 2048.0, 1.0 / 512.0);
         vec2 r0 = texture2D(uRutTex, rUv).rg;
-        float h0 = r0.g * 0.45 - r0.r;
-        float hx = (texture2D(uRutTex, rUv + vec2(du.x, 0.0)).g * 0.45 - texture2D(uRutTex, rUv + vec2(du.x, 0.0)).r);
-        float hz = (texture2D(uRutTex, rUv + vec2(0.0, du.y)).g * 0.45 - texture2D(uRutTex, rUv + vec2(0.0, du.y)).r);
-        gRutN = vec2(hx - h0, hz - h0) * 2.6;
+        float h0 = r0.g * 0.48 - r0.r;
+        float hx = (texture2D(uRutTex, rUv + vec2(du.x, 0.0)).g * 0.48 - texture2D(uRutTex, rUv + vec2(du.x, 0.0)).r);
+        float hz = (texture2D(uRutTex, rUv + vec2(0.0, du.y)).g * 0.48 - texture2D(uRutTex, rUv + vec2(0.0, du.y)).r);
+        gRutN = vec2(hx - h0, hz - h0) * 4.4;
         gRutD = r0.r;
-        // Pressed ruts turn up slightly darker damp sub-sand
-        drySand *= 1.0 - 0.24 * r0.r + 0.05 * r0.g;
+        // Pressed ruts turn up slightly darker damp sub-sand with crisp raised lips
+        drySand *= 1.0 - 0.30 * r0.r + 0.07 * r0.g;
       }
 
       // Wet foreshore swash sheen + lacy stranded surf foam
@@ -313,7 +313,7 @@ function applyLightPreset(mode) {
     keyLight.intensity = 2.85;
     hemiLight.color.setHex(0xdaf0ff);
     hemiLight.groundColor.setHex(0xc4b08e);
-    hemiLight.intensity = 0.95;
+    hemiLight.intensity = 0.98;
     scene.fog.color.setHex(0xcce2f2);
     scene.fog.density = 0.0018;
     skyUniforms.uTopCol.value.setHex(0x2f73c8);
@@ -324,39 +324,40 @@ function applyLightPreset(mode) {
     U.uDay.value = 0.34;
     U.uWarm.value = 0.92;
     U.uMoonK.value = 0.0;
-    U.uSunDir.value.set(-0.66, 0.14, -0.73).normalize();
-    U.uSunColor.value.setRGB(1.0, 0.56, 0.26);
-    U.uRimColor.value.setRGB(0.85, 0.44, 0.25);
-    keyLight.color.setRGB(1.0, 0.58, 0.28);
-    keyLight.intensity = 2.15;
-    hemiLight.color.setHex(0x8c6d9c);
-    hemiLight.groundColor.setHex(0x6e4e3a);
-    hemiLight.intensity = 0.68;
-    scene.fog.color.setHex(0xc98b6b);
-    scene.fog.density = 0.0024;
-    skyUniforms.uTopCol.value.setHex(0x2b3566);
-    skyUniforms.uHorCol.value.setHex(0xdf8859);
-    skyUniforms.uGlowCol.value.setHex(0xff9b42);
-    renderer.toneMappingExposure = 1.08;
+    // Golden-hour Gulf sun low over the water, raking warmly across the ATV fenders & ruts
+    U.uSunDir.value.set(0.56, 0.19, -0.80).normalize();
+    U.uSunColor.value.setRGB(1.0, 0.62, 0.30);
+    U.uRimColor.value.setRGB(0.92, 0.50, 0.28);
+    keyLight.color.setRGB(1.0, 0.64, 0.34);
+    keyLight.intensity = 2.45;
+    hemiLight.color.setHex(0xb884a6);
+    hemiLight.groundColor.setHex(0x9a7356);
+    hemiLight.intensity = 0.94;
+    scene.fog.color.setHex(0xd19272);
+    scene.fog.density = 0.0022;
+    skyUniforms.uTopCol.value.setHex(0x2c386e);
+    skyUniforms.uHorCol.value.setHex(0xe48d5c);
+    skyUniforms.uGlowCol.value.setHex(0xffa44a);
+    renderer.toneMappingExposure = 1.10;
   } else {
-    // Moonlight
+    // Moonlight: cool silver moonlight + glowing warm halogen headlights & sand-sheen pool
     U.uDay.value = 0.0;
     U.uWarm.value = 0.0;
     U.uMoonK.value = 0.88;
-    U.uSunDir.value.set(0.32, 0.52, -0.79).normalize();
-    U.uSunColor.value.setRGB(0.54, 0.68, 0.92);
-    U.uRimColor.value.setRGB(0.24, 0.36, 0.58);
-    keyLight.color.setRGB(0.58, 0.72, 0.98);
-    keyLight.intensity = 1.05;
-    hemiLight.color.setHex(0x293e66);
-    hemiLight.groundColor.setHex(0x18202c);
-    hemiLight.intensity = 0.46;
-    scene.fog.color.setHex(0x101c30);
-    scene.fog.density = 0.0028;
-    skyUniforms.uTopCol.value.setHex(0x070d1c);
-    skyUniforms.uHorCol.value.setHex(0x182944);
-    skyUniforms.uGlowCol.value.setHex(0x6b8bc2);
-    renderer.toneMappingExposure = 1.15;
+    U.uSunDir.value.set(0.42, 0.56, -0.71).normalize();
+    U.uSunColor.value.setRGB(0.58, 0.72, 0.96);
+    U.uRimColor.value.setRGB(0.28, 0.42, 0.66);
+    keyLight.color.setRGB(0.64, 0.78, 1.0);
+    keyLight.intensity = 1.25;
+    hemiLight.color.setHex(0x375282);
+    hemiLight.groundColor.setHex(0x243042);
+    hemiLight.intensity = 0.66;
+    scene.fog.color.setHex(0x111f35);
+    scene.fog.density = 0.0026;
+    skyUniforms.uTopCol.value.setHex(0x070e1e);
+    skyUniforms.uHorCol.value.setHex(0x1a2d4c);
+    skyUniforms.uGlowCol.value.setHex(0x7596cf);
+    renderer.toneMappingExposure = 1.18;
   }
 
   for (const b of document.querySelectorAll('[data-light]')) {
