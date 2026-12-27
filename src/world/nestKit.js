@@ -64,9 +64,10 @@ const DIFFUSE = /* glsl */ `{
 export class NestKit {
   constructor(game) {
     this.game = game; const S = game.scene;
+    // (seen from both sides, but the normals of the shapes are right whichever way a triangle is wound: faceDirection is taken back again)
     this.mat = std({ color: 0xffffff, roughness: 0.96 }, {
       key: 'nestsand', caustics: 0, uniforms: { ...SAND, uNest: NEST }, vertexHead: 'attribute float aK; varying float vK;', vertexTransform: 'vK = aK;', fragHead: HEAD, fragDiffuse: DIFFUSE,
-      fragNormal: 'if (vK < 0.5) { vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz); nWd = normalize(vec3(nWd.x + gN2.x * nWd.y, nWd.y, nWd.z + gN2.y * nWd.y)); normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz); }',
+      fragNormal: 'normal *= faceDirection; if (vK < 0.5) { vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz); nWd = normalize(vec3(nWd.x + gN2.x * nWd.y, nWd.y, nWd.z + gN2.y * nWd.y)); normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz); }',
       fragAO: 'reflectedLight.indirectDiffuse *= gA2; reflectedLight.directDiffuse *= mix(1.0, gA2, 0.6); reflectedLight.indirectSpecular *= gA2;',
     });
     const kind = (g, k) => { g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); g.deleteAttribute('uv'); return g; };

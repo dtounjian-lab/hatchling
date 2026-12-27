@@ -121,7 +121,7 @@ class Volunteer(Person):
         return mix(c, c * V(1.1, 0.78, 0.76), 0.3 * np.exp(-(q ** 2).sum(-1) / 0.018 ** 2)), r
 
 
-WHO = dict(w=1.22, tall=1.70, skin_tone="dcab8a", hair_tone="d8b26a", hair="tail", wear="rider", cloth="2f7f86", trim="f3efe2", second="c9b48c")
+WHO = dict(w=1.22, tall=1.70, skin_tone="dcab8a", hair_tone="d8b26a", hair="tail", wear="rider", cloth="2f7f86", trim="f3efe2", second="333d4c")
 
 
 def arg(n, d=None):
