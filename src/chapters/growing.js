@@ -265,6 +265,8 @@ export class Growing extends Chapter {
         gh.state = 'leaving'; gh.t = 0;
         G.ui.toast('You slipped past the ghost net', 'good');
       }
+    } else if (gh.state === 'caught' && !P.alive) {
+      gh.state = 'leaving'; gh.t = 0; P.entangled = null; G.ui.prompt(''); // (she is lost: it sinks away empty, and nobody is asked to tap any more)
     } else if (gh.state === 'caught') {
       gh.pos.lerp(P.pos, 1 - Math.exp(-6 * dt));
       gh.size = P.size * 1.15; // (what it is once it has let go of her)
@@ -286,19 +288,18 @@ export class Growing extends Chapter {
         }
       }
     } else if (gh.state === 'leaving') {
-      gh.pos.y += dt * 0.6;
-      gh.pos.z += dt * 1.5;
+      N.adrift(dt, G);
       N.mat.uniforms.uA.value = Math.max(0, 1 - gh.t / 8);
       if (gh.t > 8) { gh.state = 'done'; N.mesh.visible = false; }
     }
     if (gh.state !== 'done') {
-      N.pose(dt, { pos: gh.pos, size: gh.size, on: gh.state === 'caught' ? P.model.group : null, tear: gh.state === 'caught' ? gh.taps / 10 : gh.taps >= 10 ? 1 : 0 });
+      N.pose(dt, { pos: gh.state === 'drift' ? gh.pos : null, size: gh.size, on: gh.state === 'caught' ? P.model.group : null, tear: Math.min(1, gh.taps / 10) });
     }
   }
 
   onDeath() {
     const G = this.game, P = G.player;
-    if (P.entangled) { P.entangled = null; G.ui.prompt(''); }
+    P.entangled = null; G.ui.prompt(''); // ("Stuck?" in the menu has let go of her already, and the words are still there)
     if (this.ghost.state === 'caught') { this.ghost.state = 'leaving'; this.ghost.t = 0; }
     const zi = zoneIndexAt(P.pos.z, P.pos.y);
     const spots = [[0, -5, -95], [0, -5, -110], [0, -10, -440], [0, -18, -740], [0, -40, -1070]];

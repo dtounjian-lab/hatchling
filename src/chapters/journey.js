@@ -193,7 +193,7 @@ export class Journey extends Chapter {
       R.pos.x += Math.sin(way) * go * dt; R.pos.z += Math.cos(way) * go * dt; R.pos.y = Math.max(groundHeight(R.pos.x, R.pos.z) + 1.5, R.pos.y + dt * 0.25);
       R.model.group.rotation.set(-0.04, way, 0);
       R.model.animate(dt, { mode: 'swim', phase: (R.t * 1.4) % 1, amp: 1, glide: 0, turn: 0 });
-      R.net.mesh.position.y += dt * 0.5; R.net.pose(dt, { size: 2.2, tear: 1 });
+      R.net.adrift(dt, G); R.net.pose(dt, { size: 2.2, tear: 1 });
       R.net.mat.uniforms.uA.value = Math.max(0, 1 - R.t / 6);
       if (R.t > 13) { R.state = 'gone'; G.cast.home(R.model); R.net.mesh.visible = false; }
     }

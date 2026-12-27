@@ -518,9 +518,9 @@ class Ridley extends Mission {
       N.mat.uniforms.uTime.value = G.time;
       N.mat.uniforms.uLit.value = clamp((0.4 + 0.7 * G.day) * Math.exp(Math.min(0, p.y) * 0.015), 0.2, 0.95);
       if (this.freeT) {
-        // the torn net drifts up and away
+        // the torn net drifts away
         this.freeT += dt;
-        N.mesh.position.y += dt * 0.45; N.mesh.position.x += dt * 0.3;
+        N.adrift(dt, G);
         N.mat.uniforms.uA.value = Math.max(0, 1 - this.freeT / 7);
         N.pose(dt, { size: 1.5, tear: 1 });
         if (this.freeT > 7) N.mesh.visible = false;
