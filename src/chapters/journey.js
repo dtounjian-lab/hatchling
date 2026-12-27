@@ -136,8 +136,10 @@ export class Journey extends Chapter {
       }
     }
     // (for two: the beach is there for both of them. Whoever comes first swims about in front of it until the other one is near)
-    if (P.pos.z > -24 && !this.doneFlag) {
-      if (G.passage.gate('home', (Q) => Q.pos.z > -70, 'still on her way home')) { this.doneFlag = true; G.ui.compass(null); G.goto(7); } else P.bounds.maxZ = -12;
+    // (she gets as far as the breakers: riding them in belongs to the night, chapters/surfIn.js)
+    if (P.pos.z > -150 && !this.doneFlag) G.passage.arm('foam');
+    if (P.pos.z > -96 && !this.doneFlag) {
+      if (G.passage.gate('home', (Q) => Q.pos.z > -150, 'still on her way home')) { this.doneFlag = true; G.ui.compass(null); G.goto(7); } else P.bounds.maxZ = -84;
     }
   }
 

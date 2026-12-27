@@ -12,6 +12,7 @@ import { shellMask, wrackMask, dampMask } from './sand.js';
 import { mulberry32, clamp } from '../core/util.js';
 import { simplified, simplifierReady } from '../core/simplify.js';
 import { seaStarGeometry, STAR } from './seastar.js';
+import { SITES, SITE_IDS, ROW } from '../play/clutch.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
@@ -37,6 +38,16 @@ function placeholderPebble(seed) {
 
 // Material for a prop: the kit's own textures, plus sand dust settled on up-facing
 // surfaces and a soft darkening where it meets the ground.
+// The stakes go up one after another as the volunteer walks round the nest (creatures/patrol.js), and the tape runs out behind her from one to the
+// next: aDone is how far she is (0 to 4) and at which of the four she began. A stake stands a hand higher until it has had its knock
+const RAISE = {
+  vertexHead: 'attribute vec2 aDone; varying vec2 vDone; varying float vPost;',
+  vertexTransform: `{ float j = position.z > 0.0 ? (position.x < 0.0 ? 0.0 : 1.0) : (position.x > 0.0 ? 2.0 : 3.0); vPost = max(abs(abs(position.x) - 0.5), abs(abs(position.z) - 0.5)) < 0.11 ? 1.0 : 0.0; vDone = aDone;
+    float q = aDone.x - mod(j - aDone.y + 4.0, 4.0); if (vPost > 0.5) { transformed.y += 0.16 * (1.0 - smoothstep(0.03, 0.09, q)); if (q <= 0.0) transformed = vec3(0.0, -0.4, 0.0); } }`,
+  fragHead: 'varying vec2 vDone; varying float vPost;',
+  fragDiffuse: `if (vPost < 0.5) { float u = mod((2.35619 - atan(vObj.z, vObj.x)) / 1.570796 - vDone.y + 4.0, 4.0), j = floor(u); if (vDone.x < 4.0 && vDone.x < j + 0.1 + 0.9 * fract(u)) discard; }`,
+};
+const STAKED = 0.3; // (how they are turned)
 function propMaterial(src, key, opts = {}) {
   const params = { color: 0xffffff, roughness: 0.9, metalness: 0 };
   if (src) {
@@ -53,9 +64,10 @@ function propMaterial(src, key, opts = {}) {
     // (a log ten times her length fills the frame: its scan needs fine relief of its own at that distance)
     detail: opts.detail || undefined,
     uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 }, uTint: { value: new THREE.Color(opts.tint ?? 0xffffff) }, uSoften: { value: opts.soften ?? 0 } },
-    fragHead: 'uniform float uDust; uniform float uH; uniform vec3 uTint; uniform float uSoften;',
+    vertexHead: opts.raise ? RAISE.vertexHead : undefined, vertexTransform: opts.raise ? RAISE.vertexTransform : undefined,
+    fragHead: 'uniform float uDust; uniform float uH; uniform vec3 uTint; uniform float uSoften;' + (opts.raise ? RAISE.fragHead : ''),
     fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.72);',
-    fragDiffuse: /* glsl */ `
+    fragDiffuse: (opts.raise ? RAISE.fragDiffuse : '') + /* glsl */ `
       {
         vec3 nP = normalize(vWNrm);
         // wind-blown sand settles in the hollows and on the tops; the base sits in shadow
@@ -147,6 +159,7 @@ export class Debris {
     this.cell = 4;
     this.key = '';
     this.density = 1;
+    this.open = []; // (where she digs: nothing small lies there, it would hang in the air over the hole) [x, z, radius]
     this.cast = true;
     // placeholders until the kit loads
     for (let i = 0; i < 4; i++) this.addType({ name: 'ph' + i, geo: placeholderPebble(11 + i), mat: propMaterial(null, 'ph' + i, { color: [0x8d8676, 0xb9ad98, 0x5d5a55, 0xcfc2a8][i] }), w: 4, where: i < 2 ? 'any' : 'shell', sink: 0.3, tilt: 0.3, len: [0.005, 0.016], real: 1 });
@@ -210,6 +223,7 @@ export class Debris {
     this.key = '';
   }
 
+  bare(list) { this.open = list; this.key = ''; }
   // scale: world units per real meter for small things near the turtle
   setScale(scale) { if (Math.abs(scale - this.scale) > 1e-3) { this.scale = scale; this.key = ''; } }
 
@@ -246,6 +260,7 @@ export class Debris {
         const pick = rnd() * totalW, r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
         // far cells keep only the first few of the same sequence, so nothing pops as she nears
         if (z < 2.2 || z > 82 || Math.abs(x) > 60 || (x * x + (z - 58) * (z - 58) < 5.5)) continue;
+        if (this.open.length && this.open.some((o) => (x - o[0]) ** 2 + (z - o[1]) ** 2 < o[2] * o[2])) continue;
         const sh = shellMask(x, z), wr = wrackMask(x, z), dm = dampMask(x, z);
         let acc = 0, ti = 0;
         for (; ti < this.types.length - 1; ti++) { acc += this.types[ti].w; if (pick < acc) break; }
@@ -280,6 +295,13 @@ export class Debris {
     });
     this.total = counts.reduce((a, b) => a + b, 0);
   }
+}
+// The five columns of places to nest (play/clutch.js): what would lie on one of them moves over to the side
+function besideNests(x, z, rad) {
+  if (z < 34 || z > 68) return x;
+  const col = Math.round(x / ROW) * ROW; if (Math.abs(col) > 2 * ROW) return x;
+  let dz = 99; for (const id of SITE_IDS) dz = Math.min(dz, Math.abs(z - SITES[id].z));
+  return Math.hypot(x - col, dz) < 3.4 + rad ? col + (x < col ? -1 : 1) * (3.6 + rad) : x;
 }
 const smoothZ = (z) => clamp((z - 40) / 20, 0, 1);
 
@@ -335,10 +357,11 @@ export class Landmarks {
       const geo = opts.keep ? simplified(src.geometry, opts.keep, 0.08) : src.geometry.clone();
       geo.computeBoundingBox();
       const bb = geo.boundingBox, ly = bb.max.y - bb.min.y, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
-      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3, tint: opts.tint }), list.length);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3, tint: opts.tint, raise: opts.raise }), list.length);
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = opts.cast !== false; mesh.receiveShadow = true;
       list.forEach(([x, z, sc, yaw], i) => {
+        if (!opts.here) x = besideNests(x, z, len * sc * 0.3);
         _q.setFromEuler(_e.set(opts.tilt ? r(-opts.tilt, opts.tilt) : 0, yaw ?? r(0, 6.28), opts.tilt ? r(-opts.tilt, opts.tilt) : 0, 'YXZ'));
         _m.compose(_p.set(x, beachY(x, z) - ly * sc * (opts.sink || 0), z), _q, _s.set(sc, sc * (opts.squash || 1), sc));
         mesh.setMatrixAt(i, _m);
@@ -366,12 +389,45 @@ export class Landmarks {
     for (let x = -66; x < 66; x += 7.1) if (Math.sin(x * 0.31) > -0.55) fence.push([x, 77 + Math.sin(x * 0.07) * 2.5, 3, Math.PI / 2 + Math.sin(x * 0.4) * 0.12]);
     place('sand_fence_section', fence, { solid: 0.0, cover: 0, dust: 0.2 });
     // what people left behind
-    place('beach_chair', [[-15.5, 44, 4.2, 2.4], [19, 51, 4.2, 3.6]], { solid: 0.42, cover: 0.9 });
+    place('beach_chair', [[-9.5, 44, 4.2, 2.4], [28.5, 51, 4.2, 3.6]], { solid: 0.42, cover: 0.9 });
     place('driftwood_small_a', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
     place('driftwood_small_b', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
     // the marked nest: stakes and tape around the spot (hidden until volunteers have found a nest)
-    this.stakes = place('nest_stakes', [[nest.x, nest.z, 5.2, 0.3]], { dust: 0.1 });
+    // (two of them: for two there may be two nests to mark, chapters/nesting.js)
+    this.stakes = place('nest_stakes', [[nest.x, nest.z, 5.2, 0.3], [nest.x, nest.z, 5.2, 0.3]], { dust: 0.1, here: true, raise: true });
+    if (this.stakes) this.stakes.geometry.setAttribute('aDone', (this.done = new THREE.InstancedBufferAttribute(new Float32Array([4, 0, 4, 0]), 2)));
+    this.home = nest; this.unstake();
+    // what marks two of the five places: sea oats round the one, a driftwood trunk before the other. They come out with her (dressNests)
+    const A = this.oats[0]; if (A) { const O = this.nestOats = new THREE.InstancedMesh(A.geometry, A.material, 13); O.frustumCulled = false; O.userData.shadowDone = true; O.castShadow = false; O.receiveShadow = true; O.visible = false; this.group.add(O); }
   }
+
+  // The stakes round a nest, as far as k (0 none, 1 done, between them see RAISE), begun at the corner `from`, at this size
+  stake(i, x, z, k = 1, from = 0, size = 5.2) {
+    const M = this.stakes; if (!M) return; M.visible = true; this.done.setXY(i, k >= 1 ? 4 : k * 4, from); this.done.needsUpdate = true; M.castShadow = k <= 0 || k >= 1;
+    _m.compose(_p.set(x, beachY(x, z), z), _q.setFromEuler(_e.set(0, STAKED, 0, 'YXZ')), k > 0 ? _s.set(size, size, size) : _s.set(0, 0, 0)); M.setMatrixAt(i, _m); M.instanceMatrix.needsUpdate = true;
+  }
+  // where its four corners are: the j-th, `out` further from the middle
+  static corner(x, z, j, out = 0, size = 5.2) { const a = Math.PI * (0.75 - j / 2), r = size * Math.SQRT1_2 + out, u = Math.cos(a) * r, v = Math.sin(a) * r, c = Math.cos(STAKED), s = Math.sin(STAKED); return { x: x + u * c + v * s, z: z - u * s + v * c }; }
+  // (as it was: one nest marked, the one she came from)
+  unstake() { const M = this.stakes, v = M && M.visible; if (!M) return; this.stake(0, this.home.x, this.home.z); this.stake(1, 0, 0, 0); M.visible = v; }
+
+  // Tonight's five places: [{ id, x, z }]. The marks of two of them are put where they are this time. Gives back the trunk, as something to go round
+  dressNests(sites, obstacles) {
+    this.undressNests(obstacles); const O = this.nestOats, L = this.nestLog, rnd = mulberry32(this.seed * 53 + 9);
+    for (const s of sites) {
+      if (s.id === 'oats' && O) {
+        O.visible = true;
+        for (let i = 0; i < O.count; i++) { const a = (i / O.count) * 5.2 - 1.05 + (rnd() - 0.5) * 0.3, d = 3.3 + rnd() * 1.9, x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d, k = 1.7 + rnd() * 1.3; _m.compose(_p.set(x, beachY(x, z), z), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), _s.set(k, k, k)); O.setMatrixAt(i, _m); }
+        O.instanceMatrix.needsUpdate = true;
+      }
+      if (s.id === 'log' && L) {
+        const x = s.x + 1.2, z = s.z - 5.4, k = 7.4 / L.userData.len; L.visible = true;
+        _m.compose(_p.set(x, beachY(x, z) - L.userData.ly * k * 0.3, z), _q.setFromEuler(_e.set(0.03, L.userData.across + 0.16, -0.03, 'YXZ')), _s.set(k, k, k)); L.setMatrixAt(0, _m); L.instanceMatrix.needsUpdate = true;
+        for (let j = -2; j <= 2; j++) obstacles.push({ x: x + j * 1.35, z: z - j * 0.2, r: 0.75, h: 1.1, nest: true });
+      }
+    }
+  }
+  undressNests(obstacles) { if (this.nestOats) this.nestOats.visible = false; if (this.nestLog) this.nestLog.visible = false; for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].nest) obstacles.splice(i, 1); }
 
   // obstacles and cover are the game's shared lists; both are appended to
   async build(obstacles, cover) {
@@ -414,7 +470,7 @@ export class Landmarks {
           if (Math.hypot(x, z - 58) < 5) continue;
           if (!this.items.some((it) => Math.hypot(it.x - x, it.z - z) < it.r + 0.4)) break;
         }
-        const s = r(size[0], size[1]) / len;
+        const s = r(size[0], size[1]) / len; x = besideNests(x, z, Math.max(lx, lz) * s * 0.5);
         const yaw = r(0, 6.28);
         const y = beachY(x, z) - ly * s * sink;
         // (a long piece barely tips: a steep tilt lifts one end clear of the sand)
@@ -435,6 +491,8 @@ export class Landmarks {
       }
       mesh.instanceMatrix.needsUpdate = true;
       this.group.add(mesh);
+      // (one more of the big ones, for the place behind the driftwood)
+      if (file === 'driftwood_b') { const L = this.nestLog = new THREE.InstancedMesh(geo, mesh.material, 1); L.frustumCulled = false; L.userData.shadowDone = true; L.castShadow = L.receiveShadow = true; L.visible = false; Object.assign(L.userData, { len, ly, across: lx > lz ? 0 : Math.PI / 2 }); this.group.add(L); }
     }
     return this.items.length;
   }

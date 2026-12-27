@@ -92,6 +92,11 @@ export class UI {
     $('warnR').style.opacity = side > 0 ? 1 : 0;
   }
   lineage(text) { $('resLineage').textContent = text; }
+  // [life2] why she laid as many as she did, in one line under the numbers: [{ say, n }]
+  whyEggs(list, eggs) {
+    let e = $('resWhy'); if (!e) { e = document.createElement('p'); e.id = 'resWhy'; e.className = 'results-lineage'; e.style.cssText = 'font-size:14px;color:var(--ink-dim);text-wrap:balance;max-width:620px'; $('resGrid').after(e); }
+    e.classList.toggle('hidden', !list); if (list) e.innerHTML = `<span style="white-space:nowrap">100 to begin with</span>\u00a0· ${list.map((r) => `<span style="white-space:nowrap">${r.say} <b style="color:var(--moon);font-weight:600">${r.n > 0 ? '+' : '\u2212'}${Math.abs(r.n)}</b></span>`).join('\u00a0· ')}${list.length ? '\u00a0· ' : ''}<span style="white-space:nowrap">${eggs} eggs</span>`;
+  }
   // what this life hands to the next, and the button that begins it
   legacy(text, button) { const e = $('resLegacy'); e.textContent = text; e.classList.remove('hidden'); if (button) $('againBtn').textContent = button; }
   chip(t, cls = '', suffix = '') {

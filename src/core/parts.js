@@ -9,12 +9,13 @@
 //   hear(k, data, from) a word from the other window. say(k, data) sends one, and hears it here at once
 //   rest()              back to the title, into a game or the results: put everything away
 import { BeachTraffic } from '../creatures/beachTraffic.js';
+import { Patrol } from '../creatures/patrol.js'; // [life2]
 import { Beachcomb } from '../play/beachcomb.js';
 import { JellyRide } from '../play/jelly-ride.js';
 import { Way } from '../chapters/way.js';
 import { SeaGlow } from '../today/seaGlow.js';
 
-const KINDS = [BeachTraffic, Beachcomb, JellyRide, SeaGlow, Way]; // (Way last: it has the last word on where the compass points)
+const KINDS = [BeachTraffic, Patrol, Beachcomb, JellyRide, SeaGlow, Way]; // (Way last: it has the last word on where the compass points)
 
 export class Parts {
   constructor(game) {

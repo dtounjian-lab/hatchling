@@ -155,7 +155,7 @@ export class World {
     else if (kind === 'nest') {
       // her partner's nest is closed: she waits by it for this one
       const Q = this.partner, new_ = !this.mateNested; this.mateNested = true;
-      if (new_ && Q && G.state === 'play' && G.chapterIndex === 7 && C && ['crawl', 'dig', 'lay', 'cover'].includes(C.stage)) G.ui.toast(`${Q.name}'s nest is covered. She waits for you`, 'good');
+      if (new_ && Q && G.state === 'play' && G.chapterIndex === 7 && C && ['surf', 'crawl', 'dig', 'lay', 'cover'].includes(C.stage)) G.ui.toast(`${Q.name}'s nest is covered. She waits for you`, 'good');
     }
   }
 
@@ -553,10 +553,10 @@ export class World {
     N.event('w:finale', { id: s.id, x: s.x, z: s.z });
   }
   // Is there somebody to wait for, once her own nest is closed? Asked every frame while she waits, `t` seconds by now: the other one is told
-  // (and told again, a word can be lost), and is given a minute and a half. She may have been called to the door
+  // (and told again, a word can be lost), and is given two minutes and a half. She may have been called to the door
   nestOpen(t) {
     const G = this.game, N = this.net, Q = this.partner;
-    if (!N.active || !N.peers.size || !Q || !Q.out || t > 90) return null;
+    if (!N.active || !N.peers.size || !Q || !Q.out || t > 150) return null;
     if (t === 0 || t - this.nestSaid > 4) { this.nestSaid = t; N.event('w:nest', {}); }
     return this.mateNested || (N.shared.ch !== undefined && N.shared.ch !== 7) ? null : Q;
   }

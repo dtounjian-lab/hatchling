@@ -5,9 +5,26 @@ import { rand, TAU } from '../core/util.js';
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _eT = new THREE.Euler(0, 0, 0, 'YXZ'), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
+// The mouth of an open nest: x, y (its rim), z, and how wide it is (0: there is none). What lies below the rim is seen only by looking through the
+// mouth, and it is given the depth of the mouth, a little nearer to the lens than the sand (and among itself in the right order): so nothing has to
+// be cut out of the beach, and whoever stands before the hole hides it (world/nestKit.js)
+export const NEST = { value: new THREE.Vector4(0, 0, 0, 0) };
+export const GLSL_NEST = /* glsl */ `
+  uniform vec4 uNest; uniform mat4 projectionMatrix;
+  void nestDepth(vec3 p){
+    gl_FragDepth = gl_FragCoord.z;
+    if (uNest.w <= 0.0 || p.y > uNest.y || cameraPosition.y <= uNest.y) return;
+    if (distance(p.xz, uNest.xz) > 1.2) return;
+    vec3 d = p - cameraPosition; float s = (cameraPosition.y - uNest.y) / max(cameraPosition.y - p.y, 1e-4), L = length(d);
+    vec3 q = cameraPosition + d * s;
+    if (distance(q.xz, uNest.xz) > uNest.w) discard;
+    q -= d / L * (0.05 - 0.02 * min(1.0, L * (1.0 - s) * 0.5));
+    vec4 c = projectionMatrix * viewMatrix * vec4(q, 1.0); gl_FragDepth = c.z / c.w * 0.5 + 0.5;
+  }`;
+
 // ------------------------------------------------------------------ eggs
 export class Eggs {
-  constructor(scene, max = 140) {
+  constructor(scene, max = 170) {
     const geo = new THREE.SphereGeometry(1, 20, 14);
     geo.scale(1, 1.08, 1);
     this.crack = new Float32Array(max);
@@ -16,7 +33,7 @@ export class Eggs {
       key: 'egg', caustics: 0, rim: 0.2,
       vertexHead: 'attribute float aCrack; varying float vCrack;',
       vertexTransform: 'vCrack = aCrack;',
-      fragHead: 'varying float vCrack;',
+      fragHead: 'varying float vCrack;' + GLSL_NEST, uniforms: { uNest: NEST },
       fragDiffuse: /* glsl */ `
         float lines = abs(sin(vObj.x * 18.0 + sin(vObj.z * 14.0) * 2.0 + vObj.y * 6.0));
         float mask = smoothstep(1.0 - vCrack * 1.6, 1.0 - vCrack * 1.6 + 0.2, vObj.y);
@@ -25,6 +42,8 @@ export class Eggs {
         base = mix(base, vec3(0.55, 0.48, 0.38), smoothstep(-0.1, -0.8, vObj.y) * 0.8);
         base = mix(base, vec3(0.6, 0.53, 0.42), step(0.7, vnoise(vObj.xz * 26.0 + vObj.y * 9.0)) * 0.6);
         diffuseColor.rgb = mix(base, vec3(0.12, 0.09, 0.06), crack);
+        nestDepth(vWPos);
+        if (uNest.w > 0.0) diffuseColor.rgb *= mix(1.0, 0.6, smoothstep(0.1, 1.0, uNest.y - vWPos.y));
       `,
     });
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
