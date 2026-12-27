@@ -739,7 +739,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         if (L && isPartner(g.carry) && g.t > 14) g.carry = null;
         if (L && !g.carry) { g.state = 'rise'; g.t = 0; }
       } else if (g.state === 'lift') {
-        // off with her, out toward the sea, working hard. Where she is, her own window says: it hangs on her, not she on it (its place is set
+        // off with her, along the beach and out toward the sea, working hard. Where she is, her own window says: it hangs on her, not she on it (its place is set
         // once more after she has moved: stick)
         clip = 'fly'; flapAmp = 1; speed = 1.9 + g.jolt * 0.8;
         this.stick(g);
@@ -762,7 +762,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         let wantYaw = sp > 0.4 ? Math.atan2(g.vel.x, g.vel.z) : g.yaw;
         if (g.state === 'hover' || g.state === 'dive') wantYaw = Math.atan2(g.strike.x - g.pos.x, g.strike.z - g.pos.z);
         if (g.state === 'hold') wantYaw = g.yaw;
-        if (g.state === 'lift') { wantYaw = Math.PI + Math.sin(g.t * 1.7) * 0.25; wantPitch = -0.28 + g.jolt * 0.3; }
+        if (g.state === 'lift') { wantYaw = (g.carry && g.carry.player ? g.carry.player.yaw : Math.PI) + Math.sin(g.t * 1.7) * 0.25; wantPitch = -0.28 + g.jolt * 0.3; }
         const before = g.yaw;
         g.yaw = dampAngle(g.yaw, wantYaw, 3.5, dt);
         if (g.state === 'lift') g.roll = Math.sin(g.t * 5) * 0.08 + Math.sin(g.t * 29) * 0.35 * g.jolt;

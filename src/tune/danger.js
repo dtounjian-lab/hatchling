@@ -30,7 +30,8 @@ export default {
     start: 0.15, tap: 0.17, // where the meter starts, and what a tap adds
     gull: 0.42, crab: 0.28, soft: 0.22, // what runs out in a second: held by a gull, by a crab, and at the softest (grit, a friend near, mercy)
     most: 7, // more taps a second than this are not counted
-    friend: 1.2, pull: 0.12, near: 2.5, // the other turtle under her: what her first pull adds, what each tap after it does, and how near she must be
+    friend: 1.2, aloft: 0.35, pull: 0.15, near: 4, // the other turtle: her pull on the ground is enough, once they are off it she needs several (the first, each tap after it), from this near
+    stay: [5, 3], turn: [0.35, 0.62], // with a friend so near it stays about the spot for so many seconds; it goes along the beach, and rounds to the sea in this part of the way
     jerk: 0.25, // each tap jerks the pair down by so much
     drag: 0.9, dragFor: [3.8, 5], // a crab hauls her to its hole at this pace, but it takes between so many seconds
     fall: 9, fallMost: 5, // let go: how she falls
@@ -42,13 +43,15 @@ export default {
     first: 8, every: [32, 58], // the first one so long after she may move, then from one to the next
     speed: 11, half: 78, // how fast, and from how far left and right it comes and goes
     band: [14, 44], aim: 0.3, stray: [3.6, 9], // the lines it may take up the beach; how often a wheel goes right where she will be, and else how far beside her it passes
+    loud: { rise: 0.12, far: -12, here: 4, bark: 0.5, yield: 7 }, // its engine in dB, far off and right here, how quickly it is there at all, how much bark is in it, and by how many dB the surf and the music give way
     hear: 72, see: 42, feel: 25, // its engine is heard from here, its lamps reach her from here, the sand hops from here
     wheel: 0.56, press: 0.62, // a wheel has her: this near its middle to the side, and along the way
     under: 1.3, close: 1.5, // between the wheels, and how far beside the outer ones still counts as near
     flat: 1.3, peace: 4, // pressed flat for so long, and then left alone
   },
-  // Young people with a board in the wash: only by day, and only while somebody is big enough to be down there with them
-  skim: { first: 20, every: [45, 90], two: 0.35, sun: 4, foot: 1.05, board: [2.1, 0.95], close: 1.5, lane: [-0.6, 2.6] },
+  // Young people with a board in the wash: from first light to last (sun: so high at least, in degrees). They are on the board `there` seconds after
+  // they set out, `run` units along; that is when she gets to the wash, give or take `miss` seconds. They wait no longer than `wait` for it
+  skim: { first: 6, every: [40, 75], two: 0.35, sun: -4, foot: 1.05, board: [2.1, 0.95], close: 1.5, lane: [2.4, 4.2], there: 15.9, run: 27, miss: 2.2, wait: 22 },
   // Her egg (radii of it): the lens so far back from the middle, still inside until she has pushed so far, then out to here. How far she may
   // look about in there: to the sides, down, up; it comes back by itself after a while
   egg: { back: 0.2, leave: 0.62, out: 1.5, side: 0.5, down: -1.0, up: 1.1, rest: 0.9, warm: 2.4, lamp: 0.045 },

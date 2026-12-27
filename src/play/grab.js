@@ -1,6 +1,7 @@
 // A gull or a crab and her: near misses, what they get up to, being held and getting loose, being carried off. These are methods of the beach
 // chapter (Run.prototype has them, run.js), in a file of their own: `this` is the chapter, this.game the game.
-import { rand, clamp, smoothstep, wrapAngle, TAU } from '../core/util.js';
+import { rand, clamp, lerp, smoothstep, wrapAngle, TAU } from '../core/util.js';
+import { U } from '../core/shared.js';
 import { TUNE } from '../tuning.js';
 
 // The one door for everything on the beach that can end a run. First what protects her is asked: she only just escaped, she wears a shell or
@@ -13,8 +14,9 @@ export function guarded(G, how) {
   if (G.state !== 'play' || P.invuln > 0 || !P.alive || G.dying || (G.chapter && G.chapter.caughtLock)) return 'safe';
   return B && B.shield && B.shield(how) ? 'shield' : null;
 }
-export function seize(G, { how, by, pos, carry }) {
-  const g = guarded(G, how); if (g) return g;
+// (before: called when nothing saves her, just before the caught screen is asked. It takes the lens over from where it finds it)
+export function seize(G, { how, by, pos, carry, before }) {
+  const g = guarded(G, how); if (g) return g; if (before) before();
   return G.caught && G.caught({ who: G.player, how, by, pos, carry: carry || undefined }) ? 'caught' : 'drop';
 }
 
@@ -31,7 +33,7 @@ export const GRAB = {
   dodged(by, d = 9) {
     const G = this.game, P = G.player;
     G.stats.closeCalls = (G.stats.closeCalls || 0) + 1;
-    if (d > TUNE.gull.close) return;
+    if (d > TUNE.gull.close || (G.parts.traffic && G.parts.traffic.flat)) return; // (nor is it one while she lies in the print of a tire)
     this.dodges = (this.dodges || 0) + 1; P.sharp = this.dodges >= TUNE.mercy.row ? 1 : 0;
     G.stats.dodges = Math.max(G.stats.dodges || 0, this.dodges);
     P.stamina = 1; P.rushT = TUNE.dodge.rush;
@@ -64,7 +66,7 @@ export const GRAB = {
     const G = this.game, P = G.player;
     if (this.grab) return;
     this.dodges = 0; P.sharp = 0;
-    this.grab = { by, t: 0, m: TUNE.grab.start, last: -1, taps: 0, kick: 0, target: t, stage: 'pin', y: 0, dip: 0, vy: 0, z0: P.pos.z, side: Math.random() < 0.5 ? 1 : -1, h: G.beachLife.holding(P) };
+    this.grab = { by, t: 0, m: TUNE.grab.start, fuel: 2, taps: 0, kick: 0, target: t, stage: 'pin', y: 0, dip: 0, vy: 0, z0: P.pos.z, side: Math.random() < 0.5 ? 1 : -1, h: G.beachLife.holding(P) };
     document.body.classList.toggle('held', true);
     P.grabbed = true; // (her partner sees this and can come to free her)
     P.control = false;
@@ -86,7 +88,7 @@ export const GRAB = {
   updateGrab(dt) {
     const G = this.game, P = G.player, gr = this.grab, T = TUNE.grab;
     if (!gr) { P.aloft = 0; return; }
-    gr.t += dt; gr.kick = Math.max(0, gr.kick - dt * 2.6);
+    gr.t += dt; gr.kick = Math.max(0, gr.kick - dt * 2.6); gr.fuel = Math.min(2, gr.fuel + T.most * dt);
     if (gr.stage === 'fall') return this.falling(dt);
     const gull = gr.by === 'gull', h = (gr.h ||= G.beachLife.holding(P));
     // she struggles a little by herself; a tap is a great heave of the whole body
@@ -95,13 +97,13 @@ export const GRAB = {
     P.yaw += Math.sin(gr.t * 27) * 5 * gr.kick * dt;
     if (G.input.action) {
       gr.taps++; gr.kick = 1; gr.dip += T.jerk;
-      if (gr.t - gr.last > 1 / T.most) { gr.m += T.tap; gr.last = gr.t; }
+      if (gr.fuel >= 1) { gr.m += T.tap; gr.fuel--; } // (faster than so many a second is no better, and no worse)
       G.audio.wriggle(Math.min(1, gr.m));
       G.beachLife.jolt(P);
       G.rig.shake(0.1);
       if (gr.y < 0.6) G.particles.sand.burst(P.pos, 24, 1.9, 0.6, 0.08, null, 1.6);
     }
-    if (G.coop.takeRescue()) gr.m += T.friend; // (the other one has her by the flipper)
+    if (G.coop.takeRescue()) { gr.m += gr.y > 0.5 ? T.aloft : T.friend; } // (the other one has her by the flipper. Off the ground that is one good pull of several)
     if (gr.t > T.pin) {
       if (!gr.asked) { gr.asked = true; if (guarded(G, gr.by) === 'shield') { gr.shield = true; return this.popFree(true); } } // (what it has got hold of is her shell, or she is lucky)
       gr.m = Math.max(0, gr.m - this.slipping(gr.by) * dt);
@@ -115,9 +117,12 @@ export const GRAB = {
       gr.dip = Math.max(0, gr.dip - dt * 0.9);
       const want = Math.max(0.02, T.top * Math.pow(Math.min(1, k), 1.55) - gr.dip * Math.min(1, k * 4));
       gr.y += clamp(want - gr.y, -3.5 * dt, 4 * dt); P.aloft = gr.y;
-      // (toward the sea, but not out over it)
-      P.landDrift.z -= T.sea * smoothstep(0, 0.35, k) * smoothstep(T.shore, T.shore + 3, P.pos.z); P.landDrift.x += Math.sin(gr.t * 1.3) * 0.5 * k;
-      P.yaw += clamp(wrapAngle(Math.PI - P.yaw), -1.2 * dt, 1.2 * dt);
+      // Along the beach first, a little inland, and only then round to the sea, though not out over it: a ride with a gull is no short cut. While
+      // a friend is right there it gets away from the spot only slowly, so that she can be reached
+      const f = G.players.find((p) => p.remote), near = f && Math.hypot(f.pos.x - P.pos.x, f.pos.z - P.pos.z) < T.stay[0] && gr.t - T.pin < T.stay[1] ? 0.12 : 1; gr.free = (gr.free ?? near) + (near - (gr.free ?? near)) * Math.min(1, dt * 2);
+      gr.to ||= P.pos.x > 6 ? -1 : P.pos.x < -6 ? 1 : gr.side; const round = smoothstep(T.turn[0], T.turn[1], k), v = T.sea * smoothstep(0, 0.35, k) * gr.free, wx = gr.to * (1 - round * 0.8), wz = 0.3 - 1.3 * round;
+      P.landDrift.x += wx * v; P.landDrift.z += wz * v * (wz < 0 ? smoothstep(T.shore, T.shore + 3, P.pos.z) : 1);
+      P.yaw += clamp(wrapAngle(Math.atan2(wx, wz) - P.yaw), -1.6 * dt, 1.6 * dt);
       if (gr.y < 1.2 && Math.random() < dt * 40) G.particles.sand.spawn(P.pos.x + rand(-0.2, 0.2), P.pos.y - 0.05, P.pos.z + rand(-0.2, 0.2), rand(-0.6, 0.6), rand(-0.4, 0.3), rand(-0.6, 0.6), 0.7, rand(0.02, 0.05), null);
       if ((gr.wing = (gr.wing || 0) - dt) < 0) { gr.wing = 0.3; G.audio.wing && G.audio.wing(0.5 + 0.5 * k); }
       if (k >= 1) this.taken();
@@ -158,10 +163,10 @@ export const GRAB = {
   popFree(own) {
     const G = this.game, P = G.player, gr = this.grab;
     G.beachLife.release(gr.target);
-    G.ui.prompt(''); G.ui.hold(null);
+    G.ui.prompt(''); G.ui.hold(null); gr.stage = 'fall';
     if (own) { G.audio.pop(1); if (G.coop.on) G.coop.net.event('emote', { k: 'pop' }); G.stats.closeCalls = (G.stats.closeCalls || 0) + 1; } else G.stats.caught++;
     if (!gr.shield) G.ui.toast(own ? 'Pop! Free' : gr.by === 'gull' ? 'The gull dropped you' : 'The crab lost its grip', 'good');
-    gr.own = own; gr.stage = 'fall'; gr.vy = own && gr.y > 0.5 ? 1.2 : 0; gr.high = gr.y;
+    gr.own = own; gr.vy = own && gr.y > 0.5 ? 1.2 : 0; gr.high = gr.y;
     P.grabbed = false; P.invuln = Math.max(P.invuln, 1);
     if (gr.y > 0.5) { P.spinT = own ? 0.9 : 0; G.audio.squawk(0.8); G.particles.sand.burst(P.pos, 20, 1.2, 0.8, 0.05, null, 0.3); } else { gr.y = 0; P.aloft = 0; this.landed(); }
   },
@@ -201,12 +206,17 @@ export const GRAB = {
     if (gr.y > 0.2) P.pitch = gr.stage === 'fall' ? -0.35 : 0.22 + Math.sin(gr.t * 31) * 0.3 * gr.kick;
     P.syncModel(0);
     if (gr.h && gr.stage === 'lift') G.beachLife.stick(gr.h);
-    const gull = gr.by === 'gull', C = (this.airCam ||= { air: true, pos: P.pos.clone(), look: P.pos.clone(), fov: 58, lambda: 3.2, follow: 9 });
-    if (gull ? gr.y < 0.12 : !gr.h || gr.stage === 'fall') return;
+    // (through her own eyes there would be nothing but sand, and no gull: the lens is outside at once, a cut and no flight)
+    const gull = gr.by === 'gull', C = (this.airCam ||= { air: true, pos: P.pos.clone(), look: P.pos.clone(), fov: 58, lambda: 3.2, follow: 9 }), eyes = G.rig.view === 'first' && !gr.cut;
+    if (gull ? gr.y < 0.12 && !eyes && !gr.cut : !gr.h || gr.stage === 'fall') return;
     if (gull) {
-      // (from the land side, a little to one side of her, never behind the gull. She, the gull over her, the sea and the shrinking beach)
-      const k = Math.min(1, gr.y / TUNE.grab.top), D = 2.3 + 1.15 * Math.pow(k, 0.6), a = gr.side * (0.95 - 0.25 * k);
-      C.pos.set(P.pos.x + Math.sin(a) * D, Math.max(P.pos.y + 0.25 - 0.9 * k, P.pos.y - gr.y + 0.5), P.pos.z + Math.cos(a) * D); C.look.set(P.pos.x, P.pos.y + 0.26, P.pos.z); C.lambda = 3.2;
+      // (from the land side, a little to one side of her, never behind the gull. She, the gull over her, the sea and the shrinking beach. By night
+      // she is a dark thing in front of a dark sky: then it is nearer and above her, on the side away from the moon, so that the light on the
+      // sand and the foam is behind her and runs along her edge)
+      const k = Math.min(1, gr.y / TUNE.grab.top), dark = clamp(1 - U.uDay.value * 1.6, 0, 1), L = U.uSunDir.value, D = (2.3 + 1.15 * Math.pow(k, 0.6)) * (1 - 0.4 * dark);
+      if (gr.moon === undefined) gr.moon = clamp(Math.atan2(-L.x, -L.z), -1.25, 1.25); const a = lerp(gr.side * (0.95 - 0.25 * k), gr.moon, dark);
+      const day = Math.max(P.pos.y + 0.25 - 0.9 * k, P.pos.y - gr.y + 0.5), night = P.pos.y + 0.5 + 0.55 * k;
+      C.pos.set(P.pos.x + Math.sin(a) * D, lerp(day, night, dark), P.pos.z + Math.cos(a) * D); C.look.set(P.pos.x, P.pos.y + lerp(0.26, 0.16, dark), P.pos.z); C.lambda = 3.2;
     } else {
       // (across the way it hauls her: she, the crab and the dark hole it wants her in, all three to be seen)
       const H = gr.h.home, dx = H.x - P.pos.x, dz = H.z - P.pos.z, d = Math.hypot(dx, dz) || 1;
@@ -215,7 +225,7 @@ export const GRAB = {
       C.look.set(P.pos.x + dx / d * w, P.pos.y + 0.08, P.pos.z + dz / d * w);
       C.pos.set(C.look.x + (-gr.az * gr.side * 0.86 - gr.ax * 0.5) * D, P.pos.y + 0.34 + 0.12 * D, C.look.z + (gr.ax * gr.side * 0.86 - gr.az * 0.5) * D); C.lambda = 4.5;
     }
-    G.rig.override = C;
+    const R = G.rig; R.override = C; if (eyes) { gr.cut = true; R.blend = 1; R.pos.copy(C.pos); R.look.copy(C.look); R.fov = C.fov; }
   },
 
   // a huge foot lands right beside her: a scare and a tumble, not the end
