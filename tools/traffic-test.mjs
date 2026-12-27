@@ -81,18 +81,19 @@ for (const q of (args.q || 'low,high').split(',')) {
 
   for (const how of ['walk', 'listen']) {
     const R = await p.evaluate((how, runs) => {
-      const G = game, P = G.player, V = G.parts.traffic, Q = V.quad.state, R = { pass: 0, wheel: 0, over: 0, close: 0, long: 0 }; const hit = V.hit, near = V.near; V.hit = function (h) { R.wheel++; P.invuln = 0.5; }; V.near = function (h) { R[h === 'over' ? 'over' : 'close']++; };
+      const G = game, P = G.player, V = G.parts.traffic, Q = V.quad.state, R = { pass: 0, wheel: 0, over: 0, close: 0, board: 0, long: 0 }; const hit = V.hit, near = V.near; // (the clock runs on into the morning, and then there are boards in the wash as well: those are not wheels)
+      V.hit = function (h) { R[h === 'wheel' ? 'wheel' : 'board']++; P.invuln = 0.5; }; V.near = function (h) { if (h !== 'board') R[h === 'over' ? 'over' : 'close']++; };
       for (let r = 0; r < runs; r++) { fresh(56, (Math.random() - 0.5) * 30); const t0 = G.time; let was = false;
         while (P.pos.z > 4 && G.time - t0 < 90) {
           let go = true;
           if (how === 'listen' && Q.active) { // she hears it, looks where it comes from, and waits if its line lies just before her and she would not be over it in time
-            const dx = P.pos.x - Q.pos.x, on = dx * Q.dir.x, off = P.pos.z - (Q.pos.z + (Q.dir.z / Q.dir.x) * dx); if (on > -5 && on < 34) go = !(off > 0 && off < 5.5) || on / 11 > (off + 2.6) / 1.6; } // (dry sand is slow, and she knows it)
+            const dx = P.pos.x - Q.pos.x, on = dx * Q.dir.x, off = P.pos.z - (Q.pos.z + (Q.dir.z / Q.dir.x) * dx); if (on > -5 && on < 34) go = !(off > 0 && off < 5.5) || on / 11 > (off + 2.6) / 2; }
           G.input.keys.clear(); if (go) G.input.keys.add('KeyW'); P.aimYaw = Math.PI; tick(); if (Q.active && !was) R.pass++; was = Q.active; }
         R.long += G.time - t0; }
       V.hit = hit; V.near = near; G.input.keys.clear(); R.long /= runs; return R;
     }, how, runs);
     const pc = (n) => `${Math.round(100 * n / R.pass)}%`; const share = R.wheel / R.pass;
-    ok(how === 'walk' ? share > 0.08 && share < 0.4 : share < 0.05, `${how}: ${R.pass} passes in ${runs} runs of ${R.long.toFixed(0)} s, a wheel gets her in ${pc(R.wheel)}, it goes over her in ${pc(R.over)}, close by in ${pc(R.close)}`);
+    ok(how === 'walk' ? share > 0.08 && share < 0.4 : share < 0.05, `${how}: ${R.pass} passes in ${runs} runs of ${R.long.toFixed(0)} s, a wheel gets her in ${pc(R.wheel)}, it goes over her in ${pc(R.over)}, close by in ${pc(R.close)} (and ${R.board} times a board, once it is morning)`);
   }
 
   const D = await p.evaluate(() => {
