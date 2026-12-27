@@ -1,0 +1,233 @@
+// What can come over the lens between two places: a slide of sand, the foam of a wave, light through the water. Drawn by the PAGE, not by
+// the graphics card's shaders: three pictures painted once behind the title and only ever moved and faded after that. The browser goes on
+// moving them even while the game is too busy to draw, and nothing has to be built when one is wanted.
+//   sand   falls over the lens from above, and runs on down and off it. Ragged at both ends, whole in the middle
+//   foam   rushes up over the lens and slides back down
+//   glare  soft light with the sun in its middle. Never plain white, and never all of the picture (TUNE.pass.glare)
+import { TUNE } from '../tuning.js';
+import { clamp, smoothstep, mulberry32 } from '../core/util.js';
+
+const W = 1024, H = 1200;
+const TALL = { sand: 1.72, foam: 2.1, glare: 1 };   // how many times as high as the window each picture stands (style.css has the same numbers)
+const END = { sand: 0.2, foam: 0.255 };             // how much of its height each ragged end takes: just what hangs out when it is shut
+const KINDS = ['sand', 'glare', 'foam'];            // (in this order: whoever presses Begin at once needs the sand, and only it)
+const PLAIN = { sand: '#b99a72', foam: '#cfdde4', glare: '#8fc4d4' };
+const beat = () => new Promise((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
+
+// smooth noise that repeats, in a table: the painter asks for it a few million times
+class Field {
+  constructor(n, seed) { const r = mulberry32(seed); this.n = n; this.v = new Float32Array(n * n).map(() => r()); }
+  at(x, y) {
+    const n = this.n, X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    const x0 = ((X % n) + n) % n, x1 = (x0 + 1) % n, y0 = (((Y % n) + n) % n) * n, y1 = ((((Y + 1) % n) + n) % n) * n, V = this.v;
+    return (V[y0 + x0] * (1 - u) + V[y0 + x1] * u) * (1 - v) + (V[y1 + x0] * (1 - u) + V[y1 + x1] * u) * v;
+  }
+  sum(x, y, o = 4) { let s = 0, a = 0.5, t = 0; for (let i = 0; i < o; i++) { s += this.at(x, y) * a; t += a; a *= 0.5; x = x * 2.03 + 17.1; y = y * 2.03 + 5.3; } return s / t; }
+}
+// cells of foam: how far the wall between two bubbles is (0 at the wall)
+const cells = (n, seed) => { const r = mulberry32(seed), p = new Float32Array(n * n * 2).map(() => r()), o = [0]; return (x, y) => {
+  const X = Math.floor(x), Y = Math.floor(y); let a = 9, b = 9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const q = ((((Y + j) % n) + n) % n) * n + ((((X + i) % n) + n) % n), dx = X + i + p[q * 2] - x, dy = Y + j + p[q * 2 + 1] - y, d = dx * dx + dy * dy;
+    if (d < a) { b = a; a = d; } else if (d < b) b = d;
+  }
+  o[0] = Math.sqrt(b) - Math.sqrt(a); return o;
+}; };
+
+// how solid the picture is at this height: 0 at its very ends, 1 in the whole middle
+const body = (v, kind) => clamp(Math.min(v, 1 - v) / END[kind], 0, 1);
+
+async function paint(row, after) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), img = x.createImageData(W, H);
+  let t = performance.now();
+  for (let y = 0; y < H; y++) { row(img.data, y); if (performance.now() - t > 7) { await beat(); t = performance.now(); } }
+  x.putImageData(img, 0, 0);
+  if (after) after(x);
+  return c;
+}
+
+function sandPicture() {
+  // Sand on its way down: soft sheets that slide over one another, grains at two sizes, chips of shell and a few crumbs in it. No long
+  // threads: sand has none
+  const F = new Field(64, 11), R = mulberry32(5), LIPS = 7, GAP = H / (LIPS - 1.5), lips = new Float32Array(LIPS * W);
+  for (let i = 0; i < LIPS; i++) for (let x = 0; x < W; x++) lips[i * W + x] = i * GAP + (F.sum(x * 0.0062 + i * 9.7, i * 3.1, 2) - 0.5) * 260 + (F.at(x * 0.03 + i * 5, i * 7.7) - 0.5) * 16;
+  let old = new Float32Array(W);
+  return paint((D, y) => {
+    const e = body(y / H, 'sand'), now = new Float32Array(W); for (let x = 0; x < W; x++) now[x] = R();
+    for (let x = 0; x < W; x++) {
+      // which sheet lies on top here (the nearest lip below), and how far this place is under the one above
+      let d = 1e4, up = 1e4, k = 0;
+      for (let i = 0; i < LIPS; i++) { const g = lips[i * W + x] - y; if (g >= 0) { if (g < d) { d = g; k = i; } } else if (-g < up) up = -g; }
+      const big = F.sum(x * 0.0095 + k * 3, y * 0.0082 + k * 11, 3), lit = big - F.sum(x * 0.0095 + k * 3 - 0.03, y * 0.0082 + k * 11 - 0.11, 3), fine = F.at(x * 0.3, y * 0.27);
+      // grains at two sizes: each lit by itself, and small heaps of them
+      const l1 = Math.max(0, x - 1), g = now[x], g2 = (now[x] + now[l1] + old[x] + old[l1]) / 4, i = (y * W + x) * 4, speck = g > 0.993 ? 0.36 : g < 0.012 ? -0.34 : 0;
+      const shade = 0.17 * Math.exp(-up / 34) + 0.1 * Math.exp(-up / 7), rim = 0.07 * Math.exp(-d / 12);
+      const l = clamp(0.82 + (big - 0.5) * 0.34 + lit * 1.5 + (fine - 0.5) * 0.16 + (g2 - 0.5) * 0.36 + (g - 0.5) * 0.17 + speck + rim - shade, 0.18, 1.14);
+      const dry = clamp(0.55 + (big - 0.5) * 1.3, 0, 1); // (the damp of it is grayer and browner)
+      D[i] = (216 + 22 * dry) * l; D[i + 1] = (190 + 26 * dry) * l; D[i + 2] = (155 + 32 * dry) * l;
+      // (at the ends the last sheet breaks up into tongues, and those into single grains)
+      if (e >= 1) { D[i + 3] = 255; continue; }
+      const n = F.sum(x * 0.012 + 31, y * 0.006, 4), a = smoothstep(0.1, 0.62, e * 1.35 - (n - 0.32) * 1.15 - (fine - 0.5) * 0.12);
+      D[i + 3] = 255 * (a > 0.97 ? 1 : R() < a * 0.8 + e * e * 0.07 ? Math.min(1, 0.6 + a) : a * a * 0.55);
+    }
+    old = now;
+  }, (x) => {
+    const q = mulberry32(77), at = () => [q() * W, H * (END.sand * 0.62 + q() * (1 - END.sand * 1.24))];
+    for (let i = 0; i < 150; i++) { // crumbs of damp sand: uneven little lumps, lit from above, with their shade under them
+      const [cx, cy] = at(), r = 2.5 + q() * q() * q() * 15, n = 7, p = Array.from({ length: n }, (_, k) => { const a = k / n * 6.2832, l = r * (0.66 + q() * 0.5); return [Math.cos(a) * l, Math.sin(a) * l * 0.78]; });
+      const blob = (dx, dy, m) => { x.beginPath(); for (let k = 0; k <= n; k++) { const a = p[k % n], b = p[(k + 1) % n], mx = (a[0] + b[0]) / 2 * m + dx, my = (a[1] + b[1]) / 2 * m + dy; if (!k) x.moveTo(mx, my); else x.quadraticCurveTo(a[0] * m + dx, a[1] * m + dy, mx, my); } x.fill(); };
+      x.save(); x.translate(cx, cy); x.filter = `blur(${(r * 0.22).toFixed(1)}px)`; x.fillStyle = 'rgba(66,44,24,0.42)'; blob(r * 0.12, r * 0.42, 1.08);
+      x.filter = 'blur(0.8px)'; const g = x.createLinearGradient(0, -r, 0, r); g.addColorStop(0, 'rgba(214,186,146,0.92)'); g.addColorStop(1, 'rgba(142,112,78,0.9)'); x.fillStyle = g; blob(0, 0, 1); x.restore();
+      x.fillStyle = 'rgba(70,46,26,0.5)'; for (let k = 0; k < r * 2; k++) x.fillRect(cx + (q() - 0.5) * r * 1.5, cy + (q() - 0.5) * r * 1.1, 1, 1); // (grains on it too)
+      x.fillStyle = 'rgba(250,232,204,0.7)'; for (let k = 0; k < r * 2; k++) x.fillRect(cx + (q() - 0.5) * r * 1.4, cy - q() * r * 0.6, 1, 1);
+    }
+    for (let i = 0; i < 230; i++) { // shell: curved chips, white, cream, rose, a few gray
+      const [cx, cy] = at(), r = 1.5 + q() * q() * 9, a = q() * 7, c = [[246, 238, 224], [238, 214, 188], [232, 190, 172], [150, 142, 138], [252, 248, 240]][Math.floor(q() * 5)];
+      x.save(); x.translate(cx, cy); x.rotate(a);
+      x.fillStyle = 'rgba(60,40,22,0.35)'; x.beginPath(); x.ellipse(0.8, 1.6, r, r * 0.55, 0, 0, 7); x.fill();
+      x.fillStyle = `rgba(${c},0.95)`; x.beginPath(); x.moveTo(-r, 0); x.quadraticCurveTo(0, -r * (0.6 + q()), r, 0); x.quadraticCurveTo(r * 0.2, r * 0.42 * q(), -r, 0); x.fill();
+      if (r > 5) { x.strokeStyle = 'rgba(150,110,84,0.4)'; x.lineWidth = 0.7; for (let k = -2; k <= 2; k++) { x.beginPath(); x.moveTo(0, r * 0.12); x.lineTo(k * r * 0.28, -r * 0.5); x.stroke(); } }
+      x.restore();
+    }
+  });
+}
+
+function foamPicture() {
+  // A spent wave: thick white froth in slow swirls, and toward the ends open lace with the water in its holes
+  const F = new Field(64, 23), big = cells(28, 3), mid = cells(40, 4);
+  const S = (x, y, o) => F.sum(x * 0.8 - y * 0.6, x * 0.6 + y * 0.8, o); // (turned a little: along the page the noise shows its squares)
+  return paint((D, y) => {
+    const e = body(y / H, 'foam');
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, wx = (S(x * 0.006, y * 0.006, 2) - 0.5) * 150, wy = (S(x * 0.006 + 40, y * 0.006, 2) - 0.5) * 150;
+      const n = S(x * 0.0056 + 3, y * 0.0048, 3), swirl = S((x + wx * 1.3) * 0.011, (y + wy * 1.3) * 0.011 + 7, 4); // (heaps, and how it was stirred)
+      const thick = clamp(e * 1.22 - (n - 0.2) * 0.72 + (swirl - 0.5) * 0.24, 0, 1), froth = smoothstep(0.45, 0.95, thick);
+      const A = e < 1 || froth < 1 ? big((x + wx) / 84, (y + wy) / 70)[0] : 1, B = mid((x + wx * 0.8) / 27, (y + wy * 0.8) / 24)[0];
+      // how wide the walls of the lace are: thin threads at the very end, all closed in the middle
+      const w1 = 0.05 + 1.25 * smoothstep(0.06, 0.62, thick), w2 = 0.04 + 1.3 * smoothstep(0.24, 0.8, thick);
+      // light on it: bright ridges where it is heaped up, blue shade in the hollows, and froth so fine that it only glitters
+      const ridge = 1 - Math.abs(swirl - 0.5) * 2, fine = F.at(x * 0.42, y * 0.4) * 0.6 + F.at(x * 0.93, y * 0.9) * 0.4, heap = (n - 0.5) * 0.5;
+      const lacy = 0.17 * (1 - smoothstep(0, 0.1, B)) - 0.18 * smoothstep(0.18, 0.6, B) + 0.1 * (1 - smoothstep(0, 0.09, A)), fluff = 0.13 * (1 - smoothstep(0, 0.5, B)) - 0.05;
+      const k = clamp(0.86 + heap * 0.55 + (swirl - 0.5) * 0.46 + (ridge - 0.8) * 0.2 + (fine - 0.5) * 0.26 + lacy * (1 - froth) + fluff * froth * 0.6, 0.42, 1.03), wet = clamp(1.02 - k, 0, 1);
+      D[i] = 248 * k - 40 * wet; D[i + 1] = 253 * k - 8 * wet; D[i + 2] = 254 * k + 20 * wet;
+      if (e >= 1) { D[i + 3] = 255; continue; }
+      const lace = Math.max(1 - smoothstep(w1 * 0.55, w1, A), (1 - smoothstep(w2 * 0.5, w2, B)) * smoothstep(0.05, 0.3, thick) * 0.95);
+      D[i + 3] = 255 * clamp(lace * smoothstep(0, 0.1, thick) + smoothstep(0.86, 1, e), 0, 1);
+    }
+  }, (x) => {
+    // loose bubbles that have caught the light
+    const q = mulberry32(31);
+    for (let i = 0; i < 520; i++) {
+      const r = 1.2 + q() * q() * q() * 9, cx = q() * W, cy = H * (0.03 + q() * 0.94), v = Math.min(cy, H - cy) / H / END.foam; if (q() > 0.3 + v) continue;
+      x.fillStyle = 'rgba(120,160,186,0.16)'; x.strokeStyle = `rgba(255,255,255,${0.35 + q() * 0.5})`; x.lineWidth = 0.7 + r * 0.08; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.stroke();
+      x.fillStyle = 'rgba(255,255,255,0.85)'; x.beginPath(); x.arc(cx - r * 0.35, cy - r * 0.4, Math.max(0.6, r * 0.18), 0, 7); x.fill();
+    }
+  });
+}
+
+function glarePicture() {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 480;
+  const x = c.getContext('2d'), R = mulberry32(8), cx = 384, cy = 215;
+  let g = x.createRadialGradient(cx, cy, 10, cx, cy, 480);
+  g.addColorStop(0, '#fff6dc'); g.addColorStop(0.16, '#f2f3dd'); g.addColorStop(0.42, '#a9dbe0'); g.addColorStop(0.75, '#5fa9c4'); g.addColorStop(1, '#3f86ab');
+  x.fillStyle = g; x.fillRect(0, 0, 768, 480);
+  x.filter = 'blur(5px)';
+  for (let i = 0; i < 90; i++) {
+    const a = R() * 6.2832, w = 0.006 + R() * 0.03, l = 260 + R() * 300, k = 0.05 + R() * 0.13;
+    g = x.createRadialGradient(cx, cy, 30, cx, cy, l); g.addColorStop(0, `rgba(255,252,232,${k})`); g.addColorStop(1, 'rgba(255,252,232,0)');
+    x.fillStyle = g; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a - w) * l, cy + Math.sin(a - w) * l); x.lineTo(cx + Math.cos(a + w) * l, cy + Math.sin(a + w) * l); x.fill();
+  }
+  return c;
+}
+
+export class Covers {
+  constructor() {
+    const box = (this.box = document.createElement('div')); box.id = 'covers'; box.setAttribute('aria-hidden', 'true');
+    this.el = {}; this.own = {}; this.jobs = {}; this.kind = null; this.state = 'off'; this.till = 0; this.tone = {};
+    for (const k of ['glare', 'foam', 'sand']) {
+      const c = document.createElement('canvas'); c.className = k; c.width = k === 'glare' ? 768 : W; c.height = k === 'glare' ? 480 : H;
+      this.el[k] = c; box.appendChild(c);
+    }
+    document.body.appendChild(box);
+    this.still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  // one of them, or all, one after the other. Each has a promise of its own: nobody waits for the foam who only needs the sand
+  load(kind) {
+    if (!kind) return KINDS.reduce((p, k) => p.then(() => this.load(k)), Promise.resolve());
+    return (this.jobs[kind] ||= (async () => {
+      const make = { sand: sandPicture, foam: foamPicture, glare: glarePicture }[kind];
+      try { this.own[kind] = await make(); } catch (e) {
+        // (a page that cannot paint it: one plain color still hides what must not be seen)
+        console.warn('a cover could not be painted', kind, e); const c = (this.own[kind] = document.createElement('canvas')); c.width = c.height = 8; const x = c.getContext('2d'); x.fillStyle = PLAIN[kind]; x.fillRect(0, 0, 8, 8);
+      }
+      this.tint(kind, this.tone[kind] || [1, 1, 1], true);
+    })());
+  }
+  painted(kind) { return !!this.own[kind] && !!this[`_${kind}`]; }
+
+  // the light of the hour on it: [r, g, b], 1 as it was painted
+  tint(kind, rgb, force) {
+    if (this.kind === kind && this.state !== 'off' && !force) return;
+    const own = this.own[kind], key = rgb.map((v) => v.toFixed(2)).join(); this.tone[kind] = rgb;
+    if (!own || (this[`_${kind}`] === key && !force)) return;
+    this[`_${kind}`] = key;
+    const c = this.el[kind], x = c.getContext('2d');
+    x.globalCompositeOperation = 'copy'; x.drawImage(own, 0, 0, c.width, c.height);
+    x.globalCompositeOperation = 'multiply'; x.fillStyle = `rgb(${rgb.map((v) => Math.round(clamp(v, 0, 1) * 255)).join()})`; x.fillRect(0, 0, c.width, c.height);
+    if (kind !== 'glare') { x.globalCompositeOperation = 'destination-in'; x.drawImage(own, 0, 0, c.width, c.height); }
+    x.globalCompositeOperation = 'source-over';
+  }
+
+  // while it hangs before the lens the hour changes behind it: it goes over into the light of where it will open
+  turn(rgb, sec) { const k = this.kind; if (!k || !this.own[k]) return; this.turning = { kind: k, from: this.tone[k] || rgb, to: rgb, at: performance.now(), ms: sec * 1000 }; }
+  step() {
+    const T = this.turning; if (!T) return; if (T.kind !== this.kind) { this.turning = null; return; }
+    if ((this.beat = !this.beat)) return; // (every other frame is enough)
+    const k = clamp((performance.now() - T.at) / T.ms, 0, 1); this.tint(T.kind, T.from.map((v, i) => v + (T.to[i] - v) * k), true); if (k >= 1) this.turning = null;
+  }
+
+  move(el, frames, ms, easing) {
+    const a = el.animate(frames, { duration: Math.max(1, ms), easing, fill: 'forwards' });
+    if (this.anim) { const was = this.anim; a.ready.then(() => was.cancel()).catch(() => {}); }
+    this.anim = a; this.till = performance.now() + ms;
+  }
+
+  // over the lens within `sec`. peak: how much the glare hides. False if there is no such picture yet: then nothing happens, and it is hurried up
+  close(kind, sec = TUNE.pass.close, peak = TUNE.pass.glare) {
+    if (!this.painted(kind)) { this.load(kind); return false; }
+    if (this.kind && this.kind !== kind) this.drop();
+    const el = this.el[kind], t = TALL[kind], at = -50 * (t - 1) / t; this.kind = kind; this.state = 'closing'; this.peak = peak;
+    this.box.classList.add('on'); el.classList.add('on');
+    // (for whoever has asked her computer for less motion it only fades in. It must hang where it covers the window, or its ragged end shows)
+    if (kind === 'glare' || this.still) this.move(el, [{ opacity: 0, transform: `translateY(${at}%) scale(1.06)` }, { opacity: kind === 'glare' ? peak : 1, transform: `translateY(${at}%) scale(1.1)` }], sec * 1000, 'ease-in-out');
+    else if (kind === 'sand') this.move(el, [{ transform: 'translateY(-100%)' }, { transform: `translateY(${at}%)` }], sec * 1000, 'cubic-bezier(0.4, 0.1, 0.75, 0.85)');
+    else this.move(el, [{ transform: `translateY(${100 / t}%)` }, { transform: `translateY(${at}%)` }], sec * 1000, 'cubic-bezier(0.15, 0.6, 0.45, 1)');
+    return true;
+  }
+
+  // off again within `sec`
+  open(sec = TUNE.pass.open) {
+    const kind = this.kind; if (!kind) return;
+    const el = this.el[kind], t = TALL[kind], y = -50 * (t - 1) / t, at = `translateY(${y}%)`; this.state = 'opening';
+    if (kind === 'glare' || this.still) this.move(el, [{ opacity: kind === 'glare' ? this.peak : 1, transform: `${at} scale(1.1)` }, { opacity: 0, transform: `${at} scale(1.24)` }], sec * 1000, 'ease-out');
+    else if (kind === 'sand') this.move(el, [{ transform: at }, { transform: `translateY(${100 / t}%)` }], sec * 1000, 'cubic-bezier(0.55, 0, 0.8, 0.6)');
+    else this.move(el, [{ transform: at, opacity: 1 }, { transform: `translateY(${12 / t}%)`, opacity: 1, offset: 0.55 }, { transform: `translateY(${100 / t}%)`, opacity: 0.8 }], sec * 1000, 'cubic-bezier(0.45, 0, 0.7, 0.7)');
+    const a = this.anim; a.finished.then(() => { if (this.anim === a) this.drop(); }).catch(() => {});
+  }
+
+  // is all of the lens covered, right now? (asked of the browser's own clock: what it shows is what counts)
+  get shut() {
+    if (this.state !== 'closing' && this.state !== 'shut') return false;
+    if (this.state === 'closing' && this.anim && (this.anim.playState === 'finished' || performance.now() > this.till + 250)) this.state = 'shut';
+    return this.state === 'shut';
+  }
+  get on() { return this.state !== 'off'; }
+
+  drop() {
+    if (this.anim) { try { this.anim.cancel(); } catch (e) { /* gone already */ } this.anim = null; }
+    for (const k in this.el) this.el[k].classList.remove('on');
+    this.box.classList.remove('on'); this.kind = null; this.state = 'off'; this.turning = null;
+  }
+}

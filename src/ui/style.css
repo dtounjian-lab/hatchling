@@ -864,3 +864,24 @@ body.playing .net-line { top: auto; bottom: 28px; right: auto; left: 30px; max-w
 body:has(#card.show) .shell-name { opacity: 0 !important; }
 /* (in a game a call stands in the middle of the picture: the small news beside it keep to a narrow column) */
 body.playing .toasts { max-width: min(250px, 25vw); } body.playing .toast { white-space: normal; text-wrap: balance; border-radius: 16px; }
+
+/* ---- what comes over the lens between two places (src/flow/covers.js). One flat layer each, only ever moved and faded */
+#covers { position: fixed; inset: 0; z-index: 29; overflow: hidden; pointer-events: none; visibility: hidden; contain: strict; }
+#covers.on { visibility: visible; }
+/* (how high each stands: TALL in covers.js) */
+#covers canvas { position: absolute; left: 0; top: 0; width: 100%; height: 172%; display: none; will-change: transform; }
+#covers canvas.foam { height: 210%; }
+#covers canvas.on { display: block; }
+#covers canvas.glare { height: 100%; opacity: 0; will-change: transform, opacity; }
+/* (while the story goes on by itself the instruments step back. The lines and the card stay) */
+body.passing #hud > *:not(#toasts) { opacity: 0 !important; }
+/* the first wait is spent in the nest: warm sand, and a heartbeat under it. (The heartbeat is the browser's own: it goes on while the game is too busy to draw) */
+#loading.nest { background: radial-gradient(ellipse at 50% 46%, rgba(70,38,16,0.3), rgba(24,12,5,0.72)); }
+#loading.nest::before { content: ''; position: absolute; left: 50%; top: 46%; width: 86vmin; height: 86vmin; margin: -43vmin 0 0 -43vmin; border-radius: 50%; background: radial-gradient(circle, rgba(255,178,92,0.6) 0%, rgba(240,130,52,0.34) 32%, rgba(200,86,30,0.1) 58%, transparent 72%); animation: nest-beat 1.05s ease-in-out infinite; }
+#loading.nest .load-inner { position: relative; }
+#loading.nest .load-mark { visibility: hidden; }
+#loading.nest .load-text { color: #ffe9c8; text-shadow: 0 1px 10px rgba(30,12,2,0.8); }
+#loading.nest .load-bar { background: rgba(40,18,6,0.5); }
+#loading.nest .load-bar i { background: linear-gradient(90deg, #ffb35c, #ffe9c8); }
+@keyframes nest-beat { 0%, 100% { transform: scale(0.92); opacity: 0.62; } 14% { transform: scale(1.04); opacity: 1; } 30% { transform: scale(0.96); opacity: 0.74; } 44% { transform: scale(1.01); opacity: 0.92; } 70% { transform: scale(0.92); opacity: 0.62; } }
+@media (prefers-reduced-motion: reduce) { #loading.nest::before { animation: none; opacity: 0.8; } }

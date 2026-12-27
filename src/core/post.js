@@ -76,7 +76,7 @@ class GradeEffect extends Effect {
   }
 }
 
-const ONE3 = new THREE.Vector3(1, 1, 1);
+const ONE3 = new THREE.Vector3(1, 1, 1), _gain = new THREE.Vector3();
 export function createPost(renderer, scene, camera, skyfx) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   const scenePass = new ScenePass(scene, camera);
@@ -125,6 +125,8 @@ export function createPost(renderer, scene, camera, skyfx) {
       // (the lens has just crossed the sea surface: the grade and the meter of the other side do not ease across,
       // they cut, or the first second above water is burnt out and the first second below is black)
       if (g.cut) { g.cut--; dt = 1e3; exposure.reset(); }
+      // (hours run by in seconds: meter and colors keep up with them, or the picture is still set for an hour ago. See flow/passage.js)
+      exposure.quick = g.quick || 1; if (g.quick) dt *= g.quick;
       const wu = exposure.uniforms.uWB.value;
       if (wb) wu.lerp(wb, Math.min(1, dt * 4)); else wu.lerp(ONE3, Math.min(1, dt * 4));
       const mt = wb ? (g.meter ?? 0) : 0;
@@ -138,9 +140,10 @@ export function createPost(renderer, scene, camera, skyfx) {
       const be = exposure.uniforms.uBelt; be.value += ((wb ? (g.belt ?? 0) : 0) - be.value) * Math.min(1, dt * 2);
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
-      G.get('uSat').value += (g.sat - G.get('uSat').value) * Math.min(1, dt * 2);
+      const hush = g.hush || 0; // (while she is gone the colors step back: flow/caught.js)
+      G.get('uSat').value += (g.sat * (1 - 0.5 * hush) - G.get('uSat').value) * Math.min(1, dt * 2);
       G.get('uCon').value += (g.con - G.get('uCon').value) * Math.min(1, dt * 2);
-      G.get('uGain').value.lerp(g.gain, Math.min(1, dt * 2));
+      G.get('uGain').value.lerp(hush ? _gain.copy(g.gain).multiplyScalar(1 - 0.2 * hush) : g.gain, Math.min(1, dt * 2));
       G.get('uLift').value.lerp(g.lift, Math.min(1, dt * 2));
       // (rises at once when the lens comes up through the surface, settles at its own pace)
       G.get('uWobble').value = g.wobble > G.get('uWobble').value && g.wobble > 1 ? g.wobble : G.get('uWobble').value + (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);
