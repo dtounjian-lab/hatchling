@@ -80,6 +80,10 @@ export class Coop {
         if (G.state === 'play' && G.chapterIndex === 1 && this.partner) G.ui.toast(`${this.partner.name} is at the water, waiting for you`, 'good');
       } else if (kind === 'bitten') {
         if (G.state === 'play' && this.partner) G.ui.toast(`A shark has bitten ${this.partner.name}`, 'bad');
+      } else if (kind === 'part') { if (this.game.parts) this.game.parts.hear(data, from);
+      } else if (kind === 'life') {
+        // a word of the chapter both of them are in (chapters/base.js, say): it does there what it did here
+        const C = this.game.chapter; if (data && data.c === this.game.chapterIndex && C && C.hear) C.hear(data.k, data, from);
       } else if (kind === 'ring') {
         if (G.sixpack) G.sixpack.hear(data, from); // the six pack ring round one of their heads
       } else if (kind === 'wear') {
@@ -269,13 +273,13 @@ export class Coop {
   }
 
   // called by the game whenever a chapter begins here
-  onGoto(i) {
+  onGoto(i, soft = false) {
     if (!this.on) return;
     const P = this.game.player;
     // side by side, not inside each other (a game has its own places: a push here gave one of them a head start)
     const game = this.game.play && this.game.play.on;
     const side = (this.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.9);
-    if (!game && (P.mode === 'land' || P.mode === 'swim')) { P.pos.x += side; this.game.rig.snap(P); }
+    if (!soft && !game && (P.mode === 'land' || P.mode === 'swim')) { P.pos.x += side; this.game.rig.snap(P); }
     // (today's outing is not a chapter of a life: the room's chapter stays where their lives left it)
     if (i >= TODAY) return;
     if (!this.following && (this.net.shared.ch === undefined || i !== this.net.shared.ch)) this.net.setShared({ ch: i });

@@ -13,6 +13,10 @@ export class Chapter {
   enter() {}
   update(dt) { this.t += dt; }
   exit() {}
+  // For two: a word to the same chapter in the other window. hear(k, data, from) does it, here at once and over there when it arrives,
+  // so alone and together run the same lines. A chapter may also stream a short array five times a second from whoever leads the world:
+  // packLife(all) gives it (all: everything, for a late joiner or a new leader), applyLife(array, age) takes it.
+  say(k, data = {}) { const G = this.game; if (G.coop && G.coop.on) G.net.event('life', { ...data, c: G.chapterIndex, k }); if (this.hear) this.hear(k, data, null); }
   onDeath() { this.game.defaultRespawn(); }
 }
 

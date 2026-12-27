@@ -246,6 +246,8 @@ export class World {
     if (sea) this.packSea(d, all, due, tick);
     // the hatchlings that tag along on today's outing: where each one is, every round
     if (ch === TODAY && (due || all) && G.followers) G.followers.pack(d);
+    // whatever the chapter itself has to tell (chapters/base.js)
+    if ((due || all) && G.chapter && G.chapter.packLife) { const l = G.chapter.packLife(all); if (l) d.l = l; }
     // (a choked line leaves this round out: the next one that goes out tells everything)
     this.all = !N.world(d);
     this.sentAt = now;
@@ -319,6 +321,7 @@ export class World {
     const old = G.time - d.k[0] / 1000, age = clamp(old, 0, 0.25);
     if (d.y) { G.skyfx.setSkyType(d.y[0], [d.y[1], d.y[2]]); G.skyfx.flashOn = !!d.y[3]; }
     if (d.st) this.tally = d.st;
+    if (d.l && G.chapter && G.chapter.applyLife) G.chapter.applyLife(d.l, age);
     if (CLUTCH.includes(ch)) {
       if (d.r || d.f) this.takeRoster(d.r || [], !!d.f, d.rc, clamp(old, 0, 1));
       if (d.m) this.takeMask(d.m, now);

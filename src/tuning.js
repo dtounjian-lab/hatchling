@@ -1,4 +1,11 @@
 // The numbers that decide how the game feels, in one place, so they can be changed after somebody has played it.
+import shore from './tune/shore.js';
+import danger from './tune/danger.js';
+import flow from './tune/flow.js';
+import sea from './tune/sea.js';
+import life from './tune/life.js';
+
+// (newer blocks, one file for each piece of work: TUNE.<name> all the same, and what stands there wins over what stands here)
 export const TUNE = {
   crab: {
     see: 7, // how near a hatchling must be for it to come up and look (its eyes alone show)
@@ -91,4 +98,5 @@ export const TUNE = {
     far: 70, farFor: 40, // so far apart for so many seconds, and it slips off by itself
     most: 150, // and after so many seconds in any case
   },
+  ...shore, ...danger, ...flow, ...sea, ...life,
 };

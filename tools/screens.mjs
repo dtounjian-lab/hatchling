@@ -214,7 +214,7 @@ const TITLE = [
 ];
 const cards = (i) => [`card-${i}`, ['#card'], `(() => { S.hud({}); game.ui.showHUD(false); const m = [
   ['Chapter I', 'Hatching', 'Deep in the night on Casey Key, with thunder far out over the Gulf, something stirs'], ['Chapter II', 'The Run to the Sea', 'The sun stands high and the sand is warm. Run for the bright water before the gulls see you'], ['Chapter III', 'Breaking the Surf', 'First light breaks over the dunes behind you. The sea pushes back. Push harder'],
-  ['Chapter VII', 'The Journey Home', 'The earth itself remembers the way back to Casey Key'], ['Today', 'A day at sea', 'Three small things to do, in any order. No hurry']][${i}]; document.getElementById('cardNum').textContent = m[0]; document.getElementById('cardTitle').textContent = m[1]; document.getElementById('cardSub').textContent = m[2]; document.getElementById('card').classList.add('show'); document.getElementById('line').classList.remove('show'); })()`];
+  ['Chapter IV', 'The Journey Home', 'The earth itself remembers the way back to Casey Key'], ['Today', 'A day at sea', 'Three small things to do, in any order. No hurry']][${i}]; document.getElementById('cardNum').textContent = m[0]; document.getElementById('cardTitle').textContent = m[1]; document.getElementById('cardSub').textContent = m[2]; document.getElementById('card').classList.add('show'); document.getElementById('line').classList.remove('show'); })()`];
 const HUD = ['#hud', '.hunt', '.hunt-map', '.today-photo', '.photo-bar', '#ringbeat', '.mate-tag', '.ringtag'];
 // (chapter, the state, what is written)
 const LIFE = [

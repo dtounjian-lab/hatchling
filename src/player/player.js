@@ -71,7 +71,7 @@ export class Player {
     // [play] (in a game for two both are the same turtle)
     if (this.fair) return 8 * (this.slowT > 0 ? 0.6 : 1) * (this.mod || 1);
     const airBoost = 1 + 0.15 * smoothstep(0.75, 1, this.breath);
-    return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1) * (this.mod || 1) * (this.trait ? this.trait.speed : 1);
+    return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1) * (this.ride || 1) * (this.mod || 1) * (this.trait ? this.trait.speed : 1);
   }
   get turnRate() { return this.fair ? TUNE.swim.game * (this.turnMod || 1) : lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1) * (this.turnMod || 1); }
   get breathCap() { return lerp(40, 115, this.growth) * this.species.stats.dive * 10; }
@@ -105,9 +105,10 @@ export class Player {
     if (mode) this.mode = mode;
   }
 
-  hurt(amount, from) {
+  // (how: what did it, for the words when it is the end of her: main.js, handleDeath)
+  hurt(amount, from, how) {
     if (this.invuln > 0 || !this.alive || amount <= 0) return false;
-    this.health -= amount;
+    this.health -= amount; this.lastHurt = how || 'hurt';
     this.invuln = 1.3;
     this.hurtT = 0;
     if (from) {
@@ -145,7 +146,7 @@ export class Player {
       if (this.atSurface || this.mode === 'air') this.breath = Math.min(1, this.breath + dt * 0.55);
       else this.breath = Math.max(0, this.breath - (dt / this.breathCap) * (this.dashT > 0 ? 1.8 : 1));
       if (this.breath <= 0 && this.alive) {
-        this.health -= 7 * dt;
+        this.health -= 7 * dt; this.lastHurt = this.entangled ? 'ghostnet' : 'air';
         if (this.health <= 0) { this.health = 0; this.alive = false; this.game.onPlayerHurt(0); }
       }
     } else this.breath = 1;

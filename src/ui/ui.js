@@ -196,6 +196,13 @@ export class UI {
     this.el.card.classList.remove('show');
     await wait(900);
   }
+  // one quiet line low on the screen: where the story goes on inside a chapter. It never stands in the middle, where she is being steered
+  soft(text, ms = 4200) {
+    const el = $('softLine'); clearTimeout(this.softT);
+    if (!text) { el.classList.remove('show'); return; }
+    el.textContent = text; el.classList.add('show');
+    this.softT = setTimeout(() => el.classList.remove('show'), ms);
+  }
   async line(text, ms = 3200) {
     $('lineText').textContent = text;
     this.el.line.classList.add('show');

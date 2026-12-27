@@ -51,7 +51,10 @@ import { createReef } from './world/reef.js';
 import { Wreck } from './world/wreck.js'; // [wreck]
 import { createKelp } from './world/kelp.js';
 import { createBeach } from './world/beach.js';
-import { Eggs, Shells, Currents } from './world/extras.js';
+import { Eggs } from './world/eggs.js';
+import { Shells } from './world/beachfinds.js';
+import { Currents } from './world/currents.js';
+import { Parts } from './core/parts.js';
 import { Deep } from './creatures/deep.js'; // [deep]
 import { BlobShadows } from './world/shadows.js';
 import { Tracks } from './world/tracks.js';
@@ -67,10 +70,17 @@ import { TurtleCrowd } from './creatures/turtleCrowd.js';
 import { Player } from './player/player.js';
 import { TURTLE_WET, loadTurtle, loadTurtleSpecies } from './player/turtleModel.js';
 import { CameraRig } from './player/cameraRig.js';
-import { Hatching, Run, Nesting } from './chapters/beachChapters.js';
+import { Hatching } from './chapters/hatching.js';
+import { Run } from './chapters/run.js';
+import { Nesting } from './chapters/nesting.js';
 import { Beginning } from './chapters/beginning.js';
 import { Guide } from './chapters/guide.js';
-import { Surf, Growing, Gathering, Mate, Journey, LANES, NETS, stageName } from './chapters/oceanChapters.js';
+import { ACTS, actOf, opens, label, card } from './chapters/acts.js';
+import { Surf } from './chapters/surf.js';
+import { Growing, stageName } from './chapters/growing.js';
+import { Gathering } from './chapters/gathering.js';
+import { Mate } from './chapters/mate.js';
+import { Journey, LANES, NETS } from './chapters/journey.js';
 
 const _rayTint = new THREE.Color(); // (light that has come down through meters of water has no red left in it)
 const lum3 = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -264,6 +274,7 @@ class Game {
     // what there is to do in the ship (treasure hunt, the song, air), and a lens that respects her plates
     this.hunt = new WreckHunt(this);
     this.sixpack = new SixPack(this); // the six pack ring, for two
+    this.parts = new Parts(this);
     this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out, 0.2);
     this.rig.face = (x, y) => (this.deep.place.face ? this.deep.place.face(x, y) : 1e9); // [deep]
     this.rig.ship = (p) => !!this.wreck.ready && this.wreck.inside(p);
@@ -454,7 +465,7 @@ class Game {
     const on = document.getElementById('carryBtn'), at = params.has('room') ? this.rememberedHere() : params.has('nolock') && !params.has('carry') ? null : Game.remembered();
     // (back in the room after a reload: the same turtle is chosen already)
     if (at && at.room && Date.now() - at.when < 6 * 3600e3) { this.species = speciesById(at.sp); this.speciesIdx = SPECIES.indexOf(this.species); this.player.setSpecies(this.species); this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length); }
-    if (on && at) { on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: `${CHAPTERS[at.ch].meta.num} · ${CHAPTERS[at.ch].meta.title}` })); on.onclick = () => this.carryOn(at); }
+    if (on && at) { on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: card(at.ch) })); on.onclick = () => this.carryOn(at); }
     document.getElementById('stuckBtn').onclick = () => this.unstick();
     // out of this life and back to the title (asked twice: a life cannot be had again)
     const home = document.getElementById('titleBtn');
@@ -599,6 +610,7 @@ class Game {
       ['turtles', () => Promise.all(SPECIES.map((sp) => loadTurtleSpecies(sp)))],
       ['finds', () => this.treasures && this.treasures.load()], // [play]
       ['deep', () => this.deep.load(T)], // [deep] the wall, the bones and what lives down there
+      ['parts', () => this.parts.load(T)], // (core/parts.js)
       ['worlds', () => this.play && this.play.buildWorlds()], // [play] what the games leave in the sea for good
     ];
     for (const [name, fn] of steps) {
@@ -657,22 +669,7 @@ class Game {
     const want = first ? null : this.quality.judge();
     if (want && want.step !== undefined) this.applyScale();
     else if (want) await this.rebuild(want.tier);
-    // (whatever goes wrong while the scene is changed is written down and gone past: an error here used to leave her in the dark for good)
-    const go = (fn) => { try { fn(); } catch (e) { console.error('changing chapter', i, e); } };
-    if (this.chapter) go(() => this.chapter.exit());
-    const C = CHAPTERS[i];
-    this.chapterIndex = i;
-    this.chapter = new C(this);
-    const m = C.meta;
-    this.ui.setChapter(`${m.num.replace('Chapter ', '')}  ·  ${m.title}`);
-    if (i > 2) this.begins.leave();
-    this.mood = i <= 2 ? this.begins.mood : m.mood;
-    this.ui.prompt('');
-    this.ui.hold(null);
-    go(() => this.chapter.enter());
-    this.coop.following = !!opts.follow;
-    go(() => { this.coop.onGoto(i); if (opts.then) opts.then(); });
-    this.coop.following = false;
+    this.change(i, opts);
     try { await this.settle(); } catch (e) { console.error('settling chapter', i, e); }
     this.remember();
     this.travelTo = null;
@@ -680,6 +677,28 @@ class Game {
     this.ui.dark(false);
     this.quality.begin();
     if (this.chapter.lit) this.chapter.lit(); else this.ui.fade(0, 1100);
+  }
+
+  // The middle of it: out of one chapter and into the next, at once. `goto` does it in the dark; whoever changes chapters in plain sight
+  // (opts.soft) asks for this alone, and the chapter's enter(soft) then moves nothing that can be seen to jump
+  change(i, opts = {}) {
+    // (whatever goes wrong while the scene is changed is written down and gone past: an error here used to leave her in the dark for good)
+    const go = (fn) => { try { fn(); } catch (e) { console.error('changing chapter', i, e); } };
+    if (this.chapter) go(() => this.chapter.exit(!!opts.soft));
+    const C = CHAPTERS[i];
+    this.chapterIndex = i;
+    this.chapter = new C(this);
+    const m = C.meta;
+    this.ui.setChapter(label(i, `${(m.num || '').replace('Chapter ', '')}  ·  ${m.title}`));
+    if (i > 2) this.begins.leave();
+    this.mood = i <= 2 ? this.begins.mood : m.mood;
+    this.ui.prompt('');
+    this.ui.hold(null);
+    go(() => this.chapter.enter(!!opts.soft));
+    this.coop.following = !!opts.follow;
+    go(() => { this.coop.onGoto(i, !!opts.soft); if (opts.then) opts.then(); });
+    this.parts.each('onChapter', i, !!opts.soft);
+    this.coop.following = false;
   }
 
   // A jump inside a chapter (sixty nights later): the screen is dark already, and stays so until the change has settled.
@@ -815,7 +834,10 @@ class Game {
     // (the title stands low on the left. On the sand and in the surf the lens is so near that the other turtle fills that corner when she
     // begins on that side: then it stands on the right. See coop.onGoto for who begins where. Out at sea they are small, and the left is free)
     const near = [1, 2, 7].includes(this.chapterIndex) && this.coop && this.coop.on && this.players.length > 1;
-    this.ui.card(m.num, m.title, m.sub, near && (this.net.slot ? -1 : 1) * -Math.cos(this.player.aimYaw) < -0.2);
+    // (a part in the middle of a chapter has no number and no title of its own: one quiet line says where the story goes)
+    if (!opens(this.chapterIndex)) { this.ui.soft(m.sub); return; }
+    const a = ACTS[actOf(this.chapterIndex)] || m;
+    this.ui.card(a.num, a.title, m.sub, near && (this.net.slot ? -1 : 1) * -Math.cos(this.player.aimYaw) < -0.2);
   }
 
   hud(flags) { Object.assign(this.hudFlags, flags); }
@@ -880,6 +902,7 @@ class Game {
 
   async handleDeath() {
     this.dying = true;
+    this.parts.each('onDeath');
     const P = this.player;
     P.control = false;
     this.stats.deaths++;
@@ -979,7 +1002,7 @@ class Game {
     if (it.type === 'plastic') {
       this.stats.plastic++;
       this.audio.chomp(0);
-      P.hurt(14);
+      P.hurt(14, null, 'plastic');
       P.slowT = 6;
       if (this.chapterIndex === 3) P.growth = Math.max(0, P.growth - 0.012);
       const cost = plasticCost(this.stats.plastic) - plasticCost(this.stats.plastic - 1);
@@ -1217,6 +1240,7 @@ class Game {
     }
     if (this.keyLight) this.keyLight.intensity = this.state === 'title' ? (this.shellshop ? this.shellshop.lamp : 2.5) : 0;
     this.updateWorld(dt);
+    if (this.state === 'play' && !this.frozen) this.parts.each('update', dt);
     this.rig.update(dt, P, this.time);
     if (this.play) this.play.late(); // [play]
     if (this.seashells) this.seashells.update(dt); // [shells]
@@ -1227,6 +1251,7 @@ class Game {
     if (this.album) this.album.update(dt);
     // [/album]
     this.begins.update(dt);
+    if (this.state === 'play' && !this.frozen) this.parts.each('late', dt);
     if (this.today) this.today.update(dt); // [today] the garden is part of the reef, in an outing or in a life
   }
 
@@ -1407,7 +1432,7 @@ class Game {
       if (s.pos.distanceToSquared(P.pos) > 260 * 260 && this.state === 'play' && !this.world.near(s.pos, 260)) continue; // [world] (or near her partner)
       const dmg = this.world.shark(s, dt, P, this.sys.sharks && active && underPlayer); // [world] alone: s.update(dt, P, active)
       if (dmg) {
-        P.hurt(dmg, s.pos);
+        P.hurt(dmg, s.pos, 'shark');
         this.ui.toast('Bitten!', 'bad'); if (this.coop.on) this.net.event('bitten', {});
         this.particles.bubbles.burst(P.pos, 20, 2, 1, 0.06 + P.size * 0.04);
       }
