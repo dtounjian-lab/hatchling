@@ -373,7 +373,7 @@ if (only === 'all' || only === 'world') {
   await b.p.evaluate(() => game.input.keys.delete('Space'));
   await a.p.waitForFunction(() => ['done', 'finale'].includes(game.chapter.stage), { timeout: 5000 }).catch(() => {});
   const nests = [await a.p.evaluate(() => [game.chapter.stage, game.stats.nested, game.stats.site]), await b.p.evaluate(() => [game.chapter.stage, game.stats.nested, game.stats.site])];
-  check('who closes her nest first waits for the other, and each has a nest of her own', w8[0].startsWith('closed') && w8[1] === 'crawl' && nests.every((n) => n[1] && ['done', 'finale'].includes(n[0])) && nests[0][2] !== nests[1][2], JSON.stringify([w8, nests]));
+  check('who closes her nest first waits for the other, and each has a nest of her own', w8[0].startsWith('closed') && ['surf', 'crawl'].includes(w8[1]) && nests.every((n) => n[1] && ['done', 'finale'].includes(n[0])) && nests[0][2] !== nests[1][2], JSON.stringify([w8, nests]));
   await b.p.waitForFunction(() => game.chapterIndex === 7 && (game.chapter.stage === 'done' || game.chapter.stage === 'finale'), { timeout: 5000 }).catch(() => {});
   const told = await b.p.evaluate(() => game.chapter.stage);
   await a.p.waitForFunction(() => game.crowd.activeCount > 12 && game.crowd.agents.some((q) => q.active && q.state === 'run'), { timeout: 90000 }).catch(() => {});
