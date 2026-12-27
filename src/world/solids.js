@@ -150,6 +150,8 @@ export class Solids {
     const L = this.gather(this.sight, p.x, p.y, p.z, r + 0.5, null, rock); if (!L.length) return false;
     let moved = false;
     for (let k = 0; k < rounds; k++) { const d = this.dist(L, p.x, p.y, p.z); if (d >= r - 1e-3) break; const g = (r - d) * 1.02 + 1e-3; p.x += this.n.x * g; p.y += this.n.y * g; p.z += this.n.z * g; moved = true; }
+    // (wedged between two of them, each of which only hands it to the other: straight up until there is room)
+    if (moved && rounds >= 8) for (let k = 0; k < 24 && p.y < -0.9 && this.dist(this.gather(L, p.x, p.y, p.z, r + 0.5, null, rock), p.x, p.y, p.z) < 0; k++) p.y += 0.4;
     return moved;
   }
   // what the race asks: is she touching rock? Which way is out, or null. (p, r: a ball of hers, for what is still a ball)
