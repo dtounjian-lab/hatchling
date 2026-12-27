@@ -10,6 +10,7 @@ export default {
       out: 0.6, outFor: 0.35, outSea: 0.34, // shallower than this for so long and she is on her feet again (facing the sea: only when it is thinner still)
       pace: 2.6, // how fast she goes when she is all but afloat
       lift: 0.09, // so much of her length lies under the water she floats on
+      skim: 0.1, // ... and so much of it over the water when she skims it: on a wave, or sliding in over the sand
       blend: 0.8, // seconds from all sand to all sea, for her flippers and everything one hears
       soft: 0.02, // how gently the line of the sand meets the line of the water
     },
@@ -50,6 +51,7 @@ export default {
       clear: 0.3, low: 0.17, soon: [0, 0.3, 0.6, 0.85], most: 2.2, // it stays so far over any water it is over now or will be in so many seconds (low: while it still rides behind her on the sand), and rises and sinks no faster than this
       from: -38, to: -50, // beyond the bar the picture of the open sea takes over
       nose: -0.38, down: 0.5, downFor: 1, deep: 1.25, // it goes under only when she means it: C held or the nose this far down, so deep under for so long (a dive under a wave is over before that), where the sea is this deep
+      ride: 0.42, rideTilt: 0.13, // on a wave it stands this much higher and looks down by this much more: she is on the far side of the crest from it
       cross: 0.7, speed: 3.1, // a crossing takes so many seconds and moves the lens no faster than this
     },
   },

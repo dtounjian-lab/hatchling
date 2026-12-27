@@ -701,9 +701,12 @@ export class TurtleModel {
     shellGloss(this.mats, v, this.maturity || 0);
   }
 
-  // a: { mode, phase, amp, glide, turn, headYaw, headPitch }
+  // a: { mode, phase, amp, glide, turn, headYaw, headPitch, sea }
   animate(dt, a) {
     const P = flipperPose(a.mode, a.phase, a.amp, a.glide ?? 0, a.turn ?? 0, this.species.gaitSync, this.pose);
+    // (between crawling and swimming: a: { sea } says how much of each, 0 the one, 1 the other)
+    const other = a.mode === 'land' ? a.sea : a.mode === 'swim' ? 1 - (a.sea ?? 1) : 0;
+    if (other > 0.004) { const O = flipperPose(a.mode === 'land' ? 'swim' : 'land', a.phase, a.amp, a.glide ?? 0, a.turn ?? 0, this.species.gaitSync, (this.pose2 ||= newPose())); for (const k in P) P[k].lerp(O[k], other); }
     this.ffR.rotation.set(P.fR.x, P.fR.y, P.fR.z);
     this.ffL.rotation.set(P.fL.x, -P.fL.y, -P.fL.z);
     this.rfR.rotation.set(P.rR.x, P.rR.y, P.rR.z);

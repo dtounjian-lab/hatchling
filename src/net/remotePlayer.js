@@ -4,6 +4,7 @@
 // unevenness asks for on a poor one. Her clock is never set, only run a little faster or slower, so nothing jumps when the line changes.
 // While her line is down she hangs where she was (`away`), and hunters leave her be.
 import { Player } from '../player/player.js';
+import { Shore } from '../player/shore.js';
 import { wrapAngle, lerp } from '../core/util.js';
 
 const LEAST = 100, MOST = 450, SPARE = 18; // ms: how far in the past, at least and at most, and a little over what is needed
@@ -86,7 +87,9 @@ export class RemotePlayer extends Player {
       this.yaw = lerpA(a[5], b[5], k); this.pitch = lerpA(a[6], b[6], k); this.roll = lerpA(a[7], b[7], k);
       this.mode = MODES[b[8]] || 'locked';
       // (on the beach she stands on the sand as this window draws it: a rut is deep on High and only painted on Low)
-      if (this.mode === 'land') { const d = this.rideY() + this.size * 0.062 - this.pos.y, near = Math.min(1, Math.max(0, (0.32 - Math.abs(d)) / 0.12)); this.pos.y += d * near; }
+      // (and where the wash runs over the sand, on the water: player/shore.js)
+      const S = this.shore ||= new Shore(this); S.watch(dt, Math.min(0.5, this.delay / 1000));
+      if (this.mode === 'land') { const d = S.ride(this.rideY()) + this.size * 0.062 - this.pos.y, near = Math.min(1, Math.max(0, (0.32 - Math.abs(d)) / 0.12)); this.pos.y += d * near; }
       this.growth = lerp(a[9], b[9], k);
       // the stroke phase wraps: follow it forward
       let dp = b[10] - a[10]; if (dp < -0.5) dp += 1; if (dp > 0.5) dp -= 1;

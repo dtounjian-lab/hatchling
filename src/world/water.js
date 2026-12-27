@@ -285,9 +285,14 @@ const FRAG = /* glsl */ `
         }
         vec4 cb = uProj * vec4(b, 1.0);
         uv = cb.xy / cb.w * 0.5 + 0.5;
-        vec2 e = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(1.0), vec2(0.93), uv);
-        float fade = e.x * e.y * (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z);
-        return vec4(texture(uOpaque, uv).rgb, fade);
+        // (a ray that only slipped by behind a thin thing, a flipper held up over the water, has met nothing: closed in on, it stands at the
+        // edge of it and still far behind. Taken for a hit it left a swarm of dark dots under her flippers)
+        if (viewAt(uv, texture(uOpaqueDepth, uv).r).z - b.z < 0.02 + 0.006 * dist + stp * 0.2) {
+          vec2 e = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(1.0), vec2(0.93), uv);
+          float fade = e.x * e.y * (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z);
+          return vec4(texture(uOpaque, uv).rgb, fade);
+        }
+        continue;
       }
       if (diff > 0.0 && hid.z == 0.0) hid = vec3(uv, (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z));
     }
@@ -323,11 +328,14 @@ const FRAG = /* glsl */ `
       // the finer surf strip draws this water instead
       if (uStripOn > 0.5 && abs(vBase.x - uCenter.x) < 79.6 && vBase.y > -61.7 && vBase.y < 13.2) discard;
     #endif
-    // the swash sheet ends exactly at its front: clip the parts of its triangles that
-    // reach past it over dry sand (the mesh is far coarser than the front's shape)
-    if (q.y > -1.0 && q.y < 13.0) {
-      vec3 sfd = swashFront(q.x, uTime);
-      if (q.y > sfd.x + 0.03 && groundAt(q) > 0.22) discard;
+    // the swash sheet ends exactly at its front, and the sea itself where the sand comes out of it: what of the coarse triangles reaches past
+    // both is cut away, and up to there the water thins to nothing. (Below a certain height nothing was cut: whenever the sheet drew back, the
+    // wash ended in a staircase of triangles a hand high, with a dark rim)
+    float filmK = 1.0;
+    if (q.y > -3.0 && q.y < 13.0) {
+      float dF0 = swashFront(q.x, uTime).x - q.y, b0 = surfH(vBase, uTime) - groundAt(q);
+      if (dF0 < -0.03 && b0 < 0.0) discard;
+      filmK = mix(1.0, max(smoothstep(-0.03, 0.5, dF0), smoothstep(0.0, 0.07, b0)), smoothstep(-3.0, -1.5, q.y));
     }
     vec3 toCam = cameraPosition - vW;
     float dist = length(toCam);
@@ -537,9 +545,9 @@ const FRAG = /* glsl */ `
       // (the bed was drawn as if it lay in the open air under the whole bright sky. With the sun on the horizon
       // most of that light glances off the surface and never reaches it: seen from above, the shallows at sunrise
       // are dim, not a swimming pool lit from below)
-      if (rd < 0.99999) seen *= mix(0.4, 1.0, uSunEnter);
       vec3 sw = worldAt(ruv, rd), sw0 = sw;
       float path = rd > 0.99999 ? 1e4 : distance(sw, vW);
+      if (rd < 0.99999) seen *= mix(1.0, mix(0.4, 1.0, uSunEnter), smoothstep(0.03, 0.22, path)); // (a film of water takes no light away)
       float down = max(vW.y - sw.y, 0.0);
       // (where the bent ray would have landed on something standing in the water, the straight view is used
       // instead. At a low angle that straight line runs far longer through the water than the bent one, and
@@ -600,6 +608,7 @@ const FRAG = /* glsl */ `
         float bits = mix(smoothstep(0.2, 0.5, sp2) * 1.7 + 0.12, twinkle, smoothstep(14.0, 60.0, dist));
         col += glint(N, V, NdV, a2 + uMoonPath.y, uGlintDir1, uGlintCol1) * uMoonPath.x * thin * bits * keyLit * (1.0 - 0.6 * vSheet);
       }
+      if (filmK < 1.0) col = mix(texture(uOpaque, suv).rgb, col, filmK); // (its edge on the sand: no wall, no rim)
       float sunUp = smoothstep(-0.02, 0.06, L.y);
       // ---- foam, lit like any rough white surface
       // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
@@ -619,6 +628,8 @@ const FRAG = /* glsl */ `
         // (white water has no lace in it: it is lit by its own boil. The pattern showed there as the lines of a fingerprint)
         foamShade *= mix(mix(0.8, 1.0, smoothstep(0.25, 0.6, laceRaw)), (0.42 + 0.85 * boil) * mix(0.62, 1.08, lipK) * mix(0.72, 1.12, froth), whiteK);
       }
+      // (white water goes over her and does not swallow her: what one sees of herself through it, and only that, stays a dark shape in it)
+      foam *= 1.0 - 0.6 * uBody.w * smoothstep(uBody.z * 0.85, uBody.z * 0.5, length(sw0.xz - uBody.xy)) * smoothstep(0.04, 0.1, depthHere - max(vW.y - sw0.y, 0.0));
       // ... and where the water thins to nothing against the sand, the foam thins with it (no hard edge)
       col = mix(col, foamCol * foamShade, foam * mix(0.78, 1.0, foam) * smoothstep(0.003, 0.05, path));
     } else {
