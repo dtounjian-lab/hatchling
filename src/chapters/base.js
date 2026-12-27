@@ -20,6 +20,12 @@ export class Chapter {
   onDeath() { this.game.defaultRespawn(); }
 }
 
+// How many of the clutch are left: the one number for the corner of the screen and for the moment after she was caught (they used to count apart, 37 and 41)
+export function sistersLeft(G) {
+  let go = 0, there = 0; for (const a of G.crowd.agents) { if (a.active && !(a.data && a.data.guest) && (a.state === 'run' || a.state === 'emerge' || a.state === 'swim')) go++; if (a.data && a.data.reached) there++; }
+  return Math.max(go, there);
+}
+
 // A sibling hatchling scrambling toward the moonlit sea, then swimming away.
 export function updateRunner(a, dt, time, obstacles) {
   a.t += dt;

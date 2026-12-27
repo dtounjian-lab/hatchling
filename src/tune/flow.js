@@ -25,5 +25,14 @@ export default {
     peace: 4,          // nothing can take the new one so long
     guard: 0.8,        // Enter and Space are dead so long: they were being hammered a moment ago
     wait: 20,          // in a room she goes on by herself after this
+    // the picture while she is asked: the lens glides down behind the sister she would go on as. Everything in parts of the picture and in her lengths
+    see: {
+      fov: 50, wide: 0.3,          // with her flippers out she takes so much of the width (of a 16:9 window; more in a tall one, up to half)
+      her: 0.67, sky: 0.36,        // she and the horizon, so far down the part of the picture the headline leaves free
+      over: 0.1,                   // in the water: the lens is a little above her
+      hold: { gull: 0.35, crab: 0.8, land: 0.55, sea: 0.45 }, // it stays so long with what took her
+      glide: 1.15, next: 0.8, far: 36, slow: 2.1, // the way down, the way to the next sister; one that is far off takes longer (units a second), at most so long
+      lamp: 1.5, warm: 0xffd2a0,   // a warm light at her side (the lamp of the title screen, nothing new)
+    },
   },
 };

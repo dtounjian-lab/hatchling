@@ -28,12 +28,15 @@ async function one() {
   const tiles = (ms = 6000) => p.waitForFunction(() => game.caught.me.stage === 'choose', { timeout: ms }).then(() => p.evaluate(() => performance.now() - __w.t0)).catch(() => 0);
   const free = (ms = 9000) => p.waitForFunction(() => !game.caught.on && game.player.control && game.player.alive, { timeout: ms }).then(() => p.evaluate(() => performance.now() - __w.t0)).catch(() => 0);
 
+  let said = null; const given = await p.evaluate(() => game.turtleName);
   for (const [i, how] of ['gull', 'crab', 'wheel', 'board', 'foot'].entries()) {
     const n0 = await p.evaluate(() => game.stats.caught), took = await land(how); if (i === 0) { await wait(500); await shot('gull-1'); }
     const t1 = await tiles(), a = await st(p); if (i < 2) { await wait(450); await shot(`${how}-2`); } if (i === 0) check('the mouse is hers and the game is not paused', !(await p.evaluate(() => game.paused || game.input.locked)));
-    const names = a.near; await p.keyboard.press('Enter'); await wait(i ? 100 : 700); if (i === 0) await shot('gull-3'); const t2 = await free(), z = await st(p), w = await p.evaluate(() => { __w.on = false; return [__w.gap, __w.dark, game.stats.caught]; });
+    const names = a.near; if (i === 0) said = await p.evaluate(() => [/(\d+) of (\d+)/.exec(document.querySelector('#caught').textContent), /(\d+) of (\d+)/.exec(document.body.textContent.slice(document.body.textContent.indexOf('Siblings')))].map((m) => m && m[0]));
+    await p.keyboard.press('Enter'); await wait(i ? 100 : 700); if (i === 0) await shot('gull-3'); const t2 = await free(), z = await st(p), w = await p.evaluate(() => { __w.on = false; return [__w.gap, __w.dark, game.stats.caught]; });
     check(`${how}: the moment comes, with four tiles and three names`, took && t1 > 0 && a.tiles === 4 && names.length === 3 && new Set(names).size === 3, J([Math.round(t1), names]));
     check(`${how}: Enter, and she runs again as one of them`, t2 > 0 && z.alive && z.ctl && z.vis && z.mode === 'land' && !z.rig && z.inv > 2, `${((t2) / 1000).toFixed(1)} s with the pictures taken, ${J(z.pos)}`);
+    if (i === 0) { const c = await p.evaluate(() => [document.getElementById('hudName').textContent, game.turtleName]); check('and that is her name now', c[1] === names[0] && c[0].startsWith(names[0]) && names[0] !== given, J([given, c])); check('the same number of sisters as in the corner', said[0] && said[0] === said[1], J(said)); }
     check(`${how}: never dark, even, counted`, w[1] <= 0.05 && w[0] < (cpu > 1 ? 60 : 40) + (i < 2 ? 400 : 0) && w[2] === n0 + 1, `longest frame ${w[0].toFixed(0)} ms, black ${w[1]}`);
     await wait(600);
   }
@@ -50,6 +53,13 @@ async function one() {
   await p.keyboard.press('Digit2'); await wait(400); await p.waitForFunction(() => !game.passage.on && game.chapterIndex === 1 && game.player.control, { timeout: 20000 }).catch(() => {}); let s = await st(p);
   const all = await p.evaluate(() => [game.stats.siblingsLost || 0, game.crowd.agents.filter((a) => a.active).length]); check('Start over: at the nest, with all of them', !s.on && s.ch === 1 && s.vis && s.ctl && s.pos[2] > 40 && all[0] === 0 && all[1] >= 8, J([s, all])); await wait(1200);
 
+  check('and the first of them has the name she was given', await p.evaluate((n) => game.turtleName === n && document.getElementById('hudName').textContent.startsWith(n), given));
+  // a real wheel presses her flat, and the sister right beside her is not flat for it
+  await p.evaluate(() => { const P = game.player, a = game.crowd.agents.filter((q) => q.active && q.state === 'run').sort((x, y) => x.pos.distanceTo(P.pos) - y.pos.distanceTo(P.pos))[0]; if (a) a.pos.set(P.pos.x + 0.7, P.pos.y, P.pos.z); P.invuln = 0; game.parts.traffic.hit('wheel', P.pos.clone(), { x: 1, z: 0 }); }); const t9 = await tiles();
+  await p.keyboard.press('Enter'); await free(); const fl = await p.evaluate(() => [game.parts.traffic.flat, +(game.player.model.group.scale.y / game.player.model.group.scale.x).toFixed(2)]); check('the wheel pressed the one before flat, not her', t9 > 0 && !fl[0] && fl[1] > 0.9, J([t9, fl])); await wait(500);
+  // the way out of the pause panel, in the middle of being asked
+  await land('crab'); await tiles(); await p.keyboard.press('Escape'); await wait(300); await p.evaluate(() => document.getElementById('stuckBtn').click()); await wait(400); await free(); await wait(300); s = await st(p); check('Stuck, while she is asked: nothing is left standing', !s.on && !s.tiles && s.vis && s.ctl && s.alive && s.ch === 1 && s.pos[2] > 40, J(s)); await wait(600);
+
   // the sea: all of it leads to the same moment
   for (const [ch, how, at] of [[2, 'shark'], [3, 'shark'], [3, 'air'], [3, 'net'], [4, 'propeller'], [4, 'plastic'], [6, 'net'], [6, 'propeller']]) {
     if ((await st(p)).ch !== ch) await go(ch);
@@ -60,6 +70,11 @@ async function one() {
     check(`chapter ${ch}, ${how}: the same moment, and she swims on`, t1 > 0 && a.near.length > 0 && t2 > 0 && z.alive && z.vis && z.mode === 'swim' && w[0] <= 0.05 && !z.rig && z.pos[1] < 0, J([a.near, z.pos]));
     check(`   as big as she was, with what she carried, and not beside the next danger`, w[1] === eggs[0] && Math.abs(w[2] - eggs[1]) < 0.02 && far); await wait(800);
   }
+  // with a real mouse: it is free as long as she is asked, whatever she clicks on, and hers again when she goes on
+  { const m = await page(b, `${base}/?ch=1&carry&mute&fresh&q=${q}`), x = m.p; await ready(x); await wait(1500); const lk = () => x.evaluate(() => [!!document.pointerLockElement, game.caught.me.stage, game.paused]); await x.bringToFront(); await x.mouse.click(500, 200); await wait(500); const l0 = await lk();
+    await x.evaluate(() => { const P = game.player; P.invuln = 0; game.caught({ who: P, how: 'crab', by: null, pos: null }); }); await x.waitForFunction(() => game.caught.me.stage === 'choose', { timeout: 8000 }).catch(() => {}); await wait(500); const l1 = await lk(); await x.mouse.click(500, 60); await wait(300); const l2 = await lk(); await x.keyboard.press('Escape'); await wait(300); const l3 = await lk(); await x.click('#resumeBtn').catch(() => x.evaluate(() => game.resume())); await wait(500); const l4 = await lk();
+    const box = await x.evaluate(() => { const r = document.querySelector('#caught .ct-tile').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await x.mouse.click(...box); await x.waitForFunction(() => !game.caught.on && game.player.control, { timeout: 9000 }).catch(() => {}); await wait(300); const l5 = await lk();
+    check('the mouse is free while she is asked, after a click on the picture and after the pause as well', l0[0] && !l1[0] && !l2[0] && l2[1] === 'choose' && l3[2] && !l4[0] && !l4[2] && l4[1] === 'choose', J([l0, l1, l2, l3, l4])); check('a click on a tile, and it is hers again', l5[0] && l5[1] === 'off', J(l5)); errs.push(...m.errs); await x.close(); await p.bringToFront(); await wait(500); }
   // play together: a room is opened and she goes on
   await go(1); await land('gull'); await tiles(); await p.keyboard.press('Digit3'); const t3 = await free(); await wait(2500); s = await st(p);
   if (arg('room', null)) check('Play together: the room is open and she runs on', t3 > 0 && s.link === 'open' && s.ch === 1, J(s)); else check('Play together: she runs on (no room server here)', t3 > 0 && s.ch === 1 && s.ctl, J([s.link, s.ch]));
@@ -94,6 +109,9 @@ async function two() {
   check('the sea opens while she is choosing: she is there too, and whole', e.ch === 3 && f.ch === 3 && !f.on && f.ctl && al[0] && al[1] && !al[2] && al[3] === 'swim', J([e.ch, f, al]));
   // and in the sea
   await a.p.evaluate(() => { game.player.invuln = 99; }); await take(b, 'shark'); await wait(1500); const h = await see(a); check('a shark takes her: the other one swims on and is told', h.ctl && h.fade < 0.05 && /shark took/i.test(h.toast), h.toast); await b.p.waitForFunction(() => game.caught.me.stage === 'choose', { timeout: 6000 }).catch(() => {}); await wait(400); await b.p.keyboard.press('Digit2'); await b.p.waitForFunction(() => !game.caught.on && game.player.control, { timeout: 9000 }).catch(() => {}); const v = await see(b); check('Start over for two: only she goes back, to the start of this part', v.ch === 3 && v.ctl && Math.abs(v.z + 100) < 8 && (await see(a)).ch === 3, J([v.z]));
+  // the other one leaves while she is thinking: no clock any more, and nobody to swim to
+  await wait(600); await take(b, 'shark'); await b.p.waitForFunction(() => game.caught.me.stage === 'choose', { timeout: 6000 }).catch(() => {}); await wait(500); const face = () => b.p.evaluate(() => [document.getElementById('caught').classList.contains('timed'), document.querySelectorAll('#caught .ct-tile')[2].textContent, document.getElementById('caught').textContent.includes('has left')]); const f0 = await face(); await a.p.evaluate(() => { game.net.close(); }); await wait(2500); const f1 = await face();
+  check('the other one leaves while she is asked: the tiles know of it', f0[0] && /swim to|run to/.test(f0[1]) && !f1[0] && !/swim to|run to/.test(f1[1]) && f1[2], J([f0, f1])); await b.p.keyboard.press('Digit1'); await b.p.waitForFunction(() => !game.caught.on && game.player.control, { timeout: 9000 }).catch(() => {}); check('   and she goes on', !(await see(b)).on);
   check('two windows: no errors', !a.errs.length && !b.errs.length, a.errs.concat(b.errs).slice(0, 3).join(' | '));
 }
 if (arg('two', null)) await two(); else await one();

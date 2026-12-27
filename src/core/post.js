@@ -13,7 +13,7 @@ import { ExposurePass } from './exposure.js';
 import { AOPass } from './ao.js';
 
 const GRADE_FRAG = /* glsl */ `
-uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT; uniform float uGrain; uniform float uMoon;
+uniform float uSat; uniform float uCon; uniform vec3 uGain; uniform vec3 uLift; uniform float uWobble; uniform float uT; uniform float uGrain; uniform float uMoon; uniform vec4 uHush; uniform float uWide;
 void mainUv(inout vec2 uv) {
   uv += vec2(sin(uv.y * 16.0 + uT * 1.3), cos(uv.x * 12.0 + uT * 1.1)) * 0.0011 * uWobble;
 }
@@ -22,6 +22,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   c = c * uGain + uLift * (1.0 - c);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, uSat);
+  // (after a loss the world steps back, and the sister she would go on as keeps her colors: flow/caught.js)
+  if (uHush.w > 0.0) {
+    float far = uHush.w * smoothstep(0.75, 2.4, length((uv - uHush.xy) * vec2(uWide, 1.0)) / uHush.z);
+    c = mix(vec3(l), c, 1.0 - 0.45 * far) * (1.0 - 0.3 * far);
+  }
   c = (c - 0.2) * uCon + 0.2;
   // moonlight as the eye remembers it: the shade goes deep blue, what the moon touches stays silver, and lamplight keeps its warmth
   if (uMoon > 0.0) {
@@ -71,12 +76,13 @@ class GradeEffect extends Effect {
         ['uSat', new THREE.Uniform(1)], ['uCon', new THREE.Uniform(1)],
         ['uGain', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['uLift', new THREE.Uniform(new THREE.Vector3())],
         ['uWobble', new THREE.Uniform(0)], ['uT', new THREE.Uniform(0)], ['uGrain', new THREE.Uniform(0)], ['uMoon', new THREE.Uniform(0)],
+        ['uHush', new THREE.Uniform(new THREE.Vector4(0.5, 0.6, 0.3, 0))], ['uWide', new THREE.Uniform(1.6)],
       ]),
     });
   }
 }
 
-const ONE3 = new THREE.Vector3(1, 1, 1), _gain = new THREE.Vector3();
+const ONE3 = new THREE.Vector3(1, 1, 1);
 export function createPost(renderer, scene, camera, skyfx) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   const scenePass = new ScenePass(scene, camera);
@@ -141,9 +147,10 @@ export function createPost(renderer, scene, camera, skyfx) {
       const lm = bloom.luminanceMaterial;
       lm.threshold += (bloomThreshold - lm.threshold) * Math.min(1, dt * 3);
       const hush = g.hush || 0; // (while she is gone the colors step back: flow/caught.js)
-      G.get('uSat').value += (g.sat * (1 - 0.5 * hush) - G.get('uSat').value) * Math.min(1, dt * 2);
+      { const h = g.hushAt; G.get('uHush').value.set(h ? h.x : 0.5, h ? h.y : 0.6, h ? h.r : 0.3, hush); G.get('uWide').value = camera.aspect; }
+      G.get('uSat').value += (g.sat * (1 - 0.1 * hush) - G.get('uSat').value) * Math.min(1, dt * 2);
       G.get('uCon').value += (g.con - G.get('uCon').value) * Math.min(1, dt * 2);
-      G.get('uGain').value.lerp(hush ? _gain.copy(g.gain).multiplyScalar(1 - 0.2 * hush) : g.gain, Math.min(1, dt * 2));
+      G.get('uGain').value.lerp(g.gain, Math.min(1, dt * 2));
       G.get('uLift').value.lerp(g.lift, Math.min(1, dt * 2));
       // (rises at once when the lens comes up through the surface, settles at its own pace)
       G.get('uWobble').value = g.wobble > G.get('uWobble').value && g.wobble > 1 ? g.wobble : G.get('uWobble').value + (g.wobble - G.get('uWobble').value) * Math.min(1, dt * 4);

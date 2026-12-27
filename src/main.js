@@ -329,7 +329,7 @@ class Game {
     const P = this.player;
     try {
       if (i < 1) { localStorage.removeItem(AT); return; }
-      localStorage.setItem(AT, JSON.stringify({ ch: i, g: +P.growth.toFixed(3), sp: this.species.id, name: this.turtleName, when: Date.now(), stats: this.stats, eggs: P.eggs, room: this.net.joined ? this.net.code : null, ss: this.coop.ss, z: i === 3 ? [Math.round(P.pos.x), Math.round(P.pos.y), Math.round(P.pos.z)] : null }));
+      localStorage.setItem(AT, JSON.stringify({ ch: i, g: +P.growth.toFixed(3), sp: this.species.id, name: this.turtleName, fam: this.family, when: Date.now(), stats: this.stats, eggs: P.eggs, room: this.net.joined ? this.net.code : null, ss: this.coop.ss, z: i === 3 ? [Math.round(P.pos.x), Math.round(P.pos.y), Math.round(P.pos.z)] : null }));
     } catch (e) { /* storage blocked */ }
   }
   static remembered() {
@@ -347,7 +347,7 @@ class Game {
     if (!m || this.state === 'play') return;
     this.species = speciesById(m.sp); this.speciesIdx = SPECIES.indexOf(this.species);
     this.player.setSpecies(this.species); this.ui.setSpecies(this.species, this.speciesIdx, SPECIES.length);
-    if (m.name) document.getElementById('turtleName').value = m.name;
+    if (m.name) document.getElementById('turtleName').value = m.fam || m.name;
     this.carried = m;
     this.startGame(m.ch, m.g);
     Object.assign(this.stats, m.stats || {});
@@ -527,6 +527,7 @@ class Game {
     });
     window.addEventListener('pointerdown', () => this.audio.init(), { once: false });
     this.renderer.domElement.addEventListener('click', () => {
+      if (this.caught.on && !this.paused) return; // (she has the mouse to choose with)
       if (this.state === 'play' && !this.input.locked && !params.has('nolock')) { this.input.lock(); if (this.paused) this.unpause(); }
     });
     this.input.onLockChange = (locked) => {
@@ -542,6 +543,13 @@ class Game {
     on.classList.remove('hidden'); on.innerHTML = ''; on.append(`Carry on with ${at.name || 'her'}`, Object.assign(document.createElement('small'), { textContent: card(at.ch) })); on.onclick = () => this.carryOn(at);
   }
 
+  // She goes on as one of her sisters (flow/caught.js), and from there on that is her name: in the corner, for her friend, in the book. The one she
+  // was given stays in the family: the next clutch has it again (null)
+  callHer(name) {
+    if (name) this.family ||= this.turtleName; else if (this.family) { name = this.family; this.family = null; } else return;
+    this.turtleName = name; this.ui.setName(`${name}  ·  ${this.species.name}`); this.net.hello = this.coop.hello(); this.remember();
+  }
+
   startGame(ch, growth = 0) {
     if (this.state === 'play') return;
     // (joining a partner who is already out there: start in her chapter)
@@ -552,6 +560,7 @@ class Game {
     const nameEl = document.getElementById('turtleName');
     this.turtleName = (nameEl.value || '').trim().slice(0, 16) || 'Nokomis';
     try { localStorage.setItem('hatchling.name', this.turtleName); } catch (e) { /* storage unavailable */ }
+    this.family = null; { const c = this.carried || this.rememberedHere(); if (c && c.fam && c.fam.slice(0, 16) === this.turtleName) { this.family = c.fam; this.turtleName = c.name; } } // (she went on as a sister: that is who is carried on)
     this.ui.setName(`${this.turtleName}  ·  ${this.species.name}`);
     // her mother's choices, if this is her mother's species (another species starts a new line)
     this.heritage = this.lineage && this.lineage.species === this.species.id ? this.lineage : null;
@@ -661,7 +670,7 @@ class Game {
     this.audio.rest();
   }
   resume() {
-    if (!params.has('nolock')) this.input.lock();
+    if (!params.has('nolock') && !this.caught.on) this.input.lock(); // (caught, the mouse stays free: with it locked away the four tiles could not be clicked)
     this.unpause();
   }
   unpause() {
@@ -841,6 +850,7 @@ class Game {
   unstick() {
     if (this.state !== 'play' || this.travelTo !== null) return;
     this.resume();
+    if (this.caught.on) { this.caught.me.again(); return; } // (in the middle of being asked: that is one of the four things she can do)
     const i = this.chapterIndex, P = this.player;
     P.entangled = null; P.control = true;
     if (this.play && this.play.on) { this.play.leave && this.play.leave(); return; }
@@ -1524,7 +1534,7 @@ class Game {
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
     TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.setWet(TURTLE_WET.value);
-    this.crowd.update(camPos, this.player, dt);
+    this.crowd.update(camPos, this.caught.me.lensOn || this.player, dt);
     // (a crab or a gull right in front of the lens is only legs or a wall of white: it is not drawn until it is clear)
     if (this.beachLife.group.visible) {
       const her = camPos.distanceTo(P.pos);
