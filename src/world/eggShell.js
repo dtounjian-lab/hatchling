@@ -1,7 +1,7 @@
 // How her egg comes open. A turtle's egg is leather: it does not break, it is slit from inside with the egg tooth, and the pieces fold
 // out. Five slits run out from the place she cuts at, one after the other, a little farther with every tap; between them five flaps.
 //   starTexture(rnd)   one picture, seen from that place: R how far to the nearest slit (root), G when that bit of it is cut (0 to 1 of
-//                      all the taps), B how far inside the star (0.5: on its edge), A how wide the slit is there
+//                      all the taps; a little less than 1 at the very end, or the light of the last bit is only half there), B how far inside the star (0.5: on its edge), A how wide the slit is there
 //   flapGeometry()     the five flaps, two skins and the torn edge between them, lying exactly on the wall until they are lifted
 // The wall itself has a hole in it under the flaps (its shader leaves the star out: nestInterior.js), so what opens is really open.
 import * as THREE from 'three';
@@ -59,7 +59,7 @@ export function paintStar(star) {
   for (const p of star.twigs) for (let j = 0; j < p.length - 1; j++) seg(p[j], p[j + 1], p[j][3], p[j + 1][3]);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const o = j * N + i, x = (i + 0.5) * cell - SPAN, y = (j + 0.5) * cell - SPAN;
-    px[o * 4] = Math.round(Math.sqrt(best[o] / NEAR) * 255); px[o * 4 + 1] = Math.round(born[o] * 255); px[o * 4 + 2] = Math.round(Math.min(1, Math.max(0, 0.5 + inside(star.rays, x, y) * 2.5)) * 255); px[o * 4 + 3] = Math.round(wide[o] * 255);
+    px[o * 4] = Math.round(Math.sqrt(best[o] / NEAR) * 255); px[o * 4 + 1] = Math.round(born[o] * 249); px[o * 4 + 2] = Math.round(Math.min(1, Math.max(0, 0.5 + inside(star.rays, x, y) * 2.5)) * 255); px[o * 4 + 3] = Math.round(wide[o] * 255);
   }
   return px;
 }

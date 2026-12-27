@@ -33,8 +33,8 @@ const FLAP_VERT = /* glsl */ `
   ${EGG_GIVE}
   ${GLSL_FOLD}
   void main(){
-    vN = normalize(aDir); vL = flapLift(); vS = aFold.z; vF = vN;
-    float g = give(normalize(aFoot)), k = mix(give(vN), g, smoothstep(0.0, 0.3, vL));
+    vN = normalize(aDir); vL = flapLift() * smoothstep(0.0, 0.3, aFold.x); vS = aFold.z; vF = vN; // (at its foot it looks as the wall does that it hangs on)
+    float g = give(normalize(aFoot)), k = mix(give(vN), g, smoothstep(0.0, 0.3, flapLift()));
     vec3 p = position * k * 0.997;
     foldOut(p, vF, aFoot * g * 0.997);
     p += vF * aFold.z * 0.026;
