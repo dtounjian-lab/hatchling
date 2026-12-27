@@ -1,5 +1,5 @@
 // Finding the way (chapters/way.js): she is steered by nothing but what the compass shows, from the reef to the ship.
-//   node tools/turn.mjs node tools/way-test.mjs [base] [--q low|high] [--only life,glow,rips,deep,say,mind,whole] [--shots dir] [--rows]
+//   node tools/turn.mjs node tools/way-test.mjs [base] [--q low|high] [--only life,glow,rips,held,shut,river,blue,deep,say,mind,whole] [--shots dir] [--rows]
 //   ... [base with a room server] --only two    both windows, real time: do they name the same places, does nobody wait for one who has been there
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -52,10 +52,13 @@ await p.evaluate(() => {
   T.step = (dt = 1 / 60) => { G.paused = false; G.update(dt); G.input.endFrame(); G.paused = true; };
   T.put = (x, y, z, g, yaw = Math.PI) => { P.growth = g; P.entangled = null; P.placeAt(new V(x, y, z), yaw, 'swim'); P.vel.set(0, 0, 0); P.ext.set(0, 0, 0); G.rig.snap(P); G.input.keys.clear(); };
   T.fresh = () => { const C = G.chapter; W.list.clear(); W.now = null; W.blank(); W.placeAt = -99; W.lastPlace = ''; W.netT = W.restT = W.hushT = 0; G.atmos.gloom = 0; Object.assign(C, { meal: null, skip: null, waters: 1, weedT: 0, weedMeals: 0, trenchSeen: false, trenchRest: null, ship: false, shipDone: false, riverRest: null, ripRest: 0, rideAt: -99, dropOff: false, sawDeep: false, goal: 'eat', archLaid: false }); C.ghost.state = 'done'; if (G.hunt && G.hunt.state !== 'idle') G.hunt.reset(); };
+  // (the goal line: on the screen it fades for a quarter of a second of real time)
+  const so = G.ui.setObjective.bind(G.ui); G.ui.setObjective = (x) => { T.goal = x; return so(x); };
   const F = { reef: 0.3, kelp: 0.55, open: 1, deep: 1 };
   T.feeds = (it) => F[it.zone] > P.growth + 0.001;
 });
-await p.evaluate(async () => { T.ground = (await import('/src/world/terrain.js').catch(() => null))?.groundHeight || ((x, z) => { const P = game.player.pos.clone(); return -30; }); });
+await p.evaluate(async () => { T.ground = (await import('/src/world/terrain.js').catch(() => null))?.groundHeight; });
+if (!(await p.evaluate(() => !!T.ground))) { console.log('FAIL  this test needs the dev server (vite), it asks the sources how deep the sea is'); process.exit(1); }
 const rows = (r) => { if (A.includes('--rows')) for (const x of r) console.log('     ' + x.join(' | ')); };
 
 if (on('life')) {
@@ -136,6 +139,59 @@ if (on('rips')) {
   });
   for (const g of r.out) { check(`rip ${g.i} is shown and carries her out to the weed line`, /rip/i.test(g.first) && g.z <= -455 && g.t - g.got < 35, `"${g.first}", in it after ${g.got} s, from z ${g.from} past -455 in ${g.t} s, up to ${g.top} units a second, ${g.soft} s of it let go (${g.busy} s for something to pick up), at most ${g.far} off its middle, "${g.label}"`); check('   it says so once, and "Riding the current" does not come on top', g.said.filter((x) => /rip/i.test(x)).length === 1 && !g.said.some((x) => /Riding/.test(x)), g.said.join(' / ')); }
   check('too small for the weed line: the rip lets go before the edge', r.edge < 1, `${r.edge.toFixed(1)} s pressed on, she ends at z ${r.ez.toFixed(0)}`);
+}
+if (on('held')) {
+  // W and nothing else, in each rip, from the middle of it and from either side: it takes her all the way, and nothing hunts her there
+  const r = await p.evaluate(async () => {
+    const G = game, P = G.player, C = G.chapter, out = [], X = G.currents.list.filter((c) => c.rip); G.sys.sharks = true;
+    for (const c of X) for (const off of [0, -4, 4]) {
+      const s = c.samples[20], t = c.tangents[20], l = Math.hypot(t.x, t.z); T.put(s.x + (t.z / l) * off, s.y, s.z - (t.x / l) * off, 0.31, Math.atan2(t.x, t.z)); T.fresh(); let ride = 0, end = 0, hunted = 0, k = 0;
+      for (; k < 60 * 45; k++) { P.breath = 1; P.health = P.maxHealth; P.growth = 0.31; G.input.keys.add('KeyW'); T.step(); if (G.currents.rip) { ride++; if (G.sharks.some((s) => s.state === 'stalk' || s.state === 'charge')) hunted++; } if (P.pos.z < -450) { end = k / 60; break; } if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0)); }
+      out.push({ i: c.i, off, ride: +(ride / 60).toFixed(1), end: +end.toFixed(1), x: Math.round(P.pos.x), z: Math.round(P.pos.z), hunted: +(hunted / 60).toFixed(1) });
+    }
+    // and whoever steers out of it is let go
+    const c = X[1], s = c.samples[80]; T.put(s.x, s.y, s.z, 0.31, Math.atan2(c.tangents[80].x, c.tangents[80].z)); T.fresh(); for (let k = 0; k < 90; k++) { P.breath = 1; G.input.keys.add('KeyW'); T.step(); } const was = !!G.currents.rip; for (let k = 0; k < 150; k++) { P.breath = 1; G.input.keys.add('KeyW'); if (k < 70) G.input.keys.add('KeyA'); else G.input.keys.delete('KeyA'); T.step(); }
+    G.sys.sharks = false; G.input.keys.clear(); return { out, was, free: !G.currents.rip };
+  });
+  rows(r.out.map((x) => [JSON.stringify(x)]));
+  check('holding W alone each rip takes her all the way to the weed line', r.out.every((x) => x.end > 0), `${r.out.filter((x) => x.end > 0).length} of ${r.out.length}, in ${Math.min(...r.out.map((x) => x.end))} to ${Math.max(...r.out.map((x) => x.end))} s ${JSON.stringify(r.out.filter((x) => !x.end).slice(0, 3))}`);
+  check('nothing hunts her while it has her', r.out.every((x) => x.hunted < 0.5), JSON.stringify(r.out.map((x) => x.hunted)));
+  check('steering out of it she is let go', r.was && r.free, JSON.stringify([r.was, r.free]));
+}
+if (on('shut')) {
+  // at the ship with the open Gulf still shut to her
+  const r = await p.evaluate(async () => {
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = { said: [], banners: [] }, obj = () => T.goal, toast = G.ui.toast, banner = G.ui.banner; G.ui.toast = (x, k) => { o.said.push(x); return toast.call(G.ui, x, k); }; G.ui.banner = (x, y) => { o.banners.push(x); return banner.call(G.ui, x, y); };
+    T.put(56, -16, -630, 0.4); T.fresh(); C.waters = 2; C.trenchSeen = true; C.visited = new Set([1, 2]); C.t = 60; const hold = () => { P.growth = 0.4; P.breath = 1; P.health = P.maxHealth; P.invuln = 1; };
+    for (let k = 0; k < 60 * 30 && !C.ship; k++) { hold(); T.hands(() => -24); T.step(); if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    o.ship = C.ship; for (let k = 0; k < 40; k++) { hold(); T.step(); } o.goal = obj(); let t = 0; T.put(64, -18, -690, 0.4); for (let k = 0; k < 60 * 20; k++) { hold(); P.aimYaw = Math.PI; P.aimPitch = 0; G.input.keys.add('KeyW'); T.step(); if (W.now && W.now.meal && !t) { t = k / 60; o.after = obj(); } if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    G.input.keys.clear(); o.meal = +t.toFixed(1); o.z = Math.round(P.pos.z); G.ui.toast = toast; G.ui.banner = banner; o.grow = o.said.filter((x) => /Grow to/.test(x)).length; return o;
+  });
+  check('too small for the open Gulf: at the ship she is told to look around or eat', r.ship && /eat to grow/.test(r.goal), `"${r.goal}"`);
+  check('a little way past it she is shown a meal', r.meal > 0 && r.meal < 12 && /Eat/.test(r.after), `after ${r.meal} s, "${r.after}"`);
+  check('and its border neither greets her with a banner nor nags', !r.banners.some((x) => /Gulf/.test(x)) && r.grow <= 2, `${r.banners.join(' / ') || 'no banner'}, told to grow ${r.grow} times in 20 s`);
+}
+if (on('river')) {
+  // the river of jellyfish runs down in the trench: from above she is told to dive for it
+  const r = await p.evaluate(async () => {
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = {}, obj = () => T.goal; const go = (y) => { T.put(-20, y, -578, 0.4); T.fresh(); C.waters = 2; C.trenchSeen = true; C.t = 60; for (let k = 0; k < 200; k++) { P.growth = 0.4; P.breath = 1; P.vel.set(0, 0, 0); T.step(); } return { id: W.now && W.now.id, l: T.see().l, up: T.see().up, goal: obj() }; };
+    o.high = go(-7); o.low = go(T.ground(-20, -578) + 4); return o;
+  });
+  check('from above the river the needle says below, and the line says dive', r.high.id === 'river' && /below/.test(r.high.l) && r.high.up < 0 && /^Dive/.test(r.high.goal), JSON.stringify(r.high));
+  check('down in it neither', r.low.id === 'river' && !/below/.test(r.low.l) && !r.low.up && /^Follow/.test(r.low.goal), JSON.stringify(r.low));
+}
+if (on('blue')) {
+  // the open Gulf, by the needle alone: she sees something of it, and the drop is named before she is grown
+  const r = await p.evaluate(async () => {
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = {}, go = G.goto; G.goto = () => {}; T.put(10, -12, -735, 0.55); T.fresh(); C.waters = 3; C.trenchSeen = C.shipDone = true; let far = 0;
+    for (let k = 0; k < 60 * 200; k++) { T.hands((s) => (/drop/i.test(s.l) ? -14 : Math.max(T.ground(P.pos.x, P.pos.z) + 3, -12))); T.step(); far = Math.min(far, P.pos.z); if (!o.big && P.growth >= C.deepGate) { o.big = +(k / 60).toFixed(1); o.z = Math.round(far); } if (!o.drop && W.now && W.now.id === 'drop') { o.drop = +(k / 60).toFixed(1); o.g = +P.growth.toFixed(2); } if (P.pos.z < -1040 || P.growth >= 0.999) { o.end = +(k / 60).toFixed(1); break; } if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    o.last = [Math.round(P.pos.z), +P.growth.toFixed(2)];
+    // meals on her way to it do not make her grown
+    G.grow(0.6, 1); o.kept = +P.growth.toFixed(2); G.goto = go; G.input.keys.clear(); return o;
+  });
+  check('in the open Gulf the meals lead her out through the blue', r.z < -850, `at z ${r.z} by the time she is large enough for the drop, after ${r.big} s`);
+  check('and the drop is named at once', r.drop > 0 && r.drop - r.big < 8 && r.g < 0.9, `${(r.drop - r.big).toFixed(1)} s later, growth ${r.g}`);
+  check('on her way there she does not outgrow it', r.last[0] < -1030 && r.last[1] < 0.99 && r.kept < 0.99, JSON.stringify(r));
 }
 if (on('mind')) {
   // what somebody does who does not do as she is told: turns away and comes back, takes her hands off the keys, swims past the ship
