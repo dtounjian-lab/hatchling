@@ -79,6 +79,8 @@ export class Shark {
   // viewer: whose window this is (the prey may be the partner's turtle; what is drawn depends on who is looking)
   update(dt, player, active, viewer = player) {
     const T = this.T;
+    // (the gathering leads it by the hand, the same way in both windows, and it bites nobody: chapters/gathering.js)
+    if (this.script) { const y = this.yaw; this.stateT += dt; this.script(this, dt); this.animate(dt, wrapAngle(this.yaw - y) / Math.max(dt, 1e-4), viewer); return 0; }
     // L: this window decides. A follower swims the same course and waits to be told of every change of mind.
     const L = this.lead;
     let hit = 0;
@@ -177,6 +179,7 @@ export class Shark {
   }
   // The other window's word, age seconds old, at index k of d: taken at once in what it does, eased in where it is.
   apply(d, k, age) {
+    if (this.script) return;
     const st = STATES[d[k + 1]] || 'patrol';
     if (st !== this.state) { this.state = st; if (st !== 'circle') this.circle = null; }
     // (circling is the leader's word here, not this window's own chapter sending the shark up: nothing to report back)
@@ -222,7 +225,7 @@ export class Shark {
     const far = player.pos.distanceToSquared(this.pos) > 190 * 190;
     this.mesh.visible = !far;
     if (far) return;
-    const hunt = (this.hunt = damp(this.hunt, HUNTING[this.state] || 0, 2.5, dt));
+    const hunt = (this.hunt = damp(this.hunt, this.script ? this.fury || 0 : HUNTING[this.state] || 0, 2.5, dt));
     // tail beats follow speed in body lengths; slower and wider when cruising
     const hz = beatHz(b.sp, this.speed, this.look.scale) * (1 + 0.3 * hunt);
     this.ph += dt * hz * Math.PI * 2;

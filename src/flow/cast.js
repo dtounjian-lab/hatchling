@@ -3,6 +3,8 @@
 import { TurtleModel } from '../player/turtleModel.js';
 import { GhostNet } from '../creatures/hazards.js';
 import { SPECIES } from '../species.js';
+import { LightRings } from '../creatures/lightRings.js';
+import { RiverRun } from '../creatures/riverRun.js';
 
 export class Cast {
   constructor(game) { this.game = game; this.suitors = []; }
@@ -14,6 +16,9 @@ export class Cast {
     this.rescueNet().mesh.visible = false;
     if (!G.ghostNet) { G.ghostNet = new GhostNet(G.scene); G.ghostNet.mesh.visible = false; } // (Growing Up looks for it here)
     this.shimmer2().visible = false;
+    // [life] what the gathering and the dance are drawn with: rings of light, the river and its gates, and the nettles that hang in it
+    this.rings = new LightRings(G.scene); this.river = new RiverRun(G.scene);
+    const n = this.river.nettles; if (G.jellies) G.jellies.addSwarm({ kind: 'nettle', count: 7, center: [n.x, n.z], radius: 3.6, depth: [n.y - 3, n.y + 3], scale: [1.3, 2], seed: 4711 });
   }
 
   // one of the males who turn toward her: grown, of her own kind, with the long tail the males have

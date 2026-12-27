@@ -8,4 +8,18 @@ export default {
     here: 40, // this near the meeting place the years go by
     calm: 1.2, // seconds she must have been free of everything else before "fully grown" is said
   },
+  // leading the school
+  school: {
+    n: 36, wait: 12, group: 8, // how many there are, how many wait for her, and how many are in each lost group
+    call: 26, calls: 2, gap: 0.9, // how far a call carries, how many bring a group, and the seconds between two of them
+    both: 1, // for two: calls this close together (seconds) bring them at once
+    alone: 100, // seconds after which the next lost group finds its way by itself
+    river: 14, reach: 13, // how fast the river runs, and how far from its middle it still carries her
+    gate: 6.5, // half as wide as a gate
+    nettle: 6, // seconds until whoever swam into the nettles is back
+    tight: 0.8, hold: 4, rest: 2.5, // seconds to draw them close, how long they stay so, and how long before they can again
+    circle: 32, warn: 3, turn: 2.2, run: 1.5, // the tiger: how wide it circles, and the seconds it circles, turns in and runs
+    passes: 3, most: 5, back: 7, // passes that must be held, passes at most, and seconds until a scattered school is together
+    face: 70, // degrees: how nearly she must face it
+  },
 };

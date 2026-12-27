@@ -903,6 +903,7 @@ class Game {
 
   // A shark that has seen her is told of in time, and pointed at for as long as it is after her
   sharkSays(s, active) {
+    if (s.script) { if (s.rush) this.sharkEye = s; return; } // [life] (the gathering leads it, and has its own words for it)
     const mine = !this.net.active || !this.coop.partner || s.prey === this.net.slot, hunts = s.T.dmg > 0 && (s.state === 'stalk' || s.state === 'charge');
     if (hunts && mine && active) this.sharkEye = s;
     if (hunts !== !!s.hunting) {
@@ -1527,8 +1528,8 @@ class Game {
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
     TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.setWet(TURTLE_WET.value);
-    this.crowd.update(camPos, this.player, dt);
     this.crowd.farAt = this.tier.id === 'high' ? 14 : 9; // [life] beyond so many of its own lengths a grown turtle of the crowd is drawn in one light piece
+    this.crowd.update(camPos, this.player, dt);
     // (a crab or a gull right in front of the lens is only legs or a wall of white: it is not drawn until it is clear)
     if (this.beachLife.group.visible) {
       const her = camPos.distanceTo(P.pos);
