@@ -241,6 +241,7 @@ export class Gathering extends Chapter {
   hunted(dt, lead, P) {
     const G = this.game, T = TUNE.school, g = this.groups[0], p = this.pass, s = this.tiger, t = G.time - p.t0, come = T.warn + T.turn + T.run;
     P.breath = Math.max(P.breath, 0.45); // (she does not have to think of air in the middle of it)
+    if (!G.atmos.noShafts) this.clear(TUNE.school.dim.tiger, dt);
     this.hold_(P, dt, t); const near = this.apart(P) < (this.fetching ? 24 : T.apart); this.fetching = !near; P.mod = 1; this.fetch(dt, P, _w.set(g.x, g.y, g.z), near ? 0 : 1);
     // (only of those who are here, and near: a window that is closed holds nothing any more. Once it has met them they stay so while it slides along)
     const holders = this.folk.filter((w) => this.holds[this.slotOf(w)] > G.time && this.apart(w) < T.apart), tight = holders.length > 0 || (p.met === true && t < come + 1.5), q = g.tight; g.tight = clamp(g.tight + (tight ? dt / T.tight : -dt / 0.9), 0, 1);
@@ -275,10 +276,12 @@ export class Gathering extends Chapter {
     G.ui.setObjective(''); this.gate0 = P.pos.clone(); P.control = false; P.auto = { forward: false, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
     this.lens = G.rig.override = { pos: G.rig.pos.clone(), look: P.pos.clone(), fov: 60, follow: 1.6, lambda: 1.7 }; G.audio.swell(); G.audio.whale && this.soon(1.5, () => G.audio.whale());
   }
+  // (on the tiers that draw the light through the water there is plenty of it: against it the shells and the shark were all one pale turquoise)
+  clear([ray, fog], dt) { const G = this.game; G.godrayBoost = damp(G.godrayBoost, ray, 0.8, dt); G.atmos.fogBoost = damp(G.atmos.fogBoost, fog, 0.8, dt); }
   rising(dt, lead, P) {
     const G = this.game, t = this.since, g = this.groups[0], c = this.endAt; if (!c) return;
     if (lead) { g.kind = 'spiral'; g.go(c.x, lerp(c.y, -4.6, smoothstep(0.5, 9, t)), c.z, 4, 1.6, dt); }
-    G.godrayBoost = (G.atmos.noShafts ? 1.6 : -0.6) * smoothstep(0, 4, t); /* (where the light through the water is really drawn there is plenty of it, and the shells keep their colors) */ G.audio.intensity = lerp(0.8, 1, smoothstep(0, 5, t)); P.breath = Math.max(P.breath, 0.5); G.rig.distScale = damp(G.rig.distScale, 1, 2, dt);
+    if (G.atmos.noShafts) G.godrayBoost = 1.6 * smoothstep(0, 4, t); else this.clear(TUNE.school.dim.end, dt); G.audio.intensity = lerp(0.8, 1, smoothstep(0, 5, t)); P.breath = Math.max(P.breath, 0.5); G.rig.distScale = damp(G.rig.distScale, 1, 2, dt);
     // she winds up with them, in the middle of it
     if (this.lens) {
       const two = this.folk.length > 1, side = two ? (G.net.slot ? 1 : -1) : 0, a = t * 0.55 + side * 1.57, r = two ? 2.4 : 1.2;
@@ -358,7 +361,7 @@ export class Gathering extends Chapter {
 
   exit() {
     const G = this.game, P = G.player; delete G.input.rise; G.ui.hold(null); G.ui.prompt(''); G.ui.tips(''); G.parts.way.drop('lost'); G.parts.way.drop('gate');
-    P.mod = 1; G.rig.wide = 0; G.rig.distScale = 1; if (G.rig.override === this.lens) G.rig.override = null; G.godrayBoost = 0; G.sys.currents = false; P.control = true;
+    P.mod = 1; G.rig.wide = 0; G.rig.distScale = 1; if (G.rig.override === this.lens) G.rig.override = null; G.godrayBoost = 0; G.atmos.fogBoost = 0; G.sys.currents = false; P.control = true;
     this.river.hide(); this.rings.rest(); this.letTiger(); this.school.fear = null; G.ui.calm = false;
     if (G.travelTo !== 5) { this.school.clear(); G.school = null; }
   }

@@ -18,6 +18,7 @@ export default {
     river: 14, reach: 13, // how fast the river runs, and how far from its middle it still carries her
     gate: 6.5, // half as wide as a gate
     apart: 45, fetch: 45, await: 25, // farther than this from the others a current takes her to them, how strong it is, and the seconds they wait for her at the end of the river
+    dim: { tiger: [-0.7, -0.22], end: [-1.1, -0.3] }, // on High and Medium: how far light and haze step back for the shark, and as they rise
     nettle: 6, // seconds until whoever swam into the nettles is back
     tight: 0.8, hold: 4, rest: 2.5, // seconds to draw them close, how long they stay so, and how long before they can again
     circle: 32, warn: 3, turn: 2.2, run: 1.5, // the tiger: how wide it circles, and the seconds it circles, turns in and runs
