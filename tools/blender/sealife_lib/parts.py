@@ -95,61 +95,115 @@ def on_back(body, x0, AB, sink=0.008, up=True):
 # ----------------------------------------------------------------------------------------------- skin
 def skin(c, col, pitch=None, scale_h=0.35, rim_dark=0.07, var=0.05, head=0.22, gill=None, mouth=None, eye=None,
          rough=0.42, metal=0.0, nstr=2.2, noise=0.05, rim_col=None, seed=1, back_rough=0.12, scale_fade=None,
-         lips=None, extra_h=None, ao=None):
-    """Shared finishing pass over a species colour pattern: scales (height + rim tint), gill cover, mouth line,
-    eye socket, fine mottling, roughness / metallic. `col` is (h, w, 3). Returns the dict the atlas expects."""
+         lips=None, extra_h=None, ao=None, preopercle=True, cheek_metal=None):
+    """Shared finishing pass over a species colour pattern: scales (height + rim tint + guanine facet sheen),
+    gill cover & preopercle, mouth line, eye socket, fine mottling, roughness / metallic."""
     X, Y = c.X, c.Y
     H = np.zeros(X.shape)
     AO = np.ones(X.shape)
     col = np.array(col, dtype=float)
-    body_mask = sstep(head * 0.80, head * 1.02, X)
+    body_mask = sstep(head * 0.78, head * 1.02, X)
     if scale_fade is not None:
         body_mask = body_mask * scale_fade
     rim = 0
+    sheen = 0
+    rnd = 0.5
     if pitch:
         hh, rim, rnd = scales(X / pitch, c.S / pitch, seed=seed)
         rim = rim * body_mask
+        sheen = np.clip((hh - 0.38) * 1.4, 0.0, 1.0) * (1.0 - 0.65 * rim) * body_mask
         if rim_col is not None:
             col = mix(col, np.asarray(rim_col, dtype=float), rim * rim_dark * 4.0)
         else:
             col = col * (1.0 - rim_dark * rim)[..., None]
-        col = col * (1.0 + (rnd - 0.5) * 2 * var * body_mask)[..., None]
+        col = col * (1.0 + ((rnd - 0.5) * 2 * var + 0.035 * sheen) * body_mask)[..., None]
         H = H + hh * body_mask * scale_h
+        AO = AO * (1.0 - 0.16 * rim)
     # fine mottling so nothing is a flat fill
     n = fbm(X * 60, c.S * 60, 4, seed=seed + 9)
     col = col * (1.0 + (n - 0.5) * 2 * noise)[..., None]
+    cheek_m = 0
     if gill is not None:
         xg, yc, rx, ry = gill
         e = np.sqrt(((X - (xg - rx)) / rx) ** 2 + ((Y - yc) / ry) ** 2)
-        arc = sstep(xg - rx * 0.95, xg - rx * 0.45, X)      # only the rear crescent of the gill cover shows
+        arc = sstep(xg - rx * 0.95, xg - rx * 0.42, X)      # rear crescent of the gill operculum
         d = (e - 1.0) * min(rx, ry)
-        w = 0.004
+        w = 0.0038
         line = np.exp(-(d / w) ** 2) * arc * (np.abs(Y - yc) < ry * 0.98)
-        shadow = np.exp(-(np.maximum(d, 0) / (w * 4)) ** 2) * (d > 0) * arc * (np.abs(Y - yc) < ry * 0.98)
-        col = col * (1.0 - 0.30 * line - 0.14 * shadow)[..., None]
-        H = H + 0.8 * sstep(w, -w, d) * sstep(-rx * 0.5, -w, d) * arc * sstep(ry, ry * 0.8, np.abs(Y - yc))
-        AO = AO * (1 - 0.3 * line)
+        shadow = np.exp(-(np.maximum(d, 0) / (w * 4.2)) ** 2) * (d > 0) * arc * (np.abs(Y - yc) < ry * 0.98)
+        col = col * (1.0 - 0.34 * line - 0.16 * shadow)[..., None]
+        H = H + 0.85 * sstep(w, -w, d) * sstep(-rx * 0.55, -w, d) * arc * sstep(ry, ry * 0.78, np.abs(Y - yc))
+        AO = AO * (1 - 0.34 * line)
+        cheek_m = sstep(0.08, -0.02, e - 1.0) * sstep(xg - rx * 1.1, xg - rx * 0.25, X) * sstep(ry * 0.95, ry * 0.4, np.abs(Y - yc))
+        if preopercle and pitch is not None:
+            # anterior preopercle margin partway between eye and rear operculum
+            xp = xg - rx * 0.46
+            ep = np.sqrt(((X - (xp - rx * 0.72)) / (rx * 0.72)) ** 2 + ((Y - yc) / (ry * 0.82)) ** 2)
+            arcp = sstep(xp - rx * 0.65, xp - rx * 0.22, X)
+            dp = (ep - 1.0) * min(rx, ry) * 0.75
+            wp = 0.0032
+            lp = np.exp(-(dp / wp) ** 2) * arcp * (np.abs(Y - yc) < ry * 0.80)
+            col = col * (1.0 - 0.18 * lp)[..., None]
+            H = H + 0.45 * sstep(wp, -wp, dp) * sstep(-rx * 0.35, -wp, dp) * arcp * sstep(ry * 0.82, ry * 0.6, np.abs(Y - yc))
+            AO = AO * (1 - 0.16 * lp)
     if mouth is not None:
         xm, ym, y0 = mouth
         d, t = seg_dist(X, Y, (0.0, y0), (xm, ym))
-        line = np.exp(-(d / 0.0035) ** 2)
-        col = col * (1.0 - 0.6 * line)[..., None]
+        line = np.exp(-(d / 0.0032) ** 2)
+        col = col * (1.0 - 0.66 * line)[..., None]
         if lips is not None:
-            lp = np.exp(-(d / 0.011) ** 2) * (1 - line)
-            col = mix(col, np.asarray(lips, dtype=float), 0.6 * lp)
-        H = H - 0.7 * line
-        AO = AO * (1 - 0.35 * line)
+            lp = np.exp(-(d / 0.0105) ** 2) * (1 - line)
+            col = mix(col, np.asarray(lips, dtype=float), 0.62 * lp)
+        # subtle maxillary groove immediately above rear half of upper jaw
+        mx = np.exp(-((Y - (y0 + (ym - y0) * t + 0.0075)) / 0.0032) ** 2) * sstep(0.25, 0.65, t) * sstep(1.05, 0.85, t) * (X <= xm * 1.08)
+        col = col * (1.0 - 0.18 * mx)[..., None]
+        H = H - 0.75 * line + 0.22 * mx
+        AO = AO * (1 - 0.38 * line - 0.14 * mx)
     if eye is not None:
         ex, ey, er = eye
         d = np.hypot(X - ex, Y - ey)
-        col = col * (1.0 - 0.22 * sstep(er * 1.35, er * 0.95, d))[..., None]
-        H = H - 0.3 * sstep(er * 1.3, er * 0.9, d)
+        col = col * (1.0 - 0.26 * sstep(er * 1.40, er * 0.94, d))[..., None]
+        H = H - 0.35 * sstep(er * 1.35, er * 0.90, d)
+        AO = AO * (1.0 - 0.22 * sstep(er * 1.32, er * 0.95, d))
     if extra_h is not None:
         H = H + extra_h
     back = sstep(0.2, 0.95, c.NU)
-    R = rough + back_rough * back + 0.10 * (rim if pitch else 0)
-    M = metal * (1.0 - 0.55 * back) if np.isscalar(metal) else metal
+    R = np.clip(rough + back_rough * back + (0.09 * rim - 0.065 * sheen if pitch else 0) - 0.04 * cheek_m, 0.08, 0.95)
+    if np.isscalar(metal):
+        M = metal * (1.0 - 0.52 * back)
+        if pitch:
+            M = np.clip(M * (1.0 + 0.18 * sheen + 0.14 * (rnd - 0.5) * body_mask - 0.18 * rim), 0.0, 0.98)
+        if cheek_metal is not None:
+            M = mix(M, cheek_metal, 0.75 * cheek_m)
+    else:
+        M = metal
     return dict(col=col, h=H, nstr=nstr, rough=R, metal=M, ao=AO if ao is None else AO * ao)
+
+
+def fish_head_disp(jaw, eye=None, gill_x=None, depth=0.0042, width=0.0028, lip=0.0014, brow=0.0022, socket=0.0022, gill_h=0.0016):
+    """3D head relief for bony fish: sculpted mouth cleft + lip ridges, supraorbital brow & recessed eye socket
+    so eyeballs sit flush inside the skull rather than poking above the snout, plus subtle opercular step."""
+    jaw_fn = cleft(jaw, depth=depth, width=width, lip=lip)
+
+    def f(x, th, y, lat):
+        x = np.asarray(x, float)
+        d = jaw_fn(x, th, y, lat)
+        if eye is not None:
+            ex, ey, er = eye
+            de = np.hypot((x - ex) / max(er * 1.15, 1e-4), (y - ey) / max(er * 1.05, 1e-4))
+            lat_m = sstep(0.18, 0.55, np.sin(th))
+            # recess the orbital socket slightly and swell a protective supraorbital brow ridge above it
+            d = d - socket * np.exp(-(de ** 2) * 1.3) * lat_m
+            dbx = (x - ex) / max(er * 1.55, 1e-4)
+            dby = (y - (ey + er * 1.02)) / max(er * 0.55, 1e-4)
+            d = d + brow * np.exp(-(dbx * dbx + dby * dby)) * sstep(0.15, 0.50, np.sin(th))
+        if gill_x is not None:
+            xg, yc, ry = gill_x
+            dg = (x - xg) / 0.012
+            ym = np.exp(-((y - yc) / max(ry, 1e-4)) ** 2)
+            d = d + gill_h * np.exp(-dg * dg) * np.where(dg < 0, 1.0, -0.45) * ym * sstep(0.15, 0.55, np.sin(th))
+        return d
+    return f
 
 
 def countershade(c, back, flank, belly, hi=0.35, lo=-0.25, soft=0.3):

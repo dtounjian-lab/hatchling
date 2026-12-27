@@ -84,7 +84,7 @@ def cells(x, y, seed=0, jitter=0.85):
 
 def scales(a, b, seed=0, r=0.62, rows=0.5):
     """Imbricated fish scales. a runs toward the tail, b across, both in scale pitches.
-    Returns (height 0..1 rising to each free rear edge, rim mask at the exposed edge, per-scale random)."""
+    Returns (height 0..1 rising to each free rear edge with gentle transverse dome, rim mask at the exposed edge, per-scale random)."""
     a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     j0 = np.floor(b / rows).astype(np.int64)
     best_a = np.full(a.shape, 1e9)
@@ -98,11 +98,14 @@ def scales(a, b, seed=0, r=0.62, rows=0.5):
         for di in (-1, 0, 1):
             i = i0 + di
             ca, cb = i + off + 0.5, (j + 0.5) * rows
-            d = np.hypot(a - ca, (b - cb))
+            da, db = a - ca, b - cb
+            d = np.hypot(da, db * 0.96)
             m = (d < r) & (ca < best_a)        # the most anterior covering scale is on top
             best_a = np.where(m, ca, best_a)
-            hh = np.where(m, 0.5 + 0.5 * (a - ca) / r, hh)
-            rim = np.where(m, sstep(0.72 * r, r, d) * (a > ca), rim)
+            dome = np.clip(1.0 - 0.34 * (db / max(rows * 0.85, 1e-4)) ** 2, 0.0, 1.0)
+            ramp_a = 0.42 + 0.58 * np.clip(da / r, -1.0, 1.0)
+            hh = np.where(m, ramp_a * (0.72 + 0.28 * dome), hh)
+            rim = np.where(m, sstep(0.68 * r, 0.98 * r, d) * sstep(-0.04 * r, 0.26 * r, da), rim)
             rnd = np.where(m, _hash(i, j, seed), rnd)
     return hh, rim, rnd
 
@@ -289,33 +292,42 @@ class Atlas:
 
 
 # ----------------------------------------------------------------------------------------------- shared painters
-def fin_paint(base, edge=None, rays=0.22, nrays=12, rough=0.5, metal=0.0, tip=None, tipw=0.3, fn=None, fleshy=False,
+def fin_paint(base, edge=None, rays=0.22, nrays=12, rough=0.38, metal=0.0, tip=None, tipw=0.3, fn=None, fleshy=False,
               base_col=None, basew=0.35, tip_s=None):
-    """Generic fin: colour from base to free edge, fin rays as fine ridges, lighter translucent membrane."""
+    """Generic fin: colour from base to free edge, fin rays as fine branching ridges over a wet membrane."""
     base = np.asarray(base, dtype=float)
-    edge = base * 0.75 + 0.25 if edge is None else np.asarray(edge, dtype=float)
+    edge = base * 0.78 + 0.22 if edge is None else np.asarray(edge, dtype=float)
 
     def paint(c):
         s, t = c.Sg, c.Tg
-        col = mix(base, edge, sstep(0.15, 1.0, t))
+        col = mix(base, edge, sstep(0.12, 0.96, t))
         if base_col is not None:
             col = mix(np.asarray(base_col, dtype=float), col, sstep(0.0, basew, t))
-        fk = sstep(0.35, 0.75, t)
-        ray = mix((0.5 + 0.5 * np.cos(2 * PI * s * nrays)) ** 2, (0.5 + 0.5 * np.cos(4 * PI * s * nrays)) ** 2, 0.75 * fk)
         hmap = None
+        rmap = rough
         if not fleshy:
-            col = col * (1.0 - rays * (ray * (0.35 + 0.65 * t)))[..., None]
-            col = col * (1.0 + 0.10 * fbm(s * 40, t * 6, 3, seed=5)[..., None] - 0.05)
-            seg = 0.5 + 0.5 * np.cos(2 * PI * t * 26)                          # the joints of the rays
-            col = col * (1.0 - 0.07 * ray * seg - 0.16 * sstep(0.90, 1.0, t))[..., None]
-            col = col + 0.06 * ((1 - ray) * sstep(0.2, 0.9, t))[..., None]
-            hmap = ray * 0.6
+            # primary lepidotrichia rays splitting dichotomously into finer secondary raylets toward the margin
+            fk = sstep(0.28, 0.72, t)
+            fk2 = sstep(0.60, 0.92, t)
+            r1 = np.abs(np.cos(PI * s * nrays)) ** 3.2
+            r2 = np.abs(np.cos(2 * PI * s * nrays)) ** 3.6
+            r3 = np.abs(np.cos(4 * PI * s * nrays)) ** 4.0
+            ray = mix(r1, mix(r2, r3, 0.45 * fk2), 0.72 * fk)
+            web = (1.0 - ray) * sstep(0.08, 0.85, t)
+            seg = 0.5 + 0.5 * np.cos(2 * PI * t * 34)
+            # structural rays catch pale specular light; inter-radial membrane is slightly deeper and clearer
+            col = col * (1.0 - rays * 0.72 * web * (0.35 + 0.65 * t))[..., None]
+            col = col + (rays * 0.34 * ray * (0.45 + 0.55 * (1.0 - 0.35 * seg)))[..., None] * (0.55 + 0.45 * col)
+            col = col * (1.0 + 0.08 * fbm(s * 44, t * 8, 3, seed=5)[..., None] - 0.04)
+            col = col * (1.0 - 0.14 * web * sstep(0.86, 1.0, t))[..., None]
+            hmap = ray * (0.78 - 0.22 * t) - 0.18 * web
+            rmap = np.clip(rough - 0.08 * ray + 0.05 * web, 0.16, 0.85)
         if tip is not None:
             tm = sstep(1 - tipw, 1 - tipw * 0.3, t)
             if tip_s is not None:
                 tm = sstep(1 - tipw * 1.6, 1 - tipw * 0.5, t) * np.exp(-((s - tip_s[0]) / tip_s[1]) ** 2)
             col = mix(col, np.asarray(tip, dtype=float), tm)
-        out = dict(col=col, h=hmap, nstr=2.0, rough=rough, metal=metal)
+        out = dict(col=col, h=hmap, nstr=2.3 if not fleshy else 2.0, rough=rmap, metal=metal)
         if fn is not None:
             res = fn(c, out)
             if res is not None:
@@ -324,7 +336,7 @@ def fin_paint(base, edge=None, rays=0.22, nrays=12, rough=0.5, metal=0.0, tip=No
     return paint
 
 
-def eye_paint(iris, pupil=0.56, ring=None, rim='#101010', lid=None, slit=False, glow=None):
+def eye_paint(iris, pupil=0.56, ring=None, rim='#101010', lid=None, slit=False, glow=None, dark_top=0.0):
     """Eye disc: dark rim, iris with radial fibres, round or slit pupil, optional pale lower lid (shark nictitating
     membrane showing). Low roughness; the shader adds the wet highlight via the vertex-colour B mask."""
     iris, rimc = np.asarray(iris, dtype=float), hexc(rim)
@@ -332,18 +344,20 @@ def eye_paint(iris, pupil=0.56, ring=None, rim='#101010', lid=None, slit=False, 
     def paint(c):
         r = c.R
         ang = np.arctan2(c.Q, c.P)
-        fib = fbm(ang * 6.0, r * 3.0, 3, seed=3)
-        col = np.broadcast_to(iris * 0.9, (c.h, c.w, 3)) * (0.7 + 0.5 * fib[..., None])
-        col = col * (0.72 + 0.28 * sstep(-0.7, 0.3, c.Q))[..., None]      # brow shadow on the upper iris
-        col = mix(col, iris * 0.6, sstep(0.7, 0.95, r))
+        fib = fbm(ang * 7.5, r * 3.5, 3, seed=3)
+        col = np.broadcast_to(iris * 0.88, (c.h, c.w, 3)) * (0.68 + 0.54 * fib[..., None])
+        col = col * (0.68 + 0.32 * sstep(-0.75, 0.35, c.Q))[..., None]      # brow shadow on the upper iris
+        if dark_top > 0.0:
+            col = col * (1.0 - dark_top * sstep(0.25, -0.65, c.Q))[..., None]
+        col = mix(col, iris * 0.45, sstep(0.66, 0.94, r))
         if ring is not None:
-            col = mix(col, np.asarray(ring, dtype=float), sstep(pupil + 0.16, pupil + 0.02, r))
+            col = mix(col, np.asarray(ring, dtype=float), sstep(pupil + 0.14, pupil + 0.015, r))
         pr = np.hypot(c.P * (2.6 if slit else 1.0), c.Q) if slit else r
-        col = mix(col, np.array([0.01, 0.012, 0.015]), sstep(pupil + 0.03, pupil - 0.03, pr))
+        col = mix(col, np.array([0.008, 0.010, 0.014]), sstep(pupil + 0.028, pupil - 0.028, pr))
         if glow is not None:
             col = mix(col, np.asarray(glow, dtype=float), 0.5 * sstep(pupil, 0.0, pr))
         if lid is not None:
             col = mix(col, np.asarray(lid, dtype=float), sstep(0.5, 0.72, c.Q + 0.25 * c.P * c.P))
-        col = mix(col, rimc, 0.85 * sstep(0.90, 0.99, r))
-        return dict(col=col, h=None, rough=0.08, metal=0.0)
+        col = mix(col, rimc, 0.88 * sstep(0.88, 0.99, r))
+        return dict(col=col, h=None, rough=0.06, metal=0.0)
     return paint

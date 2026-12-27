@@ -4,7 +4,7 @@ import numpy as np
 from . import core
 from .core import Animal, Body, pchip
 from .paint import hexc, sstep, mix, ramp, fbm, cells, seg_dist, path_dist, fin_paint, eye_paint, PI
-from .parts import dfin, afin, cfin, fan, pec, skin, bars, sharkfin, on_back, ray_thick, cleft, side_teeth
+from .parts import dfin, afin, cfin, fan, pec, skin, bars, sharkfin, on_back, ray_thick, cleft, side_teeth, fish_head_disp
 
 BLACK = hexc('#131517')
 
@@ -32,116 +32,166 @@ def _fins(an, b, paints, dorsals=(), anals=(), tail=None, pect=None, pelv=None, 
 # ------------------------------------------------------------------------------------------- great barracuda
 def barracuda(S, cell):
     an = Animal('fish_barracuda', 1.2, cell, S, main_frac=0.62)
-    b = Body(top=[(0, 0), (0.03, 0.012), (0.08, 0.028), (0.16, 0.045), (0.26, 0.058), (0.40, 0.064), (0.55, 0.062), (0.68, 0.052), (0.78, 0.036), (0.84, 0.027), (0.87, 0.026)],
-             bot=[(0, 0), (0.03, -0.014), (0.08, -0.026), (0.16, -0.042), (0.26, -0.056), (0.40, -0.062), (0.55, -0.060), (0.68, -0.048), (0.78, -0.032), (0.84, -0.024), (0.87, -0.023)],
-             wid=[(0, 0), (0.03, 0.010), (0.10, 0.024), (0.22, 0.04), (0.40, 0.047), (0.60, 0.042), (0.76, 0.026), (0.87, 0.012)],
-             shear=[(0, 0.022), (0.08, 0.008), (0.2, 0)])
+    b = Body(top=[(0, -0.002), (0.025, 0.011), (0.08, 0.027), (0.16, 0.045), (0.26, 0.058), (0.40, 0.064), (0.55, 0.062), (0.68, 0.052), (0.78, 0.035), (0.84, 0.026), (0.87, 0.025)],
+             bot=[(0, -0.005), (0.025, -0.016), (0.08, -0.028), (0.16, -0.043), (0.26, -0.056), (0.40, -0.062), (0.55, -0.060), (0.68, -0.048), (0.78, -0.031), (0.84, -0.023), (0.87, -0.022)],
+             wid=[(0, 0.004), (0.03, 0.011), (0.10, 0.025), (0.22, 0.040), (0.40, 0.047), (0.60, 0.042), (0.76, 0.025), (0.87, 0.011)],
+             shear=[(0, 0.024), (0.08, 0.009), (0.2, 0)])
 
-    jaw = [(0.0, 0.004), (0.05, -0.004), (0.105, -0.012)]
-    b.disp = cleft(jaw, depth=0.0045, width=0.0026, lip=0.0012)
+    jaw = [(0.0, 0.001), (0.052, -0.006), (0.112, -0.014)]
+    b.disp = fish_head_disp(jaw, eye=(0.115, 0.015, 0.0125), gill_x=(0.265, -0.002, 0.048), depth=0.0048, width=0.0026, lip=0.0013)
 
     def paint(c):
-        col = ramp(c.V, [(0, hexc('#35423f')), (0.22, hexc('#56645f')), (0.40, hexc('#c2cacd')), (1.0, hexc('#f0f2f2'))])
-        ph = (c.X + 0.45 * c.Y) / 0.037
-        chev = sstep(0.55, 0.9, 0.5 + 0.5 * np.cos(2 * PI * ph)) * sstep(0.56, 0.30, c.V) * sstep(0.26, 0.32, c.X)
-        col = mix(col, hexc('#2c3836'), 0.55 * chev)
-        d, rid = cells(c.X / 0.05, c.S / 0.05, seed=12, jitter=1.0)
-        blot = sstep(0.26, 0.14, d) * (rid > 0.62) * sstep(0.45, 0.55, c.X) * sstep(0.50, 0.58, c.V) * sstep(0.9, 0.8, c.V)
-        col = mix(col, BLACK, 0.9 * blot)
+        col = ramp(c.V, [(0, hexc('#2a3836')), (0.18, hexc('#4f605d')), (0.34, hexc('#cfd6da')), (0.68, hexc('#eaeeef')), (1.0, hexc('#f5f7f7'))])
+        ph = (c.X + 0.42 * c.Y) / 0.036
+        chev = sstep(0.52, 0.90, 0.5 + 0.5 * np.cos(2 * PI * ph)) * sstep(0.54, 0.26, c.V) * sstep(0.25, 0.31, c.X) * sstep(0.84, 0.72, c.X)
+        col = mix(col, hexc('#23302f'), 0.62 * chev)
+        d, rid = cells(c.X / 0.046, c.S / 0.046, seed=12, jitter=1.0)
+        blot = sstep(0.25, 0.13, d) * (rid > 0.60) * sstep(0.42, 0.52, c.X) * sstep(0.46, 0.56, c.V) * sstep(0.88, 0.76, c.V)
+        col = mix(col, BLACK, 0.92 * blot)
         dj, _ = path_dist(c.X, c.Y, jaw)
-        col = mix(col, hexc('#241a1a'), 0.85 * sstep(0.0030, 0.0014, dj))
-        col = col * (1 + 0.16 * (fbm(c.X * 30, c.S * 60, 4, seed=5) - 0.5) * 2)[..., None]
-        return skin(c, col, pitch=0.0065, scale_h=0.35, rim_dark=0.07, head=0.26, gill=(0.265, 0.0, 0.05, 0.05),
-                    mouth=(0.105, -0.012, 0.004), eye=(0.115, 0.022, 0.0115), rough=0.30, metal=0.6)
+        col = mix(col, hexc('#1e1616'), 0.88 * sstep(0.0032, 0.0014, dj))
+        col = col * (1 + 0.12 * (fbm(c.X * 30, c.S * 60, 4, seed=5) - 0.5) * 2)[..., None]
+        return skin(c, col, pitch=0.0068, scale_h=0.42, rim_dark=0.07, head=0.26, gill=(0.265, -0.002, 0.052, 0.050),
+                    mouth=(0.112, -0.014, 0.001), eye=(0.115, 0.015, 0.012), rough=0.23, metal=0.78, cheek_metal=0.84)
 
     b.warp = 0.72
     an.body(b, paint, rings=56, around=24, pw=1.45)
-    fd = fin_paint(hexc('#3a4442'), hexc('#59625f'), tip=hexc('#d9dcd8'), tipw=0.18, nrays=10)
-    fp = dict(dorsal=fd, anal=fd, caudal=fin_paint(hexc('#333c3b'), hexc('#4e5857'), tip=hexc('#b9bfbc'), tipw=0.1, nrays=20),
-              pectoral=fin_paint(hexc('#7f8a88'), hexc('#aab3b1'), rays=0.15), pelvic=fin_paint(hexc('#aab2b0'), hexc('#d5dad8')))
+    fd = fin_paint(hexc('#36403e'), hexc('#545e5b'), tip=hexc('#e2e5e2'), tipw=0.20, nrays=11, rough=0.34)
+    fp = dict(dorsal=fin_paint(hexc('#3a4442'), hexc('#646e6b'), nrays=8, rough=0.34), dorsal2=fd, anal=fd,
+              caudal=fin_paint(hexc('#2f3837'), hexc('#495352'), tip=hexc('#cfd4d2'), tipw=0.12, nrays=20, rough=0.34),
+              pectoral=fin_paint(hexc('#7e8987'), hexc('#b6bfbd'), rays=0.16, nrays=13),
+              pelvic=fin_paint(hexc('#a6aeac'), hexc('#d9dedc'), nrays=9))
     _fins(an, b, fp,
-          dorsals=[[(0.40, 0.405, 0.006), (0.415, 0.44, 0.058), (0.44, 0.47, 0.035), (0.47, 0.485, 0.006)],
-                   [(0.665, 0.67, 0.006), (0.68, 0.71, 0.062), (0.71, 0.745, 0.035), (0.745, 0.765, 0.008)]],
-          anals=[[(0.685, 0.69, 0.006), (0.70, 0.73, 0.058), (0.73, 0.765, 0.03), (0.76, 0.78, 0.008)]],
-          tail=[(1.0, 0.115), (0.952, 0.050), (0.930, 0.0), (0.952, -0.050), (1.0, -0.115)],
-          pect=((0.29, -0.025), pec(0.10, 0.04, 0.022, n=4), 76, 30),
-          pelv=((0.40, -0.058), fan(0.07, 0.035, 0.02, n=3), 72, 55))
-    an.teeth(side_teeth(b, jaw, 0.006, 0.098, 13, 0.0105), lambda c: dict(col=np.broadcast_to(hexc('#f6f3e8'), (c.h, c.w, 3)), h=None, rough=0.2, metal=0.0), weight=0.2)
-    an.eye((0.115, 0.022), 0.0125, eye_paint(hexc('#d9d2a0'), pupil=0.5), k=16)
+          dorsals=[[(0.395, 0.40, 0.006), (0.412, 0.435, 0.060), (0.44, 0.468, 0.036), (0.47, 0.485, 0.006)],
+                   [(0.665, 0.67, 0.006), (0.68, 0.708, 0.064), (0.71, 0.745, 0.035), (0.748, 0.768, 0.008)]],
+          anals=[[(0.682, 0.688, 0.006), (0.698, 0.728, 0.060), (0.73, 0.765, 0.030), (0.76, 0.78, 0.008)]],
+          tail=[(1.0, 0.118), (0.972, 0.082), (0.946, 0.042), (0.928, 0.0), (0.946, -0.042), (0.972, -0.082), (1.0, -0.118)],
+          pect=((0.285, -0.024), pec(0.102, 0.042, 0.022, n=4), 76, 30),
+          pelv=((0.40, -0.056), fan(0.072, 0.036, 0.02, n=3), 72, 55))
+    an.teeth(side_teeth(b, jaw, 0.008, 0.102, 13, 0.0098), lambda c: dict(col=np.broadcast_to(hexc('#f6f3e8'), (c.h, c.w, 3)), h=None, rough=0.18, metal=0.0), weight=0.2)
+    an.eye((0.115, 0.015), 0.0125, eye_paint(hexc('#6a6442'), pupil=0.64, ring=hexc('#e2d48e'), dark_top=0.35), k=16)
     return an
 
 
 # ------------------------------------------------------------------------------------------- tarpon
 def tarpon(S, cell):
     an = Animal('fish_tarpon', 1.8, cell, S)
-    b = Body(top=[(0, 0.0), (0.02, 0.018), (0.06, 0.04), (0.12, 0.058), (0.22, 0.075), (0.36, 0.085), (0.50, 0.08), (0.62, 0.062), (0.72, 0.04), (0.78, 0.03), (0.80, 0.03)],
-             bot=[(0, 0), (0.02, -0.034), (0.06, -0.066), (0.12, -0.09), (0.22, -0.112), (0.36, -0.125), (0.50, -0.115), (0.62, -0.085), (0.72, -0.045), (0.78, -0.03), (0.80, -0.03)],
-             wid=[(0, 0), (0.03, 0.022), (0.10, 0.042), (0.25, 0.055), (0.45, 0.052), (0.65, 0.03), (0.80, 0.013)],
-             shear=[(0, 0.036), (0.08, 0.014), (0.18, 0)])
+    b = Body(top=[(0, -0.004), (0.022, 0.016), (0.065, 0.038), (0.13, 0.058), (0.23, 0.076), (0.37, 0.086), (0.51, 0.080), (0.63, 0.060), (0.72, 0.038), (0.78, 0.028), (0.81, 0.027)],
+             bot=[(0, -0.008), (0.022, -0.036), (0.065, -0.068), (0.13, -0.092), (0.23, -0.113), (0.36, -0.124), (0.50, -0.113), (0.62, -0.082), (0.72, -0.042), (0.78, -0.028), (0.81, -0.027)],
+             wid=[(0, 0.006), (0.03, 0.023), (0.10, 0.043), (0.25, 0.055), (0.45, 0.051), (0.65, 0.029), (0.81, 0.012)],
+             shear=[(0, 0.038), (0.08, 0.015), (0.18, 0)])
+    jaw = [(0.0, 0.002), (0.042, -0.024), (0.086, -0.052)]
+    b.disp = fish_head_disp(jaw, eye=(0.074, 0.006, 0.019), gill_x=(0.212, -0.030, 0.082), depth=0.0050, width=0.0032, lip=0.0016)
 
     def paint(c):
-        col = ramp(c.V, [(0, hexc('#33474f')), (0.14, hexc('#55707a')), (0.26, hexc('#cdd6da')), (1.0, hexc('#eef1f2'))])
-        return skin(c, col, pitch=0.034, scale_h=1.0, rim_dark=0.13, var=0.10, head=0.2, gill=(0.21, -0.03, 0.075, 0.085),
-                    mouth=(0.075, -0.05, 0.0), eye=(0.075, 0.012, 0.02), rough=0.22, metal=0.88, nstr=4.0,
-                    lips=hexc('#b9c2c4'))
+        col = ramp(c.V, [(0, hexc('#293d46')), (0.14, hexc('#4d6974')), (0.25, hexc('#cfd9dd')), (0.62, hexc('#e8eef0')), (1.0, hexc('#f4f6f7'))])
+        # subtle bluish-emerald dorsal iridescence along upper scale shoulder
+        irid = np.exp(-((c.V - 0.21) / 0.07) ** 2) * sstep(0.18, 0.28, c.X)
+        col = mix(col, hexc('#9cc2c8'), 0.22 * irid)
+        return skin(c, col, pitch=0.033, scale_h=1.05, rim_dark=0.14, var=0.09, head=0.20, gill=(0.212, -0.030, 0.076, 0.086),
+                    mouth=(0.086, -0.052, 0.002), eye=(0.074, 0.006, 0.019), rough=0.19, metal=0.90, cheek_metal=0.88, nstr=4.0,
+                    lips=hexc('#bac4c8'))
 
     b.warp = 0.72
     an.body(b, paint, rings=56, around=24, pw=1.45)
-    fd = fin_paint(hexc('#3f4f55'), hexc('#6d7c82'), nrays=12)
-    fp = dict(dorsal=fd, anal=fin_paint(hexc('#7d8b90'), hexc('#aab5b8'), nrays=18), caudal=fin_paint(hexc('#44545a'), hexc('#6f7f85'), nrays=24),
-              pectoral=fin_paint(hexc('#8f9a9e'), hexc('#b9c3c6'), rays=0.15), pelvic=fin_paint(hexc('#aeb8ba'), hexc('#d5dbdc')))
+    fd = fin_paint(hexc('#3d4e55'), hexc('#74848a'), nrays=13, rough=0.32)
+    fp = dict(dorsal=fd, anal=fin_paint(hexc('#79888e'), hexc('#b2bec2'), nrays=18, rough=0.32),
+              caudal=fin_paint(hexc('#3f5057'), hexc('#718288'), tip=hexc('#323f45'), tipw=0.14, nrays=24, rough=0.32),
+              pectoral=fin_paint(hexc('#8c989c'), hexc('#c2ccd0'), rays=0.16, nrays=14),
+              pelvic=fin_paint(hexc('#acb7ba'), hexc('#dae0e2'), nrays=10))
     _fins(an, b, fp,
-          dorsals=[[(0.50, 0.505, 0.01), (0.515, 0.545, 0.095), (0.54, 0.575, 0.045), (0.56, 0.60, 0.028), (0.57, 0.71, 0.03), (0.578, 0.60, 0.008)]],
-          anals=[[(0.625, 0.63, 0.008), (0.64, 0.67, 0.08), (0.67, 0.71, 0.035), (0.71, 0.75, 0.022), (0.74, 0.80, 0.03), (0.745, 0.77, 0.006)]],
-          tail=[(1.0, 0.15), (0.94, 0.09), (0.895, 0.04), (0.87, 0.0), (0.895, -0.04), (0.94, -0.09), (1.0, -0.15)],
-          pect=((0.215, -0.082), pec(0.11, 0.045, 0.025, n=4), 76, 55),
-          pelv=((0.46, -0.118), fan(0.08, 0.04, 0.02, n=3), 72, 60))
-    an.eye((0.075, 0.012), 0.02, eye_paint(hexc('#d9d8c0')), k=16)
+          dorsals=[[(0.495, 0.50, 0.008), (0.512, 0.542, 0.098), (0.535, 0.566, 0.054), (0.556, 0.585, 0.032), (0.568, 0.635, 0.036), (0.576, 0.715, 0.048)]],
+          anals=[[(0.618, 0.624, 0.008), (0.636, 0.668, 0.082), (0.67, 0.71, 0.036), (0.71, 0.752, 0.020), (0.745, 0.785, 0.012)]],
+          tail=[(1.0, 0.155), (0.96, 0.105), (0.915, 0.050), (0.878, 0.0), (0.915, -0.050), (0.96, -0.105), (1.0, -0.155)],
+          pect=((0.215, -0.082), pec(0.115, 0.046, 0.025, n=4), 76, 52),
+          pelv=((0.46, -0.116), fan(0.082, 0.04, 0.02, n=3), 72, 60))
+    an.eye((0.074, 0.006), 0.019, eye_paint(hexc('#5a5e52'), pupil=0.66, ring=hexc('#e4dec0'), dark_top=0.32), k=16)
     return an
 
 
 # ------------------------------------------------------------------------------------------- common snook
 def snook(S, cell):
     an = Animal('fish_snook', 0.9, cell, S)
-    b = Body(top=[(0, 0.0), (0.03, 0.008), (0.08, 0.02), (0.15, 0.042), (0.24, 0.078), (0.32, 0.098), (0.45, 0.092), (0.58, 0.07), (0.70, 0.045), (0.78, 0.034), (0.82, 0.033)],
-             bot=[(0, 0), (0.03, -0.02), (0.08, -0.04), (0.15, -0.06), (0.25, -0.078), (0.38, -0.085), (0.52, -0.075), (0.65, -0.052), (0.75, -0.035), (0.82, -0.031)],
-             wid=[(0, 0), (0.03, 0.016), (0.10, 0.034), (0.25, 0.048), (0.45, 0.045), (0.65, 0.028), (0.82, 0.012)],
-             shear=[(0, 0.024), (0.08, 0.008), (0.16, 0)])
-    ll = pchip([(0.22, 0.038), (0.4, 0.026), (0.6, 0.012), (0.82, 0.002)])
+    # unmistakable Florida common snook (Centropomus undecimalis): protruding lower jaw, concave pike-like forehead
+    # dishing up to a muscular nape before the divided two-fin dorsal, sleek tapering caudal peduncle
+    b = Body(top=[(0, -0.003), (0.018, 0.007), (0.055, 0.015), (0.105, 0.023), (0.158, 0.040), (0.228, 0.073), (0.31, 0.095), (0.365, 0.097), (0.465, 0.089), (0.585, 0.067), (0.70, 0.041), (0.785, 0.031), (0.835, 0.029)],
+             bot=[(0, -0.007), (0.022, -0.021), (0.065, -0.038), (0.135, -0.057), (0.245, -0.076), (0.38, -0.083), (0.52, -0.072), (0.65, -0.048), (0.755, -0.032), (0.835, -0.028)],
+             wid=[(0, 0.005), (0.025, 0.016), (0.095, 0.034), (0.24, 0.049), (0.44, 0.046), (0.65, 0.027), (0.835, 0.012)],
+             ymid=[(0, 0.45), (0.12, 0.48), (0.35, 0.46), (0.835, 0.50)],
+             shear=[(0, 0.024), (0.07, 0.010), (0.16, 0)])
+    jaw = [(0.0, -0.003), (0.055, -0.014), (0.122, -0.027)]
+    b.disp = fish_head_disp(jaw, eye=(0.092, 0.004, 0.0132), gill_x=(0.246, -0.006, 0.064), depth=0.0046, width=0.0028, lip=0.0015, brow=0.0024, socket=0.0024)
+    ll = pchip([(0.240, 0.024), (0.38, 0.017), (0.56, 0.008), (0.72, 0.003), (0.835, 0.001)])
 
     def paint(c):
-        col = ramp(c.V, [(0, hexc('#5c6040')), (0.2, hexc('#8a8c62')), (0.36, hexc('#c8ccc2')), (1.0, hexc('#f1f2ee'))])
-        d = np.abs(c.Y - ll(c.X))
-        col = mix(col, BLACK, 0.95 * sstep(0.0065, 0.0035, d) * sstep(0.215, 0.235, c.X))
-        return skin(c, col, pitch=0.012, scale_h=0.6, rim_dark=0.09, head=0.24, gill=(0.25, -0.005, 0.06, 0.065),
-                    mouth=(0.09, -0.022, 0.0), eye=(0.105, 0.022, 0.014), rough=0.30, metal=0.6, lips=hexc('#b5b6a0'))
+        # olive-tan / golden-olive dorsal scales grading smoothly into wet mirror-silver flanks and white belly
+        col = ramp(c.V, [(0, hexc('#495030')), (0.15, hexc('#757b4e')), (0.28, hexc('#aeb49a')), (0.40, hexc('#d6dcd8')), (0.68, hexc('#ebefed')), (1.0, hexc('#f6f7f4'))])
+        # warm golden-champagne sheen just below the olive dorsal transition and on the gill cheek plate
+        gold_sh = np.exp(-((c.V - 0.30) / 0.10) ** 2) * sstep(0.08, 0.24, c.X)
+        col = mix(col, hexc('#d8cfa2'), 0.24 * gold_sh)
+        # dark olive-bronze snout crown fading down into bright silver maxilla and operculum
+        head_top = sstep(0.26, 0.05, c.X) * sstep(0.38, 0.06, c.V)
+        col = mix(col, hexc('#505436'), 0.45 * head_top)
+        # razor-sharp continuous jet-black lateral line from upper gill operculum straight to caudal fin base
+        ly = ll(c.X)
+        d = np.abs(c.Y - ly)
+        on_ll = sstep(0.232, 0.248, c.X)
+        ll_mask = sstep(0.0045, 0.0019, d) * on_ll
+        ll_hi = sstep(0.0062, 0.0028, np.abs(c.Y - (ly - 0.0038))) * on_ll * (1.0 - ll_mask)
+        col = col + 0.09 * ll_hi[..., None]
+        col = mix(col, hexc('#0b0e10'), 0.97 * ll_mask)
+        dj, _ = path_dist(c.X, c.Y, jaw)
+        col = mix(col, hexc('#22241c'), 0.78 * sstep(0.0030, 0.0012, dj))
+        return skin(c, col, pitch=0.0115, scale_h=0.68, rim_dark=0.10, var=0.06, head=0.245,
+                    gill=(0.248, -0.008, 0.062, 0.066), mouth=(0.122, -0.027, -0.003),
+                    eye=(0.092, 0.004, 0.0132), rough=0.23, metal=0.76, cheek_metal=0.84,
+                    lips=hexc('#c4c2aa'), extra_h=-0.38 * ll_mask, nstr=2.8)
 
     b.warp = 0.72
-    an.body(b, paint, rings=56, around=24, pw=1.45)
-    fy = fin_paint(hexc('#b9ae62'), hexc('#d6cf98'), nrays=12)
+    an.body(b, paint, rings=58, around=24, x1=0.008, pw=1.42)
+
+    def d1fn(c, out):
+        # crisp pale-silver spiny shafts with subtle smoky olive-amber inter-spine webbing
+        out['col'] = mix(out['col'], hexc('#3e402e'), 0.32 * sstep(0.76, 1.0, c.Tg))
+
+    def afn(c, out):
+        # prominent stout silver-white anterior anal spine highlight along leading edge
+        sp_hi = sstep(0.14, 0.03, c.Sg) * sstep(0.95, 0.15, c.Tg)
+        out['col'] = mix(out['col'], hexc('#eef0e6'), 0.72 * sp_hi)
 
     def tfn(c, out):
-        out['col'] = mix(out['col'], BLACK, 0.8 * sstep(0.012, 0.004, np.abs(c.Y - 0.002)) * sstep(0.6, 0.2, c.Tg))
-    fp = dict(dorsal=fin_paint(hexc('#6f7252'), hexc('#a5a57c'), nrays=9), dorsal2=fin_paint(hexc('#8a8a5e'), hexc('#bdb98a'), nrays=12), anal=fy,
-              caudal=fin_paint(hexc('#8f8a52'), hexc('#6f6d4a'), nrays=22, fn=tfn), pectoral=fin_paint(hexc('#c9c08a'), hexc('#e1dcb8'), rays=0.15), pelvic=fy)
+        # warm yellowish-amber lobes shading to dusky olive-charcoal margin, with continuous black lateral line down center
+        out['col'] = mix(out['col'], hexc('#33362a'), 0.45 * sstep(0.72, 1.0, c.Tg))
+        ll_tail = sstep(0.0072, 0.0026, np.abs(c.Y - 0.001)) * sstep(0.94, 0.30, c.Tg)
+        out['col'] = mix(out['col'], hexc('#0b0e10'), 0.92 * ll_tail)
+
+    fy = fin_paint(hexc('#c8b44e'), hexc('#e2d586'), nrays=11, rays=0.18, rough=0.30)
+    fp = dict(dorsal=fin_paint(hexc('#7d7a4a'), hexc('#b2ab6e'), nrays=8, rays=0.24, rough=0.32, fn=d1fn),
+              dorsal2=fin_paint(hexc('#9a924a'), hexc('#c9bf74'), tip=hexc('#54543c'), tipw=0.16, nrays=11, rays=0.20, rough=0.30),
+              anal=fin_paint(hexc('#c8b44e'), hexc('#e0d280'), nrays=9, rays=0.20, rough=0.30, fn=afn),
+              caudal=fin_paint(hexc('#b2a046'), hexc('#8e8442'), nrays=20, rays=0.20, rough=0.30, fn=tfn),
+              pectoral=fin_paint(hexc('#cfc06e'), hexc('#eae2a8'), rays=0.15, nrays=13, rough=0.28),
+              pelvic=fy)
     _fins(an, b, fp,
-          dorsals=[[(0.33, 0.335, 0.008), (0.345, 0.365, 0.085), (0.38, 0.41, 0.062), (0.42, 0.45, 0.03), (0.455, 0.47, 0.006)],
-                   [(0.50, 0.505, 0.008), (0.515, 0.535, 0.075), (0.56, 0.59, 0.04), (0.61, 0.64, 0.022), (0.635, 0.65, 0.005)]],
-          anals=[[(0.59, 0.595, 0.008), (0.60, 0.625, 0.07), (0.63, 0.67, 0.03), (0.66, 0.69, 0.006)]],
-          tail=[(1.0, 0.125), (0.95, 0.075), (0.915, 0.035), (0.895, 0.0), (0.915, -0.035), (0.95, -0.075), (1.0, -0.125)],
-          pect=((0.265, -0.03), pec(0.11, 0.05, 0.025, n=4), 74, 30),
-          pelv=((0.30, -0.08), fan(0.10, 0.045, 0.02, n=3), 72, 55))
-    an.eye((0.105, 0.022), 0.014, eye_paint(hexc('#c9b97a')), k=16)
+          dorsals=[[(0.335, 0.338, 0.008), (0.352, 0.372, 0.092), (0.378, 0.402, 0.084), (0.410, 0.436, 0.056), (0.445, 0.466, 0.026), (0.470, 0.480, 0.006)],
+                   [(0.514, 0.518, 0.008), (0.530, 0.552, 0.080), (0.568, 0.596, 0.052), (0.612, 0.640, 0.026), (0.644, 0.658, 0.006)]],
+          anals=[[(0.592, 0.596, 0.008), (0.606, 0.630, 0.076), (0.638, 0.668, 0.040), (0.668, 0.696, 0.008)]],
+          tail=[(0.988, 0.124), (1.0, 0.104), (0.962, 0.068), (0.922, 0.030), (0.902, 0.0), (0.922, -0.030), (0.962, -0.068), (1.0, -0.104), (0.988, -0.124)],
+          pect=((0.262, -0.032), pec(0.114, 0.050, 0.025, n=4), 72, 28),
+          pelv=((0.295, -0.078), fan(0.102, 0.045, 0.020, n=3), 72, 54))
+    an.eye((0.092, 0.004), 0.0132, eye_paint(hexc('#594c28'), pupil=0.66, ring=hexc('#ebc85c'), dark_top=0.36), k=16)
     return an
 
 
 # ------------------------------------------------------------------------------------------- goliath grouper
 def goliath_grouper(S, cell):
     an = Animal('fish_goliath_grouper', 2.0, cell, S)
-    b = Body(top=[(0, 0.0), (0.015, 0.03), (0.05, 0.065), (0.12, 0.105), (0.22, 0.135), (0.36, 0.15), (0.50, 0.14), (0.64, 0.115), (0.74, 0.085), (0.82, 0.066), (0.85, 0.064)],
-             bot=[(0, 0), (0.015, -0.04), (0.05, -0.08), (0.12, -0.115), (0.22, -0.14), (0.36, -0.155), (0.50, -0.145), (0.64, -0.115), (0.74, -0.08), (0.82, -0.062), (0.85, -0.06)],
-             wid=[(0, 0), (0.015, 0.045), (0.05, 0.085), (0.12, 0.118), (0.22, 0.13), (0.36, 0.125), (0.52, 0.10), (0.68, 0.06), (0.80, 0.034), (0.85, 0.028)],
-             etop=[(0, 2.6), (0.3, 2.3), (0.6, 2.0)], ebot=2.2, shear=[(0, 0.022), (0.06, 0.01), (0.15, 0)])
+    b = Body(top=[(0, -0.004), (0.018, 0.030), (0.055, 0.066), (0.12, 0.106), (0.22, 0.136), (0.36, 0.150), (0.50, 0.140), (0.64, 0.115), (0.74, 0.085), (0.82, 0.066), (0.85, 0.064)],
+             bot=[(0, -0.008), (0.018, -0.042), (0.055, -0.082), (0.12, -0.116), (0.22, -0.140), (0.36, -0.155), (0.50, -0.145), (0.64, -0.115), (0.74, -0.080), (0.82, -0.062), (0.85, -0.060)],
+             wid=[(0, 0.010), (0.018, 0.046), (0.055, 0.086), (0.12, 0.118), (0.22, 0.130), (0.36, 0.125), (0.52, 0.100), (0.68, 0.060), (0.80, 0.034), (0.85, 0.028)],
+             etop=[(0, 2.6), (0.3, 2.3), (0.6, 2.0)], ebot=2.2, shear=[(0, 0.024), (0.06, 0.01), (0.15, 0)])
+    jaw = [(0.0, -0.006), (0.07, -0.032), (0.142, -0.060)]
+    b.disp = fish_head_disp(jaw, eye=(0.085, 0.052, 0.0095), gill_x=(0.31, -0.02, 0.115), depth=0.0055, width=0.0038, lip=0.0020)
 
     def mottle(X, Yc, seed=0):
         m = fbm(X * 9, Yc * 9, 4, seed=21 + seed)
@@ -149,63 +199,68 @@ def goliath_grouper(S, cell):
         return sstep(0.42, 0.62, m) * 0.7 + (m2 - 0.5) * 0.5
 
     def paint(c):
-        base, dark, pale = hexc('#8d7b50'), hexc('#4a3f29'), hexc('#b9aa80')
-        col = ramp(c.V, [(0, base * 0.85), (0.5, base), (0.85, pale), (1.0, hexc('#c9bd98'))])
-        col = mix(col, dark, np.clip(mottle(c.X, c.S), 0, 1) * 0.75)
-        ob = bars(c.X - 0.5 * c.Y, [0.38, 0.50, 0.62, 0.74], 0.055, soft=0.03)
-        col = mix(col, dark, 0.35 * ob * sstep(0.85, 0.5, c.V))
-        d, rid = cells(c.X / 0.022, c.S / 0.022, seed=3)
-        col = mix(col, BLACK, 0.85 * sstep(0.22, 0.12, d) * (rid > 0.45) * sstep(0.42, 0.25, c.X + 0.2 * c.V))
-        d, rid = cells(c.X / 0.03, c.S / 0.03, seed=9)
-        col = mix(col, BLACK, 0.6 * sstep(0.16, 0.08, d) * (rid > 0.6))
-        return skin(c, col, pitch=0.009, scale_h=0.3, rim_dark=0.06, head=0.30, gill=(0.31, -0.02, 0.09, 0.12),
-                    mouth=(0.14, -0.06, -0.006), eye=(0.085, 0.06, 0.009), rough=0.62, metal=0.0, lips=hexc('#a8986c'), noise=0.07)
+        base, dark, pale = hexc('#8d7b50'), hexc('#463b25'), hexc('#bdb086')
+        col = ramp(c.V, [(0, base * 0.82), (0.5, base), (0.85, pale), (1.0, hexc('#cdc19e'))])
+        col = mix(col, dark, np.clip(mottle(c.X, c.S), 0, 1) * 0.76)
+        ob = bars(c.X - 0.48 * c.Y, [0.38, 0.50, 0.62, 0.74], 0.056, soft=0.028)
+        col = mix(col, dark, 0.38 * ob * sstep(0.85, 0.48, c.V))
+        d, rid = cells(c.X / 0.021, c.S / 0.021, seed=3)
+        col = mix(col, BLACK, 0.88 * sstep(0.22, 0.12, d) * (rid > 0.44) * sstep(0.44, 0.25, c.X + 0.2 * c.V))
+        d, rid = cells(c.X / 0.029, c.S / 0.029, seed=9)
+        col = mix(col, BLACK, 0.65 * sstep(0.16, 0.08, d) * (rid > 0.58))
+        return skin(c, col, pitch=0.009, scale_h=0.35, rim_dark=0.07, head=0.30, gill=(0.31, -0.02, 0.09, 0.12),
+                    mouth=(0.142, -0.060, -0.006), eye=(0.085, 0.052, 0.0095), rough=0.52, metal=0.04, lips=hexc('#ad9c70'), noise=0.07)
 
     b.warp = 0.8
     an.body(b, paint, rings=52, around=28, mirror=False)
 
     def spotfn(c, out):
         d, rid = cells(c.Sg * 9, c.Tg * 3.5, seed=14)
-        out['col'] = mix(out['col'], BLACK, 0.75 * sstep(0.2, 0.1, d) * (rid > 0.4))
-    fb = fin_paint(hexc('#6f6040'), hexc('#8d7d56'), nrays=16, fn=spotfn, rough=0.6)
-    fp = dict(dorsal=fb, anal=fb, caudal=fin_paint(hexc('#6a5b3c'), hexc('#8a7a54'), nrays=22, fn=spotfn, rough=0.6), pectoral=fb, pelvic=fb)
+        out['col'] = mix(out['col'], BLACK, 0.78 * sstep(0.21, 0.10, d) * (rid > 0.38))
+    fb = fin_paint(hexc('#6f6040'), hexc('#8d7d56'), nrays=16, fn=spotfn, rough=0.52)
+    fp = dict(dorsal=fb, anal=fb, caudal=fin_paint(hexc('#6a5b3c'), hexc('#8a7a54'), nrays=22, fn=spotfn, rough=0.52), pectoral=fb, pelvic=fb)
     _fins(an, b, fp,
           dorsals=[[(0.29, 0.295, 0.006), (0.32, 0.335, 0.032), (0.40, 0.42, 0.036), (0.48, 0.50, 0.036), (0.54, 0.56, 0.058), (0.62, 0.66, 0.068), (0.69, 0.745, 0.055), (0.735, 0.765, 0.015)]],
           anals=[[(0.60, 0.605, 0.008), (0.62, 0.645, 0.055), (0.67, 0.71, 0.065), (0.71, 0.75, 0.04), (0.73, 0.755, 0.012)]],
           tail=[(0.945, 0.10), (0.975, 0.075), (0.993, 0.04), (1.0, 0.0), (0.993, -0.04), (0.975, -0.075), (0.945, -0.10)],
           pect=((0.30, -0.06), fan(0.15, 0.13, 0.07, n=5, rnd=0.85), 60, 30),
           pelv=((0.33, -0.148), fan(0.10, 0.07, 0.04, n=3), 68, 50))
-    an.eye((0.085, 0.06), 0.009, eye_paint(hexc('#8a7a4a')), k=16)
+    an.eye((0.085, 0.052), 0.0095, eye_paint(hexc('#5c5030'), pupil=0.64, ring=hexc('#bfa660'), dark_top=0.32), k=16)
     return an
 
 
 # ------------------------------------------------------------------------------------------- mahi-mahi (bull)
 def mahi(S, cell):
     an = Animal('fish_mahi', 1.2, cell, S)
-    b = Body(top=[(0, 0.0), (0.008, 0.05), (0.02, 0.095), (0.045, 0.125), (0.09, 0.14), (0.16, 0.14), (0.30, 0.122), (0.45, 0.098), (0.60, 0.07), (0.72, 0.042), (0.78, 0.026), (0.80, 0.024)],
-             bot=[(0, 0), (0.02, -0.03), (0.06, -0.058), (0.12, -0.078), (0.20, -0.085), (0.32, -0.08), (0.46, -0.066), (0.60, -0.048), (0.72, -0.03), (0.80, -0.02)],
-             wid=[(0, 0), (0.02, 0.02), (0.08, 0.04), (0.18, 0.048), (0.35, 0.044), (0.55, 0.032), (0.72, 0.018), (0.80, 0.009)])
+    b = Body(top=[(0, 0.0), (0.008, 0.052), (0.022, 0.098), (0.048, 0.128), (0.09, 0.142), (0.16, 0.142), (0.30, 0.122), (0.45, 0.098), (0.60, 0.070), (0.72, 0.041), (0.78, 0.025), (0.80, 0.023)],
+             bot=[(0, -0.004), (0.02, -0.032), (0.06, -0.060), (0.12, -0.078), (0.20, -0.085), (0.32, -0.080), (0.46, -0.066), (0.60, -0.048), (0.72, -0.029), (0.80, -0.019)],
+             wid=[(0, 0.005), (0.02, 0.021), (0.08, 0.040), (0.18, 0.048), (0.35, 0.044), (0.55, 0.032), (0.72, 0.017), (0.80, 0.009)])
+    jaw = [(0.0, -0.002), (0.028, -0.012), (0.058, -0.024)]
+    b.disp = fish_head_disp(jaw, eye=(0.065, 0.032, 0.014), gill_x=(0.20, -0.005, 0.082), depth=0.0040, width=0.0026, lip=0.0012)
 
     def paint(c):
-        col = ramp(c.V, [(0, hexc('#16607a')), (0.12, hexc('#1f8a8a')), (0.26, hexc('#4fae5a')), (0.40, hexc('#d7c82a')), (0.75, hexc('#f0d83a')), (1.0, hexc('#f3ecb0'))])
-        d, rid = cells(c.X / 0.026, c.S / 0.026, seed=7, jitter=1.0)
-        col = mix(col, hexc('#1d58a6'), 0.85 * sstep(0.17, 0.09, d) * (rid > 0.45) * sstep(0.2, 0.3, c.V))
-        return skin(c, col, pitch=0.006, scale_h=0.25, rim_dark=0.05, head=0.2, gill=(0.20, -0.005, 0.06, 0.085),
-                    mouth=(0.05, -0.02, 0.0), eye=(0.065, 0.035, 0.014), rough=0.32, metal=0.4)
+        col = ramp(c.V, [(0, hexc('#0f5b88')), (0.12, hexc('#17949c')), (0.26, hexc('#49b858')), (0.40, hexc('#e2cc22')), (0.74, hexc('#f6dc34')), (1.0, hexc('#f7f0b4'))])
+        d, rid = cells(c.X / 0.025, c.S / 0.025, seed=7, jitter=1.0)
+        col = mix(col, hexc('#1458b8'), 0.88 * sstep(0.18, 0.09, d) * (rid > 0.44) * sstep(0.16, 0.28, c.V))
+        d2, rid2 = cells(c.X / 0.034, c.S / 0.034, seed=19, jitter=0.9)
+        col = mix(col, hexc('#1d3828'), 0.55 * sstep(0.14, 0.07, d2) * (rid2 > 0.62) * sstep(0.32, 0.48, c.V))
+        return skin(c, col, pitch=0.0058, scale_h=0.30, rim_dark=0.05, head=0.20, gill=(0.20, -0.005, 0.06, 0.085),
+                    mouth=(0.058, -0.024, -0.002), eye=(0.065, 0.032, 0.014), rough=0.24, metal=0.52, cheek_metal=0.60, lips=hexc('#c5bf62'))
 
     b.warp = 0.72
     an.body(b, paint, rings=56, around=24, pw=1.45)
-    fb = fin_paint(hexc('#17508f'), hexc('#1f6fb0'), nrays=40, rough=0.4)
-    fy = fin_paint(hexc('#d9c62c'), hexc('#e8dc70'), nrays=14)
-    fp = dict(dorsal=fb, anal=fin_paint(hexc('#c9b92c'), hexc('#3f8fb0'), nrays=24), caudal=fin_paint(hexc('#d8c52a'), hexc('#c9a81e'), nrays=22),
-              pectoral=fin_paint(hexc('#5aa0a8'), hexc('#bcd8c8'), rays=0.15), pelvic=fin_paint(hexc('#c9b92c'), hexc('#2f7fb0')))
+    fb = fin_paint(hexc('#134c96'), hexc('#1d7ac2'), nrays=42, rough=0.32)
+    fp = dict(dorsal=fb, anal=fin_paint(hexc('#d4c228'), hexc('#3694b8'), nrays=24, rough=0.32),
+              caudal=fin_paint(hexc('#e4cd24'), hexc('#c9a418'), nrays=22, rough=0.30),
+              pectoral=fin_paint(hexc('#489cb0'), hexc('#c0e0d4'), rays=0.16, nrays=13),
+              pelvic=fin_paint(hexc('#d0be28'), hexc('#297cb8'), nrays=10))
     _fins(an, b, fp,
-          dorsals=[[(0.07, 0.075, 0.02), (0.11, 0.13, 0.075), (0.18, 0.21, 0.085), (0.28, 0.31, 0.075), (0.40, 0.43, 0.062), (0.52, 0.55, 0.05), (0.64, 0.67, 0.04), (0.72, 0.755, 0.03), (0.765, 0.78, 0.006)]],
-          anals=[[(0.47, 0.475, 0.008), (0.49, 0.52, 0.055), (0.54, 0.58, 0.03), (0.64, 0.68, 0.025), (0.72, 0.755, 0.022), (0.765, 0.78, 0.005)]],
-          tail=[(1.0, 0.17), (0.93, 0.10), (0.875, 0.045), (0.845, 0.0), (0.875, -0.045), (0.93, -0.10), (1.0, -0.17)],
+          dorsals=[[(0.068, 0.073, 0.022), (0.11, 0.13, 0.078), (0.18, 0.21, 0.088), (0.28, 0.31, 0.076), (0.40, 0.43, 0.064), (0.52, 0.55, 0.050), (0.64, 0.67, 0.040), (0.72, 0.755, 0.030), (0.765, 0.78, 0.006)]],
+          anals=[[(0.47, 0.475, 0.008), (0.49, 0.52, 0.056), (0.54, 0.58, 0.032), (0.64, 0.68, 0.025), (0.72, 0.755, 0.022), (0.765, 0.78, 0.005)]],
+          tail=[(1.0, 0.175), (0.93, 0.102), (0.875, 0.044), (0.842, 0.0), (0.875, -0.044), (0.93, -0.102), (1.0, -0.175)],
           pect=((0.21, -0.02), pec(0.16, 0.045, 0.025, n=4), 74, 25),
           pelv=((0.21, -0.082), fan(0.14, 0.04, 0.02, n=3), 76, 50))
-    an.eye((0.065, 0.035), 0.014, eye_paint(hexc('#d9cf70')), k=16)
+    an.eye((0.065, 0.032), 0.014, eye_paint(hexc('#5c5828'), pupil=0.64, ring=hexc('#f0de6a'), dark_top=0.32), k=16)
     return an
 
 

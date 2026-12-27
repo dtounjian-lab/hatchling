@@ -31,32 +31,32 @@ const shark = (mesh, len, o) => ({ ...base, file: 'sharks', mesh, len, bl: len, 
 const mammal = (mesh, len, o) => ({ ...base, file: 'mammals', mesh, len, bl: len, mode: 1, cast: true, k: 3.4, head: 0.05, pw: 2.4, fin: 0.012, finHz: 1.2, f0: 0.4, f1: 0.9, fmax: 3, cruise: 0.6, turn: 1.2, bend: 0.2, bank: 0.25, flash: 0, ...o });
 
 export const SPECIES = {
-  sergeant_major: small('fish_sergeant_major', 0.15, { vivid: 0.5, sweep: 0.06, fin: 0.07, finHz: 4.5, cruise: 2.0 }),
-  yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { vivid: 0.7, sweep: 0.085, cruise: 1.5, f0: 1.0, flash: 0.35 }),
-  french_grunt: small('fish_french_grunt', 0.2, { lod: 14, vivid: 0.75, sweep: 0.07, fin: 0.05, cruise: 1.5 }),
-  blue_tang: small('fish_blue_tang', 0.25, { vivid: 0.7, sweep: 0.05, fin: 0.09, finHz: 3.5, cruise: 2.0, flash: 0.12 }),
-  stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { vivid: 0.35, sweep: 0.04, fin: 0.11, finHz: 2.6, cruise: 1.1, turn: 2.2, flash: 0.1 }),
-  queen_angelfish: small('fish_queen_angelfish', 0.35, { vivid: 0.4, sweep: 0.055, fin: 0.05, finHz: 2.2, cruise: 0.9, f0: 0.8, turn: 2.2, flash: 0.1 }),
-  spadefish: small('fish_spadefish', 0.4, { sweep: 0.07, cruise: 0.9, f0: 0.8, f1: 1.3, turn: 2.0, flash: 0.45 }),
-  lookdown: small('fish_lookdown', 0.3, { vivid: 0.3, sweep: 0.06, cruise: 1.5, f0: 1.4, flash: 1.0, bank: 0.1 }),
-  pinfish: small('fish_pinfish', 0.18, { sweep: 0.075, cruise: 1.8, f0: 1.6, flash: 0.4 }),
-  sardine: small('fish_scaled_sardine', 0.12, { vivid: 0.7, sweep: 0.055, k: 6, cruise: 3.6, f0: 2.2, f1: 1.1, fmax: 8, turn: 5, flash: 1.0, bank: 0.1 }),
-  lanternfish: small('fish_lanternfish', 0.08, { sweep: 0.07, cruise: 2.2, f0: 2, f1: 1.2, flash: 0, caus: 0, glow: [0.45, 1.6, 2.1] }),
+  sergeant_major: small('fish_sergeant_major', 0.15, { vivid: 0.55, sweep: 0.058, head: 0.04, pw: 2.25, fin: 0.072, finHz: 4.5, cruise: 2.0, bank: 0.14, flash: 0.35 }),
+  yellowtail_snapper: small('fish_yellowtail_snapper', 0.4, { vivid: 0.72, sweep: 0.08, head: 0.04, pw: 2.25, fin: 0.04, finHz: 3.2, cruise: 1.55, f0: 1.05, turn: 3.5, bank: 0.16, flash: 0.58 }),
+  french_grunt: small('fish_french_grunt', 0.2, { lod: 14, vivid: 0.78, sweep: 0.068, head: 0.04, pw: 2.2, fin: 0.055, finHz: 3.4, cruise: 1.5, bank: 0.14, flash: 0.38 }),
+  blue_tang: small('fish_blue_tang', 0.25, { vivid: 0.74, sweep: 0.048, head: 0.03, pw: 2.4, fin: 0.092, finHz: 3.6, cruise: 2.0, bank: 0.14, flash: 0.22 }),
+  stoplight_parrotfish: small('fish_stoplight_parrotfish', 0.4, { vivid: 0.45, sweep: 0.042, head: 0.03, pw: 2.4, fin: 0.11, finHz: 2.7, cruise: 1.15, turn: 2.4, bank: 0.12, flash: 0.18 }),
+  queen_angelfish: small('fish_queen_angelfish', 0.35, { vivid: 0.52, sweep: 0.05, head: 0.03, pw: 2.35, fin: 0.06, finHz: 2.3, cruise: 0.95, f0: 0.8, turn: 2.4, bank: 0.14, flash: 0.20 }),
+  spadefish: small('fish_spadefish', 0.4, { sweep: 0.065, head: 0.035, pw: 2.3, fin: 0.045, finHz: 2.6, cruise: 0.95, f0: 0.8, f1: 1.3, turn: 2.3, bank: 0.16, flash: 0.62 }),
+  lookdown: small('fish_lookdown', 0.3, { vivid: 0.28, sweep: 0.055, head: 0.03, pw: 2.4, fin: 0.045, finHz: 3.0, cruise: 1.55, f0: 1.4, turn: 3.6, flash: 1.15, bank: 0.24 }),
+  pinfish: small('fish_pinfish', 0.18, { vivid: 0.35, sweep: 0.072, head: 0.04, pw: 2.2, fin: 0.045, finHz: 3.6, cruise: 1.8, f0: 1.55, bank: 0.15, flash: 0.55 }),
+  sardine: small('fish_scaled_sardine', 0.12, { vivid: 0.65, sweep: 0.055, k: 6.0, head: 0.04, pw: 2.3, cruise: 3.6, f0: 2.2, f1: 1.1, fmax: 8.5, turn: 5.2, flash: 1.1, bank: 0.22 }),
+  lanternfish: small('fish_lanternfish', 0.08, { sweep: 0.07, head: 0.04, pw: 2.2, cruise: 2.2, f0: 2, f1: 1.2, flash: 0.18, caus: 0, glow: [0.45, 1.6, 2.1] }),
 
-  hogfish: bright('fish_hogfish', 0.5, { sweep: 0.06, cruise: 0.8, vivid: 0.5 }),
-  blue_angelfish: bright('fish_blue_angelfish', 0.4, { finHz: 2.1, cruise: 0.8 }),
-  rock_beauty: bright('fish_rock_beauty', 0.25, { finHz: 2.8, cruise: 1.3 }),
-  queen_triggerfish: bright('fish_queen_triggerfish', 0.45, { sweep: 0.025, fin: 0.12, finHz: 1.6, cruise: 0.75, vivid: 0.35 }),
-  porkfish: bright('fish_porkfish', 0.28, { few: false, sweep: 0.07, fin: 0.05, cruise: 1.3, flash: 0.2 }),
-  spotfin_butterflyfish: bright('fish_spotfin_butterflyfish', 0.18, { finHz: 3.4, cruise: 1.6 }),
-  scrawled_cowfish: bright('fish_scrawled_cowfish', 0.4, { sweep: 0.03, head: 0, pw: 5, fin: 0.12, finHz: 3.6, cruise: 0.55, vivid: 0.35, turn: 3.4 }),
+  hogfish: bright('fish_hogfish', 0.5, { sweep: 0.058, head: 0.035, pw: 2.3, fin: 0.065, cruise: 0.85, bank: 0.13, flash: 0.18, vivid: 0.52 }),
+  blue_angelfish: bright('fish_blue_angelfish', 0.4, { head: 0.03, pw: 2.35, fin: 0.065, finHz: 2.2, cruise: 0.85, bank: 0.14, flash: 0.20, vivid: 0.50 }),
+  rock_beauty: bright('fish_rock_beauty', 0.25, { head: 0.03, pw: 2.35, fin: 0.065, finHz: 2.8, cruise: 1.3, bank: 0.14, flash: 0.16, vivid: 0.50 }),
+  queen_triggerfish: bright('fish_queen_triggerfish', 0.45, { sweep: 0.028, head: 0.02, pw: 2.6, fin: 0.12, finHz: 1.8, cruise: 0.8, bank: 0.12, flash: 0.16, vivid: 0.42 }),
+  porkfish: bright('fish_porkfish', 0.28, { few: false, sweep: 0.068, head: 0.04, pw: 2.25, fin: 0.055, cruise: 1.35, bank: 0.14, flash: 0.35, vivid: 0.55 }),
+  spotfin_butterflyfish: bright('fish_spotfin_butterflyfish', 0.18, { head: 0.03, pw: 2.35, fin: 0.065, finHz: 3.4, cruise: 1.6, bank: 0.14, flash: 0.22, vivid: 0.48 }),
+  scrawled_cowfish: bright('fish_scrawled_cowfish', 0.4, { sweep: 0.03, head: 0, pw: 5, fin: 0.12, finHz: 3.6, cruise: 0.55, vivid: 0.40, turn: 3.4, bank: 0.08, flash: 0.14 }),
   spotted_eagle_ray: ray('ray_spotted_eagle', 0.95, { file: 'fish_reef', sweep: 0.46, k: 0.6, tip: 1.25, cruise: 0.7, f0: 0.3, f1: 0.55, turn: 0.8 }),
 
-  barracuda: large('fish_barracuda', 1.2, { sweep: 0.05, cruise: 0.5, flash: 0.6 }),
-  tarpon: large('fish_tarpon', 1.8, { lod: 5, sweep: 0.11, k: 4.6, cruise: 0.55, f0: 0.45, turn: 1.0, flash: 1.0, bank: 0.12 }),
-  snook: large('fish_snook', 0.9, { sweep: 0.09, cruise: 0.6, f0: 0.6, flash: 0.5 }),
-  goliath_grouper: large('fish_goliath_grouper', 2.0, { sweep: 0.06, k: 4, fin: 0.035, finHz: 1.1, cruise: 0.12, f0: 0.25, turn: 0.5, flash: 0, gape: 0.075 }),
-  mahi: large('fish_mahi', 1.2, { sweep: 0.065, k: 4.2, head: 0.04, cruise: 1.7, f0: 1.0, f1: 1.2, turn: 2.2, flash: 0.5 }),
+  barracuda: large('fish_barracuda', 1.2, { sweep: 0.052, k: 5.6, head: 0.025, pw: 2.6, fin: 0.028, finHz: 2.2, cruise: 0.6, turn: 2.4, bend: 0.20, bank: 0.14, flash: 0.78 }),
+  tarpon: large('fish_tarpon', 1.8, { lod: 7, sweep: 0.10, k: 4.7, head: 0.04, pw: 2.25, fin: 0.032, finHz: 1.8, cruise: 0.65, f0: 0.48, turn: 1.25, bend: 0.18, bank: 0.18, flash: 1.1 }),
+  snook: large('fish_snook', 0.9, { sweep: 0.082, k: 5.4, head: 0.035, pw: 2.35, fin: 0.038, finHz: 2.4, cruise: 0.95, f0: 0.72, f1: 1.35, turn: 2.6, bend: 0.22, bank: 0.18, flash: 0.82 }),
+  goliath_grouper: large('fish_goliath_grouper', 2.0, { sweep: 0.058, k: 4, head: 0.04, pw: 2.1, fin: 0.042, finHz: 1.15, cruise: 0.14, f0: 0.26, turn: 0.6, flash: 0.06, gape: 0.075 }),
+  mahi: large('fish_mahi', 1.2, { sweep: 0.068, k: 4.4, head: 0.035, pw: 2.2, fin: 0.032, finHz: 2.8, cruise: 1.75, f0: 1.0, f1: 1.2, turn: 2.5, bank: 0.18, flash: 0.68, vivid: 0.35 }),
   green_moray: large('eel_green_moray', 1.6, { sweep: 0.05, k: 9.5, head: 0.3, pw: 1, cruise: 0.3, f0: 0.35, flash: 0, jaw: 0.02, cast: false }),
   southern_stingray: ray('ray_southern_stingray', 0.6, { sweep: 0.075, k: 7.0, cruise: 1.2, f0: 0.9, f1: 0.8 }),
   cownose: ray('ray_cownose', 0.45, { sweep: 0.5, k: 0.8, tip: 1.2, cruise: 1.4, f0: 0.55, f1: 0.5 }),
@@ -138,7 +138,14 @@ uniform vec4 uBody2; // fin flutter rate, head share, envelope power, wing tip l
 void swimPose(vec3 p, inout vec3 n, out vec3 off) {
   float L = uBody.x, r = aData.r;
   off = vec3(0.0);
-  float flut = aData.g * uBody.w * sin(uTime * uBody2.x + p.z / L * 9.0 + aLook.x * 6.283);
+  #ifdef SWIM_FISH
+    float fCalm = mix(1.22, 0.58, clamp(aSwim.y, 0.0, 1.3));
+    float flutPh = uTime * uBody2.x - r * 10.5 - aData.g * 2.4 + aLook.x * 6.283;
+    float flut = aData.g * uBody.w * fCalm * sin(flutPh);
+    float dflut = aData.g * uBody.w * fCalm * cos(flutPh) * 2.4;
+  #else
+    float flut = aData.g * uBody.w * sin(uTime * uBody2.x + p.z / L * 9.0 + aLook.x * 6.283);
+  #endif
   #if SWIM_MODE == 2
     // a ray: the wings rise and fall from the body out, the tips a little late; a stingray ripples its rim front to back
     float w = r * r;
@@ -154,13 +161,26 @@ void swimPose(vec3 p, inout vec3 n, out vec3 off) {
     n = normalize(vec3(n.x - sx * n.y, n.y, n.z - sz * n.y));
   #else
     float head = uBody2.y, pw = uBody2.z;
-    float env = head + (1.0 - head) * pow(r, pw);
-    float denv = (1.0 - head) * pw * pow(max(r, 1e-3), pw - 1.0);
-    float ph = aSwim.x - uBody.y * r;
-    float a = uBody.z * aSwim.y;
-    float s = sin(ph), c = cos(ph);
-    float wave = s * env * a;
-    float dwave = a * (c * uBody.y * env - s * denv);
+    #ifdef SWIM_FISH
+      // stiffer skull & gill operculum with subtle yaw recoil, progressive carangiform whip into caudal peduncle & fin
+      float trunk = smoothstep(0.16, 0.34, r);
+      float env = head * (1.0 - 0.65 * trunk) + (1.0 - head) * trunk * pow(r, pw);
+      float denv = (1.0 - head) * trunk * pw * pow(max(r, 1e-3), pw - 1.0);
+      float kEff = uBody.y * (0.82 + 0.36 * r);
+      float ph = aSwim.x - kEff * r;
+      float a = uBody.z * aSwim.y;
+      float s = sin(ph), c = cos(ph);
+      float wave = s * env * a;
+      float dwave = a * (c * kEff * env - s * denv);
+    #else
+      float env = head + (1.0 - head) * pow(r, pw);
+      float denv = (1.0 - head) * pw * pow(max(r, 1e-3), pw - 1.0);
+      float ph = aSwim.x - uBody.y * r;
+      float a = uBody.z * aSwim.y;
+      float s = sin(ph), c = cos(ph);
+      float wave = s * env * a;
+      float dwave = a * (c * uBody.y * env - s * denv);
+    #endif
     // the spine curves into a turn: head and tail both lean to the inside
     float q = r - 0.32;
     float turn = aSwim.z * q * q, dturn = -2.0 * aSwim.z * q;
@@ -169,7 +189,11 @@ void swimPose(vec3 p, inout vec3 n, out vec3 off) {
     float arch = -aSwim.w * (qa * qa - 0.07), darch = 2.0 * aSwim.w * qa;
     #if SWIM_MODE == 0
       off.x = (wave + turn + flut) * L; off.y = arch * L;
-      n = normalize(vec3(n.x, n.y, n.z - (dwave + dturn) * n.x - darch * n.y));
+      #ifdef SWIM_FISH
+        n = normalize(vec3(n.x + dflut * 0.35, n.y, n.z - (dwave + dturn) * n.x - darch * n.y));
+      #else
+        n = normalize(vec3(n.x, n.y, n.z - (dwave + dturn) * n.x - darch * n.y));
+      #endif
     #else
       off.y = (wave + arch) * L; off.x = (turn + flut) * L;
       n = normalize(vec3(n.x, n.y, n.z - (dwave + darch) * n.y - dturn * n.x));
@@ -191,11 +215,18 @@ void swimPose(vec3 p, inout vec3 n, out vec3 off) {
 const VERT_HEAD = /* glsl */ `
 ${VERT_POSE}
 flat varying float vMark; varying vec4 vLook;
+#ifdef SWIM_FISH
+  varying vec2 vFish;
+#endif
 vec3 swimOff;
 `;
 
 const FRAG_HEAD = /* glsl */ `
 flat varying float vMark; varying vec4 vLook;
+#ifdef SWIM_FISH
+  varying vec2 vFish;
+  uniform vec4 uBody;
+#endif
 uniform vec4 uShine; // mirror flash, sun ripples, flash tightness, how vivid
 uniform vec3 uGlow; uniform vec3 uEye;
 `;
@@ -203,6 +234,23 @@ uniform vec3 uGlow; uniform vec3 uEye;
 const FRAG_NORMAL = /* glsl */ `
   // eyes are wet: a clear, glossy dome
   if (vMark > 0.75) { roughnessFactor = 0.08; metalnessFactor = 0.0; }
+  #if defined(SWIM_FISH) && !defined(SWIM_FISH_LOW)
+    if (vMark < 0.25) {
+      float finM = clamp(max(vFish.y * 1.2, smoothstep(0.84, 0.95, vFish.x)), 0.0, 1.0);
+      float scMask = (1.0 - finM) * smoothstep(0.19, 0.27, vFish.x);
+      float scFade = scMask * smoothstep(15.0 * uBody.x + 3.2, 3.0 * uBody.x + 0.6, length(cameraPosition - vWPos));
+      if (scFade > 0.01) {
+        // imbricated diamond scale micro-facets for wet close-up glint without distant aliasing
+        float su = -vObj.z / max(uBody.x * 0.017, 1e-3);
+        float sv = vObj.y / max(uBody.x * 0.013, 1e-3);
+        float s1 = sin((su + sv * 0.65) * 6.2831853), s2 = sin((su - sv * 0.65) * 6.2831853);
+        vec3 upRef = abs(normal.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 tA = normalize(cross(normal, upRef)), tB = cross(normal, tA);
+        float gStr = (0.045 + 0.055 * metalnessFactor) * scFade;
+        normal = normalize(normal + (tA * (s1 + s2) + tB * (s1 - s2) * 0.7) * gStr);
+      }
+    }
+  #endif
 `;
 
 const FRAG_EMISSIVE = /* glsl */ `
@@ -211,24 +259,64 @@ const FRAG_EMISSIVE = /* glsl */ `
     if (!gl_FrontFacing) nS = -nS;
     float sun = vLook.y;
     float depthS = max(0.0, -vWPos.y);
-    vec3 downS = uSunColor * exp(-vec3(0.09, 0.035, 0.03) * depthS) * csT * sun;
-    // the water's light round the edges (a fin has two sides: seen from its back it is no edge)
-    totalEmissiveRadiance += uRimColor * pow(1.0 - abs(dot(nS, normalize(cameraPosition - vWPos))), 4.0) * 0.22;
-    if (uShine.y > 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nS) * uShine.y * sun * csT;
-    if (uShine.x > 0.0) {
-      // a silver flank is a mirror: when the fish rolls, it throws the light from above at the eye
+    #ifdef SWIM_FISH
       vec3 Vs = normalize(cameraPosition - vWPos);
-      vec3 Ls = normalize(vec3(uSunDir.x * 0.5, 1.0, uSunDir.z * 0.5));
-      float fl = pow(max(dot(nS, normalize(Vs + Ls)), 0.0), uShine.z);
-      totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y) * mix(0.3, 1.0, uDay) * mix(0.18, 1.0, smoothstep(2.0, 12.0, distance(vWPos, cameraPosition)));
-    }
-    // (a reef fish carries its color through the haze: a little of the light it stands in comes back out of it)
-    if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * mix(0.25, 1.0, uDay) * (0.14 + 0.86 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition))); // (by night they are pale shapes, not lamps)
-    // the school turns, and for a moment every flank the turn passes stands square to the sun: silver goes white, color goes bright
-    if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * mix(0.16, 1.0, smoothstep(3.0, 22.0, distance(vWPos, cameraPosition))) * downS * vLook.w * mix(0.25, 1.0, uDay) * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
-    // light organs along the belly, and the eye shine of a deep-water shark
-    if (vMark > 0.25 && vMark < 0.75) totalEmissiveRadiance += uGlow * vLook.z;
-    if (vMark > 0.75) totalEmissiveRadiance += uEye;
+      float camD = distance(vWPos, cameraPosition);
+      float sunUp = smoothstep(-0.04, 0.14, uSunDir.y);
+      float moonAmt = (1.0 - uDay) * (0.35 + 0.65 * uMoonK);
+      vec3 skyCol = mix(vec3(0.24, 0.38, 0.58) * (0.45 + 0.85 * uMoonK), uSunColor, max(uDay, sunUp * 0.85));
+      vec3 downS = skyCol * exp(-vec3(0.085, 0.034, 0.028) * depthS) * csT * sun;
+      float fres = pow(1.0 - abs(dot(nS, Vs)), 3.6);
+      // wet mucus grazing water-sheen along body and clear edge highlight
+      totalEmissiveRadiance += (uRimColor * 0.24 + downS * 0.11 * (0.3 + 0.7 * metalnessFactor)) * fres;
+      if (uShine.y > 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nS) * uShine.y * sun * csT;
+      // clear backlit fin membranes: sunlight, sunset or moonlight glowing delicately between fin rays
+      float finMem = clamp(max(vFish.y * 1.15, smoothstep(0.84, 0.96, vFish.x) * 0.82), 0.0, 1.0);
+      if (finMem > 0.02) {
+        vec3 Lf = normalize(mix(vec3(0.12, 0.94, 0.22), uSunDir, sunUp));
+        float thru = pow(max(dot(Vs, -Lf), 0.0), 2.3) * 0.78 + max(-dot(nS, Lf), 0.0) * 0.42 + max(Lf.y, 0.0) * 0.22;
+        totalEmissiveRadiance += diffuseColor.rgb * downS * finMem * thru * 0.68 * mix(0.28 + 0.35 * moonAmt, 1.0, max(uDay, sunUp));
+      }
+      if (uShine.x > 0.0) {
+        // wet guanine silver flank mirror: catches downwelling Snell's-window sun, warm sunset, or cool silver moonlight as fish roll
+        vec3 Lw = normalize(mix(vec3(0.08, 1.0, 0.16), vec3(uSunDir.x * 0.58, max(0.45, uSunDir.y * 0.65 + 0.62), uSunDir.z * 0.58), sunUp));
+        vec3 Hw = normalize(Vs + Lw);
+        float nh = max(dot(nS, Hw), 0.0);
+        float flBroad = pow(nh, 6.5) * 0.28;
+        float flSharp = pow(nh, 18.0) * 1.35;
+        float lightGate = max(mix(0.26, 1.0, uDay) * sunUp, 0.24 * moonAmt);
+        float distBalance = mix(0.58, 1.0, smoothstep(1.2, 10.0, camD));
+        totalEmissiveRadiance += downS * (flBroad + flSharp) * uShine.x * (0.26 + 0.74 * metalnessFactor) * lightGate * distBalance;
+      }
+      if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.56 * mix(0.22, 1.0, max(uDay, sunUp * 0.7)) * (0.18 + 0.82 * smoothstep(4.0, 24.0, camD));
+      if (vLook.w > 0.0) {
+        // turn-wave or C-start evasion flash: rolled silver flank catches overhead light decisively
+        float waveGate = max(mix(0.32, 1.0, uDay) * max(sunUp, 0.35), 0.28 * moonAmt);
+        vec3 flashTint = diffuseColor.rgb * 1.85 + vec3(0.72, 0.76, 0.80) * metalnessFactor * uShine.x;
+        totalEmissiveRadiance += flashTint * mix(0.45, 1.0, smoothstep(1.5, 18.0, camD)) * downS * vLook.w * waveGate * (0.38 + 0.62 * abs(nS.y * 0.45 + 0.55));
+      }
+      if (vMark > 0.25 && vMark < 0.75) totalEmissiveRadiance += uGlow * vLook.z;
+      if (vMark > 0.75) totalEmissiveRadiance += uEye;
+    #else
+      vec3 downS = uSunColor * exp(-vec3(0.09, 0.035, 0.03) * depthS) * csT * sun;
+      // the water's light round the edges (a fin has two sides: seen from its back it is no edge)
+      totalEmissiveRadiance += uRimColor * pow(1.0 - abs(dot(nS, normalize(cameraPosition - vWPos))), 4.0) * 0.22;
+      if (uShine.y > 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nS) * uShine.y * sun * csT;
+      if (uShine.x > 0.0) {
+        // a silver flank is a mirror: when the fish rolls, it throws the light from above at the eye
+        vec3 Vs = normalize(cameraPosition - vWPos);
+        vec3 Ls = normalize(vec3(uSunDir.x * 0.5, 1.0, uSunDir.z * 0.5));
+        float fl = pow(max(dot(nS, normalize(Vs + Ls)), 0.0), uShine.z);
+        totalEmissiveRadiance += downS * fl * uShine.x * (0.25 + 0.75 * metalnessFactor) * smoothstep(-0.05, 0.15, uSunDir.y) * mix(0.3, 1.0, uDay) * mix(0.18, 1.0, smoothstep(2.0, 12.0, distance(vWPos, cameraPosition)));
+      }
+      // (a reef fish carries its color through the haze: a little of the light it stands in comes back out of it)
+      if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.55 * mix(0.25, 1.0, uDay) * (0.14 + 0.86 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition))); // (by night they are pale shapes, not lamps)
+      // the school turns, and for a moment every flank the turn passes stands square to the sun: silver goes white, color goes bright
+      if (vLook.w > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 2.2 + vec3(0.5) * metalnessFactor * uShine.x) * mix(0.16, 1.0, smoothstep(3.0, 22.0, distance(vWPos, cameraPosition))) * downS * vLook.w * mix(0.25, 1.0, uDay) * (0.35 + 0.65 * abs(nS.y * 0.4 + 0.6)) * smoothstep(-0.05, 0.15, uSunDir.y);
+      // light organs along the belly, and the eye shine of a deep-water shark
+      if (vMark > 0.25 && vMark < 0.75) totalEmissiveRadiance += uGlow * vLook.z;
+      if (vMark > 0.75) totalEmissiveRadiance += uEye;
+    #endif
   }
 `;
 
@@ -242,6 +330,7 @@ function bodyUniforms(sp) {
 // The lit material for one species. Instanced animals carry aSwim and aLook per instance;
 // a lone animal (a shark, the whale) has them as uniforms in material.userData.uniforms.
 export function swimMaterial(kit, sp, { instanced = true } = {}) {
+  const isFish = sp.mesh.startsWith('fish_') && sp.mode === 0;
   const src = kit.mat[sp.file];
   const mat = new THREE.MeshStandardMaterial({
     map: src.map, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, aoMap: kit.low ? null : src.aoMap,
@@ -260,13 +349,17 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   if (instanced) defines.SWIM_INST = '';
   if (sp.jaw) defines.SWIM_JAW = '';
   if (sp.gape) defines.SWIM_GAPE = '';
+  if (isFish) {
+    defines.SWIM_FISH = '';
+    if (kit.low) defines.SWIM_FISH_LOW = '';
+  }
   // (keys that start with "fish" stay out of the sun shadow map: see sunshadow.js)
   const mist = instanced && sp.len < 3; // (a whale at the lens stays a whale)
-  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${sp.gape ? 'g' : ''}${kit.low ? 'l' : ''}`;
+  const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${sp.gape ? 'g' : ''}${isFish ? 'f' : ''}${kit.low ? 'l' : ''}`;
   patchMaterial(mat, {
     key, caustics: 0, uniforms, defines,
     vertexHead: VERT_HEAD,
-    vertexNormal: 'swimPose(position, objectNormal, swimOff); vMark = aData.b; vLook = aLook;',
+    vertexNormal: `swimPose(position, objectNormal, swimOff); vMark = aData.b; vLook = aLook;${isFish ? ' vFish = aData.rg;' : ''}`,
     vertexTransform: 'transformed += swimOff;',
     fragHead: FRAG_HEAD,
     // (each animal a shade of its own; and inside a wreck, as dark as the room it is in)
@@ -279,6 +372,9 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
       diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y) * mix(0.6, 1.0, smoothstep(1.0, 9.0, nearL));
       // (a mirror by night has only the night to show: they shone like lamps)
       diffuseColor.rgb *= mix(1.0 - 0.62 * min(1.0, uShine.x), 1.0, uDay);`,
+    ...(isFish ? {
+      fragRoughness: 'float finMemR = clamp(max(vFish.y * 1.15, smoothstep(0.84, 0.96, vFish.x) * 0.8), 0.0, 1.0); roughnessFactor = mix(roughnessFactor * 0.86, 0.18, finMemR * 0.68);',
+    } : {}),
     fragNormal: FRAG_NORMAL,
     fragEmissive: FRAG_EMISSIVE,
   });
