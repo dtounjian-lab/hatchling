@@ -193,7 +193,17 @@ dangers, 5 solid coral, 6 one steady compass, 7 jellyfish speed, 8 the Gathering
 *How the work is done:* plans with causes and numbers lie in the notes folder of the session (`plan-a-beach`, `plan-b-flow`, `plan-c-sea`, `plan-d-life`, `builders`, `gemini-interface`). Four tracks in worktrees under
 `.claude/worktrees/` on branches `night/shore`, `night/flow`, `night/sea`, `night/danger`, each built, then attacked by a fresh reviewer, then repaired; merged into `next` one at a time by the lead. After them the track for steps 8 to 12.
 
-*Status:* 14 done (bc17989). Groundwork done. Tracks running.
+*How it works now, step by step (more in the head of each file):*
+- **Loading** (a4ed60a): materials that make the same shader share it by `textKey` (`core/shared.js`): Low 316 to 256 programs, High 384 to 312. The cold start on the pretend weak laptop is back to that of the good version (27.7 s against 28.6 s for title and egg).
+- **Shallow water** (1415d8b): `player/shore.js` has one body for sand and sea, `world/shoreline.js` the water she feels, `play/waves.js` ducking and riding, `play/beachcomb.js` and `play/findShow.js` the finds and what each is good for. Test: `shore-test.mjs`.
+- **Chapter changes** (a514d65): `flow/passage.js` goes from place to place in one picture, `flow/cast.js` makes everybody who comes later behind the title. Test: `flow-test.mjs` (`--slow 4` pretends a slow processor).
+- **Caught** (a514d65): one door, `game.caught({ who, how, by, pos })`, in `flow/caught.js`. Test: `caught-test.mjs`.
+- **Beach dangers and the egg** (a42d508): `play/grab.js` (gull, crab), `creatures/beachTraffic.js` (four wheeler, skimboarders), models in `beachfolk.glb` (`tools/blender/beachfolk.py`). Tests: `traffic-test.mjs`, `egg-test.mjs`.
+- **Solid coral, compass, jellyfish** (ad44da1): `world/solids.js`, `chapters/way.js` (the only one that sets the compass), `play/jelly-ride.js`. Tests: `solid-test.mjs`, `way-test.mjs`, `jelly-test.mjs`.
+- **Fish** (35773c7): Gemini's, with four corrections of ours (`docs/gemini/fish.md`). Gemini's four wheeler was tried and left out: it floats over the sand, its light beam does not compile, 27 draws against 8.
+
+*Status:* 1 to 7, 13, 14 and the fish of 12 are in `next`. Open: a second look at 5 to 7 (`night/sea2`), 8 and 9 (`night/life1`), 10 and 11 (`night/life2`), 12 (`night/glow`), a fresh review of 1 to 4 and 13 together with the two last hitches
+at chapter changes on a slowed processor (`night/beach`). The clones of these branches lie in the scratch folder of the session. Nothing goes to staging before the hitches are gone and every test passes; staging still runs 1cd7897.
 
 ## How to run and capture
 
