@@ -1,6 +1,6 @@
 // Plays the whole game the way a person does: from the title, with real key presses and real mouse movement under pointer
 // lock, in one go. It may look at the game's state (as eyes would) but only ever acts through the keyboard and the mouse.
-//   node tools/human.mjs --base <url> --out .shots/human [--sec 1500] [--shots 4] [--until 3]
+//   node tools/human.mjs --base <url> --out .shots/human [--sec 1500] [--shots 4] [--until 3] [--from 3 --extra '&g=0.95&q=low']   (from: straight into that chapter)
 import { launch, HOOK, RECORD, pct, args } from './pace.mjs';
 import fs from 'node:fs';
 const base = args.base || 'http://localhost:4173', out = args.out || '.shots/human', maxSec = +(args.sec || 1800), every = +(args.shots || 5);
@@ -9,18 +9,20 @@ const b = await launch(), p = await b.newPage(), errs = [], log = [];
 p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
 p.on('console', (m) => { if (m.type() === 'error' && !/404|favicon/.test(m.text())) errs.push('console: ' + m.text().slice(0, 200)); });
 await p.evaluateOnNewDocument(HOOK);
-await p.goto(`${base}/?mute${args.extra || ''}`, { waitUntil: 'load' });
+await p.goto(`${base}/?mute${args.from ? `&fresh&ch=${args.from}` : ''}${args.extra || ''}`, { waitUntil: 'load' });
 await p.evaluate(RECORD);
 const t0 = Date.now(), T = () => (Date.now() - t0) / 1000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (s) => { const l = `${T().toFixed(1).padStart(6)}s  ${s}`; log.push(l); console.log(l); };
-for (let i = 0; ; i++) { const st = await p.evaluate(() => (window.game ? game.state : 'no game')); if (st === 'title') break; if (i % 40 === 39) say(`waiting for the title: ${st} ${await p.evaluate(() => new Promise((r) => { let k = 0; const t = performance.now(); const f = () => { k++; if (performance.now() - t < 1000) requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(() => r(k + ' frames a second'), 1100); }))} ${errs.slice(-2).join(' / ')}`); if (i > 600) throw new Error('no title'); await wait(250); }
+for (let i = 0; ; i++) { const st = await p.evaluate(() => (window.game ? game.state : 'no game')); if (st === 'title' || (args.from && st === 'play')) break; if (i % 40 === 39) say(`waiting for the title: ${st} ${await p.evaluate(() => new Promise((r) => { let k = 0; const t = performance.now(); const f = () => { k++; if (performance.now() - t < 1000) requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(() => r(k + ' frames a second'), 1100); }))} ${errs.slice(-2).join(' / ')}`); if (i > 600) throw new Error('no title'); await wait(250); }
 say('title is up');
+let mx = 480, my = 300; if (args.from) { await wait(1500); await p.mouse.click(mx, my); } else {
 await wait(1500); await p.screenshot({ path: `${out}/000-title.jpg`, type: 'jpeg', quality: 80 });
 const box = await (await p.$('#beginBtn')).boundingBox();
-let mx = box.x + box.width / 2, my = box.y + box.height / 2;
+mx = box.x + box.width / 2; my = box.y + box.height / 2;
 await p.mouse.move(mx, my); await p.mouse.click(mx, my); say('clicked Begin');
 await wait(1300); await p.screenshot({ path: `${out}/001-begins.jpg`, type: 'jpeg', quality: 80 });
 const go2 = await (await p.$('#bgGo')).boundingBox(); if (go2) { mx = go2.x + go2.width / 2; my = go2.y + go2.height / 2; await p.mouse.move(mx, my); await p.mouse.click(mx, my); say('clicked Begin on the sky screen'); }
+}
 await p.waitForFunction(() => game.chapter && !game.frozen, { timeout: 120000 }); say('first chapter; pointer locked: ' + await p.evaluate(() => game.input.locked));
 const down = new Set();
 const hold = async (k, on) => { if (on && !down.has(k)) { down.add(k); await p.keyboard.down(k); } else if (!on && down.has(k)) { down.delete(k); await p.keyboard.up(k); } };
