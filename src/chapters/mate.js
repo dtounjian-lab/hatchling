@@ -205,7 +205,7 @@ export class Mate extends Chapter {
     P.stroke = beatsAt(t) * lerp(1, 0.5, this.k4) + 0.5; P.amp = damp(P.amp, lerp(0.95, 0.3, this.k4), 2, dt); P.glide = damp(P.glide, lerp(0.05, 0.6, this.k4), 2, dt);
     this.beats(t); if (t > -1.2 && t < song.long + 0.6) this.keys(t, P, mid); this.lensOf(t, t < 0 ? _d.copy(P.pos).add(m.pos).multiplyScalar(0.5).lerp(mid, ease((t + COME) / COME)) : mid); // (at first it goes by where they really are)
     if (this.close[1 - me]) this.close[1 - me] = clamp(this.close[1 - me] - dt * 0.012, 0, 1);
-    const last = song.parts[2]; G.godrayBoost = 0.7 * smoothstep(last.from - 3, last.to, t); G.audio.intensity = t < DRIFT ? lerp(0.6, 1, smoothstep(0, last.to, t)) : lerp(1, 0.6, smoothstep(DRIFT, DRIFT + 9, t));
+    const last = song.parts[2]; G.godrayBoost = 0.4 * smoothstep(last.from - 3, last.to, t); G.audio.intensity = t < DRIFT ? lerp(0.6, 1, smoothstep(0, last.to, t)) : lerp(1, 0.6, smoothstep(DRIFT, DRIFT + 9, t));
     // ---- the light round them: a ring that stays, and one that closes on it and touches it on the beat
     const r0 = 1.72 * S * (0.7 + 0.3 * m.size / S); if (t > -0.6 && t < song.long + 0.4) {
       this.glow = damp(this.glow || 0, 0, 3.2, dt); const pulse = 0.5 + 0.5 * Math.cos(beatsAt(t) * TAU), hold = D.held; this.rings.put(mid, r0 * (1 + 0.012 * pulse), hold || this.glow > 0.35 ? GOLD : PALE, 0.3 + 0.12 * pulse + 0.55 * this.glow + (hold ? 0.25 : 0), { thick: 0.022 + 0.016 * this.glow, fill: 0.12 * this.glow });
@@ -262,7 +262,7 @@ export class Mate extends Chapter {
       case 7: round(1 - s * 0.12, 4.3, -0.7); L.y += 0.1 * S; fov = 60; break;
       case 8: under(4.3, 0.2); L.y += 0.25 * S; fov = 62; break; // up into the light with them
       case 9: round(-0.5 + s * 0.05, 4.5, -1); L.y += 0.12 * S; fov = 60; break;
-      default: round(Math.PI - 0.62 + s * 0.012, 3.5 + Math.min(1.9, s * 0.11), -1.3 - Math.min(0.7, s * 0.04)); L.y += (0.3 + Math.min(0.4, s * 0.025)) * S; fov = 58; // the light behind them, and the lens draws back, and back
+      default: round(Math.PI - 0.9 + s * 0.012, 3.3 + Math.min(1.6, s * 0.1), -1.3 - Math.min(0.7, s * 0.04)); L.y += (0.3 + Math.min(0.4, s * 0.025)) * S; fov = 58; // the light behind them, and the lens draws back, and back
     }
     const g = groundHeight(P.x, P.z) + 1.5; if (P.y < g) P.y = g; if (P.y > -0.9) P.y = -0.9; o.pos.copy(P); o.look.copy(L); o.fov = fov; o.follow = 30;
     // (into the first one it swims, out of her own hands. After that a cut is a cut)
