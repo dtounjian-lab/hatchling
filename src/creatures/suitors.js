@@ -30,7 +30,7 @@ const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _w = new THREE.Vector3
 export class Suitor {
   constructor(game, d, i, th) {
     this.game = game; this.d = d; this.id = d.id; this.i = i; this.th = th; this.owner = -1; this.with = false; this.met = false; this.comes = -1; this.comeT = 0; this.cool = 0;
-    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.roll = 0; this.turn = 0; this.glide = 0.4; this.amp = 0.6; this.phase = i * 0.31; this.headYaw = 0; this.dip = 0; this.dipT = 9; this.spin = 0; this.s = 0; this.wide = 0;
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.fix = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.roll = 0; this.turn = 0; this.glide = 0.4; this.amp = 0.6; this.phase = i * 0.31; this.headYaw = 0; this.dip = 0; this.dipT = 9; this.spin = 0; this.s = 0; this.wide = 0;
     this.temper = { f: [0.4, 0.3 + i * 0.05, 0.35], p: [i, i * 2.1, i * 3.3], pace: { swift: 1.35, strong: 0.55, golden: 0.8, diver: 0.85, rover: 1.05, gentle: 0.9 }[d.id] };
     this.model = game.cast.suitor(i); this.size = 2 * game.species.stats.size * d.size;
   }
@@ -64,6 +64,8 @@ export class Suitor {
       if (this.id === 'gentle' && P && P.pos.distanceToSquared(this.pos) < 400) this.phase += wrapAngle((P.stroke - this.phase) * TAU) / TAU * Math.min(1, dt * 2); // (he takes up the rhythm of her strokes)
       if (this.id === 'swift' && this.spin <= 0 && Math.sin(this.s * 0.9) > 0.995) this.spin = 1.1;
     }
+    // (for two: to where the other window, which leads, has him)
+    if (this.fix.lengthSq() > 1e-6) { const k = Math.min(1 - Math.exp(-5 * dt), (8 * dt) / this.fix.length()); this.pos.addScaledVector(this.fix, k); this.fix.multiplyScalar(1 - k); }
     this.bound(t);
   }
   // he gives way to somebody who swims into him: a body is not something to swim through

@@ -288,12 +288,15 @@ export class Mate extends Chapter {
   // (the rest is the way home: flow/passage.js, eggs)
   end() { const G = this.game, P = G.player; this.goneT = G.time; this.stage = 'gone'; G.ui.prompt(''); G.audio.chime(); P.eggs = true; P.model.setGlow(0.45); G.goto(6); }
 
-  packLife() { const r = Math.round, c = this.c; return [r(c.x * 10), r(c.z * 10), ...this.six.map((m) => m.owner), ...this.six.map((m) => r(m.s * 10)), r(this.t0[0] * 100), r(this.t0[1] * 100)]; }
+  packLife() { const r = Math.round, c = this.c; return [r(c.x * 10), r(c.z * 10), ...this.six.map((m) => m.owner), ...this.six.map((m) => r(m.s * 10)), r(this.t0[0] * 100), r(this.t0[1] * 100),
+    // (who has stopped for somebody: just where he is. Two may be swimming into him, each in her own window)
+    ...this.six.filter((m) => m.with && m.owner < 0).flatMap((m) => [m.i, r(m.pos.x * 10), r(m.pos.y * 10), r(m.pos.z * 10)])]; }
   applyLife(a) {
     if (!Array.isArray(a) || a.length < 16) return; if (this.stage === 'choose' || this.stage === 'chosen') { this.c.x += (a[0] / 10 - this.c.x) * 0.4; this.c.z += (a[1] / 10 - this.c.z) * 0.4; if (this.t < 2) { this.c.x = a[0] / 10; this.c.z = a[1] / 10; } } else { this.c.x = a[0] / 10; this.c.z = a[1] / 10; }
     // (somebody who has just come finds them where they are, and does not see them swim in once more)
     const late = !this.linked; this.linked = true;
     this.six.forEach((m, i) => { const o = a[2 + i], s = a[8 + i] / 10; if (late && s > 6) { m.s = s; m.place(this.c, this.R, s, m.pos); m.vel.set(0, 0, 0); } if (o >= 0 && m.owner < 0) this.give(m.id, o); if (Math.abs(s - m.s) > 1.5) m.s = s; else m.s += (s - m.s) * 0.3; }); for (const s of [0, 1]) if (a[14 + s] > 0 && !this.t0[s]) this.t0[s] = a[14 + s] / 100;
+    for (let i = 16; i + 3 < a.length; i += 4) { const m = this.six[a[i]]; if (m && m.owner < 0) m.fix.set(a[i + 1] / 10, a[i + 2] / 10, a[i + 3] / 10).sub(m.pos); }
   }
 
   // who does not know what to do (guide.js)
