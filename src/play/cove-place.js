@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { M } from '../world/reefkit.js';
-import { addCollider } from '../world/colliders.js';
+import { addCollider, HERS } from '../world/colliders.js';
 import { inSight } from '../world/sight.js';
 import { clamp, lerp, smoothstep, mulberry32, noise2, fbm2, TAU } from '../core/util.js';
 import { COVE as C } from './tune.js';
@@ -84,9 +84,11 @@ export class CovePlace {
     this.mid = new THREE.Vector3(this.x, this.y + 3, this.z); this.sphere = new THREE.Sphere(this.mid.clone(), 26);
     this.group = new THREE.Group(); this.group.name = 'cove'; this.group.visible = false; game.scene.add(this.group);
     this.r = mulberry32(C.seed);
-    this.stones = [];
+    this.stones = []; this.balls = []; this.over = []; // (what stands for them: for her and the lens only until the stones themselves are solid)
     this.sand(); this.rocks(); this.weed(); this.grow();
     this.group.updateMatrixWorld(true);
+    // (as they are drawn, for her and for the lens. The one across the way in goes on pressing the lens down)
+    if (game.solids) game.solids.more(this.forms.map((g, i) => ({ name: 'stone' + i, src: g, mats: this.stones.filter((s) => s.shape === i).map((s) => s.m) })), [...this.balls, ...this.over], (c) => (this.over.includes(c) ? HERS : 1));
   }
   // how high the sand lies there (what is drawn, so nothing floats and nothing sinks)
   floorY(x, z) { const d = Math.hypot(x - this.x, z - this.z); if (d > C.ring + 0.8) return this.surf(x, z) + 0.02; const y = this.surf(x, z), k = 1 - smoothstep(C.ring * 0.6, C.ring, d); return y + 0.02 + k * (C.lift + clamp((this.level - y) * C.fill, 0, 1.6)); }
@@ -128,7 +130,7 @@ export class CovePlace {
 
   // ---- the ring. Every stone is an egg standing in the sand, so one squashed ball is all the collider it needs
   rocks() {
-    const kit = this.game.reef.kit, r = this.r, shapes = [standingStone(11), standingStone(23)], top = C.top;
+    const kit = this.game.reef.kit, r = this.r, shapes = (this.forms = [standingStone(11), standingStone(23)]), top = C.top;
     this.B = shapes.map((g, i) => new Batch(this.group, 'stone' + i, g, kit.mat.rock, 16, C.cast));
     const mesh = shapes.map((g) => new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))); this.probe = mesh; // (never drawn: to find where a sponge may sit)
     const stand = (a, d, w, h, lean, shape, solid = true) => {
@@ -138,7 +140,7 @@ export class CovePlace {
       _m.compose(_p.set(x, y, z), _q, _s.set(w, ry, w * (0.9 + 0.2 * r())));
       const k = 0.86 + 0.2 * r(); this.B[shape].put(_m, [k, k * 0.965, k * 0.885]);
       this.stones.push({ m: _m.clone(), shape, a, d, w, x, z, y, ry });
-      if (solid) addCollider(x, y, z, w * C.solid, ry / w);
+      if (solid) this.balls.push(addCollider(x, y, z, w * C.solid, ry / w));
     };
     // the two at the way in carry the third, which lies across them
     const side = C.gapWide + 1.75, first = Math.atan2(side, C.ring + 1.5) + 0.13, n = C.stones, w0 = (TAU - first * 2) / (n + 1);
@@ -157,7 +159,7 @@ export class CovePlace {
       _q.setFromEuler(_e.set(0.1, C.gap + 0.06, 0.07)); _m.compose(_p.set(at.x, y, at.z), _q, _s.set(5.6, 1.02, 1.9)); this.B[1].put(_m, [0.92, 0.89, 0.81]);
       this.lintel = { x: at.x, y, z: at.z }; this.stones.push({ m: _m.clone(), shape: 1, lintel: true, a: C.gap, d: C.ring + 1.5, w: 2, x: at.x, y, z: at.z, ry: 1.02 });
       // (its middle stands above the stone: whatever comes in under it is pressed down, never lifted over it. The lens was, up to the waves, in the very moment they first see the sand)
-      for (const s of [-2, -1, 0, 1, 2]) addCollider(at.x + this.out.z * s * 1.5, y + 1.0 + s * 0.1, at.z - this.out.x * s * 1.5, 1.85, 1.08);
+      for (const s of [-2, -1, 0, 1, 2]) this.over.push(addCollider(at.x + this.out.z * s * 1.5, y + 1.0 + s * 0.1, at.z - this.out.x * s * 1.5, 1.85, 1.08));
     }
     for (const b of this.B) b.done(this.sphere);
     // broken pieces along the foot of it, inside and out
