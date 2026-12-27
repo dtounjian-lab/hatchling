@@ -243,7 +243,7 @@ class Tune extends Mission {
     }
     if (!this.told && siteMask(P.pos.x, P.pos.z) > 0.5 && (G.atmos.gloom || 0) > 0.2) { this.told = true; G.ui.toast('The sparkling ones sing. Ring them in the order of the dots', 'meh'); }
   }
-  // a jellyfish rang under her own flipper (wreckHunt.updateMusic): does it carry the tune on?
+  // a jellyfish rang under her own flipper (play/jelly-ride.js): does it carry the tune on?
   note(n, id) {
     if (this.done || !this.live || !this.mark()) return;
     const e = this.marked.get(id);

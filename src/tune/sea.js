@@ -30,6 +30,17 @@ export default {
     along: 0.35, steer: 0.9, // swimming straight at it she goes along it at this share of her speed, and her nose is turned by it (radians a second)
     cells: [24, 16], close: 1.5, // how finely rock and coral are measured, along their longest side, and how wide a gap between branches is shut (cells)
   },
+  // Passing through jellyfish (play/jelly-ride.js)
+  jelly: {
+    up: [1.18, 1.3, 1.4, 1.48, 1.55], hold: 0.9, fall: 1.5, // how much faster she is from the first, the second, ... of a chain, for so many seconds, and how long it takes to go
+    push: 0.5, dash: 3, most: 2, // a push there and then (of her top speed); every so many give her dash back; and never faster than so many times her top speed, with a river and the other one's flippers
+    chain: 2.6, again: 6, // seconds to the next one before a chain is over, and before the same animal counts again
+    reach: [0.45, 0.8], // how near she must pass: so much of her size, and at most so much more for a large bell
+    two: 14, // a chain counts for both of them within this
+    lens: [2, 8], // degrees wider with each link, and at most
+    sting: { slow: 0.7, for: 1.4, hurt: 3, least: 20, rest: 4, warn: 5 }, // so slow for so long, so much health but never below that, so long until the next; from so near on they flare and hum
+    garland: { groups: 5, each: [4, 5], gap: 7.5, scale: [0.9, 1.5], speed: 0.8 }, // strung along each rip: so many groups, so many in each (Low, else), so far apart
+  },
   // What a meal in the weed and in the open Gulf is worth, next to what it was (with rips and no dead meals she was through both of them in no time)
   grow: { weed: 0.72, open: 0.6 },
 };

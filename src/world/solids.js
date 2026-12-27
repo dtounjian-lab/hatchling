@@ -10,7 +10,7 @@
 // the same on every tier and a coral may stand in one window only.
 import * as THREE from 'three';
 import { TUNE } from '../tuning.js';
-import { clamp } from '../core/util.js';
+import { clamp, wrapAngle } from '../core/util.js';
 import { bedY } from './terrain.js';
 import { setField, balls, rocks } from './colliders.js';
 
@@ -142,17 +142,18 @@ export class Solids {
   get rig() { return this.game.rig; }
   isLens(p) { return this.ready && this.on && this.rig && p === this.rig.pos; }
   isHer(p) { return this.ready && this.on && this.game.player && p === this.game.player.pos && this.game.player.mode === 'swim'; }
-  // How far from her toward where it wants to be the lens has free water (0..1). Close to her it may be as near a coral as she is herself
+  // How far from her toward where it wants to be the lens may go (0..1): as long as it sees her, and where it stands it needs room round it (r)
   clear(a, b, r) {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz); if (L < 1e-3) return 1;
     const l = this.gather(this.sight, a.x, a.y, a.z, r, b); if (!l.length) return 1;
-    let s = 0; const d0 = this.dist(l, a.x, a.y, a.z), from = clamp(d0 * 0.8, 0.02, r);
-    for (let k = 0; k < 40; k++) {
-      const t = s / L, d = k ? this.dist(l, a.x + dx * t, a.y + dy * t, a.z + dz * t) : d0, need = Math.min(r, from + s * 0.3);
-      if (d < need * 0.92 && k) return Math.max(0, t - (need - d) / L);
-      s += Math.max(0.05, (d - need) * 0.9); if (s >= L) return 1;
+    let s = 0, good = 0;
+    for (let k = 0; k < 60; k++) {
+      const t = s / L, d = this.dist(l, a.x + dx * t, a.y + dy * t, a.z + dz * t);
+      if (d >= r) good = t; else if (d < 0.03 && k) return good;
+      if (s >= L) return good;
+      s = Math.min(L, s + (d > r ? Math.max(0.05, (d - r) * 0.95) : Math.max(0.05, d * 0.7)));
     }
-    return 1;
+    return good;
   }
 
   // ------------------------------------------------------------ her
@@ -188,8 +189,8 @@ export class Solids {
       P.bump(hard, hx, hy, hz, V);
       if (P.pushing && P.control) this.along(P, dt, hx, hy, hz, hard, V, S, l);
       // her nose follows the wall, unless she is steering herself
-      const side = f.x * hz - f.z * hx, mine = P.keyTurn || Math.abs(P.aimYaw - P.yaw) > 0.5;
-      if (turn > 0 && P.pushing && !mine && !P.fair && sin > 0.3 && Math.abs(side) > 0.12 && Math.abs(hy) < 0.75) { const by = -Math.sign(side) * T.steer * turn * Math.min(1, Math.abs(side) * 1.6) * dt; P.yaw += by; P.aimYaw += by; }
+      const side = f.x * hz - f.z * hx, on = clamp(-(f.x * hx + f.z * hz) * 1.6, 0, 1) * (this.lead.t > 0 ? 1 - Math.abs(this.lead.y) : 1), mine = P.keyTurn || Math.abs(P.aimYaw - P.yaw) > 0.5;
+      if (turn > 0 && P.pushing && !mine && !P.fair && sin > 0.3 && Math.abs(side) > 0.12 && Math.abs(hy) < 0.75) { const by = -Math.sign(side) * T.steer * turn * on * Math.min(1, Math.abs(side) * 1.6) * dt; P.yaw += by; P.aimYaw += by; }
       this.brush(P, hx, hy, hz);
     } else this.lead.t = Math.max(0, this.lead.t - dt * 2);
     this.calm(P, dt);
@@ -229,6 +230,8 @@ export class Solids {
       room += S * 0.2 * up; if (room > best) { best = room; _v.set(x, y, z); }
     }
     P.vel.addScaledVector(_v, P.maxSpeed * 0.8); this.lead.x = _v.x; this.lead.y = _v.y; this.lead.z = _v.z; this.lead.t = 0.9;
+    // (and she looks where she is being led)
+    if (!P.fair) { const by = wrapAngle(Math.atan2(_v.x, _v.z) - P.yaw); if (Math.abs(_v.y) < 0.95) P.aimYaw = P.yaw + clamp(by, -0.6, 0.6); P.aimPitch += (Math.asin(clamp(_v.y, -1, 1)) * 0.7 - P.aimPitch) * 0.6; }
   }
   // a soft brush as she slides along
   brush(P, nx, ny, nz) {

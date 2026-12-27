@@ -534,7 +534,7 @@ export class Today {
   // ---------------------------------------------------------------- hooks from the rest of the game
   // (main.js handleEat)
   onEat(it, match) { if (!this.inOuting) return; const m = this.missions.find((q) => q.id === 'breakfast'); if (m) m.eat(match); }
-  // (wreckHunt.js updateMusic: a trench jellyfish rang under her flipper)
+  // (play/jelly-ride.js: a trench jellyfish rang under her flipper)
   onNote(n, id) { if (!this.inOuting) return; const m = this.missions.find((q) => q.id === 'tune'); if (m) m.note(n, id); }
   // (photo.js save: a picture was kept)
   onPhoto(cam) { if (!this.inOuting) return; const m = this.missions.find((q) => q.id === 'portrait'); if (m && m.photo(cam)) { this.photoText = ''; this.photoLine.classList.add('hidden'); } }
