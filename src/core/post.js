@@ -25,7 +25,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   // (after a loss the world steps back, and the sister she would go on as keeps her colors: flow/caught.js)
   if (uHush.w > 0.0) {
     float far = uHush.w * smoothstep(0.75, 2.4, length((uv - uHush.xy) * vec2(uWide, 1.0)) / uHush.z);
-    c = mix(vec3(l), c, 1.0 - 0.45 * far) * (1.0 - 0.3 * far);
+    c = mix(vec3(l), c, 1.0 - 0.26 * far) * (1.0 - 0.36 * far);
   }
   c = (c - 0.2) * uCon + 0.2;
   // moonlight as the eye remembers it: the shade goes deep blue, what the moon touches stays silver, and lamplight keeps its warmth

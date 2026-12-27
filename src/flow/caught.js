@@ -158,19 +158,22 @@ export class Caught {
     if (sea) p.y = clamp(p.y, groundHeight(p.x, p.z) + 0.25 + S * 0.2, surfaceHeight(p.x, p.z, G.time) - 0.34 - S * 0.12);
     else {
       let low = Math.max(groundHeight(p.x, p.z) + 0.13, surfaceHeight(p.x, p.z, G.time) + 0.14);
-      for (const o of G.obstacles || []) if (o.h && Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.3) low = Math.max(low, groundHeight(o.x, o.z) + Math.min(o.h, 1.3) + 0.14);
+      // (over a log that lies in between, if there was no way round it)
+      for (const o of G.obstacles || []) if (o.h > S * 0.4) { const k = this.between(o, V.at, V.yaw, far); if (k.d < o.r + 0.12) low = Math.max(low, V.at.y + Math.min((groundHeight(o.x, o.z) + o.h + 0.1 - V.at.y) / k.t, 1.3)); }
       p.y = Math.max(p.y, low);
     }
     V.y = V.y === null ? p.y : damp(V.y, p.y, 4, dt); p.y = V.y;
     if (sea && G.rig.solid) { _w.set(V.at.x, y, V.at.z); G.rig.solid(_w, p, p); }
     const flat = Math.hypot(V.at.x - p.x, V.at.z - p.z); V.far = Math.max(0.3, Math.hypot(flat, y - p.y)); V.pitch = -(Math.atan2(p.y - y, flat) + up);
   }
+  // how far this thing lies from the line between her and the lens, and how far along it
+  between(o, at, f, far) { const x = o.x - at.x, z = o.z - at.z, t = clamp(-(x * Math.sin(f) + z * Math.cos(f)) / far, 0.3, 1.15); return { t, d: Math.hypot(x + Math.sin(f) * far * t, z + Math.cos(f) * far * t) }; }
   // Out over the sea, with the moon or a low sun nearly behind her; round whatever lies in between
   toSea(at, far) {
     const G = this.game, L = G.atmos.lightDir, d = wrapAngle(Math.atan2(L.x, L.z) - Math.PI), o = L.y < 0.8 && Math.abs(d) < 1.3 ? clamp(d * 0.9, -0.6, 0.6) : this.cam.pos.x > at.x ? 0.3 : -0.3;
-    const free = (f) => { let r = 9; for (const q of G.obstacles || []) if (q.h) for (const k of [0.45, 1]) r = Math.min(r, Math.hypot(q.x - at.x + Math.sin(f) * far * k, q.z - at.z + Math.cos(f) * far * k) - q.r); return r; };
+    const free = (f) => { let r = 9; for (const q of G.obstacles || []) if (q.h > 0.13) r = Math.min(r, this.between(q, at, f, far).d - q.r); return r; };
     let best = Math.PI + o, most = -9; if (this.sea) return best;
-    for (const k of [o, o * 0.3, -o, o + 0.5, o - 0.5, 0.9, -0.9]) { const f = Math.PI + clamp(k, -0.95, 0.95), r = free(f); if (r > 0.3) return f; if (r > most) { most = r; best = f; } }
+    for (const k of [o, o * 0.3, -o, o + 0.5, o - 0.5, 0.9, -0.9, 1.3, -1.3]) { const f = Math.PI + clamp(k, -1.3, 1.3), r = free(f); if (r > 0.3) return f; if (r > most) { most = r; best = f; } }
     return best;
   }
   // how much of the picture the headline and the tiles leave free (counted from the top)
@@ -181,8 +184,8 @@ export class Caught {
     _v.copy(at).project(G.camera); const h = (g.hushAt ||= { x: 0.5, y: 0.6, r: 0.3 }), ok = _v.z < 1 && Math.abs(_v.x) < 1.2 && Math.abs(_v.y) < 1.2, d = at.distanceTo(G.camera.position);
     if (ok) { const q = 1 - Math.exp(-dt * 6); h.x = lerp(h.x, _v.x * 0.5 + 0.5, q); h.y = lerp(h.y, _v.y * 0.5 + 0.5, q); h.r = lerp(h.r, clamp(S * 0.75 / Math.max(0.3, d) / Math.tan(G.camera.fov * 0.00872665), 0.16, 0.42), q); }
     if (!L || k <= 0.001 || (!a && !fly)) return;
-    const off = S * 1.25; L.position.set(at.x - Math.sin(V.yaw) * off * 0.8 + Math.cos(V.yaw) * off * 0.75, at.y + off * 0.85, at.z - Math.cos(V.yaw) * off * 0.8 - Math.sin(V.yaw) * off * 0.75);
-    L.color.set(T.warm); L.distance = Math.max(6, S * 6); L.intensity = T.lamp * k * Math.pow(off, 1.2);
+    const off = S * 1.25; L.position.set(at.x - Math.sin(V.yaw) * off * 0.8 + Math.cos(V.yaw) * off * 0.75, at.y + off * 0.5, at.z - Math.cos(V.yaw) * off * 0.8 - Math.sin(V.yaw) * off * 0.75);
+    L.color.set(T.warm); L.distance = Math.max(6, S * 6); L.intensity = (this.sea ? T.lampSea : T.lamp) * k * Math.pow(off, 1.2);
   }
 
   // ---------------------------------------------------------------- who is there
@@ -229,10 +232,15 @@ export class Caught {
       const w = (i - 1) * 1.95 * S, back = i === 1 ? 0 : S * 1.1, x = m.x + sx * w + fx * back, z = m.z + sz * w + fz * back;
       p.set(L.x + sx * (i - 1) * (S * 1.7 + 0.8) - fx * (S * 1.5 + 0.7), y - (i === 1 ? S * 1.5 + 0.5 : S * 0.3), L.z + sz * (i - 1) * (S * 1.7 + 0.8) - fz * (S * 1.5 + 0.7)); p.y = this.wet(p, S); // (from beside the lens and from under it)
       const a = G.crowd.spawn(G.species, P.growth > 0.5 ? 1 : 0, p); if (!a) break;
-      a.size = S; a.mode = 'swim'; a.state = 'guest'; a.yaw = f; a.phase = rand(0, 1); a.data = { guest: true, seed: rand(0, 100), slot: new THREE.Vector3(x, 0, z), y: y + S * [0.34, 0, -0.2][i], t: 0, yaw: f + (i - 1) * 0.5, turn: [0.75, -0.6, -0.8][i] };
+      a.size = S; a.mode = 'swim'; a.state = 'guest'; a.yaw = f; a.phase = rand(0, 1); a.data = { guest: true, seed: rand(0, 100), slot: new THREE.Vector3(x, 0, z), y: y + S * [0.34, 0, -0.2][i], t: 0, yaw: f + (i - 1) * 0.5, turn: [0.75, -0.6, -0.8][i], mid: i === 1, bow: 0 };
       this.guests.push(a); out.push({ a, d: i === 1 ? 1 : 2 + i });
     }
     return out.sort((x, y) => x.d - y.d);
+  }
+  // The one she looks at comes to the middle and the other makes room for her, behind her. The lens stays, and all three stay in the picture
+  forward(a) {
+    const m = this.guests.find((g) => g.active && g.data.mid); if (!m || m === a || !a.data.slot) return;
+    for (const k of ['slot', 'y', 'yaw', 'mid']) { const v = a.data[k]; a.data[k] = m.data[k]; m.data[k] = v; } const t = a.data.turn; a.data.turn = -t * 0.75; m.data.turn = -t; a.data.bow = -1; m.data.bow = 1;
   }
   wet(p, S) { return clamp(p.y, groundHeight(p.x, p.z) + S * 0.8, surfaceHeight(p.x, p.z, this.game.time) - S * 0.7); }
   swimGuests(dt) {
@@ -241,7 +249,8 @@ export class Caught {
     for (const a of this.guests) {
       if (!a.active || !a.data.guest) continue;
       const D = a.data; D.t += dt;
-      if (stay) { const w = D.t * 0.5 + D.seed, q = a.size * 0.12; _v.copy(D.slot); _v.x += Math.sin(w) * q; _v.z += Math.cos(w * 0.8) * q; _v.y = D.y + Math.sin(D.t * 0.8 + D.seed) * q; }
+      if (stay) { const w = D.t * 0.5 + D.seed, q = a.size * 0.12; _v.copy(D.slot); _v.x += Math.sin(w) * q; _v.z += Math.cos(w * 0.8) * q; _v.y = D.y + Math.sin(D.t * 0.8 + D.seed) * q;
+        if (D.bow) { const e = clamp(Math.hypot(D.slot.x - a.pos.x, D.slot.z - a.pos.z) / (a.size * 2.2), 0, 1), h = 4 * e * (1 - e) * a.size * D.bow; _v.x += Math.sin(this.side) * h; _v.z += Math.cos(this.side) * h; if (e < 0.12) D.bow = 0; } }
       else { D.off = (D.off || 0) + dt; _v.set(a.pos.x + Math.sin(D.yaw) * 9, a.pos.y, a.pos.z + Math.cos(D.yaw) * 9); if (D.off > 9 || !G.chapter || G.chapter !== this.ch) { a.active = false; continue; } }
       _v.sub(a.pos); const d = _v.length(), v = Math.min(4.5 + 3 * a.size, d * 1.5); a.vel.lerp(_v.multiplyScalar(v / Math.max(d, 0.01)), 1 - Math.exp(-dt * 3)); a.pos.addScaledVector(a.vel, dt);
       a.pos.y = this.wet(a.pos, a.size);
@@ -338,7 +347,7 @@ export class Caught {
     else if (HOLDS.includes(k)) { if ((k === 'Space' && this.t - this.shown < TUNE.caught.guard) || (this.held && this.held.has(k))) return; this.choose(); }
   }
   // the next of the three (W and S, or a click on her ring)
-  pick(i) { const n = this.near.length; if (!n || this.stage !== 'choose') return; this.who = (i + n) % n; this.sel = 0; this.draw(); if (this.game.audio.note) this.game.audio.note(1 + this.who, 0.14); }
+  pick(i) { const n = this.near.length; if (!n || this.stage !== 'choose') return; this.who = (i + n) % n; this.sel = 0; this.forward(this.near[this.who].a); this.draw(); if (this.game.audio.note) this.game.audio.note(1 + this.who, 0.14); }
 
   // ---------------------------------------------------------------- what she chose
   choose(what = TILES[this.sel]) {

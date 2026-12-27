@@ -32,7 +32,7 @@ export default {
       over: 0.1,                   // in the water: the lens is a little above her
       hold: { gull: 0.35, crab: 0.8, land: 0.55, sea: 0.45 }, // it stays so long with what took her
       glide: 1.15, next: 0.8, far: 36, slow: 2.1, // the way down, the way to the next sister; one that is far off takes longer (units a second), at most so long
-      lamp: 1.5, warm: 0xffd2a0,   // a warm light at her side (the lamp of the title screen, nothing new)
+      lamp: 2.6, lampSea: 5, warm: 0xffd2a0,   // a warm light at her side (the lamp of the title screen, nothing new)
     },
   },
 };
