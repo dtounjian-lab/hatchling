@@ -8,12 +8,12 @@ import { clamp, damp, dampAngle, wrapAngle, smoothstep, TAU } from '../core/util
 
 // shell: [dark, light, underneath], skin: [dark, light], paint: pattern and finish of the shell (paint/shellArt.js) with colors of its own
 export const SIX = [
-  { id: 'swift', name: 'The swift one', line: 'His daughters will be quick', eggs: 2, size: 0.94, slim: 0.92, shell: ['#7a3d14', '#d98836', '#f2dcae'], skin: ['#7d5426', '#f0cd8c'], p: 'sunburst', f: 'natural', paint: ['#c4641d', '#ffd98a', '#fff1cc', '#7c3a12'] },
-  { id: 'strong', name: 'The old giant', line: 'His daughters will be hard to hold', eggs: 1, size: 1.2, slim: 1.04, shell: ['#15110f', '#4a3b2e', '#8d7f68'], skin: ['#231f1c', '#77695a'], p: 'natural', f: 'natural', wear: 'barnacles' },
-  { id: 'golden', name: 'The golden one', line: 'With him she lays the most eggs', eggs: 5, size: 1.02, slim: 1, shell: ['#b8811f', '#ffdf8a', '#fff2cf'], skin: ['#b48a3a', '#fff0c4'], p: 'natural', f: 'gold' },
-  { id: 'diver', name: 'The deep diver', line: 'His daughters will hold their breath longest', eggs: 3, size: 1.08, slim: 1, shell: ['#16293f', '#4e7695', '#b9cbd4'], skin: ['#1f3246', '#8db0c4'], p: 'starry', f: 'natural', paint: ['#24466a', '#b7dcf0', '#e6f5ff', '#122438'] },
-  { id: 'rover', name: 'The wanderer', line: 'His daughters will turn the quickest', eggs: 3, size: 1, slim: 1, shell: ['#24401f', '#7d9c4c', '#d6dcae'], skin: ['#2f4a28', '#b3c98c'], p: 'waves', f: 'natural', paint: ['#3d6b34', '#c3da8a', '#eaf3cc', '#1f3b1c'], wear: 'remora' },
-  { id: 'gentle', name: 'The gentle one', line: 'More of his eggs will hatch', eggs: 4, size: 0.98, slim: 1.02, shell: ['#6b3238', '#c98a86', '#f0d9cd'], skin: ['#7a474a', '#ecc6ba'], p: 'coral', f: 'natural', paint: ['#a5555c', '#f6cfc0', '#fff0e6', '#6a2f38'] },
+  { id: 'swift', glow: [1, 0.72, 0.36], name: 'The swift one', line: 'His daughters will be quick', eggs: 2, size: 0.94, slim: 0.92, shell: ['#7a3d14', '#d98836', '#f2dcae'], skin: ['#7d5426', '#f0cd8c'], p: 'sunburst', f: 'natural', paint: ['#c4641d', '#ffd98a', '#fff1cc', '#7c3a12'] },
+  { id: 'strong', glow: [0.8, 0.86, 0.95], name: 'The old giant', line: 'His daughters will be hard to hold', eggs: 1, size: 1.2, slim: 1.04, shell: ['#15110f', '#4a3b2e', '#8d7f68'], skin: ['#231f1c', '#77695a'], p: 'natural', f: 'natural', wear: 'barnacles' },
+  { id: 'golden', glow: [1, 0.88, 0.42], name: 'The golden one', line: 'With him she lays the most eggs', eggs: 5, size: 1.02, slim: 1, shell: ['#b8811f', '#ffdf8a', '#fff2cf'], skin: ['#b48a3a', '#fff0c4'], p: 'natural', f: 'gold' },
+  { id: 'diver', glow: [0.4, 0.68, 1], name: 'The deep diver', line: 'His daughters will hold their breath longest', eggs: 3, size: 1.08, slim: 1, shell: ['#16293f', '#4e7695', '#b9cbd4'], skin: ['#1f3246', '#8db0c4'], p: 'starry', f: 'natural', paint: ['#24466a', '#b7dcf0', '#e6f5ff', '#122438'] },
+  { id: 'rover', glow: [0.5, 1, 0.55], name: 'The wanderer', line: 'His daughters will turn the quickest', eggs: 3, size: 1, slim: 1, shell: ['#24401f', '#7d9c4c', '#d6dcae'], skin: ['#2f4a28', '#b3c98c'], p: 'waves', f: 'natural', paint: ['#3d6b34', '#c3da8a', '#eaf3cc', '#1f3b1c'], wear: 'remora' },
+  { id: 'gentle', glow: [1, 0.6, 0.66], name: 'The gentle one', line: 'More of his eggs will hatch', eggs: 4, size: 0.98, slim: 1.02, shell: ['#6b3238', '#c98a86', '#f0d9cd'], skin: ['#7a474a', '#ecc6ba'], p: 'coral', f: 'natural', paint: ['#a5555c', '#f6cfc0', '#fff0e6', '#6a2f38'] },
 ];
 export const byId = (id) => SIX.find((d) => d.id === id) || null;
 
@@ -46,14 +46,15 @@ export class Suitor {
     return out.set(c.x + ca * r - sa * along, c.y + y, c.z + sa * r + ca * along);
   }
   bow() { this.dipT = 0; }
+  // (show: the side from which he is looked at, by the lens. He turns his shell to it)
   // her: whoever he has stopped for. Else he goes on in his own way. R: how wide the ring is by now. to: somebody who keeps still, and whom he comes to see
-  update(dt, c, R, her, P, to = null) {
+  update(dt, c, R, her, P, to = null, show = 0) {
     const G = this.game, t = G.time; this.dipT += dt; if (!her && !to) this.s += dt;
     this.place(c, R, this.s, _p); if (to) { const d = 2.1 * to.size; _p.set(to.pos.x + Math.sin(to.yaw + 0.42) * d, to.pos.y + 0.1 * to.size, to.pos.z + Math.cos(to.yaw + 0.42) * d); }
     if (her) {
       _w.copy(_p).sub(this.pos).multiplyScalar(0.25).clampLength(0, 0.7); this.vel.lerp(_w, 1 - Math.exp(-1.6 * dt)); this.pos.addScaledVector(this.vel, dt);
       const y0 = this.yaw, to = Math.atan2(her.pos.x - this.pos.x, her.pos.z - this.pos.z); this.yaw = dampAngle(this.yaw, to, 1.7, dt); const turn = wrapAngle(this.yaw - y0) / Math.max(dt, 1e-4);
-      this.turn = damp(this.turn, clamp(turn * 0.35, -1, 1), 4, dt); this.roll = damp(this.roll, clamp(-turn * 0.2, -0.4, 0.4) + Math.sin(t * 0.9 + this.i) * 0.05, 3, dt); this.pitch = damp(this.pitch, clamp((her.pos.y - this.pos.y) * 0.06, -0.3, 0.3) + Math.sin(t * 0.7) * 0.04, 2, dt);
+      this.turn = damp(this.turn, clamp(turn * 0.35, -1, 1), 4, dt); this.roll = damp(this.roll, clamp(-turn * 0.2, -0.4, 0.4) + show * (0.42 + 0.2 * Math.sin(t * 0.9 + this.i)), 1.6, dt); this.pitch = damp(this.pitch, clamp((her.pos.y - this.pos.y) * 0.06, -0.3, 0.3) + Math.sin(t * 0.7) * 0.04, 2, dt);
       this.headYaw = damp(this.headYaw, clamp(wrapAngle(to - this.yaw), -0.6, 0.6), 3, dt); this.amp = damp(this.amp, 0.4 + 0.3 * Math.min(1, Math.abs(turn)), 3, dt); this.glide = damp(this.glide, 0.35, 2, dt); this.phase += dt * 0.42;
     } else {
       if (to) _w.copy(_p).sub(this.pos).multiplyScalar(0.55).clampLength(0, 4.2); else { this.place(c, R, this.s + H, _q); _w.copy(_q).sub(_p).divideScalar(H).addScaledVector(_q.copy(_p).sub(this.pos), 0.7).clampLength(0, this.id === 'strong' ? 4.6 : 7.5); }
@@ -65,6 +66,10 @@ export class Suitor {
     }
     this.bound(t);
   }
+  // he gives way to somebody who swims into him: a body is not something to swim through
+  room(p, dt) { _w.copy(this.pos).sub(p.pos); const d = Math.max(0.05, _w.length()), r = 0.5 * (this.size + p.size), soft = r * 1.45; if (d >= soft) return; _w.multiplyScalar(1 / d); this.vel.addScaledVector(_w, 3 * (1 - d / soft) * dt); if (d < r * 1.08) this.pos.addScaledVector(_w, (r * 1.08 - d) * (1 - Math.exp(-7 * dt))); }
+  // out of the way of a dance: p the middle of it, lens where it is looked at from
+  clear(p, lens, r, dt) { _w.copy(p).sub(lens); const u = clamp(_q.copy(this.pos).sub(lens).dot(_w) / Math.max(1, _w.lengthSq()), 0, 1); _q.addScaledVector(_w, -u); const d = _q.length(); if (d < r) this.vel.addScaledVector(_q, (12 * (1 - d / r) * dt) / Math.max(d, 0.3)); }
   bound(t) { const top = surfaceHeight(this.pos.x, this.pos.z, t) - this.size * 0.14, g = groundHeight(this.pos.x, this.pos.z) + this.size * 0.6; if (this.pos.y > top) this.pos.y = top; if (this.pos.y < g) this.pos.y = g; }
   draw(dt) {
     const m = this.model, g = m.group; this.spin = Math.max(0, this.spin - dt); const k = 1 - this.spin / 1.1, e = k * k * (3 - 2 * k);

@@ -24,7 +24,7 @@ export default {
   },
   // her mate: six who come to her, and the dance
   mate: {
-    ring: 18, near: 3.2, leave: 4.6, hold: 1, // how wide a ring they swim, how near (in her own lengths) one stops for her and at how far he goes on, seconds of Space to choose him
+    ring: 13.5, near: 3.1, leave: 4.5, hold: 1, // how wide a ring they swim, how near (in her own lengths) one stops for her and at how far he goes on, seconds of Space to choose him
     beat: 1.15, slow: 1.7, // seconds from beat to beat, and at the end of the last movement
     good: 0.17, ok: 0.32, // seconds: how near the beat is together, and how near is nearly
     wait: 20, goes: 45, // for two: seconds after which she may dance without waiting, and after which the dance begins by itself

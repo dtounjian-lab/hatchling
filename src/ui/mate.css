@@ -1,5 +1,5 @@
-/* The card beside a male she has come near to (chapters/mate.js) */
-.suitor-card { position: fixed; left: 0; top: 0; z-index: 12; width: 250px; padding: 16px 20px 17px; border-radius: 18px; text-align: center; color: var(--ink); pointer-events: none; opacity: 0; transition: opacity 0.35s; will-change: transform, opacity; }
+/* The card under a male she has come near to (chapters/mate.js) */
+.suitor-card { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 12; width: max-content; min-width: 250px; max-width: min(440px, 86vw); padding: 15px 28px 16px; border-radius: 18px; text-align: center; color: var(--ink); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .suitor-card.show { opacity: 1; }
 .suitor-card b { display: block; font-family: var(--display); font-weight: 400; font-size: 25px; line-height: 1.15; color: var(--moon); }
 .suitor-card p { margin: 7px 0 0; font-size: 14px; line-height: 1.35; }
@@ -8,3 +8,7 @@
 .suitor-card i { width: 10px; height: 12.5px; border-radius: 50% 50% 48% 48% / 60% 60% 42% 42%; background: rgba(255,255,255,0.13); }
 .suitor-card i.on { background: #f7ecd2; box-shadow: 0 0 8px rgba(247,236,210,0.45); }
 body.passing .suitor-card { opacity: 0; }
+/* while they dance there is nothing on the screen but the two of them and what is said */
+body.film .hud-tl, body.film .hud-tr, body.film .hud-compass, body.film .tips, body.film .mate-tag { opacity: 0 !important; transition: opacity 0.8s; }
+/* (and that stands low, under the rings) */
+body.film .soft-line { bottom: 5.5vh; } body.film .hud-prompt { bottom: 12.5vh; }

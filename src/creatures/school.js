@@ -98,7 +98,7 @@ export class School {
       }
       y += z * Math.sin(g.pitch);
     } else if (g.kind === 'mill' || g.kind === 'stream' || g.kind === 'ring') {
-      const [r0, r1, v, h] = g.kind === 'mill' ? [4.5, 8, 2.1, 3.2] : g.kind === 'stream' ? [7.5, 3, 5.6, 1.6] : [22, 9, 1.7, 5], r = r0 + r1 * m.r, dir = g.kind === 'mill' && m.luck < 0.25 ? -1 : 1, a = m.th + dir * (t * v * m.pace) / r;
+      const [r0, r1, v, h] = g.kind === 'mill' ? [4.5, 8, 2.1, 3.2] : g.kind === 'stream' ? [7.5, 3, 5.6, 1.6] : [g.r0 ?? 22, 8, 1.7, 5], r = r0 + r1 * m.r, dir = g.kind === 'mill' && m.luck < 0.25 ? -1 : 1, a = m.th + dir * (t * v * m.pace) / r;
       x = Math.cos(a) * r + n0; z = Math.sin(a) * r + n1; y = m.up * h + n2 * 0.7; turned = true;
     } else if (g.kind === 'sleep') { const r = 2.2 + 6.5 * Math.sqrt(m.r); x = Math.cos(m.th) * r + n0 * 0.5; z = Math.sin(m.th) * r + n1 * 0.5; turned = true; }
     else if (g.kind === 'file') { x = (m.i % 2 ? 1 : -1) * (1.7 + m.r) + n0 * 0.7; y = m.up * 1.6 + n1 * 0.6; z = 7 - m.i * 4 + n2 * 0.8; }
@@ -115,7 +115,7 @@ export class School {
     if (this.cross) { this.onward(dt); return; }
     for (const g of this.groups) g.step(dt);
     // (and nobody swims into the lens, or between it and her)
-    const own = G.player, lens = G.camera ? G.camera.position : own.pos; _l.copy(own.pos).sub(lens); const long = Math.max(0.01, _l.lengthSq()), clear = long < 900;
+    const own = G.player, lens = G.camera ? G.camera.position : own.pos, stage = this.stage; _l.copy(stage ? stage.p : own.pos).sub(lens); const long = Math.max(0.01, _l.lengthSq()), clear = stage || long < 900; // (stage: { p, r }, a place that is kept free, with a wide berth: a dance)
     for (const m of L) {
       const a = m.a; if (!this.has(m)) continue;
       const g = this.groups[m.g], v = a.vel, slow = g.kind === 'sleep';
@@ -128,7 +128,7 @@ export class School {
       if (m.flee > 0) { m.flee -= dt; const k = smoothstep(0, 1.2, m.flee); _w.lerp(m.away, k); hard = lerp(hard, 5, k); }
       const F = this.fear; if (F) { _d.copy(a.pos).sub(F.pos); const d = _d.length(); if (d < F.r) { _w.addScaledVector(_d, (9 * (1 - d / F.r)) / Math.max(d, 0.4)); hard = 5; } }
       for (const p of folk) { if (!p.visible || p.mode === 'land') continue; _d.copy(a.pos).sub(p.pos); const d = _d.length(), r = p.size * 0.95 + m.size * 0.7; if (d < r) _w.addScaledVector(_d, (15 * (1 - d / r)) / Math.max(d, 0.3)); }
-      if (clear) { _d.copy(a.pos).sub(lens); const u = clamp(_d.dot(_l) / long, -0.25, 0.8); _d.addScaledVector(_l, -u); const d = _d.length(), r = 2.1 + m.size * 0.75; if (d < r) { _w.addScaledVector(_d, (20 * (1 - d / r)) / Math.max(d, 0.3)); hard = Math.max(hard, 4); } }
+      if (clear) { _d.copy(a.pos).sub(lens); const u = clamp(_d.dot(_l) / long, -0.25, stage ? 1 : 0.8); _d.addScaledVector(_l, -u); const d = _d.length(), r = (stage ? stage.r : 1.9) + m.size * 1.05; if (d < r) { _w.addScaledVector(_d, (20 * (1 - d / r)) / Math.max(d, 0.3)); hard = Math.max(hard, 4); } }
       for (const o of L) if (o !== m && o.a) { _d.copy(a.pos).sub(o.a.pos); const d2 = _d.lengthSq(), r = (m.size + o.size) * 0.52; if (d2 < r * r) { const d = Math.sqrt(d2); _w.addScaledVector(_d, (3.4 * (1 - d / r)) / Math.max(d, 0.3)); } }
       swim(m, a, _w, hard, dt, t, slow);
       if (!slow) { const gh = groundHeight(a.pos.x, a.pos.z) + m.size * 0.6; if (a.pos.y < gh) { a.pos.y = gh; v.y = Math.abs(v.y); } }

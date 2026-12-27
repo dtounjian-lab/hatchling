@@ -10,15 +10,15 @@ export class LightRings {
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1.3, -1.3, 0, 1.3, -1.3, 0, 1.3, 1.3, 0, -1.3, 1.3, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.aAt = at('aAt'); this.aCol = at('aCol'); this.aHow = at('aHow'); g.instanceCount = 0; this.n = 0; this.live = [];
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uFogExt: U.uFogExt, uTime: U.uTime },
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uFogExt: U.uFogExt, uTime: U.uTime },
       vertexShader: `attribute vec4 aAt, aCol, aHow; uniform vec4 uFogExt; varying vec2 vQ; varying vec4 vC; varying vec4 vH;
         void main(){ vec4 mv = viewMatrix * vec4(aAt.xyz, 1.0); float d = length(mv.xyz); mv.xy += position.xy * aAt.w; vQ = position.xy; vH = aHow; vH.x = max(aHow.x, d * 0.0022 / max(aAt.w, 0.01));
-          vC = vec4(aCol.rgb * (uFogExt.w > 0.5 ? exp(-uFogExt.rgb * d * 0.7) : vec3(1.0)), aCol.a * min(1.0, aHow.x / vH.x + 0.35)); gl_Position = projectionMatrix * mv; }`,
+          vC = vec4(aCol.rgb * (uFogExt.w > 0.5 ? exp(-uFogExt.rgb * d * 0.32) : vec3(1.0)), aCol.a * min(1.0, aHow.x / vH.x + 0.35)); gl_Position = projectionMatrix * mv; }`,
       // (how: how thick, how much light lies inside it, how much of the way round it goes, and its turn)
       fragmentShader: `uniform float uTime; varying vec2 vQ; varying vec4 vC; varying vec4 vH;
         void main(){ float r = length(vQ), a = atan(vQ.x, vQ.y), e = (r - 1.0) / vH.x, line = exp(-e * e), veil = exp(-abs(e) * 0.32) * 0.16, w = 0.82 + 0.18 * sin(a * 5.0 + vH.w + uTime * 1.3) * sin(a * 3.0 - uTime * 0.7);
           float round_ = smoothstep(vH.z + 0.004, vH.z - 0.004, fract(a / 6.2831853 + 1.0)) + step(0.999, vH.z), inside = (1.0 - smoothstep(0.0, 1.0, r)) * 0.0 + smoothstep(0.35, 1.0, r) * (1.0 - smoothstep(0.98, 1.02, r)) * vH.y;
-          float k = ((line + veil) * w * min(1.0, round_) + inside) * vC.a * (1.0 - smoothstep(1.16, 1.3, r)); if (k < 0.002) discard; gl_FragColor = vec4(vC.rgb * k, k); }`,
+          float k = ((line + veil) * w * min(1.0, round_) + inside) * vC.a * (1.0 - smoothstep(1.16, 1.3, r)); if (k < 0.002) discard; gl_FragColor = vec4(vC.rgb * k, min(1.0, k * 0.82)); } // (light laid over the blue, not only added to it: gold and blue made white)`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6.6; this.mesh.visible = false; scene.add(this.mesh);
   }
