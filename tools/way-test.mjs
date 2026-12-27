@@ -57,7 +57,8 @@ await p.evaluate(() => {
   const F = { reef: 0.3, kelp: 0.55, open: 1, deep: 1 };
   T.feeds = (it) => F[it.zone] > P.growth + 0.001;
 });
-await p.evaluate(async () => { T.ground = (await import('/src/world/terrain.js').catch(() => null))?.groundHeight || ((x, z) => { const P = game.player.pos.clone(); return -30; }); });
+await p.evaluate(async () => { T.ground = (await import('/src/world/terrain.js').catch(() => null))?.groundHeight; });
+if (!(await p.evaluate(() => !!T.ground))) { console.log('FAIL  this test needs the dev server (vite), it asks the sources how deep the sea is'); process.exit(1); }
 const rows = (r) => { if (A.includes('--rows')) for (const x of r) console.log('     ' + x.join(' | ')); };
 
 if (on('life')) {
