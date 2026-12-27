@@ -60,12 +60,28 @@ export class ShoreLens {
     look.set(des.x + s * Math.cos(el) * D, des.y + Math.sin(el) * D, des.z + c * Math.cos(el) * D);
   }
 
+  // Last of all: she stays in the picture. When the lens has risen for a wave that has not come to her yet, or a wave throws her back toward
+  // it, it looks down after her, instead of losing her at the lower edge behind the meters. (look: moved)
+  keep(cam, look, P, fov, dt) {
+    const T = TUNE.shore.lens, dx = look.x - cam.x, dz = look.z - cam.z, h = Math.hypot(dx, dz); let need = 0;
+    if (this.on && h > 1e-3) {
+      const el = Math.atan2(look.y - cam.y, h), far = Math.max(P.size * 0.6, ((P.pos.x - cam.x) * dx + (P.pos.z - cam.z) * dz) / h);
+      need = clamp(el - (fov * Math.PI / 360) * T.keep - Math.atan2(P.pos.y - cam.y, far), 0, 0.7);
+    }
+    // (a nod with weight to it: it sets out and comes to rest softly)
+    const w = need > (this.dip ||= 0) ? 8 : 3; this.dipV = clamp((this.dipV || 0) + ((need - this.dip) * w * w - (this.dipV || 0) * 2 * w) * Math.min(dt, 0.05), -T.nod, T.nod); this.dip = Math.max(0, this.dip + this.dipV * dt);
+    if (this.dip < 1e-4) return;
+    look.y = cam.y + Math.tan(Math.max(-1.3, Math.atan2(look.y - cam.y, h) - this.dip)) * h;
+  }
+
   // On the sand, low over the wash: high enough over whatever water is there, or will be in a moment. Eased up, eased down
   clear(des, look, dt, t) {
-    const T = TUNE.shore.lens; let need = -1e9;
-    for (const q of T.soon) { const h = surfaceHeight(des.x, des.z, t + q); if (h > groundHeight(des.x, des.z) + 0.002) need = Math.max(need, h + T.low); }
-    const up = Math.max(0, need - des.y);
-    this.push ??= up; this.push += clamp(up - this.push, -T.most * 0.7 * dt, T.most * dt); des.y += this.push; look.y += this.push * 0.85;
+    // (it knows how long it has: the water of a wave that is here in a second lifts it over that whole second, and not all at once)
+    const T = TUNE.shore.lens, g = groundHeight(des.x, des.z), was = this.push ?? null; let up = 0, v = -9;
+    for (const q of T.soon) { const h = surfaceHeight(des.x, des.z, t + q), u = h > g + 0.002 ? Math.max(0, h + T.low - des.y) : 0; up = Math.max(up, u); if (was !== null) v = Math.max(v, (u - was) / (q * 0.8 + 0.05)); }
+    if (was === null) { this.push = up; this.pushV = 0; }
+    else { if (v < 0) v = Math.max(-T.most * 0.6, (up - was) * 4); this.pushV = damp(this.pushV || 0, Math.min(v, T.most), 16, dt); this.push = Math.max(0, was + this.pushV * dt); }
+    des.y += this.push; look.y += this.push * T.along;
   }
 
   // What else goes with the lens, and would jump with her from land to swim (main.js knows only the one or the other): how far the shadows

@@ -197,11 +197,12 @@ export class Beachcomb extends Part {
     const G = this.game, P = G.player, C = G.chapter, ch = G.chapterIndex, land = P.mode === 'land', up = Math.cos(P.yaw) > 0.3;
     this.landT = land ? (this.landT || 0) + dt : 0;
     const free = !(C && (C.revealing || C.grab || C.caughtLock)) && (ch > 1 || (C && (C.floated || C.peace)));
-    if (!this.on && free && (this.landT > 0.8 || (!land && P.pos.z > -10 && up && P.vel.z > 0.4))) this.arrive();
+    // (washed ashore with her nose to the sea she still means to go out)
+    if (!this.on && free && ((this.landT > 0.8 && (up || P.pos.z > 1.5)) || (!land && P.pos.z > -10 && up && P.vel.z > 0.4))) this.arrive();
     else if (this.on && (P.pos.z < -12 || (!land && !up && P.pos.z < -4 && P.vel.z < -0.6) || !free)) this.leave(true);
     if (ch === 3 && G.sys.shells) G.sys.shells = P.pos.z > -40 ? 'both' : 'sea';
     // (where one part owns the compass, Growing Up asks there and not here: chapters/way.js)
-    const way = ch === 3 && G.parts.way; if (way) { const n = this.next(); if (n) way.offer('comb', { key: this.mark.it, pos: n.at, label: n.label, rank: 2.9, patience: 40 }); else way.drop('comb'); }
+    const way = ch === 3 && G.parts.way; if (way && way.offer) { const n = this.next(); if (n) way.offer('comb', { key: this.mark.it, pos: n.at, label: n.label, rank: 2.9, patience: 40 }); else way.drop('comb'); }
   }
   arrive() {
     const G = this.game, el = document.getElementById('hudObjective'), now = el ? el.textContent : ''; this.on = true;

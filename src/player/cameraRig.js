@@ -361,7 +361,7 @@ export class CameraRig {
       // (eased, never placed: a crossing takes a few frames)
       const fast = (Z.on ? TUNE.shore.lens.speed : 6) * dt;
       if (player.mode === 'swim' && settled && this.lensUnder && this.pos.y > sy - 0.26) this.pos.y += clamp(damp(this.pos.y, sy - 0.32, 13, dt) - this.pos.y, -fast, fast);
-      else if (player.mode === 'swim' && settled && !this.lensUnder && this.pos.y < sy + (Z.on ? 0.14 : 0.22)) this.pos.y += clamp(damp(this.pos.y, sy + 0.3, 13, dt) - this.pos.y, -fast, fast);
+      else if (player.mode === 'swim' && settled && !this.lensUnder && this.pos.y < sy + (Z.on ? 0.14 : 0.22)) this.pos.y += clamp(damp(this.pos.y, sy + 0.3, 13, dt) - this.pos.y, -fast, fast) * (Z.on ? clamp((sy + 0.14 - this.pos.y) / 0.08, 0, 1) : 1); // (in the shallows the nearer the water the more: no push out of nothing)
       if (player.mode === 'land' && !Z.on && this.pos.y < sy + 0.05 + player.size * 0.2 && this.pos.z < 13) this.pos.y = sy + 0.05 + player.size * 0.2;
     }
     // keep the lens out of rocks and coral boulders
@@ -399,6 +399,7 @@ export class CameraRig {
       const k = player.size * 0.07, t = this.shakeT;
       _l.x += noise2(t * 0.23, 41.7) * k; _l.y += noise2(t * 0.31, 17.3) * k * 0.6; _l.z += noise2(t * 0.19, 88.1) * k;
     }
+    if (this.view !== 'first' && !(this.override && this.blend > 0.5)) Z.keep(cam.position, _l, player, this.fov, dt); else Z.dip = 0;
     cam.lookAt(_l);
     cam.rotateZ(this.roll + noise2(this.shakeT * 20, 3.3) * s * 0.08);
     const land = player.mode === 'land' || player.mode === 'locked';

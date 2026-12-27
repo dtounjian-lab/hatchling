@@ -34,7 +34,7 @@ async function beach(q, begin = 'moon') {
       if (REC.rows.length % 6 === 0) say();
       REC.rows.push({ ts, t, ch: G.chapterIndex, mode: P.mode, x: P.pos.x, y: P.pos.y, z: P.pos.z, surf: W.surfaceHeight(P.pos.x, P.pos.z, t), sand: T.beachY(P.pos.x, P.pos.z), size: P.size,
         cx: c.position.x, cy: c.position.y, cz: c.position.z, over: c.position.y - W.surfaceHeight(c.position.x, c.position.z, t), under: G.atmos.underwater ? 1 : 0, dist: c.position.distanceTo(P.pos) / P.size, tilt: Math.asin(d.y), turn: Math.atan2(d.x, d.z), clip: G.rig.clip ?? 1,
-        frozen: G.frozen ? 1 : 0, fade: G.ui.fadeValue || 0, ctl: P.control ? 1 : 0, held: P.grabbed ? 1 : 0, seen: P.seen ?? 1, sky: G.skyClock.ms, sea: P.sea ?? 0, pitch: P.pitch, aim: P.aimPitch, slide: P.shore && P.shore.slideT > 0 ? 1 : 0 });
+        frozen: G.frozen ? 1 : 0, fade: G.ui.fadeValue || 0, ctl: P.control ? 1 : 0, held: P.grabbed ? 1 : 0, seen: P.seen ?? 1, sky: G.skyClock.ms, sea: P.sea ?? 0, pitch: P.pitch, aim: P.aimPitch, slide: P.shore && P.shore.slideT > 0 ? 1 : 0, scr: new P.pos.constructor().copy(P.pos).project(c).y });
     }; requestAnimationFrame(f);
     // (what is measured here is water, not luck with the gulls)
     window.SAFE = setInterval(() => { game.player.invuln = 3; }, 500);
@@ -47,7 +47,7 @@ const until = (p, f, ms, ...a) => p.waitForFunction(f, { timeout: ms, polling: 3
 const film = (p, dir, ms) => { if (!pics) return async () => {}; fs.mkdirSync(`${pics}/${dir}`, { recursive: true }); for (const f of fs.readdirSync(`${pics}/${dir}`)) fs.unlinkSync(`${pics}/${dir}/${f}`); let n = 0, on = true; const run = (async () => { while (on) { const t0 = Date.now(), m = await p.evaluate(() => `t${game.time.toFixed(1)}_z${game.player.pos.z.toFixed(1)}`); await p.screenshot({ path: `${pics}/${dir}/${String(n++).padStart(3, '0')}_${m}.jpg`, type: 'jpeg', quality: 74 }); await wait(Math.max(0, ms - (Date.now() - t0))); } })(); return async () => { on = false; await run; }; };
 // What a run was like. Steps are of one frame of a sixtieth; a late frame counts as the several it stands for
 function judge(R, from = 0) {
-  const m = { n: R.length, y: 0, lens: 0, jerk: 0, tilt: 0, cross: 0, fade: 0, frozen: 0, late: 0, thin: 0, slow: 0, near: 9, distLo: 99, distHi: 0, seen: 1 }, at = {};
+  const m = { n: R.length, y: 0, lens: 0, jerk: 0, tilt: 0, cross: 0, fade: 0, frozen: 0, late: 0, thin: 0, slow: 0, near: 9, distLo: 99, distHi: 0, seen: 1, low: 9 }, at = {};
   const most = (k, v, r) => { if (v > m[k]) { m[k] = v; at[k] = r.z; } };
   let slow = 0; m.crossZ = [];
   for (let i = 1; i < R.length; i++) {
@@ -60,11 +60,11 @@ function judge(R, from = 0) {
     if (b.mode === 'swim' && b.surf - b.sand < 0.1) m.thin += dt;
     const v = Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1e-4, dt); slow = v < 1.2 && b.z < 1 ? slow + dt : 0; m.slow = Math.max(m.slow, slow);
     if (!b.under) m.near = Math.min(m.near, b.over);
-    m.distLo = Math.min(m.distLo, b.dist); m.distHi = Math.max(m.distHi, b.dist); m.seen = Math.min(m.seen, b.seen);
+    m.distLo = Math.min(m.distLo, b.dist); m.distHi = Math.max(m.distHi, b.dist); m.seen = Math.min(m.seen, b.seen); m.low = Math.min(m.low, b.scr); // (scr: where she is on the screen, -1 the lower edge)
   }
   m.at = at; return m;
 }
-const f2 = (v) => v.toFixed(v < 1 ? 3 : 2), line = (m) => `her y ${f2(m.y)}, lens ${f2(m.lens)} (she ${f2(m.fast)}), jerk ${f2(m.jerk)}, tilt ${f2(m.tilt)} deg, ${m.cross} crossing${m.cross === 1 ? '' : 's'}${m.cross ? ' at z ' + m.crossZ.slice(0, 6).join(', ') : ''}, slow ${f2(m.slow)} s, dist ${m.distLo.toFixed(1)} to ${m.distHi.toFixed(1)}, late ${m.late}`;
+const f2 = (v) => v.toFixed(v < 1 ? 3 : 2), line = (m) => `her y ${f2(m.y)}, lens ${f2(m.lens)} (she ${f2(m.fast)}), jerk ${f2(m.jerk)}, tilt ${f2(m.tilt)} deg, ${m.cross} crossing${m.cross === 1 ? '' : 's'}${m.cross ? ' at z ' + m.crossZ.slice(0, 6).join(', ') : ''}, slow ${f2(m.slow)} s, dist ${m.distLo.toFixed(1)} to ${m.distHi.toFixed(1)}, lowest on the screen ${m.low.toFixed(2)}, late ${m.late}`;
 
 for (const q of parts.some((k) => k !== 'two') ? Q : []) {
   const { b, p, errs } = await beach(q); console.log(`-- ${q}`);
@@ -79,12 +79,13 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
     check(`${q} trip: the next part begins out there by itself`, ch && ch.z < -13.5 && ch.z > -16, ch && ch.z.toFixed(1));
     check(`${q} trip: nothing jumps`, m.y <= 0.05 && m.lens <= Math.max(0.06, m.fast + 0.012) && m.jerk <= 0.02 && m.tilt <= 1, line(m) + `  ${JSON.stringify(m.at, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v))}`);
     check(`${q} trip: the lens stays over the water until she is beyond the bar`, m.crossZ.every((z) => z < -40) && m.cross <= 1, m.crossZ.join(', '));
+    check(`${q} trip: she is never lost at the lower edge of the picture`, m.low > -0.8, m.low.toFixed(2));
     check(`${q} trip: she always gets on, and never swims in a puddle`, m.slow <= 0.4 && m.thin === 0, `under 1.2 a second for ${f2(m.slow)} s, swimming in a hand's breadth ${f2(m.thin)} s`);
   }
   if (parts.includes('still')) for (const z of [-2, -8, -16, -26, -40]) {
     // 2. floating, no key at all
     await put(p, 0, z, Math.PI, 'swim'); await wait(12000); const { rows } = await take(p), m = judge(rows, 0.4);
-    check(`${q} still at ${z}`, m.cross === 0 && m.lens < 0.05, line(m) + `, ends at ${rows[rows.length - 1].z.toFixed(1)}`);
+    check(`${q} still at ${z}`, m.cross === 0 && m.lens < 0.05 && m.low > -0.8, line(m) + `, ends at ${rows[rows.length - 1].z.toFixed(1)}`);
   }
   if (parts.includes('along')) for (const z of [3, 1.4, -0.6]) {
     // 5. along the wash
@@ -99,20 +100,21 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
     const { rows } = await take(p), m = judge(rows, 0.5), e = rows[rows.length - 1], a = rows.find((r) => r.mode === 'land');
     if (pics) fs.writeFileSync(`${pics}/home-${q}.json`, JSON.stringify(rows));
     check(`${q} home: from the open water to the dry sand`, ok && e.mode === 'land' && e.t - rows[0].t < 25, `${(e.t - rows[0].t).toFixed(1)} s, on her feet at z ${a && a.z.toFixed(1)}`);
-    check(`${q} home: nothing jumps`, m.y <= 0.05 && m.lens <= Math.max(0.06, m.fast + 0.012) && m.jerk <= 0.02 && m.tilt <= 1 && m.cross <= 1, line(m) + `  ${JSON.stringify(m.at, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v))}`);
+    check(`${q} home: nothing jumps`, m.y <= 0.05 && m.lens <= Math.max(0.06, m.fast + 0.012) && m.jerk <= 0.02 && m.tilt <= 1 && m.cross <= 1 && m.low > -0.8, line(m) + `  ${JSON.stringify(m.at, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v))}`);
   }
   if (parts.includes('waves')) {
     // 3. the waves as a game. Under three of them: C half a second before each crest, let go behind it
     await put(p, 0, -12, Math.PI, 'swim'); await p.evaluate(() => { game.stats.under = 0; game.stats.ride = 0; game.stats.waves = 0; }); let stop = film(p, `under-${q}`, +arg('ms', 250));
     await p.keyboard.down('KeyW');
     const into = (lo, hi) => p.waitForFunction((lo, hi) => { const w = game.parts.comb.waves, P = game.player, i = REC.W.surfPhase(P.pos.x, P.pos.z, game.time) * 30 / Math.max(2, 5.2 - (w.vz || 0)); return i > lo && i < hi; }, { timeout: 12000, polling: 'raf' }, lo, hi);
+    await into(1, 9); // (not the one that is upon her the moment she is put there)
     for (let i = 0; i < 3; i++) { await into(0.3, 0.55); await p.keyboard.down('KeyC'); await into(1.5, 9); await p.keyboard.up('KeyC'); }
     await wait(700); await p.keyboard.up('KeyW'); await stop();
     let { rows, says } = await take(p), m = judge(rows, 0.5); const under = await p.evaluate(() => game.stats.under);
     check(`${q} waves: under three in a row`, under >= 3 && says.some((s) => /Three in a row/.test(s[1])), `best row ${under}, ends at z ${rows[rows.length - 1].z.toFixed(1)}`);
     check(`${q} waves: the lens stays above while she goes under`, m.crossZ.every((z) => z < -38) && m.jerk <= 0.03 && m.tilt <= 1.6, line(m));
     // on one of them, home
-    await put(p, 2, -42, 0, 'swim'); stop = film(p, `ride-${q}`, +arg('ms', 250)); await p.keyboard.down('KeyW'); const on = await until(p, () => game.player.shore.wave, 14000); await wait(2500); await p.keyboard.down('KeyA'); await wait(1200); await p.keyboard.up('KeyA');
+    await put(p, 2, -42, 0, 'swim'); await until(p, () => { const u = REC.W.surfPhase(game.player.pos.x, game.player.pos.z, game.time); return u > 0.4 && u < 0.6; }, 12000); await take(p); stop = film(p, `ride-${q}`, +arg('ms', 250)); await p.keyboard.down('KeyW'); const on = await until(p, () => game.player.shore.wave, 14000); await wait(2500); await p.keyboard.down('KeyA'); await wait(1200); await p.keyboard.up('KeyA');
     const land = await until(p, () => game.player.mode === 'land' && game.player.pos.z > 1.5, 20000); await p.keyboard.up('KeyW'); await stop(); ({ rows, says } = await take(p)); m = judge(rows, 0.5); const ride = await p.evaluate(() => game.stats.ride);
     if (pics) fs.writeFileSync(`${pics}/ride-${q}.json`, JSON.stringify(rows));
     check(`${q} waves: she rides one onto the sand`, on && land && ride > 40, `${ride} lengths, ${says.map((s) => s[1]).join(' / ').slice(0, 160)}`);
@@ -140,7 +142,7 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
     const g1 = await grab(); await wait(600); const g2 = await grab(); await wait(600); const g3 = await grab();
     check(`${q} finds: the shell takes the first grab, the set the second, the third one has her`, !g1.held && !g1.worn && g1.lucky && g1.safe && !g2.held && !g2.lucky && g3.held, JSON.stringify([g1, g2, g3])); await take(p);
     // what a big wave leaves
-    await put(p, 0, 6, Math.PI); const gift = await p.waitForFunction(() => { const c = game.parts.comb; for (const e of c.live.values()) if (Math.abs(e.x) < 24 && e.z > 2.5) return { x: e.x, z: e.z, kind: e.kind, key: e.key }; return false; }, { timeout: 40000, polling: 200 }).then((h) => h.jsonValue(), () => null);
+    await put(p, 0, 6, Math.PI); const gift = await p.waitForFunction(() => { const c = game.parts.comb; for (const e of c.live.values()) if (Math.abs(e.x) < 24 && e.z > 2.5 && e.N - REC.W.swashFront(e.x, game.time).n < 4) return { x: e.x, z: e.z, kind: e.kind, key: e.key }; return false; /* (not one that the next wave takes away again) */ }, { timeout: 40000, polling: 200 }).then((h) => h.jsonValue(), () => null);
     if (check(`${q} finds: the big waves leave something`, !!gift)) { await put(p, gift.x, gift.z + 1.6, Math.PI); await p.keyboard.down('KeyW'); const had = await until(p, (k) => game.parts.comb.gone.has(k), 5000, gift.key); check(`${q} finds: and she picks it up`, had, had ? gift.kind : `${gift.kind} at ${gift.x.toFixed(1)} ${gift.z.toFixed(1)}, she ${await p.evaluate((k) => `${game.player.pos.x.toFixed(1)} ${game.player.pos.z.toFixed(1)} ${game.player.mode}, still there ${game.parts.comb.live.has(k)}`, gift.key)}`); }
     // and out again: the old goal is back
     await p.keyboard.down('KeyW'); await until(p, () => game.player.pos.z < -13, 25000); await wait(500); await p.keyboard.up('KeyW'); const out = await p.evaluate(() => ({ on: game.parts.comb.on, goal: document.getElementById('hudObjective').textContent, ch: game.chapterIndex })); check(`${q} finds: out to sea again, and the old goal with her`, !out.on && !/beach is yours/.test(out.goal) && out.ch === 2, out.goal); await take(p);

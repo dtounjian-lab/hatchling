@@ -21,6 +21,7 @@ export class Shore {
     this.deep = 0; // how deep the water is here, as she feels it, in lengths of hers
     this.up = 0; // how much the sea holds her up by itself
     this.flow = 0; // how it carries her (z)
+    this.pull = 0; // a wave coming up behind her draws her toward it (play/waves.js)
     this.deepT = this.thinT = 0; this.slideT = 0;
     this.tilt = this.heel = 0; this.dz = this.dx = 0; // how she lies on the wave
     this.wave = null; // the one she is riding in on (play/waves.js)
@@ -83,7 +84,7 @@ export class Shore {
     this.lie(dt);
     // how the water runs under her (a wave goes over whoever is well under it)
     const under = P.mode === 'swim' ? smoothstep(0.6, 1.8, (this.level.y - P.pos.y) / P.size) : 0;
-    this.flow = damp(this.flow, held ? 0 : flow(x, z, P.game.time, P.size) * (1 - 0.85 * under), 12, dt);
+    this.flow = damp(this.flow, held ? 0 : flow(x, z, P.game.time, P.size) * (1 - 0.85 * under) - this.pull * (1 - under), 12, dt);
     if (this.tumT > 0) { this.tumT = Math.max(0, this.tumT - dt); const k = Math.sin((1 - this.tumT) * Math.PI); this.tum = k * T.tumble.roll * this.tumS; this.flow += k * T.tumble.back * dt * 12; } else this.tum = 0;
     if (P.mode !== 'swim') this.wave = null;
     const fast = P.mode === 'land' ? P.landSpeed : Math.hypot(P.vel.x, P.vel.z), skim = held || this.dive ? 0 : this.wave ? 1 : smoothstep(2.5, 3.3, fast) * smoothstep(1.6, 0.8, this.deep) * smoothstep(0.02, 0.12, this.deep);

@@ -19,31 +19,24 @@ export class Waves {
     this.game = game;
     this.n = null; this.row = 0; this.pressed = null; this.wasDive = false; this.tumbledAt = -99; this.seen = 0; this.slip = 0; this.hissed = null; this.other = null; this.askT = 0;
   }
-  // (behind the title: one thin circle of light, that lies on the water round her wherever it rises and falls)
+  // (behind the title: one thin circle of light, that lies on the water round her)
   load() {
     const g = new THREE.BufferGeometry(), k = [], idx = [];
-    for (let i = 0; i <= AROUND; i++) for (let j = 0; j < 2; j++) { k.push(j * 2 - 1, 1); if (i < AROUND && !j) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((AROUND + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(k), 2).setUsage(THREE.DynamicDrawUsage)); g.setIndex(idx);
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uA: { value: 0 }, uColor: { value: new THREE.Color(0xdff6ff) } },
-      vertexShader: 'attribute vec2 aK; varying vec2 vK; void main(){ vK = aK; vec4 mv = modelViewMatrix * vec4(position, 1.0); mv.xyz *= 1.0 - min(0.12, 0.12 / max(0.4, -mv.z)); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform float uA; uniform vec3 uColor; varying vec2 vK; void main(){ float e = vK.x * vK.x, c = exp(-e * 22.0) * 0.8 + pow(1.0 - e, 2.0) * 0.28; gl_FragColor = vec4(uColor, c * vK.y * uA); }' });
+    for (let i = 0; i <= AROUND; i++) for (let j = 0; j < 2; j++) { k.push(j * 2 - 1); if (i < AROUND && !j) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((AROUND + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(k), 1)); g.setIndex(idx);
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, uniforms: { uWaterSide: U.uWaterSide, uA: { value: 0 }, uColor: { value: new THREE.Color(0xdff6ff) } },
+      vertexShader: 'attribute float aK; varying float vK; void main(){ vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float uA, uWaterSide; uniform vec3 uColor; varying float vK; void main(){ if (uWaterSide < -0.5) discard; float e = vK * vK, c = exp(-e * 22.0) * 0.8 + pow(1.0 - e, 2.0) * 0.28; gl_FragColor = vec4(uColor, c * uA); }' });
     this.ring = new THREE.Mesh(g, this.mat); this.ring.frustumCulled = false; this.ring.position.set(0, -50, 0); this.ring.scale.setScalar(1e-5); this.ring.renderOrder = 7;
-    this.game.scene.add(this.ring);
+    // (drawn once, over the water: cut in two by it, and one half bent, it was no hoop any more. core/scenepass.js)
+    this.ring.userData.layerDone = true; this.ring.userData.shadowDone = true; this.ring.layers.set(2); this.game.scene.add(this.ring);
   }
-  // (its radius, how wide it is, and the water under every step of it)
-  lay(x, z, r, w, t) {
-    const p = this.ring.geometry.attributes.position, K = this.ring.geometry.attributes.aK, y0 = surfaceHeight(x, z, t), Y = (this.Y ||= new Float32Array(AROUND)), F = (this.F ||= new Float32Array(AROUND)), at = (A, i) => A[(i + AROUND) % AROUND];
-    for (let i = 0; i < AROUND; i++) {
-      const a = (i / AROUND) * Math.PI * 2, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; Y[i] = surfaceHeight(X, Z, t) - y0;
-      // (up the face of the wave it is stretched thin and gone: seen from behind it was a broken hoop there)
-      F[i] = smoothstep(0.55, 0.2, Math.abs(surfaceHeight(X, Z + 0.12, t) - surfaceHeight(X, Z - 0.12, t)) / 0.24);
-    }
-    // (the big waves carry it, and not every ripple: it is a line of light and no wire)
-    for (let i = 0; i <= AROUND; i++) {
-      const a = (i / AROUND) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a); let y = 0, f = 1; for (let k = -3; k <= 3; k++) { y += at(Y, i + k) * (4 - Math.abs(k)) / 16; f = Math.min(f, at(F, i + k)); }
-      p.setXYZ(i * 2, s * (r - w), y + 0.035, c * (r - w)); p.setXYZ(i * 2 + 1, s * (r + w), y + 0.035, c * (r + w)); K.setY(i * 2, f); K.setY(i * 2 + 1, f);
-    }
-    p.needsUpdate = K.needsUpdate = true; this.ring.position.set(x, y0, z); this.ring.scale.setScalar(1);
+  // (its radius and how wide it is. One whole hoop, lying as the sea lies under her: bent over every rise of the water it came apart)
+  lay(x, z, r, w, t, dt) {
+    const p = this.ring.geometry.attributes.position, d = 1.1, h = (dx, dz) => surfaceHeight(x + dx, z + dz, t), y0 = (h(0, 0) * 2 + h(0, 0.4) + h(0, -0.4) + h(0.4, 0) + h(-0.4, 0)) / 6;
+    this.slope = damp(this.slope || 0, clamp((h(0, d) - h(0, -d)) / (2 * d), -0.3, 0.3), 9, dt);
+    for (let i = 0; i <= AROUND; i++) { const a = (i / AROUND) * Math.PI * 2, X = Math.sin(a), Z = Math.cos(a); p.setXYZ(i * 2, X * (r - w), this.slope * Z * r + 0.03, Z * (r - w)); p.setXYZ(i * 2 + 1, X * (r + w), this.slope * Z * r + 0.03, Z * (r + w)); }
+    p.needsUpdate = true; this.ring.position.set(x, y0, z); this.ring.scale.setScalar(1);
   }
   reset() { this.n = null; this.row = 0; this.pressed = null; this.slip = 0; this.off(false); this.hide(); }
   hide() { if (!this.ring) return; this.mat.uniforms.uA.value = 0; this.ring.scale.setScalar(1e-5); }
@@ -52,7 +45,7 @@ export class Waves {
     const G = this.game, P = G.player, S = P.shore, C = G.chapter;
     const on = !!S && S.on && HERE.includes(G.chapterIndex) && P.size < 1 && P.control && P.alive && !P.grabbed && !P.entangled && !(C && C.revealing) && !(G.play && G.play.on);
     const { x, z } = P.pos, t = G.time, ride = S && S.wave;
-    if (!on || (P.mode !== 'swim' && !ride) || z < FAR || z > INNER + 6) { if (ride) this.off(true); this.n = null; this.pressed = null; this.hide(); this.wasDive = !!(S && S.dive); return; }
+    if (!on || (P.mode !== 'swim' && !ride) || z < FAR || z > INNER + 6) { if (ride) this.off(true); if (S) S.pull = 0; this.n = null; this.pressed = null; this.hide(); this.wasDive = !!(S && S.dive); return; }
     const T = TUNE.shore, env = surfEnvelope(z), u = surfPhase(x, z, t), n = surfWave(x, z, t).n, I = G.input;
     // (how fast she goes to meet it: seconds until the crest is over her)
     const vz = dt > 0 && this.z !== undefined ? clamp((z - this.z) / dt, -8, 8) : 0; this.z = z; this.vz = damp(this.vz || 0, vz, 8, dt);
@@ -71,15 +64,19 @@ export class Waves {
     const show = out && life < T.duck.rings && into < T.duck.from + 0.25 && into > 0.02 ? smoothstep(T.duck.from + 0.25, T.duck.from, into) : 0;
     if (this.ring && (show > 0 || this.mat.uniforms.uA.value > 0.004)) {
       const A = this.mat.uniforms.uA, k = clamp(into / T.duck.from, 0, 1), good = into < T.duck.from && into > T.duck.to;
-      A.value = damp(A.value, show * (good ? 0.85 : 0.35) * lerp(0.6, 1, U.uDay.value), 14, dt); this.lay(x, z, P.size * lerp(0.8, 3.2, k), P.size * lerp(0.1, 0.2, k), t);
+      A.value = damp(A.value, show * (good ? 0.85 : 0.35) * lerp(0.6, 1, U.uDay.value), 14, dt); this.lay(x, z, P.size * lerp(0.8, 3.2, k), P.size * lerp(0.09, 0.15, k), t, dt);
       if (show > 0.2 && !this.told) { this.told = true; G.ui.toast('Tap C as the ring closes, and slip under the wave', 'good'); }
     }
 
     // ---- on a wave
-    if (ride) { this.riding(dt, S, P, I, env); return; }
+    if (ride) { S.pull = 0; this.riding(dt, S, P, I, env); return; }
     // (it takes her if she swims for the beach as it comes: no more than that)
     const R = T.ride, along = Math.cos(P.yaw);
-    if (along > R.aim && (P.pushing || I.forward) && !S.dive && sunk < 1.6 && env > 0.3 && z < INNER - 3 && u < R.catch) this.on(S, P, n);
+    const home = along > R.aim && (P.pushing || I.forward) && !S.dive && sunk < 1.6 && env > 0.3 && z < INNER - 3;
+    if (home && u < R.catch) this.on(S, P, n);
+    // (the water before a wave runs toward it: it holds her a moment, hisses up behind her, and then it has her)
+    S.pull = home && u < R.far && !S.wave ? R.draw : 0;
+    if (home && u < R.far * 0.8 && this.hissed !== n) { this.hissed = n; this.hiss(isBig(n) ? 1 : 0.8); }
   }
 
   passed(n, env, sea, sunk, t) {
