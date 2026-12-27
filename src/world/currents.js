@@ -38,7 +38,7 @@ export class Currents {
       if (C.rip) {
         C.nth = nth;
         for (let i = 0; i < 70; i++) add({ sand: true, s: Math.random() * SAND, off: ball(4.5), sp: rand(0.6, 1.2) }, [0.86, 0.8, 0.62], rand(9, 18), 1);
-        for (let i = 0; i < WEED; i++) { const g = Math.random(); add({ run: true, s: Math.random() * SEEN, off: ball(6.8), sp: rand(0.7, 1.05), tw: rand(0.4, 1.3) }, [0.36 + 0.3 * g, 0.4 + 0.12 * g, 0.12 + 0.05 * g], rand(0.9, 2.3), 2); }
+        for (let i = 0; i < WEED; i++) { const g = Math.random(); add({ run: true, s: Math.random() * SEEN, off: ball(6.8), sp: rand(0.7, 1.05), tw: rand(0.4, 1.3) }, [0.3 + 0.22 * g, 0.3 + 0.1 * g, 0.09 + 0.04 * g], rand(0.9, 2.3), 2); }
         for (let i = 0; i < FOAM; i++) add({ run: true, s: Math.random() * SEEN, off: ball(7.2), sp: rand(0.8, 1.15), tw: rand(0.5, 1.6) }, [0.8, 0.97, 1.0], rand(0.28, 0.7), 3);
         for (let i = 0; i < THREADS; i++) this.threads.push({ c, s: Math.random() * SEEN, off: ball(7.5), sp: rand(0.8, 1.1), l: rand(5, 11), n: nth });
         nth++;
@@ -62,7 +62,7 @@ export class Currents {
         if (vT.a < 0.5) { float a = s * 0.75; gl_FragColor = vec4(vT.rgb * a, a * 0.12); }
         else if (vT.a < 1.5) { float a = s * s * 0.12 * smoothstep(3.0, 14.0, vD) * vR.z; gl_FragColor = vec4(vT.rgb * water * a * light, a); }
         else if (vT.a < 2.5) { // a torn blade, tumbling
-          vec2 q = vec2(c.x * vR.x - c.y * vR.y, c.x * vR.y + c.y * vR.x); q.y += 0.55 * q.x * q.x; float a = smoothstep(0.1, 0.06, abs(q.y) + 0.12 * abs(q.x) * abs(q.x) * 4.0) * smoothstep(0.46, 0.4, abs(q.x)) * smoothstep(60.0, 25.0, vD) * smoothstep(0.6, 2.0, vD) * vR.z * 0.9;
+          vec2 q = vec2(c.x * vR.x - c.y * vR.y, c.x * vR.y + c.y * vR.x); q.y += 0.55 * q.x * q.x; float a = smoothstep(0.075, 0.035, abs(q.y + 0.03 * sin(q.x * 26.0)) + 0.3 * q.x * q.x) * smoothstep(0.46, 0.4, abs(q.x)) * smoothstep(60.0, 25.0, vD) * smoothstep(0.6, 2.0, vD) * vR.z * 0.9;
           gl_FragColor = vec4(vT.rgb * water * a * light, a); }
         else { float rim = smoothstep(0.5, 0.42, r) * (0.18 + 0.82 * smoothstep(0.2, 0.44, r)) + smoothstep(0.12, 0.02, length(c - vec2(0.14, -0.16))), a = rim * 0.42 * smoothstep(45.0, 16.0, vD) * smoothstep(0.6, 2.0, vD) * vR.z; gl_FragColor = vec4(vT.rgb * water * a * light, a * 0.5); } }`,
     });
