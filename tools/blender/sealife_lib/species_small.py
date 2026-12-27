@@ -332,32 +332,35 @@ def lookdown(S, cell):
     an = Animal('fish_lookdown', 0.30, cell, S)
     # Selene vomer: razor-thin mirror-silver rhomboid disc, low underslung chin rising up a steep straight/concave
     # forehead slope to a high sharp crown, flat chest keel, and long sweeping dorsal & anal filament lobes
-    b = Body(top=[(0, -0.072), (0.022, -0.010), (0.055, 0.088), (0.095, 0.205), (0.145, 0.318), (0.205, 0.368), (0.29, 0.348), (0.44, 0.245), (0.60, 0.125), (0.72, 0.044), (0.79, 0.020)],
+    b = Body(top=[(0, -0.072), (0.022, -0.010), (0.055, 0.088), (0.095, 0.205), (0.145, 0.316), (0.205, 0.364), (0.29, 0.346), (0.44, 0.245), (0.60, 0.125), (0.72, 0.044), (0.79, 0.020)],
              bot=[(0, -0.082), (0.025, -0.105), (0.08, -0.132), (0.18, -0.156), (0.29, -0.162), (0.42, -0.126), (0.56, -0.070), (0.70, -0.022), (0.79, -0.014)],
-             wid=[(0, 0.004), (0.025, 0.012), (0.10, 0.022), (0.24, 0.025), (0.44, 0.021), (0.64, 0.012), (0.79, 0.006)],
-             etop=[(0, 1.8), (0.15, 1.45), (0.6, 1.55), (0.79, 1.9)],
-             ebot=[(0, 1.8), (0.20, 1.45), (0.6, 1.55), (0.79, 1.9)],
+             wid=[(0, 0.005), (0.025, 0.013), (0.10, 0.023), (0.24, 0.027), (0.44, 0.022), (0.64, 0.012), (0.79, 0.006)],
+             etop=[(0, 1.8), (0.18, 1.62), (0.6, 1.60), (0.79, 1.9)],
+             ebot=[(0, 1.8), (0.20, 1.52), (0.6, 1.58), (0.79, 1.9)],
              shear=[(0, 0.012), (0.08, 0.004), (0.16, 0)])
     jaw = [(0.0, -0.076), (0.028, -0.086), (0.056, -0.098)]
     b.disp = fish_head_disp(jaw, eye=(0.098, 0.068, 0.023), gill_x=(0.205, 0.02, 0.145), depth=0.0030, width=0.0024, brow=0.0014, socket=0.0016)
 
     def paint(c):
-        col = ramp(c.V, [(0, hexc('#627c8c')), (0.10, hexc('#c4d2d8')), (0.35, hexc('#e6eef2')), (1.0, hexc('#f4f7f8'))])
+        col = ramp(c.V, [(0, hexc('#465f70')), (0.13, hexc('#aebfc8')), (0.36, hexc('#dce6ec')), (0.76, hexc('#edf3f5')), (1.0, hexc('#f4f7f8'))])
         # subtle pearlescent aqua-champagne interference bands down the mirror flank
         tint = fbm(c.X * 5, c.Y * 9, 3, seed=6)
-        col = col * (np.array([1.0, 1.0, 1.0]) + (tint[..., None] - 0.5) * np.array([0.08, 0.03, -0.07]))
+        col = col * (np.array([1.0, 1.0, 1.0]) + (tint[..., None] - 0.5) * np.array([0.09, 0.04, -0.08]))
         sheen = 0.5 + 0.5 * np.cos(2 * PI * (c.X * 1.3 - 0.15 * c.Y) / 0.12)
-        col = col * (0.94 + 0.07 * sheen)[..., None]
+        col = col * (0.93 + 0.08 * sheen)[..., None]
+        # subtle smoky-olive forehead slope shading so crown never clips white
+        crown_sh = sstep(0.24, 0.05, c.X) * sstep(0.26, 0.0, c.V)
+        col = mix(col, hexc('#516874'), 0.35 * crown_sh)
         # high-arched anterior lateral line straightening along mid-posterior flank
         ll_y = np.where(c.X < 0.44, 0.09 + 0.095 * np.sin(np.clip((c.X - 0.18) / 0.26, 0, 1) * PI), 0.09 - 0.26 * (c.X - 0.44))
-        ll_m = sstep(0.0055, 0.0018, np.abs(c.Y - ll_y)) * sstep(0.19, 0.24, c.X)
-        col = mix(col, hexc('#8b9ca4'), 0.42 * ll_m)
+        ll_m = sstep(0.0058, 0.0019, np.abs(c.Y - ll_y)) * sstep(0.19, 0.24, c.X)
+        col = mix(col, hexc('#768892'), 0.50 * ll_m)
         return skin(c, col, pitch=None, head=0.20, gill=(0.205, 0.02, 0.056, 0.15), mouth=(0.056, -0.098, -0.076),
-                    eye=(0.098, 0.068, 0.023), rough=0.17, metal=0.92, cheek_metal=0.92, noise=0.025, extra_h=-0.25 * ll_m)
+                    eye=(0.098, 0.068, 0.023), rough=0.19, metal=0.78, cheek_metal=0.82, noise=0.025, extra_h=-0.28 * ll_m)
 
     b.warp = 0.8
     an.body(b, paint, rings=26, around=16)
-    fs = fin_paint(hexc('#b2bec4'), hexc('#dce4e8'), nrays=16, rough=0.28)
+    fs = fin_paint(hexc('#98a8b2'), hexc('#cfd9df'), nrays=16, rays=0.26, rough=0.26)
     fl = fin_paint(hexc('#7e8e98'), hexc('#ccd6dc'), tip=hexc('#485660'), tipw=0.25, nrays=7, rough=0.28)
     A, B = dfin(b, [(0.42, 0.43, 0.020), (0.55, 0.57, 0.016), (0.67, 0.69, 0.013), (0.77, 0.785, 0.006)])
     an.median('dorsal2', A, B, fs, weight=0.8)

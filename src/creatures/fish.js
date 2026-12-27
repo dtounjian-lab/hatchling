@@ -8,7 +8,7 @@ import { U } from '../core/shared.js';
 import { groundHeight, siteMask, WRECK_SITE } from '../world/terrain.js';
 import { resolve as resolveCollider } from '../world/colliders.js';
 import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
-import { BRAINS, watchTurtles, populateReefLife } from './reef-life.js';
+import { BRAINS, watchTurtles, resetWatchedTurtles, populateReefLife } from './reef-life.js';
 import { M, speciesOf, loadSeaKit, SwimBatch, writeSwimmer, seabedY } from './sealife.js';
 
 // One fish = one row of STRIDE floats.
@@ -272,12 +272,61 @@ export class FishSchools {
     }
     if (s.code === 1) this._layDown(s);
     if (s.code === 2) this._digIn(s);
-    if (s.code === 3) s.brain = BRAINS[B.custom](this, s);
+    s.initF = f.slice();
+    s.initCenter = s.center.clone();
+    if (s.code === 3) {
+      s.rnd = mulberry32(s.seed0 ^ 0x9e3779b9);
+      s.brain = BRAINS[B.custom](this, s);
+    }
     let b = this.batches.get(s.kind);
     if (!b) { b = new SwimBatch(this.scene, this.kit, sp, n); b.total = 0; this.batches.set(s.kind, b); }
     b.total += n;
     b.grow(b.total);
     s.batch = b;
+  }
+
+  // Deterministic reset to t = 0 initial state for repeatable time-seeking in standalone harnesses.
+  resetState() {
+    this.frame = 0;
+    this.tickN = 0;
+    this._lastTime = -999;
+    this.prev = new WeakMap();
+    resetWatchedTurtles();
+    for (const s of this.schools) {
+      if (!s.f || !s.initF) continue;
+      s.f.set(s.initF);
+      s.center.copy(s.initCenter);
+      s.anchor.copy(s.initCenter);
+      s.last.copy(s.initCenter);
+      s.fromWp.copy(s.initCenter);
+      s.target.copy(s.initCenter);
+      s.centroid.copy(s.initCenter);
+      s.face.set(Math.sin(s.fa), 0, Math.cos(s.fa));
+      s.dir.copy(s.face);
+      s.wave = null; s.waveAt = -9; s.alarmN = 0;
+      s.cyc = -999999; s.patrolTurn = 0;
+      s.wait = 0; s.pause = 0; s.fear = 0; s.ext = s.radius; s.speed = 0;
+      s.grid = null; s.clear = false; s.asleep = false; s.tick = 0; s.slice = 0;
+      if (s.code === 3) {
+        s.rnd = mulberry32(s.seed0 ^ 0x9e3779b9);
+        s.brain = BRAINS[s.B.custom](this, s);
+      }
+    }
+  }
+
+  syncBatches(camPos) {
+    if (!this.kit) return;
+    for (const b of this.batches.values()) b.begin(camPos);
+    let drawn = 0;
+    for (const s of this.schools) {
+      if (!s.f) continue;
+      this._write(s);
+      drawn += s.n;
+    }
+    for (const b of this.batches.values()) b.end();
+    this.stats.awake = this.schools.length;
+    this.stats.drawn = drawn;
+    this.stats.fish = this.count;
   }
 
   // ------------------------------------------------------------------ who lives where
@@ -1333,7 +1382,7 @@ export class FishSchools {
     }
     dt = Math.min(dt, 0.05);
     if (dt <= 0) return;
-    const jumped = this._lastTime > -900 && Math.abs(time - (this._lastTime + dt)) > 0.35;
+    const jumped = (this._lastTime < -900 && time > 0.35) || (this._lastTime > -900 && Math.abs(time - (this._lastTime + dt)) > 0.35);
     this._lastTime = time;
     watchTurtles(this.game, jumped ? 0 : dt, threats);
     this.frame++;

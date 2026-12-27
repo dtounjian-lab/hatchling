@@ -307,21 +307,21 @@ def fin_paint(base, edge=None, rays=0.22, nrays=12, rough=0.38, metal=0.0, tip=N
         rmap = rough
         if not fleshy:
             # primary lepidotrichia rays splitting dichotomously into finer secondary raylets toward the margin
-            fk = sstep(0.28, 0.72, t)
-            fk2 = sstep(0.60, 0.92, t)
-            r1 = np.abs(np.cos(PI * s * nrays)) ** 3.2
-            r2 = np.abs(np.cos(2 * PI * s * nrays)) ** 3.6
-            r3 = np.abs(np.cos(4 * PI * s * nrays)) ** 4.0
+            fk = sstep(0.26, 0.70, t)
+            fk2 = sstep(0.58, 0.90, t)
+            r1 = np.abs(np.cos(PI * s * nrays)) ** 3.6
+            r2 = np.abs(np.cos(2 * PI * s * nrays)) ** 4.0
+            r3 = np.abs(np.cos(4 * PI * s * nrays)) ** 4.2
             ray = mix(r1, mix(r2, r3, 0.45 * fk2), 0.72 * fk)
-            web = (1.0 - ray) * sstep(0.08, 0.85, t)
+            web = (1.0 - ray) * sstep(0.06, 0.84, t)
             seg = 0.5 + 0.5 * np.cos(2 * PI * t * 34)
-            # structural rays catch pale specular light; inter-radial membrane is slightly deeper and clearer
-            col = col * (1.0 - rays * 0.72 * web * (0.35 + 0.65 * t))[..., None]
-            col = col + (rays * 0.34 * ray * (0.45 + 0.55 * (1.0 - 0.35 * seg)))[..., None] * (0.55 + 0.45 * col)
+            # structural rays catch pale specular light; inter-radial membrane is clearer, wetter, and slightly recessed
+            col = col * (1.0 - rays * 0.82 * web * (0.38 + 0.62 * t))[..., None]
+            col = col + (rays * 0.40 * ray * (0.48 + 0.52 * (1.0 - 0.35 * seg)))[..., None] * (0.52 + 0.48 * col)
             col = col * (1.0 + 0.08 * fbm(s * 44, t * 8, 3, seed=5)[..., None] - 0.04)
-            col = col * (1.0 - 0.14 * web * sstep(0.86, 1.0, t))[..., None]
-            hmap = ray * (0.78 - 0.22 * t) - 0.18 * web
-            rmap = np.clip(rough - 0.08 * ray + 0.05 * web, 0.16, 0.85)
+            col = col * (1.0 - 0.18 * web * sstep(0.82, 1.0, t))[..., None]
+            hmap = ray * (0.85 - 0.22 * t) - 0.22 * web
+            rmap = np.clip(rough - 0.07 * ray - 0.06 * web, 0.13, 0.85)
         if tip is not None:
             tm = sstep(1 - tipw, 1 - tipw * 0.3, t)
             if tip_s is not None:

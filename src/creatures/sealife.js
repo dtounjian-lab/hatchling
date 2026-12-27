@@ -237,16 +237,18 @@ const FRAG_NORMAL = /* glsl */ `
   #if defined(SWIM_FISH) && !defined(SWIM_FISH_LOW)
     if (vMark < 0.25) {
       float finM = clamp(max(vFish.y * 1.2, smoothstep(0.84, 0.95, vFish.x)), 0.0, 1.0);
-      float scMask = (1.0 - finM) * smoothstep(0.19, 0.27, vFish.x);
-      float scFade = scMask * smoothstep(15.0 * uBody.x + 3.2, 3.0 * uBody.x + 0.6, length(cameraPosition - vWPos));
+      float scMask = (1.0 - finM) * smoothstep(0.20, 0.28, vFish.x);
+      float su = -vObj.z / max(uBody.x * 0.018, 1e-3);
+      float sv = vObj.y / max(uBody.x * 0.014, 1e-3);
+      float fw = max(fwidth(su), fwidth(sv));
+      float nyq = 1.0 - smoothstep(0.13, 0.34, fw);
+      float scFade = scMask * nyq * smoothstep(10.0 * uBody.x + 2.4, 2.2 * uBody.x + 0.5, length(cameraPosition - vWPos));
       if (scFade > 0.01) {
-        // imbricated diamond scale micro-facets for wet close-up glint without distant aliasing
-        float su = -vObj.z / max(uBody.x * 0.017, 1e-3);
-        float sv = vObj.y / max(uBody.x * 0.013, 1e-3);
+        // Nyquist-clamped imbricated diamond scale micro-facets for wet close-up glint with zero Moire dot aliasing
         float s1 = sin((su + sv * 0.65) * 6.2831853), s2 = sin((su - sv * 0.65) * 6.2831853);
         vec3 upRef = abs(normal.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
         vec3 tA = normalize(cross(normal, upRef)), tB = cross(normal, tA);
-        float gStr = (0.045 + 0.055 * metalnessFactor) * scFade;
+        float gStr = (0.032 + 0.042 * metalnessFactor) * scFade;
         normal = normalize(normal + (tA * (s1 + s2) + tB * (s1 - s2) * 0.7) * gStr);
       }
     }
@@ -268,32 +270,36 @@ const FRAG_EMISSIVE = /* glsl */ `
       vec3 downS = skyCol * exp(-vec3(0.085, 0.034, 0.028) * depthS) * csT * sun;
       float fres = pow(1.0 - abs(dot(nS, Vs)), 3.6);
       // wet mucus grazing water-sheen along body and clear edge highlight
-      totalEmissiveRadiance += (uRimColor * 0.24 + downS * 0.11 * (0.3 + 0.7 * metalnessFactor)) * fres;
+      totalEmissiveRadiance += (uRimColor * 0.25 + downS * 0.12 * (0.3 + 0.7 * metalnessFactor)) * fres;
       if (uShine.y > 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunColor * causticsAt(vWPos, nS) * uShine.y * sun * csT;
-      // clear backlit fin membranes: sunlight, sunset or moonlight glowing delicately between fin rays
-      float finMem = clamp(max(vFish.y * 1.15, smoothstep(0.84, 0.96, vFish.x) * 0.82), 0.0, 1.0);
-      if (finMem > 0.02) {
+      // clear backlit & water-scattered fin membranes: sunlight, sunset or moonlight glowing delicately between fin rays
+      float finMem = clamp(max(vFish.y * 1.18, smoothstep(0.84, 0.96, vFish.x) * 0.84), 0.0, 1.0);
+      if (finMem > 0.02 && vMark < 0.25) {
         vec3 Lf = normalize(mix(vec3(0.12, 0.94, 0.22), uSunDir, sunUp));
-        float thru = pow(max(dot(Vs, -Lf), 0.0), 2.3) * 0.78 + max(-dot(nS, Lf), 0.0) * 0.42 + max(Lf.y, 0.0) * 0.22;
-        totalEmissiveRadiance += diffuseColor.rgb * downS * finMem * thru * 0.68 * mix(0.28 + 0.35 * moonAmt, 1.0, max(uDay, sunUp));
+        float thru = pow(max(dot(Vs, -Lf), 0.0), 2.1) * 0.82 + max(-dot(nS, Lf), 0.0) * 0.46 + max(Lf.y, 0.0) * 0.26;
+        vec3 memGlow = mix(uRimColor * 0.26 + downS * 0.42, diffuseColor.rgb * downS * 0.95, 0.68);
+        totalEmissiveRadiance += memGlow * finMem * thru * 0.74 * mix(0.32 + 0.36 * moonAmt, 1.0, max(uDay, sunUp));
       }
-      if (uShine.x > 0.0) {
+      vec3 Lw = normalize(mix(vec3(0.08, 1.0, 0.16), vec3(uSunDir.x * 0.58, max(0.45, uSunDir.y * 0.65 + 0.62), uSunDir.z * 0.58), sunUp));
+      vec3 Hw = normalize(Vs + Lw);
+      float nh = max(dot(nS, Hw), 0.0);
+      float luma = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11));
+      float markKeep = smoothstep(0.05, 0.38, luma);
+      if (uShine.x > 0.0 && vMark < 0.75) {
         // wet guanine silver flank mirror: catches downwelling Snell's-window sun, warm sunset, or cool silver moonlight as fish roll
-        vec3 Lw = normalize(mix(vec3(0.08, 1.0, 0.16), vec3(uSunDir.x * 0.58, max(0.45, uSunDir.y * 0.65 + 0.62), uSunDir.z * 0.58), sunUp));
-        vec3 Hw = normalize(Vs + Lw);
-        float nh = max(dot(nS, Hw), 0.0);
-        float flBroad = pow(nh, 6.5) * 0.28;
-        float flSharp = pow(nh, 18.0) * 1.35;
+        float flBroad = pow(nh, 6.0) * 0.26;
+        float flSharp = pow(nh, 18.0) * 1.38;
         float lightGate = max(mix(0.26, 1.0, uDay) * sunUp, 0.24 * moonAmt);
         float distBalance = mix(0.58, 1.0, smoothstep(1.2, 10.0, camD));
-        totalEmissiveRadiance += downS * (flBroad + flSharp) * uShine.x * (0.26 + 0.74 * metalnessFactor) * lightGate * distBalance;
+        totalEmissiveRadiance += downS * (flBroad + flSharp) * uShine.x * (0.24 + 0.76 * metalnessFactor) * (0.25 + 0.75 * markKeep) * lightGate * distBalance;
       }
-      if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.56 * mix(0.22, 1.0, max(uDay, sunUp * 0.7)) * (0.18 + 0.82 * smoothstep(4.0, 24.0, camD));
-      if (vLook.w > 0.0) {
-        // turn-wave or C-start evasion flash: rolled silver flank catches overhead light decisively
+      if (uShine.w > 0.0) totalEmissiveRadiance += diffuseColor.rgb * downS * uShine.w * 0.54 * mix(0.22, 1.0, max(uDay, sunUp * 0.7)) * (0.18 + 0.82 * smoothstep(4.0, 24.0, camD));
+      if (vLook.w > 0.0 && vMark < 0.75) {
+        // turn-wave or C-start evasion flash: directional curved mercury band across rolled silver flank while keeping dark lines/bars crisp
         float waveGate = max(mix(0.32, 1.0, uDay) * max(sunUp, 0.35), 0.28 * moonAmt);
-        vec3 flashTint = diffuseColor.rgb * 1.85 + vec3(0.72, 0.76, 0.80) * metalnessFactor * uShine.x;
-        totalEmissiveRadiance += flashTint * mix(0.45, 1.0, smoothstep(1.5, 18.0, camD)) * downS * vLook.w * waveGate * (0.38 + 0.62 * abs(nS.y * 0.45 + 0.55));
+        float specBand = 0.14 + 1.55 * pow(nh, 3.2) + 0.42 * clamp(nS.y * 0.5 + 0.5, 0.0, 1.0) * fres;
+        vec3 flashTint = diffuseColor.rgb * 1.45 + vec3(0.68, 0.74, 0.80) * metalnessFactor * uShine.x * markKeep;
+        totalEmissiveRadiance += flashTint * specBand * mix(0.45, 1.0, smoothstep(1.4, 16.0, camD)) * downS * vLook.w * waveGate * (1.0 - 0.55 * finMem);
       }
       if (vMark > 0.25 && vMark < 0.75) totalEmissiveRadiance += uGlow * vLook.z;
       if (vMark > 0.75) totalEmissiveRadiance += uEye;
@@ -355,6 +361,7 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
   }
   // (keys that start with "fish" stay out of the sun shadow map: see sunshadow.js)
   const mist = instanced && sp.len < 3; // (a whale at the lens stays a whale)
+  const mistD0 = isFish ? '0.24' : '0.8', mistD1 = isFish ? '0.72' : '2.6';
   const key = `${sp.cast ? 'sea' : 'fish'}_swim${sp.mode}${instanced ? 'i' : 'u'}${mist ? 'm' : ''}${sp.jaw ? 'j' : ''}${sp.gape ? 'g' : ''}${isFish ? 'f' : ''}${kit.low ? 'l' : ''}`;
   patchMaterial(mat, {
     key, caustics: 0, uniforms, defines,
@@ -366,14 +373,15 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
     // (vivid: the water takes the red and the yellow out of everything, and a reef fish seen through ten meters of it should still sing)
     fragDiffuse: `float nearL = distance(vWPos, cameraPosition);
       // (whatever swims at the lens itself comes apart like mist: a silver side a hand's breadth away was one white screen)
-      ${mist ? `if (nearL < 2.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.8, 2.6, nearL)) discard;` : ''}
+      ${mist ? `if (nearL < ${mistD1} && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(${mistD0}, ${mistD1}, nearL)) discard;` : ''}
       diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w * (0.35 + 0.65 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)))), 0.0);
+      ${isFish ? 'if (vMark < 0.25) { float fMemD = clamp(max(vFish.y * 1.15, smoothstep(0.85, 0.96, vFish.x) * 0.75), 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, uRimColor * 0.65 + diffuseColor.rgb * 0.55, 0.34), fMemD); }' : ''}
       // (a pale fish right at the lens, with no water in between, would burn out)
       diffuseColor.rgb *= (0.86 + 0.28 * vLook.x) * (0.2 + 0.8 * vLook.y) * mix(0.6, 1.0, smoothstep(1.0, 9.0, nearL));
       // (a mirror by night has only the night to show: they shone like lamps)
-      diffuseColor.rgb *= mix(1.0 - 0.62 * min(1.0, uShine.x), 1.0, uDay);`,
+      diffuseColor.rgb *= mix(1.0 - 0.55 * min(1.0, uShine.x), 1.0, uDay);`,
     ...(isFish ? {
-      fragRoughness: 'float finMemR = clamp(max(vFish.y * 1.15, smoothstep(0.84, 0.96, vFish.x) * 0.8), 0.0, 1.0); roughnessFactor = mix(roughnessFactor * 0.86, 0.18, finMemR * 0.68);',
+      fragRoughness: 'float finMemR = clamp(max(vFish.y * 1.15, smoothstep(0.84, 0.96, vFish.x) * 0.8), 0.0, 1.0); roughnessFactor = mix(roughnessFactor * 0.84, 0.16, finMemR * 0.72);',
     } : {}),
     fragNormal: FRAG_NORMAL,
     fragEmissive: FRAG_EMISSIVE,

@@ -68,6 +68,15 @@ export function watchTurtles(game, dt, threats = null) {
   for (let i = used; i < seen.length; i++) seen[i].on = false;
 }
 
+export function resetWatchedTurtles() {
+  for (let i = 0; i < seen.length; i++) {
+    const o = seen[i];
+    o.on = false;
+    o.x = o.y = o.z = o.vx = o.vy = o.vz = o.spd = o.yaw = o.d = 0;
+    o.size = 1;
+  }
+}
+
 function nearest(x, y, z) {
   let b = null, bd = 1e9;
   for (let i = 0; i < seen.length; i++) {

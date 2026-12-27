@@ -837,6 +837,50 @@ function applyCameraView() {
   camera.updateProjectionMatrix();
 }
 
+const pmremGen = new THREE.PMREMGenerator(renderer);
+pmremGen.compileEquirectangularShader();
+const envMaps = {};
+
+function getUnderwaterEnv(mode) {
+  if (envMaps[mode]) return envMaps[mode];
+  const P = LIGHT_PRESETS[mode] || LIGHT_PRESETS.day;
+  const w = 128, h = 64;
+  const data = new Uint8Array(w * h * 4);
+  const topC = P.sunCol.clone().lerp(P.fogUp, 0.25).multiplyScalar(mode === 'moonlight' ? 0.52 : mode === 'sunset' ? 0.88 : 1.05);
+  const midC = P.fogUp.clone().lerp(P.bgCol, 0.45);
+  const botC = new THREE.Color(mode === 'moonlight' ? 0x0b1622 : mode === 'sunset' ? 0x3b2c22 : 0x4b5848);
+  const c = new THREE.Color();
+  for (let y = 0; y < h; y++) {
+    const v = 1 - (y + 0.5) / h; // 1 = zenith (Snell's window), 0 = nadir (seabed bounce)
+    for (let x = 0; x < w; x++) {
+      const uAng = ((x + 0.5) / w) * TAU;
+      const el = (v - 0.5) * Math.PI;
+      const dx = Math.cos(el) * Math.sin(uAng), dy = Math.sin(el), dz = Math.cos(el) * Math.cos(uAng);
+      if (dy >= 0) {
+        const snell = smoothstep(0.32, 0.86, dy);
+        c.copy(midC).lerp(topC, snell);
+        const sunDot = Math.max(0, dx * P.sunDir.x + dy * P.sunDir.y + dz * P.sunDir.z);
+        const sunK = Math.pow(sunDot, 10) * (mode === 'moonlight' ? 0.45 : 0.95);
+        c.r += P.sunCol.r * sunK; c.g += P.sunCol.g * sunK; c.b += P.sunCol.b * sunK;
+      } else {
+        c.copy(midC).lerp(botC, smoothstep(0.0, 0.75, -dy));
+      }
+      const idx = (y * w + x) * 4;
+      data[idx] = clamp(Math.round(Math.pow(clamp(c.r, 0, 1), 1 / 2.2) * 255), 0, 255);
+      data[idx + 1] = clamp(Math.round(Math.pow(clamp(c.g, 0, 1), 1 / 2.2) * 255), 0, 255);
+      data[idx + 2] = clamp(Math.round(Math.pow(clamp(c.b, 0, 1), 1 / 2.2) * 255), 0, 255);
+      data[idx + 3] = 255;
+    }
+  }
+  const eq = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  eq.mapping = THREE.EquirectangularReflectionMapping;
+  eq.colorSpace = THREE.SRGBColorSpace;
+  eq.needsUpdate = true;
+  envMaps[mode] = pmremGen.fromEquirectangular(eq).texture;
+  eq.dispose();
+  return envMaps[mode];
+}
+
 function applyLight(mode) {
   if (!LIGHT_PRESETS[mode]) mode = 'day';
   currentLight = mode;
@@ -845,6 +889,8 @@ function applyLight(mode) {
 
   renderer.toneMappingExposure = P.exposure;
   scene.background = P.bgCol;
+  scene.environment = getUnderwaterEnv(mode);
+  scene.environmentIntensity = mode === 'moonlight' ? 0.55 : mode === 'sunset' ? 0.78 : 0.85;
   scene.fog.color.copy(P.fogCol);
   scene.fog.density = 0.022 / u;
 
@@ -864,12 +910,6 @@ function applyLight(mode) {
   U.uFogUp.value.copy(P.fogUp);
   U.uFogDn.value.copy(P.fogDn);
   U.uFogSun.value.set(P.sunDir.x * 0.6, Math.max(0.35, P.sunDir.y), P.sunDir.z * 0.6, P.fogSunW);
-  U.uFogSun.value.xyz && U.uFogSun.value.set(
-    P.sunDir.x * 0.6,
-    Math.max(0.35, P.sunDir.y),
-    P.sunDir.z * 0.6,
-    P.fogSunW,
-  );
   const fsl = Math.hypot(U.uFogSun.value.x, U.uFogSun.value.y, U.uFogSun.value.z) || 1;
   U.uFogSun.value.x /= fsl; U.uFogSun.value.y /= fsl; U.uFogSun.value.z /= fsl;
   U.uFogSunCol.value.copy(P.fogSunCol);
@@ -926,25 +966,39 @@ function renderFrame() {
   }
 }
 
+const CANON_DT = 1 / 30;
+
+function advanceOneTick(h) {
+  simTime = +(simTime + h).toFixed(7);
+  U.uTime.value = simTime;
+  updateTurtle(simTime, h);
+  applyCameraView();
+  fish.update(h, simTime, camera.position, threats);
+}
+
 function stepSim(dt = 1 / 60, n = 1) {
   const steps = Math.max(1, n | 0);
   const h = dt > 0 ? dt : 1 / 60;
-  for (let i = 0; i < steps; i++) {
-    simTime += h;
-    U.uTime.value = simTime;
-    updateTurtle(simTime, h);
-    applyCameraView();
-    fish.update(h, simTime, camera.position, threats);
-  }
+  for (let i = 0; i < steps; i++) advanceOneTick(h);
   renderFrame();
 }
 
 function setSimTime(t) {
-  simTime = Number(t) || 0;
-  U.uTime.value = simTime;
-  updateTurtle(simTime, 0);
+  const targetT = Math.max(0, Number(t) || 0);
+  fish.resetState();
+  simTime = 0;
+  U.uTime.value = 0;
+  updateTurtle(0, 0);
   applyCameraView();
-  fish.update(1 / 60, simTime, camera.position, threats);
+  if (targetT <= 1e-6) {
+    fish.syncBatches(camera.position);
+    renderFrame();
+    return;
+  }
+  const fullSteps = Math.floor(targetT / CANON_DT + 1e-7);
+  for (let i = 0; i < fullSteps; i++) advanceOneTick(CANON_DT);
+  const rem = +(targetT - simTime).toFixed(7);
+  if (rem > 1e-5) advanceOneTick(rem);
   renderFrame();
 }
 
@@ -957,15 +1011,7 @@ async function rebuildAll() {
   await fish.load(currentTier, 2026, demoGame);
   fish.setScale(currentScale);
   populateShowcase();
-  simTime = 0;
-  for (let k = 0; k < 75; k++) {
-    simTime += 1 / 30;
-    U.uTime.value = simTime;
-    updateTurtle(simTime, 1 / 30);
-    fish.update(1 / 30, simTime, camera.position, threats);
-  }
-  applyCameraView();
-  renderFrame();
+  setSimTime(2.5);
   syncButtons();
 }
 
