@@ -23,9 +23,9 @@ const BOT = () => {
         if (o.still) { K.delete('Space'); return; } const N = C.song.notes; if (C !== window.__in) { window.__in = C; window.__i = 0; window.__down = false; } let n = N[window.__i]; if (n && !window.__down && t > n.t + (o.off || 0) + 0.4) { while (n && t > n.t + (o.off || 0) + 0.1) n = N[++window.__i]; }
         if (n && t >= n.t + (o.off || 0)) { if (!window.__down) { K.delete('Space'); hold('Space', true); window.__down = true; } if (t >= (n.end || n.t) + (o.off || 0) + 0.04) { K.delete('Space'); window.__i++; window.__down = false; } } else K.delete('Space'); return; }
       if (C.mine) { K.delete('Space'); return; } const free = C.six.filter((m) => m.owner < 0), m = (o.pick && free.find((q) => q.id === o.pick)) || free.find((q) => !q.met) || free[0]; at = m && m.pos; stop = 4.4; held = !o.look && !!C.near && (o.pick ? C.near === m : C.six.filter((q) => q.met).length >= 3); }
-    else at = o.to || (w.now && w.at);
+    else at = o.to || (w.now && w.now.up ? { x: P.pos.x + Math.sin(P.yaw) * 9, y: P.pos.y + 40, z: P.pos.z + Math.cos(P.yaw) * 9 } : w.now && w.at); // (the arrow that points up: up)
     if (at) {
-      const y = at.y ?? P.pos.y, dx = at.x - P.pos.x, dz = at.z - P.pos.z, h = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, dz) - P.yaw), up = P.breath < 0.3 && ch !== 4 && !o.stay ? 0.8 : Math.max(-1.2, Math.min(1.2, Math.atan2(y - P.pos.y, h)));
+      const y = at.y ?? P.pos.y, dx = at.x - P.pos.x, dz = at.z - P.pos.z, h = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, dz) - P.yaw), up = P.breath < 0.3 && ch !== 4 ? 0.8 : Math.max(-1.2, Math.min(1.2, Math.atan2(y - P.pos.y, h)));
       hold('KeyA', e > 0.12); hold('KeyD', e < -0.12); I.mouseDY += Math.max(-60, Math.min(60, -(up - P.aimPitch) / 0.0022)); hold('KeyW', Math.abs(e) < 1.1 && h > stop);
     }
     if (ch === 4 && C.asks && Math.random() < 0.03) { hold('Space', true); setTimeout(() => K.delete('Space'), 90); } else if (ch === 4 && C.phase !== 'tiger' && !G.trying) { /* (the tap lets go by itself) */ } else hold('Space', !!held);
