@@ -22,6 +22,14 @@ export default {
     calm: 9, // seconds after one has let go of her in which no net comes
     see: 30, far: 0.22, // its water shows fully within so many units of her or once the compass names it, and else only so much
   },
+  // Rock and coral are solid as they are drawn (world/solids.js). Lengths of her: shares of her size
+  solid: {
+    least: 0.55, // a thing narrower than this gives way
+    nose: [0.42, 0.16], middle: 0.3, tail: [-0.34, 0.15], // she is three balls: how far before her middle, how wide
+    skin: 0.12, out: 7, // so near to a surface her speed into it fades; and at most so many units a second she is eased out of it
+    along: 0.35, steer: 0.9, // swimming straight at it she goes along it at this share of her speed, and her nose is turned by it (radians a second)
+    cells: [24, 16], close: 1.5, // how finely rock and coral are measured, along their longest side, and how wide a gap between branches is shut (cells)
+  },
   // What a meal in the weed and in the open Gulf is worth, next to what it was (with rips and no dead meals she was through both of them in no time)
   grow: { weed: 0.72, open: 0.6 },
 };

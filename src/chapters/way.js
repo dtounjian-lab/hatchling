@@ -25,6 +25,7 @@
 import { Part } from '../core/part.js';
 import { TUNE } from '../tuning.js';
 import { clamp, wrapAngle } from '../core/util.js';
+import { Solids } from '../world/solids.js';
 
 const DOT = '  ·  ', PALE = 0.35;
 const meters = (d) => Math.round(d * 0.9);
@@ -33,6 +34,7 @@ export class Way extends Part {
   static id = 'way';
   constructor(game) {
     super(game);
+    game.solids = new Solids(game); // (it listens for the reef, which is built after the parts are made)
     const ui = game.ui; this.paint = ui.compass.bind(ui); ui.compass = (a, l) => this.raw(a, l);
     const $ = (id) => document.getElementById(id);
     this.box = $('hudCompass'); this.needle = $('compassNeedle'); this.label = $('compassLabel');
@@ -51,6 +53,8 @@ export class Way extends Part {
     this.list = new Map(); this.at = { x: 0, y: null, z: 0 }; this.clock = 0; this.placeAt = -99; this.lastPlace = ''; this.netT = 0; this.restT = 0; this.hushT = 0; this.lift = 0;
     this.blank();
   }
+
+  update(dt) { this.game.solids.dt = dt; }
 
   // ---------------------------------------------------------------- what the others say
   offer(id, o) {

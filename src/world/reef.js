@@ -332,6 +332,7 @@ export function createReef(scene) {
       build(kit, tier, seed, ctx);
       reef.buildMs = Math.round(performance.now() - t0);
       reef.ready = true;
+      if (reef.onBuilt) reef.onBuilt(); // (solids.js: what is drawn is solid)
       return true;
     },
   };

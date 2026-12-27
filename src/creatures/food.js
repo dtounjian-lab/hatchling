@@ -10,7 +10,7 @@ import { SHAPE, stuffMaterial } from '../play/sweep-rubbish.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std } from '../core/shared.js';
 import { bedY, zoneIndexAt } from '../world/terrain.js';
-import { resolve as resolveColliders } from '../world/colliders.js';
+import { clearOf } from '../world/colliders.js';
 import { rand, pick, mulberry32, TAU } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
@@ -214,7 +214,7 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), _c = new THREE.Color();
 
 export class Food {
   // (again once the reef's rock exists: the reef arrives after the food is laid out)
-  settle() { for (const it of this.items) { resolveColliders(it.home, it.size * 0.4); it.pos.copy(it.home); } }
+  settle() { for (const it of this.items) { clearOf(it.home, it.size * 0.4, it.type === 'plastic'); it.pos.copy(it.home); } }
   constructor(scene) {
     this.types = makeTypes();
     this.items = [];
@@ -291,7 +291,7 @@ export class Food {
     for (const it of L) {
       const deep = it.zone === 'deep', col = k % 3, row = Math.floor(k / 3), out = row % 2 ? 26 : -26;
       const z = deep ? r(-1090, -1300) : -122 - row * 128 + r(-30, 30), x = deep ? r(-80, 80) : (col - 1) * 82 + out + r(-22, 22), g = bedY(x, z);
-      it.home.set(x, deep ? r(-40, -15) : Math.max(g + 1.6, r(-11, -2.2)), z); resolveColliders(it.home, 0.6); it.pos.copy(it.home);
+      it.home.set(x, deep ? r(-40, -15) : Math.max(g + 1.6, r(-11, -2.2)), z); clearOf(it.home, 0.6, true); it.pos.copy(it.home);
       it.alive = true; it.respawn = 0; it.met = false; it.onFloor = false; it.phase = r(0, 100); it.yaw = r(0, TAU); it.kind = Math.floor(R() * 8);
       it.size = r(0.36, 0.42) * (z > -420 ? 1 : z > -720 ? 1.4 : 1.8); if (!deep) k++;
     }
@@ -544,7 +544,7 @@ export class Food {
       else if (cfg.place === 'low') y = g + rand(0.4, 2.2) * Z.sizeK;
       else y = Math.min(-1.2, Math.max(g + 2, pp.y + rand(-5, 5)));
       it.home.set(x, y, z);
-      resolveColliders(it.home, 0.3);
+      clearOf(it.home, 0.3);
       it.pos.copy(it.home);
       it.zone = zoneId;
       it.size = rand(0.28, 0.45) * Z.sizeK * (it.type === 'jelly' ? 1.4 : 1) * (it.type === 'seagrass' ? 1.5 : 1);
@@ -567,7 +567,7 @@ export class Food {
     at.forEach(([x, y, z, sand], i) => {
       const it = free[i]; if (!it) return;
       const cfg = this.types[it.type]; it.onFloor = cfg.place === 'floor'; it.float = false;
-      it.home.set(x, it.onFloor ? sand : y, z); it.pos.copy(it.home); it.zone = 'reef';
+      it.home.set(x, it.onFloor ? sand : y, z); clearOf(it.home, 0.3); it.pos.copy(it.home); it.zone = 'reef';
       it.size = 0.4 * (it.type === 'jelly' ? 1.4 : 1) * (it.type === 'seagrass' ? 1.5 : 1);
       it.alive = true; it.respawn = 0; it.way = i + 1;
     });
