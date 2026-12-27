@@ -62,9 +62,9 @@ export class Outro {
   get over() { return this.on && ((this.run.done && this.t > Math.max(...this.run.kids.map((k) => k.when || 0)) + 2.6) || this.t > 75); }
 
   // a voice from the land. Whoever is near the middle of the picture hears it and runs quicker for a moment
-  voice() { const G = this.game, L = this.eye.look, t = this.t; if (t < 2.4 || this.run.done || G.time - (this.said || -9) < 0.4) return; this.said = G.time; this.C.say('call', { k: this.run.k + (G.net.active ? 14 : 2), x: near2(L.x), z: near2(L.z), by: G.net.slot || 0 }); }
+  voice() { const G = this.game, L = this.eye.look, t = this.t; if (t < 2.4 || this.run.done || G.time - (this.said || -9) < 0.4) return; this.said = G.time; this.C.say('call', { at: this.run.k + (G.net.active ? 14 : 2), x: near2(L.x), z: near2(L.z), by: G.net.slot || 0 }); }
   hear(d) {
-    const G = this.game; if (!this.on) return; this.calls++; this.run.call(d.k, d.x, d.z, d.by); G.audio.note(3 + (this.calls % 3) * 2, 0.16); G.later(0.22, () => G.audio.chirp());
+    const G = this.game; if (!this.on) return; this.calls++; this.run.call(d.at, d.x, d.z, d.by); G.audio.note(3 + (this.calls % 3) * 2, 0.16); G.later(0.22, () => G.audio.chirp());
     this.run.kids.forEach((k, i) => { if ((k.st === 'run' || k.st === 'duck') && Math.hypot(k.x - d.x, k.z - d.z) < 12) this.perk[i] = 1 + ((k.w * 3) % 0.4); });
   }
 
@@ -89,7 +89,7 @@ export class Outro {
       let a = this.who[i]; if (k.st === 'egg') return; const P = this.at[i], x = lerp(P.x, k.x, c), z = lerp(P.z, k.z, c);
       if (a === null) {
         a = this.who[i] = G.crowd.spawn(this.sp, 0, _v.set(x, beachY(x, z), z)); if (!a) { this.who[i] = false; return; }
-        a.size = sz * (0.92 + ((k.w * 0.37) % 0.16)); a.data = { seed: k.w, kid: i }; a.phase = k.w % 1; a.yaw = k.yaw;
+        a.size = sz * (0.92 + ((k.w * 0.37) % 0.16)); a.data = { seed: k.w, kid: i, rid: i }; a.phase = k.w % 1; a.yaw = k.yaw;
         if (i % 3 === 0) { G.particles.sand.burst(_v.set(x, beachY(x, z) + 0.05, z), 9, 1.5, 0.6, 0.05, null, 1.3); if (i % 6 === 0) G.audio.chirp(); }
       }
       if (!a || !a.active) return;

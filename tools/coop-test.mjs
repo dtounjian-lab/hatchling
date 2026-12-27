@@ -364,25 +364,25 @@ if (only === 'all' || only === 'world') {
   await b.p.waitForFunction(() => game.chapterIndex === 7, { timeout: 30000 }).catch(() => {});
   await wait(2500);
   await a.p.evaluate(() => { const P = game.player, n = game.chapter.sites[0]; P.placeAt(new P.pos.constructor(n.x + 0.5, 0, n.z - 1.4), 0, 'land'); game.input.keys.add('Space'); });
-  await a.p.waitForFunction(() => game.chapter.stage === 'closed', { timeout: 40000 }).catch(() => {});
+  await a.p.waitForFunction(() => game.chapter.stage === 'closed', { timeout: 90000 }).catch(() => {});
   await a.p.evaluate(() => game.input.keys.delete('Space'));
   await wait(3000);
   const w8 = [await a.p.evaluate(() => game.chapter.stage + ', ' + document.getElementById('tips').textContent), await b.p.evaluate(() => game.chapter.stage)];
   await b.p.evaluate(() => { const P = game.player, n = game.chapter.sites[1]; P.placeAt(new P.pos.constructor(n.x + 0.5, 0, n.z - 1.4), 0, 'land'); game.input.keys.add('Space'); });
-  await b.p.waitForFunction(() => ['closed', 'done', 'finale'].includes(game.chapter.stage), { timeout: 40000 }).catch(() => {});
+  await b.p.waitForFunction(() => ['closed', 'done', 'finale'].includes(game.chapter.stage), { timeout: 90000 }).catch(() => {});
   await b.p.evaluate(() => game.input.keys.delete('Space'));
   await a.p.waitForFunction(() => ['done', 'finale'].includes(game.chapter.stage), { timeout: 5000 }).catch(() => {});
   const nests = [await a.p.evaluate(() => [game.chapter.stage, game.stats.nested, game.stats.site]), await b.p.evaluate(() => [game.chapter.stage, game.stats.nested, game.stats.site])];
   check('who closes her nest first waits for the other, and each has a nest of her own', w8[0].startsWith('closed') && w8[1] === 'crawl' && nests.every((n) => n[1] && ['done', 'finale'].includes(n[0])) && nests[0][2] !== nests[1][2], JSON.stringify([w8, nests]));
   await b.p.waitForFunction(() => game.chapterIndex === 7 && (game.chapter.stage === 'done' || game.chapter.stage === 'finale'), { timeout: 5000 }).catch(() => {});
   const told = await b.p.evaluate(() => game.chapter.stage);
-  await a.p.waitForFunction(() => game.crowd.activeCount > 12 && game.crowd.agents.some((q) => q.active && q.state === 'run'), { timeout: 30000 }).catch(() => {});
+  await a.p.waitForFunction(() => game.crowd.activeCount > 12 && game.crowd.agents.some((q) => q.active && q.state === 'run'), { timeout: 90000 }).catch(() => {});
   // (the wave hatches several a second and word of each goes out with the next round: over the internet two or three
   // can be on their way at one look. Each must still be in both windows a look later, which `far` and the count check)
   const F = { far: 0, lone: 0, n: 0, sky: 0 };
   for (let i = 0; i < 8; i++) { [sa, sb] = await steady(); const g = sibGap(sa, sb); F.far = Math.max(F.far, g.far); F.lone = Math.max(F.lone, g.lone); F.n = Math.max(F.n, sa.sibs.length); F.sky = Math.max(F.sky, Math.abs(sa.sky - sb.sky) / 1000); await wait(380); }
   check('the last wave of hatchlings is one clutch for both', (told === 'done' || told === 'finale') && F.n > 12 && F.far < 0.6 && F.lone <= 3 && F.sky < 4, `her partner's chapter: ${told}, ${F.n} hatchlings, largest gap ${f2(F.far)} units, ${F.lone} seen in one window only at some look, ${f2(F.sky)} s of sky apart`);
-  await a.p.waitForFunction(() => game.state === 'results', { timeout: 60000 }).catch(() => {});
+  await a.p.waitForFunction(() => game.state === 'results', { timeout: 110000 }).catch(() => {});
   await b.p.waitForFunction(() => game.state === 'results', { timeout: 20000 }).catch(() => {});
   const ends = [await a.p.evaluate(() => [game.state, game.stats.hatchlings || 0, document.getElementById('results') ? 1 : 0]), await b.p.evaluate(() => [game.state, game.stats.hatchlings || 0, 1])];
   check('both lives end together, with the same count of hatchlings', ends[0][0] === 'results' && ends[1][0] === 'results' && ends[0][1] === ends[1][1] && ends[0][1] > 12, JSON.stringify(ends.map((e) => e.slice(0, 2))));

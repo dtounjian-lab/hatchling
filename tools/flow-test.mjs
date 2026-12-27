@@ -38,7 +38,7 @@ const WAYS = {
   eggs: { from: 5, to: 6, secs: 7.5, wait: 5500, prep: async (p) => { await p.keyboard.press('KeyA', { delay: 80 }); await p.waitForFunction(() => game.chapter.t > 12.2 || game.passage.on, { timeout: 40000 }); }, go: (p) => p.waitForFunction(() => game.passage.on, { timeout: 20000 }) },
   beach: { from: 6, to: 7, secs: 8, at: () => { game.player.placeAt(new game.player.pos.constructor(0, -1.4, -30), 0, 'swim'); } },
   // (up the beach, the last handful of sand on the nest, and then sixty nights)
-  nights: { from: 7, to: 7, secs: 17, prep: async (p) => { await p.evaluate(() => { const s = game.chapter.sites[0], P = game.player; P.pos.set(s.x + 0.5, P.pos.y, s.z - 1.6); }); await p.waitForFunction(() => game.chapter.stage === 'dig', { timeout: 15000 }); await wait(2500); await p.evaluate(() => { game.chapter.stage = 'cover'; game.chapter.prog = 0.86; }); await p.keyboard.down('Space'); }, go: async (p) => { await p.waitForFunction(() => game.chapter.stage === 'done', { timeout: 15000 }); await p.keyboard.up('Space'); } },
+  nights: { from: 7, to: 7, secs: 17, prep: async (p) => { await p.evaluate(() => { const s = game.chapter.sites[0], P = game.player; P.pos.set(s.x + 0.5, P.pos.y, s.z - 1.6); }); await p.waitForFunction(() => game.chapter.stage === 'dig', { timeout: 15000 }); await wait(2500); await p.evaluate(() => { game.chapter.stage = 'cover'; game.chapter.prog = 0.86; }); await p.keyboard.down('Space'); }, go: async (p) => { await p.waitForFunction(() => game.chapter.stage === 'done', { timeout: 15000 }); await p.keyboard.up('Space'); await p.evaluate(() => { game.chapter.hasten = true; }); } },
 };
 const only1 = Object.keys(WAYS).filter((k) => !only.length || only.includes(k));
 
