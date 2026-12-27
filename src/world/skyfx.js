@@ -227,6 +227,19 @@ function extendCloudShadows(effect, far) {
   };
 }
 
+// Which channel of the weather map a layer of clouds reads is a word in the library's shader, so every sky type was another shader of 150 KB,
+// built when the evening that needed it came. As four rows of noughts and ones it is a number: one shader for every sky, the same clouds
+function oneShader(m) {
+  const at = /textureLod\(\s*localWeatherTexture,[^;]*?\)\s*\.LOCAL_WEATHER_CHANNELS/, s = m.fragmentShader;
+  if (m.userData.pick || !at.test(s)) return;
+  const pick = (m.userData.pick = { value: new THREE.Matrix4() }), first = m.localWeatherChannels; let now = '';
+  m.uniforms.uWeatherPick = pick;
+  m.fragmentShader = s.replace(at, (t) => `(uWeatherPick * ${t.replace(/\s*\.LOCAL_WEATHER_CHANNELS$/, '')})`).replace(/uniform\s+sampler2D\s+localWeatherTexture;/, 'uniform sampler2D localWeatherTexture;\nuniform mat4 uWeatherPick;');
+  const set = (v) => { if (v === now) return; now = v; const e = pick.value.elements; e.fill(0); for (let i = 0; i < 4; i++) e['rgba'.indexOf(v[i]) * 4 + i] = 1; };
+  set(first);
+  Object.defineProperty(m, 'localWeatherChannels', { configurable: true, get: () => now, set });
+}
+
 const FSQ_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export class SkyFX {
@@ -370,6 +383,7 @@ export class SkyFX {
 
   configureClouds(c, procedural) {
     const X = this.cloudTex;
+    oneShader(c.cloudsPass.currentMaterial); oneShader(c.shadowPass.currentMaterial);
     Object.assign(c, this.textures);
     c.worldToECEFMatrix.copy(this.worldToECEF);
     c.localWeatherTexture = procedural ? X.weather : X.weather.texture;

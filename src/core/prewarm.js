@@ -3,7 +3,6 @@
 // A shader is built the first time something is drawn with it, a texture is sent the first time it is needed. Left
 // to happen in play, each of those is a freeze: the first dive used to cost 0.7 s, the first step onto the sand 0.3.
 import * as THREE from 'three';
-import { SKY_TYPES } from '../world/skyfx.js';
 
 const seen = new WeakSet();
 const beat = () => new Promise((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 50); });
@@ -128,24 +127,6 @@ export async function prewarm(G, progress = () => {}) {
   }
   P.mode = mode;
   cam.position.copy(pos); cam.quaternion.copy(quat); cam.updateMatrixWorld();
-}
-
-// Every deck of clouds there can be, behind the title: a sky type that reads its layers from other channels of the weather map is another
-// shader, and built when the evening before the home beach asked for it, it stopped the picture for four or five frames
-export function skies(G) {
-  const S = G.skyfx, R = G.renderer, jobs = [], prev = R.getRenderTarget(); if (!S || !S.clouds || !SKY_TYPES[S.skyType]) return Promise.resolve();
-  const L = S.clouds.cloudLayers, lay = (n) => { L.reset(); L.set(SKY_TYPES[n].layers); return L.localWeatherChannels; }, all = [...new Set(Object.keys(SKY_TYPES).map(lay))], own = lay(S.skyType);
-  R.setRenderTarget(G.post.composer.inputBuffer);
-  try {
-    for (const fx of new Set([S.live && S.clouds, S.cube && S.cube.clouds])) for (const p of fx ? [fx.cloudsPass, fx.shadowPass] : []) {
-      const m = p && p.currentMaterial, P = [p && p.currentPass, p].find((q) => q && q.scene && q.camera && q.fullscreenMaterial); if (!m || !P) continue;
-      const was = P.fullscreenMaterial; P.fullscreenMaterial = m;
-      for (const c of all) if (c !== own) { m.localWeatherChannels = c; jobs.push(R.compileAsync(P.scene, P.camera)); }
-      m.localWeatherChannels = own; P.fullscreenMaterial = was;
-    }
-  } catch (e) { console.warn('the other skies will be built as they are drawn', e); }
-  R.setRenderTarget(prev);
-  return Promise.all(jobs.map((j) => Promise.resolve(j).catch(() => {})));
 }
 
 // What a chapter has just brought with it.

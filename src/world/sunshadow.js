@@ -12,6 +12,7 @@ const NO_CAST = /^(terrain|f_|fish|kelp|dunegrass|seagrassDecor|seagrape|tooth|s
 const HEAVY = /^(coral|anem|whip|tube|fan)/;
 
 function keyOf(m) {
+  if (m.userData && m.userData.shader) return m.userData.shader; // (its name, see patchMaterial)
   try { return m.customProgramCacheKey ? String(m.customProgramCacheKey()) : ''; } catch (e) { return ''; }
 }
 

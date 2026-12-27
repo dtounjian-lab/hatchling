@@ -5,7 +5,7 @@ import { Input } from './core/input.js';
 import { createPost } from './core/post.js';
 import { Quality, SCALES } from './core/quality.js';
 import { Pacer } from './core/pacer.js';
-import { prewarm, warmNew, sendTextures, build, buildNew, firstLook, skies } from './core/prewarm.js';
+import { prewarm, warmNew, sendTextures, build, buildNew, firstLook } from './core/prewarm.js';
 import { classifyLayers } from './core/scenepass.js';
 import { clamp, lerp, smoothstep, rand, mulberry32 } from './core/util.js';
 const _flick = new THREE.Vector3();
@@ -640,9 +640,8 @@ class Game {
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
     this.seaLoaded = true;
-    // (while the title is up: the long part of getting ready, so pressing Begin is a short wait even the first time. The clouds of the evenings
-    // to come are only asked for: the driver builds them on its own, and nobody waits for those)
-    try { await sendTextures(this); await build(this); skies(this).catch(() => {}); } catch (e) { /* the cover does it */ }
+    // (while the title is up: the long part of getting ready, so pressing Begin is a short wait even the first time)
+    try { await sendTextures(this); await build(this); } catch (e) { /* the cover does it */ }
   }
 
   // the line under the name field: whose daughter this is, if anyone's

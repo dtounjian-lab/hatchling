@@ -237,6 +237,16 @@ varying vec3 vWPos; varying vec3 vWNrm; varying vec3 vObj;
  *       vertexNormal (runs after beginnormal_vertex: may set objectNormal),
  *       fragAO (runs after aomap_fragment: may scale reflectedLight), defines
  */
+// what a shader is made of, as a short number: two materials with the same text are one shader. They used to be told apart by name, and 51 of
+// the 300 shaders built at the start were copies of another one (the same leaf wetness for twenty five plants)
+const PARTS = ['vertexHead', 'vertexNormal', 'vertexTransform', 'vertexBody', 'fragHead', 'fragDiffuse', 'fragRoughness', 'fragNormal', 'fragAO', 'fragEmissive'];
+function textKey(opts, numbers) {
+  const s = PARTS.map((k) => opts[k] || '').join('\u0001') + '\u0001' + JSON.stringify(numbers);
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `t${s.length}_${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
 export function patchMaterial(mat, opts = {}) {
   const key = opts.key || 'm' + Math.random().toString(36).slice(2);
   const cs = opts.caustics ?? 1.0;
@@ -246,7 +256,7 @@ export function patchMaterial(mat, opts = {}) {
   mat.userData.uniforms = opts.uniforms || {};
   if (opts.defines) mat.defines = Object.assign(mat.defines || {}, opts.defines);
   const clipped = () => mat.transparent && !mat.userData.decal;
-  mat.onBeforeCompile = (sh) => {
+  const own = (sh) => {
     for (const k of ['uTime', 'uDay', 'uCaustic', 'uSunEnter', 'uRimColor', 'uSunDir', 'uSunColor', 'uMoonK', 'uCausticTex', 'uCausticMode', 'uCausticDir', 'uCausticL', 'uCausticLod', 'uDetail']) sh.uniforms[k] = U[k];
     Object.assign(sh.uniforms, CS);
     fogUniforms(sh);
@@ -312,7 +322,10 @@ export function patchMaterial(mat, opts = {}) {
         ${opts.fragEmissive || ''}`
       );
   };
-  mat.customProgramCacheKey = () => key + (clipped() ? '_wc' : '');
+  const text = textKey(opts, [cs, rim, tl, det ? [det.far ?? 22, det.scale, det.strength] : 0]);
+  mat.onBeforeCompile = own; mat.userData.shader = key;
+  // (whoever puts lines of their own into the shader afterwards keeps the name as the key: what they add is not known here)
+  mat.customProgramCacheKey = () => (mat.onBeforeCompile === own ? text : key) + (clipped() ? '_wc' : '');
   mat.userData.clipReady = true;
   return mat;
 }
