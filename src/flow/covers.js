@@ -12,6 +12,8 @@ const TALL = { sand: 1.72, foam: 2.1, glare: 1 };   // how many times as high as
 const END = { sand: 0.2, foam: 0.255 };             // how much of its height each ragged end takes: just what hangs out when it is shut
 const KINDS = ['sand', 'glare', 'foam'];            // (in this order: whoever presses Begin at once needs the sand, and only it)
 const PLAIN = { sand: '#b99a72', foam: '#cfdde4', glare: '#8fc4d4' };
+// (while the game finds out what this computer can do nothing is painted: it was taken for slower than it is, and got a smaller picture)
+let rest = () => false; export const restWhile = (f) => { rest = f; };
 const beat = () => new Promise((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
 
 // smooth noise that repeats, in a table: the painter asks for it a few million times
@@ -41,7 +43,7 @@ async function paint(row, after) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'), img = x.createImageData(W, H);
   let t = performance.now();
-  for (let y = 0; y < H; y++) { row(img.data, y); if (performance.now() - t > 7) { await beat(); t = performance.now(); } }
+  for (let y = 0; y < H; y++) { row(img.data, y); if (performance.now() - t > 6) { do await beat(); while (rest()); t = performance.now(); } }
   x.putImageData(img, 0, 0);
   if (after) after(x);
   return c;

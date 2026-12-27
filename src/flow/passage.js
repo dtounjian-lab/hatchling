@@ -18,7 +18,7 @@ import { groundHeight, WORLD } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { LIGHT, MOMENT, skyAt } from '../world/ephemeris.js';
 import { TODAY } from '../today/day.js';
-import { Covers } from './covers.js';
+import { Covers, restWhile } from './covers.js';
 import { course, courseAt, courseLength } from './sky-course.js';
 
 const HOUR = 3600e3, MIN = 60e3;
@@ -32,7 +32,7 @@ const drift = waving(0.7), days = waving(0.45);
 
 export class Passage {
   constructor(game) {
-    this.game = game; this.covers = new Covers();
+    this.game = game; this.covers = new Covers(); restWhile(() => !!game.trying);
     this.on = false; this.to = null; this.from = null; this.stage = 'off'; this.t = 0; this.s = 0;
     this.sky = null; this.k = 0; this.fov = 62; this.over = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 62, follow: 60, lambda: 0 };
     this.gates = {}; this.there = {}; this.easeT = 0; this.log = [];
@@ -340,9 +340,9 @@ export class Passage {
       egg: () => {
         const n = WORLD.nest, y = groundHeight(n.x, n.z), at = new THREE.Vector3(n.x - 0.02, y + 0.13, n.z + 0.62), to = new THREE.Vector3(n.x, y - 0.12, n.z), H = G.nestInterior;
         let glow = 0.3;
-        return { cover: 'sand', at: 1.15, close: T.close, open: 1.1, back: 2.6, hands: 'chapter', settle: 900,
+        return { cover: 'sand', at: 0.9, close: T.close, open: 1.1, back: 2.6, hands: 'chapter', settle: 900,
           start: () => this.tint('sand'),
-          lead: (t) => this.aim(at, to, 40, ease(t / 1.1)),
+          lead: (t) => this.aim(at, to, 40, ease(t / 0.95)),
           before: () => { this.covers.turn(this.tone('sand', null, true), 0.6); return this.build(); },
           swapped: () => { glow = H.eggU.uGlow.value; H.eggU.uGlow.value = glow * 0.25; },
           opens: () => { if (G.audio.thud) G.audio.thud(0.25); },
