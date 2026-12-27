@@ -65,7 +65,7 @@ export class Caught {
     if (ch <= 2 && (!this.mate || G.world.leads)) G.stats.siblingsLost = (G.stats.siblingsLost || 0) + 1;
     // the lens lets go of her where it is
     const r = G.rig; this.cam.pos.copy(r.pos); this.cam.look.copy(r.look); this.cam.fov = r.fov; r.override = this.cam; r.blend = 1;
-    G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
+    G.ui.prompt(''); G.ui.hold(null); G.ui.tips(''); document.getElementById('toasts').replaceChildren(); // (what was told a moment ago lay over the names of her sisters)
     for (const s of G.sharks) if (s.pos.distanceToSquared(P.pos) < 45 * 45) { s.state = 'retreat'; s.stateT = 0; s.cool = 9; s.circle = null; }
     this.fall();
     if (this.mate) G.net.event('caught', { k: 'out', how: this.how, c: ch });
@@ -230,11 +230,11 @@ export class Caught {
     let dz = 0; if (this.id === 6) for (let k = 0; k < 9 && [...NETS, ...LANES].some((q) => Math.abs(q.z - c.z - dz) < 15 + far); ) { dz = (++k & 1 ? 1 : -1) * Math.ceil(k / 2) * 9; } // (not in a net's way, nor a boat's)
     const f0 = Math.atan2(this.at.x - c.x, this.at.z - c.z), L = { x: c.x, z: c.z + dz };
     const mid = (f) => { const x = L.x + Math.sin(f) * far, z = L.z + Math.cos(f) * far, g = groundHeight(x, z), top = surfaceHeight(x, z, G.time) - S * 1.5 - 0.7; return m.set(x, Math.min(Math.max(this.at.y, g + S * 1.7 + 0.5), top), z); };
-    const room = (f) => { mid(f); let r = Math.min(4, m.y - groundHeight(m.x, m.z) - S * 1.2, m.y - groundHeight(L.x, L.z) - S * 0.6); for (const [u, w] of [[0, 0], [0, 1.9], [0, -1.9], [0.35, 0], [0.7, 0], [1, 0], [-0.8, 0]]) { p.set(m.x - Math.sin(f) * far * u - Math.cos(f) * w * S, m.y, m.z - Math.cos(f) * far * u + Math.sin(f) * w * S); for (const q of rock) r = Math.min(r, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) - q.r - S * 0.5); } return Math.min(r, 3); };
+    const room = (f) => { mid(f); let r = Math.min(4, m.y - groundHeight(m.x, m.z) - S * 1.2, m.y - groundHeight(L.x, L.z) - S * 0.6); for (const [u, w] of [[0, 0], [0, 2.2], [0, -2.2], [0.35, 0], [0.7, 0], [1, 0], [-0.8, 0]]) { p.set(m.x - Math.sin(f) * far * u - Math.cos(f) * w * S, m.y, m.z - Math.cos(f) * far * u + Math.sin(f) * w * S); for (const q of rock) r = Math.min(r, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) - q.r - S * 0.5); } return Math.min(r, 3); };
     let f = f0, best = -99; for (let i = 0; i < 16; i++) { const w = f0 + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 0.3927, r = room(w) - 0.55 * Math.abs(wrapAngle(w - f0)); if (r > best) { best = r; f = w; } }
     this.side = f; mid(f); const y = m.y, sx = -Math.cos(f), sz = Math.sin(f), fx = Math.sin(f), fz = Math.cos(f);
     for (let i = 0; i < 3; i++) {
-      const w = (i - 1) * 1.95 * S, back = i === 1 ? 0 : S * 1.1, x = m.x + sx * w + fx * back, z = m.z + sz * w + fz * back;
+      const w = (i - 1) * 2.2 * S, back = i === 1 ? 0 : S * 1.1, x = m.x + sx * w + fx * back, z = m.z + sz * w + fz * back;
       p.set(L.x + sx * (i - 1) * (S * 1.7 + 0.8) - fx * (S * 1.5 + 0.7), y - (i === 1 ? S * 1.5 + 0.5 : S * 0.3), L.z + sz * (i - 1) * (S * 1.7 + 0.8) - fz * (S * 1.5 + 0.7)); p.y = this.wet(p, S); // (from beside the lens and from under it)
       const a = G.crowd.spawn(G.species, P.growth > 0.5 ? 1 : 0, p); if (!a) break;
       a.size = S; a.mode = 'swim'; a.state = 'guest'; a.yaw = f; a.phase = rand(0, 1); a.data = { guest: true, seed: rand(0, 100), slot: new THREE.Vector3(x, 0, z), y: y + S * [0.34, 0, -0.2][i], t: 0, yaw: f + (i - 1) * 0.5, turn: [0.75, -0.6, -0.8][i], mid: i === 1, bow: 0 };

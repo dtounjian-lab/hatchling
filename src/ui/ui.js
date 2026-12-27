@@ -3,6 +3,10 @@ import { FOODS, FOOD_ICONS, dietGuide } from '../species.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// (only what has changed is written. The same word written again is a new word to the browser: it lays the screen out anew, and what the old one
+// was made of piles up until the browser has to stop and tidy)
+const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+const bar = (e, v) => { const s = `scaleX(${(Math.round(Math.max(0, Math.min(1, v)) * 200) / 200).toFixed(3)})`; if (e._bar !== s) { e._bar = s; e.style.transform = s; } };
 
 export class UI {
   constructor() {
@@ -113,20 +117,20 @@ export class UI {
     const set = (id, v, show) => {
       const m = $(id);
       m.style.display = show ? '' : 'none';
-      m.querySelector('i').style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
+      bar(m.querySelector('i'), v);
       m.classList.toggle('low', v < 0.28);
     };
     set('mHealth', health, showHealth);
     set('mAir', air, showAir);
     set('mDash', dash, showDash);
-    document.querySelector('#mDash span').textContent = showHealth ? 'Dash' : 'Scramble';
+    put(document.querySelector('#mDash span'), showHealth ? 'Dash' : 'Scramble');
   }
   growth(g, stage, show) {
     $('hudGrowth').classList.toggle('hidden', !show);
     if (!show) return;
     $('growthArc').style.strokeDashoffset = `${264 * (1 - g)}`;
-    $('growthStage').textContent = stage;
-    $('growthPct').textContent = `${Math.round(g * 100)}%`;
+    put($('growthStage'), stage);
+    put($('growthPct'), `${Math.round(g * 100)}%`);
   }
   diet(sp, growth, show) {
     const d = $('hudDiet');
@@ -180,15 +184,15 @@ export class UI {
   compass(angle, label) {
     const c = $('hudCompass');
     if (angle == null) { c.classList.add('hidden'); return; }
-    c.classList.remove('hidden');
+    c.classList.toggle('hidden', false);
     $('compassNeedle').style.transform = `rotate(${angle}rad)`;
-    $('compassLabel').textContent = label;
+    put($('compassLabel'), label);
   }
   harmony(v) {
     const h = $('hudHarmony');
     if (v == null) { h.classList.add('hidden'); return; }
-    h.classList.remove('hidden');
-    $('harmonyFill').style.width = `${Math.round(v * 100)}%`;
+    h.classList.toggle('hidden', false);
+    bar($('harmonyFill'), v);
   }
   hurtFlash(a = 1) {
     this.el.hurt.style.opacity = a;
@@ -212,7 +216,7 @@ export class UI {
   soft(text, ms = 4200) {
     const el = $('softLine'); clearTimeout(this.softT);
     if (!text) { el.classList.remove('show'); return; }
-    el.textContent = text; el.classList.toggle('low', document.body.classList.contains('passing')); el.classList.add('show');
+    el.textContent = text; el.classList.toggle('low', document.body.classList.contains('passing') || !!(this.between && this.between())); el.classList.add('show');
     this.softT = setTimeout(() => el.classList.remove('show'), ms);
   }
   async line(text, ms = 3200) {
@@ -238,9 +242,10 @@ export class UI {
   // they go on while the game is too busy to draw)
   dark(on, say = 'A little further', long = 'Still swimming. This computer needs a moment') {
     clearTimeout(this.darkTO);
-    const e = (this.darkEl ||= (() => { const d = document.createElement('div'); d.id = 'dark'; d.innerHTML = `<div class="dk"><b></b><b></b><div class="dk-her">${['fl', 'fr', 'bl', 'br', 'hd', 'sh'].map((k) => `<i class="${k}"></i>`).join('')}</div>${'<u></u>'.repeat(5)}</div><span></span>`; document.body.appendChild(d); return d; })());
-    if (!on) { e.classList.remove('show'); return; }
-    this.darkTO = setTimeout(() => { e.lastChild.textContent = say; e.classList.add('show'); this.darkTO = setTimeout(() => { e.lastChild.textContent = long; }, 7000); }, 1300);
+    const e = (this.darkEl ||= (() => { const d = document.createElement('div'); d.id = 'dark'; d.className = 'still'; d.innerHTML = `<div class="dk"><b></b><b></b><div class="dk-her">${['fl', 'fr', 'bl', 'br', 'hd', 'sh'].map((k) => `<i class="${k}"></i>`).join('')}</div>${'<u></u>'.repeat(5)}</div><span></span>`; document.body.appendChild(d); return d; })());
+    // (gone altogether as soon as it has faded: unseen, she went on rowing for the rest of the game, and the browser worked it out again every frame)
+    if (!on) { e.classList.remove('show'); this.darkTO = setTimeout(() => e.classList.add('still'), 700); return; }
+    this.darkTO = setTimeout(() => { e.lastChild.textContent = say; e.classList.remove('still'); void e.offsetWidth; e.classList.add('show'); this.darkTO = setTimeout(() => { e.lastChild.textContent = long; }, 7000); }, 1300);
   }
   pause(v) { this.el.pause.classList.toggle('show', v); }
   capture(v) { this.el.capture.classList.toggle('show', v); }

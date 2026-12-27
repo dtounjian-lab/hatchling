@@ -242,7 +242,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .hud-harmony { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; }
 .harmony-label { font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--moon); margin-bottom: 8px; }
 .harmony-bar { height: 4px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
-.harmony-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--moon)); box-shadow: 0 0 16px var(--moon); transition: width 0.2s; }
+.harmony-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--accent), var(--moon)); box-shadow: 0 0 16px var(--moon); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.2s; }
 
 .hud-diet { position: absolute; left: 30px; bottom: 30px; padding: 14px 16px; width: 250px; }
 .hud-diet .dt { font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 8px; }
@@ -255,7 +255,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .meter { width: clamp(100px, 11.7vw, 150px); } /* (clear of her diet on the left) */
 .meter span { display: block; font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 6px; text-align: center; }
 .meter .bar { height: 5px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden; }
-.meter .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff9f7a, #ffd1a6); transition: width 0.15s; border-radius: 4px; }
+.meter .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff9f7a, #ffd1a6); transform-origin: 0 50%; transition: transform 0.15s; border-radius: 4px; }
 .meter.air .bar i { background: linear-gradient(90deg, #5fb8ff, #bfe8ff); }
 .meter.dash .bar i { background: linear-gradient(90deg, var(--accent), #e6fff7); }
 .meter.low .bar i { animation: pulse 0.6s ease-in-out infinite alternate; }
@@ -295,7 +295,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 /* (a line of the grid of its own, over the doors: nothing lies under it) */
 .title-note { grid-column: 1 / -1; order: 1; justify-self: center; width: min(100%, 720px); text-wrap: balance; padding: 9px 16px; border-radius: 12px; font-size: 13px; line-height: 1.4; text-align: center; color: var(--ink); background: rgba(6,20,28,0.72); border: 1px solid rgba(255,255,255,0.18); z-index: 3; }
 #dark { position: fixed; inset: 0; z-index: 31; display: grid; place-content: center; justify-items: center; gap: 18px; pointer-events: none; opacity: 0; transition: opacity 0.6s; color: var(--ink-dim); font-size: 14px; }
-#dark.show { opacity: 1; }
+#dark.show { opacity: 1; } #dark.still { display: none; }
 #dark .dk { position: relative; width: 300px; height: 300px; zoom: 1.15; }
 #dark .dk b { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(224,250,244,0.74) 0%, rgba(128,212,214,0.42) 26%, rgba(38,104,128,0.14) 50%, transparent 70%); animation: dk-moon 5.2s ease-in-out infinite alternate; }
 #dark .dk b:nth-child(2) { inset: 34px; opacity: 0.6; animation: dk-moon 3.4s ease-in-out -1.6s infinite alternate-reverse; }
@@ -344,11 +344,10 @@ body:has(#card.right.show) .tips, body:has(#card.show) .mate-tag.off { opacity: 
 /* (what else lives in this corner comes when the title has gone, and its small copy over the goal with it) */
 #hud :is(.hud-diet, .hud-chapter) { transition: opacity 0.7s ease 1.1s; } body:has(#card.show) #hud :is(.hud-diet, .hud-chapter) { opacity: 0; transition-duration: 0.2s; transition-delay: 0s; }
 
-.soft-line { position: fixed; z-index: 35; left: 50%; bottom: clamp(92px, 17vh, 170px); transform: translate(-50%, 8px); width: max-content; max-width: min(640px, 78vw); padding: 0 12px; pointer-events: none; opacity: 0; transition: opacity 0.9s ease, transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); font-family: var(--display); font-size: clamp(18px, 1.75vw, 25px); line-height: 1.32; text-align: center; text-wrap: balance; color: #fff8e6; text-shadow: 0 1px 2px rgba(0,12,20,0.7), 0 0 20px rgba(0,12,20,0.65); }
-.soft-line.show { opacity: 1; transform: translate(-50%, 0); }
+.soft-line { position: fixed; z-index: 35; left: 0; right: 0; margin: 0 auto; bottom: clamp(92px, 17vh, 170px); transform: translateY(8px); width: max-content; max-width: min(640px, 78vw); padding: 0 12px; pointer-events: none; opacity: 0; transition: opacity 0.9s ease, transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); font-family: var(--display); font-size: clamp(18px, 1.75vw, 25px); line-height: 1.32; text-align: center; text-wrap: balance; color: #fff8e6; text-shadow: 0 1px 2px rgba(0,12,20,0.7), 0 0 20px rgba(0,12,20,0.65); }
+.soft-line.show { opacity: 1; transform: none; }
 /* (while her life goes by she is in the middle of the picture: the words stand low on the left, where the title of the next chapter comes after them) */
-.soft-line.low { left: 30px; bottom: clamp(62px, 11vh, 112px); max-width: min(330px, 34vw); padding: 0; text-align: left; text-wrap: balance; transform: translate(0, 8px); }
-.soft-line.low.show { transform: none; }
+.soft-line.low { left: 30px; right: auto; margin: 0; bottom: clamp(62px, 11vh, 112px); max-width: min(330px, 34vw); padding: 0; text-align: left; text-wrap: balance; }
 body:has(#card.show) .soft-line { opacity: 0; transition-duration: 0.25s; }
 .line { z-index: 36; }
 .line div { font-family: var(--display); font-size: clamp(30px, 3.4vw, 46px); color: #fff8e6; text-shadow: 0 4px 30px rgba(0,0,0,0.6); text-align: center; text-wrap: balance; max-width: min(900px, 90vw); line-height: 1.3; }
@@ -728,8 +727,9 @@ body:has(.play-end.show) #mDash { visibility: hidden; } /* (it shone through und
 .bg-view[data-w='rain'] .bg-cloud { opacity: 0.72; }
 .bg-view[data-w='storm'] .bg-cloud { opacity: 0.95; animation: bgGlow 9s ease-in-out infinite; }
 @keyframes bgGlow { 0%, 70%, 100% { filter: brightness(1); } 78% { filter: brightness(1.55); } }
-.bg-view .bg-rain { position: absolute; inset: -40% -10%; opacity: 0; transition: opacity 0.6s; background: repeating-linear-gradient(100deg, transparent 0 11px, rgba(214,232,240,0.2) 11px 12px, transparent 12px 23px); -webkit-mask: repeating-linear-gradient(10deg, #000 0 16px, transparent 16px 44px); mask: repeating-linear-gradient(10deg, #000 0 16px, transparent 16px 44px); animation: bgRain 0.7s linear infinite; }
-.bg-view[data-w='rain'] .bg-rain, .bg-view[data-w='storm'] .bg-rain { opacity: 1; }
+.bg-view .bg-rain { position: absolute; inset: -40% -10%; opacity: 0; transition: opacity 0.6s; background: repeating-linear-gradient(100deg, transparent 0 11px, rgba(214,232,240,0.2) 11px 12px, transparent 12px 23px); -webkit-mask: repeating-linear-gradient(10deg, #000 0 16px, transparent 16px 44px); mask: repeating-linear-gradient(10deg, #000 0 16px, transparent 16px 44px); }
+.bg-view[data-w='rain'] .bg-rain, .bg-view[data-w='storm'] .bg-rain { opacity: 1; animation: bgRain 0.7s linear infinite; }
+#beginning:not(.show) .bg-rain, #beginning:not(.show) .bg-cloud { animation: none; }
 @keyframes bgRain { to { transform: translate(-7.8px, 44.7px); } }
 .bg-head { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: clamp(6px, calc(12vh - 62px), 57px); text-align: center; text-shadow: 0 2px 22px rgba(0,10,18,0.75), 0 1px 3px rgba(0,10,18,0.5); z-index: 1; }
 .bg-head h2 { font-family: var(--display); font-weight: 400; font-size: clamp(28px, 4.4vw, 44px); letter-spacing: 0.005em; color: #fbf6e6; margin: 0; }
@@ -759,7 +759,7 @@ body:has(.play-end.show) #mDash { visibility: hidden; } /* (it shone through und
 .bg-sky.storm { background: linear-gradient(105deg, transparent 47%, #fff3c0 47.5% 50%, transparent 50.5%), radial-gradient(circle at 50% 30%, rgba(214,214,255,0.65), transparent 55%), linear-gradient(#262f4d, #55617f); }
 @media (max-width: 620px) { .bg-times .bg-tile { --n: 3; } .bg-weathers .bg-tile { flex-direction: column; padding: 6px 6px 8px; } .bg-weathers .bg-tile i { width: 100%; } .bg-weathers .bg-tile span { padding: 0; } }
 @media (max-height: 620px) { .bg-view { height: 120px; } .bg-tile i { height: 38px; } .bg-row { margin-top: 12px; } .bg-foot { margin-top: 14px; } }
-@media (prefers-reduced-motion: reduce) { .bg-view .bg-rain, .bg-view[data-w='storm'] .bg-cloud { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bg-view[data-w] .bg-rain, .bg-view[data-w='storm'] .bg-cloud { animation: none; } }
 
 /* ---------- her shell, her way (src/ui/shelldesign.js) */
 .sp-shell { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; height: 34px; padding: 2px 30px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.13); color: var(--moon); font-family: var(--display); font-size: 16px; cursor: pointer; transition: background 0.2s, border-color 0.2s; }

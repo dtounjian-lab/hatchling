@@ -35,7 +35,7 @@ export class Passage {
     this.game = game; this.covers = new Covers(); paintFor((k) => this.paintMs(k));
     this.on = false; this.to = null; this.from = null; this.stage = 'off'; this.t = 0; this.s = 0;
     this.sky = null; this.k = 0; this.fov = 62; this.over = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 62, follow: 60, lambda: 0 };
-    this.gates = {}; this.there = {}; this.easeT = 0; this.log = [];
+    this.gates = {}; this.there = {}; this.easeT = 0; this.log = []; game.ui.between = () => this.on; // (what is said on the way stands low on the left, clear of her)
   }
 
   // the sand before the title is up, for whoever presses Begin at once. The foam and the light come minutes later: not while the sea is loading, and in
