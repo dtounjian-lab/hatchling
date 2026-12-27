@@ -111,7 +111,7 @@ export class Run {
     let want, sp = k.v, turn = 3;
     if (k.st === 'stray') {
       // the lamp somebody left on: they crawl to it, slowly and not sure of it, until it goes out
-      const L = this.post, u = this.turn + (k.fate === 'last' ? 2.6 : ((k.w * 7) % 2.2)), far = Math.hypot(L.x - k.x, L.z - k.z); want = Math.atan2(L.x + ((k.w % 3) - 1.5) * 0.9 - k.x, L.z - k.z) + Math.sin(t * 1.3 + k.w) * 0.5; sp = far > 2.1 + (k.w % 1) * 0.8 ? 1.25 + 0.4 * Math.sin(t * 2 + k.w) : 0;
+      const L = this.post, u = this.turn + (k.fate === 'last' ? 2.6 : ((k.w * 7) % 2.2)), far = Math.hypot(L.x - k.x, L.z - k.z); want = Math.atan2(L.x + ((k.w % 3) - 1.5) * 1.6 - k.x, L.z - k.z) + Math.sin(t * 1.3 + k.w) * 0.5; sp = far > 1.7 + ((k.w * 3.7) % 1) * 2.3 ? 1.25 + 0.4 * Math.sin(t * 2 + k.w) : 0;
       if (t > u) { k.st = 'run'; k.t = 0; k.turned = t; } turn = 2.4;
     } else {
       const c = k.burrow >= 0 && this.crabs[k.burrow], past = !c || k.z < c.hz - 0.6 || k.met; const tx = past ? k.lane : c.hx + (k.fate === 'crab' ? 0.9 : 1.5) * (k.x < c.hx ? -1 : 1), tz = past ? Math.min(-6, k.z - 14) : c.hz - 0.5;
