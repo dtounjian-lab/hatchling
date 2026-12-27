@@ -303,12 +303,13 @@ class Game {
     this.guide = new Guide(this); // the next step, for whoever has lost the thread
     this.begins = new Beginning(this); // how her life begins: the hour and the weather
     this.bindUI();
+    this.passage.covers.load('sand'); // (while the first shaders are built the page only waits: time to paint what hangs before the lens at Begin)
     try { await firstLook(this); } catch (e) { console.warn('the first picture is built as it is drawn', e); }
     requestAnimationFrame((t) => this.loop(t));
     await wait(200);
     await this.tryTitle();
     this.ui.hideLoading();
-    this.passage.covers.load(); // (painted a few lines at a time, the sand first: whoever presses Begin at once needs it)
+    this.passage.covers.load(); // (the others, a few lines at a time once the sea is there)
     this.startSea();
     const ch = params.get('ch');
     if (ch !== null) {

@@ -18,7 +18,7 @@ import { groundHeight, WORLD } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { LIGHT, MOMENT, skyAt } from '../world/ephemeris.js';
 import { TODAY } from '../today/day.js';
-import { Covers, restWhile } from './covers.js';
+import { Covers, paintFor } from './covers.js';
 import { course, courseAt, courseLength } from './sky-course.js';
 
 const HOUR = 3600e3, MIN = 60e3;
@@ -32,10 +32,19 @@ const drift = waving(0.7), days = waving(0.45);
 
 export class Passage {
   constructor(game) {
-    this.game = game; this.covers = new Covers(); restWhile(() => !!game.trying);
+    this.game = game; this.covers = new Covers(); paintFor((k) => this.paintMs(k));
     this.on = false; this.to = null; this.from = null; this.stage = 'off'; this.t = 0; this.s = 0;
     this.sky = null; this.k = 0; this.fov = 62; this.over = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 62, follow: 60, lambda: 0 };
     this.gates = {}; this.there = {}; this.easeT = 0; this.log = [];
+  }
+
+  // the sand before the title is up, for whoever presses Begin at once. The foam and the light come minutes later: not while the sea is loading, and in
+  // small pieces once she is playing
+  paintMs(kind) {
+    const G = this.game, play = G.state === 'play'; if (G.trying) return 0;
+    if (kind === 'sand') return play ? 24 : G.state === 'title' ? 6 : 14; // (she waits for it, or nothing moves yet)
+    if (kind === this.covers.wanted) return 6;
+    return !G.seaLoaded || (play && !G.warmed) ? 0 : play ? 2 : 6;
   }
 
   // ---------------------------------------------------------------- the door
@@ -160,7 +169,7 @@ export class Passage {
     if (this.at) { const off = (G.net.now() - this.at) / 1000 - this.t; this.t += Math.abs(off) > 1 ? off : off * Math.min(1, dt * 5); }
     if (this.t < 0) return;
     if (this.stage === 'wait') {
-      this.stage = 'lead'; this.yaw = P.yaw; this.began = G.net.now ? G.net.now() : 0;
+      this.stage = 'lead'; this.t0 = performance.now(); this.yaw = P.yaw; this.began = G.net.now ? G.net.now() : 0;
       if (R.hush !== false) document.body.classList.add('passing');
       const r = G.rig; if ((r.override && r.override !== this.over && r.blend > 0.05) || this.from === undefined) this.base = { pos: r.pos.clone().sub(P.pos), look: r.look.clone().sub(P.pos), fov: r.fov };
       if (R.start) R.start();
@@ -169,6 +178,8 @@ export class Passage {
     if (this.stage === 'lead') {
       if (R.lead) R.lead(this.t, dt);
       const C = this.covers;
+      // (just after the title the frames can be long, for the sea is still loading: by the clock of the frames the sand came two seconds late)
+      if (R.real) this.t = Math.max(this.t, (performance.now() - this.t0) / 1000);
       // (not painted yet, just after the title: the lens goes on as it was until it is)
       if (R.cover && !this.closing && this.t >= R.at - R.close && C.close(R.cover, R.close, R.peak)) { this.closing = true; if (R.closes) R.closes(); }
       const over = !R.cover || C.shut; // (the light through the water too: it is not all of the picture, but it is as much as it will be)
@@ -340,7 +351,7 @@ export class Passage {
       egg: () => {
         const n = WORLD.nest, y = groundHeight(n.x, n.z), at = new THREE.Vector3(n.x - 0.02, y + 0.13, n.z + 0.62), to = new THREE.Vector3(n.x, y - 0.12, n.z), H = G.nestInterior;
         let glow = 0.3;
-        return { cover: 'sand', at: 0.9, close: T.close, open: 1.1, back: 2.6, hands: 'chapter', settle: 900,
+        return { cover: 'sand', at: 0.9, close: T.close, open: 1.1, back: 2.6, hands: 'chapter', settle: 900, real: true,
           start: () => this.tint('sand'),
           lead: (t) => this.aim(at, to, 40, ease(t / 0.95)),
           before: () => { this.covers.turn(this.tone('sand', null, true), 0.6); return this.build(); },

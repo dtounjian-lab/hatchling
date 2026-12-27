@@ -12,8 +12,9 @@ const TALL = { sand: 1.72, foam: 2.1, glare: 1 };   // how many times as high as
 const END = { sand: 0.2, foam: 0.255 };             // how much of its height each ragged end takes: just what hangs out when it is shut
 const KINDS = ['sand', 'glare', 'foam'];            // (in this order: whoever presses Begin at once needs the sand, and only it)
 const PLAIN = { sand: '#b99a72', foam: '#cfdde4', glare: '#8fc4d4' };
-// (while the game finds out what this computer can do nothing is painted: it was taken for slower than it is, and got a smaller picture)
-let rest = () => false; export const restWhile = (f) => { rest = f; };
+// How long the painter may work in a frame, in ms (0: not now). The game says so: while it finds out what this computer can do nothing is
+// painted (it was taken for slower than it is, and got a smaller picture), and what is not wanted yet waits until the sea is loaded
+let slice = () => 6; export const paintFor = (f) => { slice = f; };
 const beat = () => new Promise((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
 
 // smooth noise that repeats, in a table: the painter asks for it a few million times
@@ -39,11 +40,14 @@ const cells = (n, seed) => { const r = mulberry32(seed), p = new Float32Array(n 
 // how solid the picture is at this height: 0 at its very ends, 1 in the whole middle
 const body = (v, kind) => clamp(Math.min(v, 1 - v) / END[kind], 0, 1);
 
-async function paint(row, after) {
+// (the painter's turn: how long it may work now)
+const turn = async (kind) => { let ms; do await beat(); while (!(ms = slice(kind))); return ms; };
+
+async function paint(kind, row, after) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'), img = x.createImageData(W, H);
-  let t = performance.now();
-  for (let y = 0; y < H; y++) { row(img.data, y); if (performance.now() - t > 6) { do await beat(); while (rest()); t = performance.now(); } }
+  let ms = await turn(kind), t = performance.now();
+  for (let y = 0; y < H; y++) { row(img.data, y); if (performance.now() - t > ms) { ms = await turn(kind); t = performance.now(); } }
   x.putImageData(img, 0, 0);
   if (after) after(x);
   return c;
@@ -55,7 +59,7 @@ function sandPicture() {
   const F = new Field(64, 11), R = mulberry32(5), LIPS = 7, GAP = H / (LIPS - 1.5), lips = new Float32Array(LIPS * W);
   for (let i = 0; i < LIPS; i++) for (let x = 0; x < W; x++) lips[i * W + x] = i * GAP + (F.sum(x * 0.0062 + i * 9.7, i * 3.1, 2) - 0.5) * 260 + (F.at(x * 0.03 + i * 5, i * 7.7) - 0.5) * 16;
   let old = new Float32Array(W);
-  return paint((D, y) => {
+  return paint('sand', (D, y) => {
     const e = body(y / H, 'sand'), now = new Float32Array(W); for (let x = 0; x < W; x++) now[x] = R();
     for (let x = 0; x < W; x++) {
       // which sheet lies on top here (the nearest lip below), and how far this place is under the one above
@@ -111,7 +115,7 @@ function foamPicture() {
   const F = new Field(64, 23), h1 = heaps(16, 5), h2 = heaps(32, 6), h3 = heaps(64, 7), h4 = heaps(128, 8), net = cells(40, 4), net2 = cells(64, 9);
   const S = (x, y, o) => F.sum(x * 0.8 - y * 0.6, x * 0.6 + y * 0.8, o); // (turned a little: along the page the noise shows its squares)
   let old = new Float32Array(W);
-  return paint((D, y) => {
+  return paint('foam', (D, y) => {
     const e = body(y / H, 'foam'), now = new Float32Array(W); let left = 0;
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4, wx = (S(x * 0.004, y * 0.0035, 2) - 0.5) * 130, wy = (S(x * 0.004 + 40, y * 0.0035, 2) - 0.5) * 150, X = x + wx, Y = y + wy;
@@ -139,7 +143,8 @@ function foamPicture() {
   });
 }
 
-function glarePicture() {
+async function glarePicture() {
+  await turn('glare');
   const c = document.createElement('canvas'); c.width = 768; c.height = 480;
   const x = c.getContext('2d'), R = mulberry32(8), cx = 384, cy = 215;
   let g = x.createRadialGradient(cx, cy, 10, cx, cy, 480);
@@ -147,6 +152,7 @@ function glarePicture() {
   x.fillStyle = g; x.fillRect(0, 0, 768, 480);
   x.filter = 'blur(5px)';
   for (let i = 0; i < 90; i++) {
+    if (i % 6 === 5) await turn('glare');
     const a = R() * 6.2832, w = 0.006 + R() * 0.03, l = 260 + R() * 300, k = 0.05 + R() * 0.13;
     g = x.createRadialGradient(cx, cy, 30, cx, cy, l); g.addColorStop(0, `rgba(255,252,232,${k})`); g.addColorStop(1, 'rgba(255,252,232,0)');
     x.fillStyle = g; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a - w) * l, cy + Math.sin(a - w) * l); x.lineTo(cx + Math.cos(a + w) * l, cy + Math.sin(a + w) * l); x.fill();
@@ -209,7 +215,7 @@ export class Covers {
 
   // over the lens within `sec`. peak: how much the glare hides. False if there is no such picture yet: then nothing happens, and it is hurried up
   close(kind, sec = TUNE.pass.close, peak = TUNE.pass.glare) {
-    if (!this.painted(kind)) { this.load(kind); return false; }
+    if (!this.painted(kind)) { this.wanted = kind; this.load(kind); return false; }
     if (this.kind && this.kind !== kind) this.drop();
     const el = this.el[kind], t = TALL[kind], at = -50 * (t - 1) / t; this.kind = kind; this.state = 'closing'; this.peak = peak;
     this.box.classList.add('on'); el.classList.add('on');
