@@ -15,6 +15,7 @@ const BOT = () => {
   window.__bot = (o = {}) => {
     const G = game, P = G.player, C = G.chapter, I = G.input, K = I.keys, hold = (k, on) => { if (on) { if (!K.has(k)) I.pressed.add(k); K.add(k); } else K.delete(k); };
     for (const k of ['KeyW', 'KeyA', 'KeyD']) K.delete(k); if (o.idle || !C || G.frozen) { K.delete('Space'); return; }
+    if (P.entangled) { K.delete('Space'); if (Math.random() < 0.12) hold('Space', true); return; } // (tap, tap: out of a net)
     const w = G.parts.way, ch = G.chapterIndex; let at = null, stop = 0, held = false;
     if (ch === 4) { if (C.phase === 'tiger') at = C.tiger && C.tiger.pos; else if (C.phase !== 'end') at = w.now && w.at; stop = C.phase === 'call' ? 7 : 0; if (C.phase === 'tiger') { stop = 1e9; const p = C.pass, t = G.time - p.t0; held = !o.never && p.met === null && t > 3 + (o.at ?? 1.4); } }
     else if (ch === 5) {

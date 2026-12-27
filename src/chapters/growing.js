@@ -148,6 +148,8 @@ export class Growing extends Chapter {
     const dn = D && D.place.ready && D.seed !== null ? D.notes : null, dropX = dn && dn.x !== null ? dn.x : clamp(P.pos.x, -110, 110), dropZ = brinkZ(dropX) - 17, dropAt = Math.hypot(dropX - P.pos.x, dropZ - P.pos.z);
     if (dn && !dn.been && !this.dropOff && !rise && !below && g >= this.deepGate && (P.pos.z < -735 || way.has('drop'))) way.offer('drop', { pos: { x: dropX, y: -138, z: dropZ }, label: 'The drop', rank: 2.4, pair: true, patience: DROP_WAIT, onLead: () => G.audio.swell(), onLeft: () => { this.dropOff = true; } });
     else way.drop('drop');
+    // (a hundred meters down is a long way: a trip up for air is not turning away from it)
+    this.airT = P.breath < 0.5 ? 12 : Math.max(0, (this.airT || 0) - dt); if (this.airT > 0 && way.state('drop') === 'lead') way.list.get('drop').still = 0;
 
     // ---- and else a meal. She is led to one at a time: until it is eaten, gone, or she plainly does not care for it
     const full = dietGuide(G.species, g).full, ahead = ['wait', 'lead', 'here'].includes(way.state('glow')) || way.has('river');
@@ -191,7 +193,7 @@ export class Growing extends Chapter {
       obj = dropAt < 30 ? 'The sea floor ends here. Dive with C, if you dare' : P.pos.z < -1015 ? 'Follow the lights down, if you dare' : 'Something is glowing far below. Follow the compass, if you dare';
     }
     else if (goal === 'rise') { obj = 'Up into the light'; way.rest(); }
-    else if (goal === 'grown') { obj = 'Fully grown'; way.rest(); }
+    else if (goal === 'grown') { obj = 'Fully grown'; if (!this.grown) way.rest(); } // (until it has been said. Then the drop or the meeting place may be shown)
     else if (goal === 'meet') obj = this.meet.line || 'Turtles are gathering. Follow them when you are ready';
     else if (goal === 'ship') obj = 'Look around the old ship, or swim on';
     else if (goal === 'trench') obj = 'Something glows beyond the weed. Follow the compass';
@@ -240,7 +242,7 @@ export class Growing extends Chapter {
     if (gh.state === 'none') {
       // (never in the trench or around the wreck: that stretch belongs to the jellyfish and the ship. Nor over the drop [deep])
       // (nor on the way there: she would be let off it before she was out of the net. Nor in a river: at that speed it would be on her in a second)
-      if (!P.inCurrent && !G.currents.riding && this.t - this.rideAt > TUNE.rips.calm && zi >= 2 && zi < 4 && this.goal !== 'drop' && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
+      if (!P.inCurrent && !G.currents.riding && this.t - this.rideAt > TUNE.rips.calm && zi >= 2 && zi < 4 && this.goal !== 'drop' && !this.grown && P.growth >= 0.3 && this.t > 25 && P.mode === 'swim' && P.pos.y < -3 && siteMask(P.pos.x, P.pos.z) < 0.05 && Math.hypot(P.pos.x - WRECK_SITE.x, P.pos.z - WRECK_SITE.z) > 80) {
         const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
         const side = new THREE.Vector3(f.z, 0, -f.x);
         gh.pos = P.pos.clone().addScaledVector(f, 14).addScaledVector(side, 6);

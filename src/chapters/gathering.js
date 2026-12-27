@@ -222,7 +222,7 @@ export class Gathering extends Chapter {
     G.ui.setObjective(t < -2 ? 'A tiger shark' : 'A tiger shark. Hold Space to draw them close');
     // what the ear and the heart say: slower while it circles, and faster the nearer it comes
     if (p.met === null && t > -3) { this.hbT = (this.hbT ?? 0) - dt; if (this.hbT <= 0) { this.hbT = t < T.warn ? 1.15 : t < T.warn + T.turn ? 0.8 : 0.5; G.audio.heartbeat(); } }
-    if (this.told !== p.n && t > T.warn) { this.told = p.n; G.audio.tone(G.audio.now, 'sawtooth', 48, 84, T.turn + T.run, 0.09); G.audio.swell(); }
+    if (this.told !== p.n && t > T.warn) { this.told = p.n; if (G.audio.ready) G.audio.tone(G.audio.now, 'sawtooth', 48, 84, T.turn + T.run, 0.09); G.audio.swell(); }
     if (s) this.school.fear = p.met !== null || t < T.warn ? null : { pos: s.pos, r: 6.5 + 2 * (1 - g.tight) };
     // is she looking at it?
     const off = (w) => Math.abs(wrapAngle(Math.atan2(s.pos.x - w.pos.x, s.pos.z - w.pos.z) - w.yaw)) * 57.3, now = p.met === null && t > T.warn + 0.7 && t < come;

@@ -132,6 +132,7 @@ export class Deep {
   // ---------------------------------------------------------------- the invitation: once a life, near the edge
   invite() {
     const G = this.game, P = G.player, n = this.notes, i = G.chapterIndex, C = G.chapter;
+    const busy = i === 4 || i === 5; if (n.x !== null) this.place.trailWant = busy ? 0 : 1; if (busy) return; // (with the school and with her mate she has something else to do: no lights, and nothing said)
     if (n.x !== null || !P || G.state !== 'play' || !P.alive || P.mode !== 'swim' || i < 3 || i > 6 || G.travelTo !== null) return;
     if (i === 3 && !(C && P.growth >= (C.deepGate || 0.75))) return;
     const I = DEEP.invite, z = P.pos.z; if (z > I.from || Math.abs(P.pos.x) > I.x || !this.place.ready) return;
