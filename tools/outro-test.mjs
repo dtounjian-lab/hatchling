@@ -63,6 +63,7 @@ if (base) {
   }, i, fast);
   const LOG = () => { const G = game, C = G.chapter, L = (window.__run = { at: {}, gaps: {}, shots: [], links0: window.__links }); let last = 0, shot = ''; const f = (ts) => { const O = C.outro; if (G.state !== 'play') return; requestAnimationFrame(f); const d = ts - last; last = ts; if (!O.on) return; if (O.shot !== shot) { shot = O.shot; L.shots.push(shot); } (L.gaps[shot] ||= []).push(d); const r = O.run, k = r.k - (r.k % 30); if (r.k >= 60 && r.k % 30 < 3 && !L.at[r.k]) L.at[r.k] = [r.reached, r.lost, +r.kids.reduce((a, q) => a + q.x + q.z, 0).toFixed(3)]; void k; }; requestAnimationFrame(f); };
   const END = () => ({ state: game.state, plan: game.chapter.plan, wave: game.stats.wave, arrived: game.stats.arrived, eggs: game.stats.eggs, hatched: game.stats.hatched, tile: [...document.querySelectorAll('#results *')].filter((e) => !e.children.length && /^\d+ of \d+$/.test(e.textContent.trim())).map((e) => e.textContent.trim()), run: window.__run, links: window.__links - window.__run.links0 });
+  if (out) (await import('node:fs')).mkdirSync(out, { recursive: true });
   if (!arg('two', false)) for (const q of String(arg('q', 'low,high')).split(',')) {
     const w = await open(`${base}/?ch=7&nolock&mute&fresh&q=${q}&begin=moon&sp=loggerhead`), i = +arg('site', q === 'low' ? 0 : 3), n = await nest(w, i, true);
     ok(`${q}: her eggs are the sum of the reasons`, n.eggs === n.sum && n.eggs >= 70 && n.eggs <= 160, JSON.stringify(n));
