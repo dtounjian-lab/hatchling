@@ -120,6 +120,9 @@ const SKY_RIM = /* glsl */ `
     vec3 Nb = normalize(vWNrm);
     float beach = (1.0 - uWet) * step(-0.02, vWPos.y) * smoothstep(0.0, 0.22, normalize(uSunDir).y) * uDay;
     totalEmissiveRadiance += diffuseColor.rgb * uSunColor * vec3(0.95, 0.8, 0.6) * (0.3 + 0.7 * (0.5 - 0.5 * Nb.y)) * 0.24 * beach * csT;
+    // Afloat in poor light, seen from over the water, she was lost in the dark of it: the wide sky over her lies on her back
+    float afloat = uWet * smoothstep(-0.3, -0.05, vWPos.y) * (1.0 - smoothstep(0.35, 0.9, vWPos.y)) * (1.0 - smoothstep(0.3, 0.6, uDay));
+    totalEmissiveRadiance += diffuseColor.rgb * uRimColor * (0.35 + 0.65 * max(Nk.y, 0.0)) * 0.3 * afloat * gTurtleAO;
   }
 `;
 // grains of sand stuck to her while she is dry (bias: how sandy this part gets)
