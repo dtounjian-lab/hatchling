@@ -6,7 +6,7 @@ export default {
     warn: 1.1, // seconds of rearing and waving before it runs
     bluff: 0.6, // share of them that only wave, and mean nothing by it
     speed: 1.15, burst: 1.6, tired: 0.75, // its charge, as a share of her plain crawl, for so many seconds, and what is left of it then
-    turn: 0.8, // how fast it can bend its charge toward her (radians a second): one step aside is enough
+    turn: 0.6, // how fast it can bend its charge toward her (radians a second): one step aside is enough
     run: 2.1, // seconds before it runs out of puff
     reach: 0.45, // how close is a pinch
     calm: 3, // once the clutch is in the sea: only if she comes this near
@@ -29,7 +29,7 @@ export default {
     start: 0.15, tap: 0.17, // where the meter starts, and what a tap adds
     gull: 0.42, crab: 0.28, soft: 0.22, // what runs out in a second: held by a gull, by a crab, and at the softest (grit, a friend near, mercy)
     most: 7, // more taps a second than this are not counted
-    friend: 1, pull: 0.12, near: 2.5, // the other turtle under her: what her first pull adds, what each tap after it does, and how near she must be
+    friend: 1.2, pull: 0.12, near: 2.5, // the other turtle under her: what her first pull adds, what each tap after it does, and how near she must be
     jerk: 0.25, // each tap jerks the pair down by so much
     drag: 0.9, dragFor: [3.8, 5], // a crab hauls her to its hole at this pace, but it takes between so many seconds
     fall: 9, fallMost: 5, // let go: how she falls

@@ -50,14 +50,20 @@ const EGG_FRAG = (flap) => /* glsl */ `
   varying vec3 vN; varying vec3 vW; varying float vL; varying float vS; varying vec3 vF;
   ${GLSL_NOISE}
   ${GLSL_STAR}
+  float v3(vec3 p){
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), f.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
   void main(){
     vec3 n = normalize(vN);
     vec4 st = star(n);
     ${flap ? '' : 'if (st.z > 0.012) discard; // (here the flaps are)'}
-    // parchment: fibrous, blotchy, grains of sand pressed against the outside
-    float fib = (vnoise(n.xy * 34.0) + vnoise(n.yz * 34.0 + 7.0) + vnoise(n.zx * 34.0 + 13.0)) * 0.27 + (vnoise(n.xy * 9.0 + 2.0) + vnoise(n.yz * 9.0 + 5.0)) * 0.2;
-    float gr = (vnoise(n.xy * 120.0 + 1.0) + vnoise(n.yz * 120.0 + 9.0) + vnoise(n.zx * 120.0 + 4.0)) / 3.0;
-    float grains = smoothstep(0.6, 0.72, gr) * smoothstep(0.4, 0.75, (vnoise(n.xy * 6.0 + 3.0) + vnoise(n.zy * 6.0)) * 0.5) * 0.55;
+    // parchment: threads that run two ways, blotches, grains of sand pressed against the outside (all of it turned out of line with the
+    // axes and in three dimensions: laid on flat from the sides it made rows and squares where the wall faces her)
+    vec3 k = vec3(dot(n, vec3(0.8, 0.36, 0.48)), dot(n, vec3(-0.6, 0.48, 0.64)), dot(n, vec3(0.0, 0.8, -0.6)));
+    float fib = 0.36 * v3(vec3(k.x * 95.0 + k.y * 9.0, k.y * 13.0, k.z * 95.0)) + 0.36 * v3(vec3(k.x * 15.0, k.y * 88.0 + k.z * 11.0, k.z * 88.0 + k.x * 7.0)) + 0.3 * v3(k * 6.0);
+    float gr = 0.72 * v3(k * 84.0) + 0.28 * v3(k * 190.0), grains = smoothstep(0.66, 0.76, gr) * smoothstep(0.42, 0.66, v3(k.yzx * 4.6 + vec3(3.0, 0.0, 0.0))) * 0.55;
     // the vessels of the membrane that fed her, branching over the inner wall
     float v1 = abs((vnoise(n.xy * 5.0 + 4.0) + vnoise(n.yz * 5.0 + 1.0) + vnoise(n.zx * 5.0 + 8.0)) / 3.0 - 0.5);
     float v2 = abs((vnoise(n.xy * 11.0) + vnoise(n.yz * 11.0 + 3.0) + vnoise(n.zx * 11.0 + 6.0)) / 3.0 - 0.5);
