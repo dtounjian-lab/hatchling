@@ -15,6 +15,7 @@
 // its date; tdD is the host's date, which is the room's date). Every change is merged, never overwritten:
 // whichever window is further along wins, bit by bit and count by count.
 import * as THREE from 'three';
+import { TUNE } from '../tuning.js';
 import { MOMENT } from '../world/ephemeris.js';
 import { TODAY, dayKey, validDay, dateLabel, dayNumber, hash, missionsFor, MISSIONS } from './day.js';
 import { makeMission } from './missions.js';
@@ -478,8 +479,8 @@ export class Today {
     else { const m = this.missions[this.track]; if (m && !m.done) tg = m.target(P); }
     if (tg) {
       const dx = tg.pos.x - P.pos.x, dz = tg.pos.z - P.pos.z, dist = Math.hypot(dx, dz, tg.pos.y - P.pos.y);
-      // (chosen by her, with Tab: it stands as long as she follows it, and is gone close by)
-      if (dist > (G.parts.way.has('day') ? 9 : 10.5)) G.parts.way.offer('day', { key: `${this.track}|${tg.label}`, pos: (this.dayAt ||= new THREE.Vector3()).copy(tg.pos), label: tg.label, rank: 2, patience: 1e9 }); else G.parts.way.drop('day');
+      // (chosen by her, with Tab: it stands as long as she follows it, and is gone close by. A meal is shown to the last meter, above and below too)
+      if (tg.meal || dist > (G.parts.way.has('day') ? 9 : 10.5)) G.parts.way.offer('day', { key: tg.meal || `${this.track}|${tg.label}`, pos: (this.dayAt ||= new THREE.Vector3()).copy(tg.pos), label: tg.label, rank: 2, own: true, meal: !!tg.meal, patience: tg.meal ? TUNE.way.meal : 1e9 }); else G.parts.way.drop('day');
       this.aim = this.aim || new THREE.Vector3(); this.aim.copy(tg.pos); this.hasAim = true;
     } else { G.parts.way.drop('day'); this.hasAim = false; }
     // a gentle hint after a while with nothing done: the nearest thing still open, and a few lights toward it

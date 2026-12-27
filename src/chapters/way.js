@@ -5,6 +5,7 @@
 //                                                        with the same id it is only brought up to date
 //   way.drop(id)                                         it is no longer wanted (eaten, reached, gone)
 //   way.rest(s)                                          nothing is shown for so long (called every frame while it should stay away). Offers stand
+//   way.hush(s)                                          no new place is named for so long (a net is coming at her). What is shown stays
 //   way.now                                              what she is being led to: { id, label, state, d, ... }, or null. way.at: the spot itself
 //   way.state(id)      '' unknown, 'wait' standing by, 'lead' shown, 'here' she has just arrived, 'there' it is over, 'left' she did not care for it
 //
@@ -16,7 +17,9 @@
 // More of what an offer may have: key (another key under the same id is another target: a hand over) · there (units, or a function (distance)
 // that says whether she has arrived; without it the owner drops it) · onLead, onThere, onLeft · path [[x, z], ...] with the way counted along it ·
 // y (how high it lies, if pos has none) · by {x, z} (the way there leads past this) · meal (above and below are said in words, near by) ·
-// after (the id it follows on from without a pause) · pair (for two: the lead names it, and the other hears it) · words (the whole line, ready made)
+// after (the id it follows on from without a pause) · pair (for two: whoever comes to it first names it, and the other one hears it) · own (she
+// has picked it herself: no pause, and no net takes it away) · yields (the id of a better way to the same place, which may take its place) ·
+// words (the whole line, ready made)
 //
 // The old way still works: ui.compass(angle, words) and ui.compass(null) are offers of rank 0 here.
 import { Part } from '../core/part.js';
@@ -45,7 +48,7 @@ export class Way extends Part {
 @keyframes wayUp { 50% { transform: translateY(-4px); } } @keyframes wayDown { 50% { transform: translateY(4px); } }`;
     document.head.append(css);
     this.liftEl = document.createElement('div'); this.liftEl.className = 'way-lift'; this.liftEl.innerHTML = '<i></i><i></i><i></i><i></i>'; this.box.append(this.liftEl);
-    this.list = new Map(); this.at = { x: 0, y: null, z: 0 }; this.clock = 0; this.placeAt = -99; this.lastPlace = ''; this.netT = 0; this.restT = 0; this.lift = 0;
+    this.list = new Map(); this.at = { x: 0, y: null, z: 0 }; this.clock = 0; this.placeAt = -99; this.lastPlace = ''; this.netT = 0; this.restT = 0; this.hushT = 0; this.lift = 0;
     this.blank();
   }
 
@@ -53,7 +56,7 @@ export class Way extends Part {
   offer(id, o) {
     let q = this.list.get(id);
     if (q && o.key !== undefined && q.key !== o.key) { if (q === this.now) this.over(q); q = null; }
-    if (!q) { q = { id, state: 'wait', rank: 1, label: '', patience: TUNE.way.place, best: 1e9, still: 0, waited: 0, d: 0, flat: 0, dy: 0 }; this.list.set(id, q); }
+    if (!q) { q = { id, state: 'wait', rank: 1, label: '', patience: TUNE.way.place, best: 1e9, still: 0, d: 0, flat: 0, dy: 0, shownT: 0 }; this.list.set(id, q); }
     Object.assign(q, o); q.of = this.game.chapter;
     return q;
   }
@@ -61,8 +64,11 @@ export class Way extends Part {
   has(id) { return this.list.has(id); }
   state(id) { const q = this.list.get(id); return q ? q.state : ''; }
   rest(s = 0.3) { this.restT = Math.max(this.restT, s); }
-  // (for two: has the lead named this place? What she said of it with it, or null)
-  called(id) { const G = this.game, w = G.net.active && G.net.shared.way; return w && w.k === id && w.s === (G.coop.ss ?? null) ? w : null; }
+  hush(s = 0.3) { this.hushT = Math.max(this.hushT, s); }
+  // for two: has the other one been told of this place just now? (What was said of it with it, or null.) And which of the two has been there already
+  called(id) { const G = this.game, w = this.mate && G.net.shared.way; return w && w.k === id && w.s === (G.coop.ss ?? null) ? w : null; }
+  been(id) { const N = this.game.net, s = this.game.coop.ss ?? null, k = 'been' + (N.slot ? 1 : 0), w = N.active && N.shared[k]; if (N.active && !(w && w.s === s && w.l.includes(id))) N.setShared({ [k]: { s, l: [...(w && w.s === s ? w.l : []), id] } }); }
+  mateBeen(id) { const N = this.game.net, w = N.active && N.shared['been' + (N.slot ? 0 : 1)]; return !!w && w.s === (this.game.coop.ss ?? null) && w.l.includes(id); }
 
   raw(a, l) {
     const G = this.game;
@@ -73,7 +79,8 @@ export class Way extends Part {
   }
 
   // ---------------------------------------------------------------- one after the other
-  over(q) { this.now = null; if (q.rank >= 2 && q.rank < 3) { this.placeAt = this.clock; this.lastPlace = q.id; } }
+  place(q) { return q.rank >= 2 && q.rank < 3; }
+  over(q) { this.now = null; if (this.place(q)) { this.placeAt = this.clock; this.lastPlace = q.id; } }
   finish(q, how) { q.state = how; this.over(q); const f = how === 'left' ? q.onLeft : null; if (f) f(); }
   // the other one, if the two of them are out here together: then one of them names the places
   get mate() { const G = this.game, c = G.coop, p = c && c.here ? c.partner : null; return p && p.visible && p.mode === 'swim' && p.pos.y > -95 && G.player.pos.y > -95 && p.pos.distanceTo(G.player.pos) < TUNE.way.apart ? p : null; }
@@ -108,7 +115,9 @@ export class Way extends Part {
   late(dt) {
     const G = this.game, P = G.player, T = TUNE.way;
     for (const q of this.list.values()) if (q.of !== G.chapter) { this.list.delete(q.id); if (q === this.now) this.now = null; } // (what another chapter wanted)
-    if (P.entangled) { this.netT = T.net; this.rest(); } else this.netT = Math.max(0, this.netT - dt);
+    // (a net takes her mind off the place she was on her way to: it waits its turn again, and a meal comes first)
+    if (P.entangled) { this.netT = T.net; this.rest(); const q = this.now; if (q && this.place(q) && q.state === 'lead' && !q.own) { q.state = 'wait'; this.now = null; } } else this.netT = Math.max(0, this.netT - dt);
+    this.hushT = Math.max(0, this.hushT - dt);
     this.restT = Math.max(0, this.restT - dt);
     const quiet = this.restT > 0 || !P.alive;
     if (!quiet) { this.clock += dt; this.lead(dt, P, T); }
@@ -119,34 +128,36 @@ export class Way extends Part {
   lead(dt, P, T) {
     const q = this.now;
     if (q && q.state === 'lead') {
-      this.look(q);
-      if (q.bearing === undefined && q.d < q.best - T.step) { q.best = q.d; q.still = 0; } else if (P.control) q.still += dt;
-      if (q.there !== undefined && (typeof q.there === 'function' ? q.there(q.d) : q.d < q.there)) { q.state = 'here'; q.hereT = T.stay; q.waitT = 0; if (q.onThere) q.onThere(); }
+      this.look(q); q.shownT += dt;
+      // (getting on is coming nearer: to a place also after she has turned away and come back, not only once she beats her nearest. And the
+      // time only runs while she swims: whoever takes her hands off the keys to look around finds the same thing shown when she goes on)
+      if (q.bearing !== undefined) q.still = 0;
+      else if (q.d < q.best - T.step) { q.best = q.d; q.still = 0; }
+      else { if (!q.meal && q.d > q.best + T.lost) q.best = q.d - T.lost; if (P.control && P.pushing) q.still += dt; }
+      if (q.there !== undefined && (typeof q.there === 'function' ? q.there(q.d) : q.d < q.there)) { q.state = 'here'; q.hereT = T.stay; q.waitT = 0; if (q.pair) this.been(q.id); if (q.onThere) q.onThere(); }
       else if (q.still > q.patience) this.finish(q, 'left');
     } else if (q && q.state === 'here') {
-      // (the first one there waits a little for the other, if she is on her way and near)
-      const m = q.pair ? this.mate : null, far = m ? Math.hypot(m.pos.x - this.at.x, m.pos.z - this.at.z) : 0;
+      // (the first one there waits a little for the other, if she is on her way and near. Never for somebody who has been there and gone on)
+      const m = q.pair && !this.mateBeen(q.id) ? this.mate : null, far = m ? Math.hypot(m.pos.x - this.at.x, m.pos.z - this.at.z) : 0;
       this.waits = m && far > 16 && far < T.near2 && q.waitT < T.wait ? m.name || 'her' : ''; if (this.waits) { q.waitT += dt; q.hereT = Math.max(q.hereT, 0.4); }
       if ((q.hereT -= dt) <= 0) this.finish(q, 'there');
     }
-    const n = this.next(dt, T);
-    if (n && (!this.now || (n.rank >= 3 && this.now.rank < 3) || (n.rank >= 1 && this.now.rank < 1))) {
+    const n = this.next(T);
+    if (n && (!this.now || (n.rank >= 3 && this.now.rank < 3) || (n.rank >= 1 && this.now.rank < 1) || (this.now.yields === n.id && this.now.shownT > T.stand))) {
       if (this.now && this.now.state === 'lead') this.now.state = 'wait';
-      n.state = 'lead'; n.best = 1e9; n.still = 0; this.now = n; if (n.onLead && !n.led) n.onLead(); n.led = true;
-      if (n.pair && this.game.net.active && this.lead2()) this.game.net.setShared({ way: { k: n.id, s: this.game.coop.ss ?? null, x: n.x ?? 0 } });
+      n.state = 'lead'; n.best = 1e9; n.still = n.shownT = 0; this.now = n; if (n.onLead && !n.led) n.onLead(); n.led = true;
+      if (n.pair && this.game.net.active && !this.called(n.id)) this.game.net.setShared({ way: { k: n.id, s: this.game.coop.ss ?? null, x: n.x ?? 0 } });
     }
   }
-  lead2() { return !this.mate || this.game.net.isHost; }
 
   // whose turn it would be
-  next(dt, T) {
+  next(T) {
     let best = null, meal = false; for (const q of this.list.values()) if (q.rank >= 1 && q.rank < 1.5 && (q.state === 'wait' || q.state === 'lead')) meal = true;
     for (const q of this.list.values()) {
       if (q.state !== 'wait' || (best && best.rank >= q.rank)) continue;
-      if (q.rank >= 2 && q.rank < 3 && q.after !== this.lastPlace) {
-        if (meal && (this.netT > 0 || this.clock - this.placeAt < T.gap)) continue;
-        // (for two the lead names it. If she says nothing for long, she goes by herself)
-        if (q.pair && !this.lead2() && !this.called(q.id)) { q.waited += dt; if (q.waited < T.late) continue; }
+      if (this.place(q) && !q.own) {
+        if (this.hushT > 0 || this.netT > (meal ? 0 : T.net - T.breathe)) continue; // (with nothing to eat about, only a moment to breathe after the net)
+        if (meal && q.after !== this.lastPlace && this.clock - this.placeAt < T.gap) continue;
       }
       best = q;
     }

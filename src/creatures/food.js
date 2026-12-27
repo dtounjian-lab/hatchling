@@ -517,6 +517,8 @@ export class Food {
   ensureNear(player, types, zoneId, want = 8) {
     // (close to the line into the next waters: what is laid out there belongs to those. It used to be crabs worth nothing, right before the line)
     if (this.worth && !this.worth(zoneId)) { const on = NEXT[zoneId]; if (on && player.pos.z < ZONE_TABLE[on].z[0] + 45 && this.worth(on)) zoneId = on; }
+    // (and over the line into waters she is still too small for, as beside the old ship: hers, on this side of it. She was sent back a long way for the last two meals)
+    if (player.bounds) for (const [a, b] of Object.entries(NEXT)) if (zoneId === b && ZONE_TABLE[b].z[0] - 12 < player.bounds.minZ) { zoneId = a; break; }
     const Z = ZONE_TABLE[zoneId];
     if (!Z || !types.length) return;
     const pp = player.pos;
@@ -525,14 +527,14 @@ export class Food {
     for (const it of this.items) {
       if (!it.alive) continue;
       const d = it.pos.distanceToSquared(pp);
-      if (d < R2 && types.includes(it.type) && (it.zone === zoneId || this.feeds(it))) near++;
+      if (d < R2 && types.includes(it.type) && (it.zone === zoneId || this.feeds(it)) && !(player.bounds && it.pos.z < player.bounds.minZ + 4)) near++;
     }
     const fwd = player.forward(_p).setY(0).normalize();
     const place = (it) => {
       const a = Math.atan2(fwd.x, fwd.z) + rand(-1.9, 1.9);
       const d = rand(16, 38) * Math.max(1, Z.sizeK * 0.8);
       const x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d));
-      const z = Math.min(Z.z[0], Math.max(Z.z[1], pp.z + Math.cos(a) * d));
+      const z = Math.min(Z.z[0], Math.max(Z.z[1], player.bounds ? player.bounds.minZ + 7 : -1e9, pp.z + Math.cos(a) * d));
       const g = bedY(x, z);
       const cfg = this.types[it.type];
       let y;

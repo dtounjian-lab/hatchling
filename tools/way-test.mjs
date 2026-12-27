@@ -1,9 +1,10 @@
 // Finding the way (chapters/way.js): she is steered by nothing but what the compass shows, from the reef to the ship.
-//   node tools/turn.mjs node tools/way-test.mjs [base] [--q low|high] [--only life,glow,rips,deep,say] [--shots dir] [--rows]
+//   node tools/turn.mjs node tools/way-test.mjs [base] [--q low|high] [--only life,glow,rips,deep,say,mind,whole] [--shots dir] [--rows]
+//   ... [base with a room server] --only two    both windows, real time: do they name the same places, does nobody wait for one who has been there
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 const A = process.argv, base = A[2] && !A[2].startsWith('--') ? A[2] : 'http://localhost:4173', arg = (n, d) => { const i = A.indexOf('--' + n); return i > 0 ? A[i + 1] : d; };
-const q = arg('q', 'low'), only = arg('only', '').split(',').filter(Boolean), out = arg('shots', '.shots/way'), on = (k) => !only.length || only.includes(k); fs.mkdirSync(out, { recursive: true });
+const q = arg('q', 'low'), only = arg('only', '').split(',').filter(Boolean), out = arg('shots', '.shots/way'), on = (k) => (only.length ? only.includes(k) : k !== 'whole' && k !== 'two'); fs.mkdirSync(out, { recursive: true });
 let failed = 0; const check = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info !== '' ? `  (${info})` : ''}`); }, wait = (t) => new Promise((r) => setTimeout(r, t));
 const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 600000, defaultViewport: { width: 1000, height: 600 }, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 process.on('exit', () => { try { b.process().kill(); } catch (e) { /* closed */ } });
@@ -29,7 +30,7 @@ await p.evaluate(() => {
   };
   T.step = (dt = 1 / 60) => { G.paused = false; G.update(dt); G.input.endFrame(); G.paused = true; };
   T.put = (x, y, z, g, yaw = Math.PI) => { P.growth = g; P.entangled = null; P.placeAt(new V(x, y, z), yaw, 'swim'); P.vel.set(0, 0, 0); P.ext.set(0, 0, 0); G.rig.snap(P); G.input.keys.clear(); };
-  T.fresh = () => { const C = G.chapter; W.list.clear(); W.now = null; W.blank(); W.placeAt = -99; W.lastPlace = ''; W.netT = W.restT = 0; G.atmos.gloom = 0; Object.assign(C, { meal: null, skip: null, waters: 1, weedT: 0, weedMeals: 0, trenchSeen: false, trenchOff: false, ship: false, riverOff: false, ripOff: false, rideAt: -99, dropOff: false, sawDeep: false, goal: 'eat', archLaid: false }); C.ghost.state = 'done'; if (G.hunt && G.hunt.state !== 'idle') G.hunt.reset(); };
+  T.fresh = () => { const C = G.chapter; W.list.clear(); W.now = null; W.blank(); W.placeAt = -99; W.lastPlace = ''; W.netT = W.restT = W.hushT = 0; G.atmos.gloom = 0; Object.assign(C, { meal: null, skip: null, waters: 1, weedT: 0, weedMeals: 0, trenchSeen: false, trenchRest: null, ship: false, shipDone: false, riverRest: null, ripRest: 0, rideAt: -99, dropOff: false, sawDeep: false, goal: 'eat', archLaid: false }); C.ghost.state = 'done'; if (G.hunt && G.hunt.state !== 'idle') G.hunt.reset(); };
   const F = { reef: 0.3, kelp: 0.55, open: 1, deep: 1 };
   T.feeds = (it) => F[it.zone] > P.growth + 0.001;
 });
@@ -40,7 +41,7 @@ if (on('life')) {
   const r = await p.evaluate(async () => {
     const G = game, P = G.player, W = G.parts.way, C = G.chapter, R = [], bad = [], P0 = {};
     G.sys.sharks = false; T.put(0, -8, -112, 0.2); T.fresh(); C.ghost.state = 'none'; C.t = 0;
-    let last = null, b0 = null, most = 0, ate = 0, dead = 0, offered = 0, places = [], turns = [], near = 0, mute = 0, wrong = 0, t = 0, at = null, rest = 0, broke = 0, netAt = 0, lead0 = 0, waterAt = {}, jumpy = 0, flick = [];
+    let last = null, b0 = null, most = 0, ate = 0, dead = 0, offered = 0, places = [], turns = [], near = 0, mute = 0, wrong = 0, t = 0, at = null, rest = 0, broke = 0, netAt = 0, lead0 = 0, waterAt = {}, jumpy = 0, flick = [], freeAt = 0, early = [], named = {}, placeWas = '', weedAt = 0;
     const eat = G.handleEat; G.handleEat = (it) => { ate++; if (!T.feeds(it)) dead++; return eat.call(G, it); };
     const why = (q) => { if (!q) return 'nothing before'; if (q.state === 'there' || q.state === 'left' || q.state === 'here') return q.state; if (q.meal && !q.key.alive) return 'eaten'; if (q.meal && (C.goal === 'on' || !T.feeds(q.key))) return 'no longer feeds her'; if (q.id === 'on') return C.waters >= q.key ? 'in the new waters' : 'ON GIVEN UP'; if (q.id === 'rip') return G.currents.rip || C.rideAt > 0 ? 'the rip has her' : 'no longer near'; if (q.id === 'river') return C.ship ? 'at the ship' : 'RIVER GIVEN UP'; if (q.id === 'back') return 'food again'; return 'TAKEN AWAY'; };
     const deep = (s) => { const g = T.ground(P.pos.x, P.pos.z), m = parseInt((/(\d+) m/.exec(s.l) || [0, 99])[1], 10); return /glow/.test(s.l) ? (m < 65 ? g + 3 : -12) : /wreck/.test(s.l) ? Math.max(g + 3, -27) : Math.max(g + 3, -8); };
@@ -52,14 +53,18 @@ if (on('life')) {
         if (q) { if (/[A-Z]{3}/.test(y)) bad.push([t.toFixed(1), last && last.id, q.id, y]); R.push([t.toFixed(1), q.id, q.label, `because ${y}`, `turn ${turn}`, `g ${P.growth.toFixed(3)}`, `at ${[P.pos.x, P.pos.y, P.pos.z].map((v) => v.toFixed(0))}`, `net ${C.ghost.state}`]); if (q.meal) { offered++; if (!T.feeds(q.key)) wrong++; if (last && last.meal) turns.push(turn); } if (q.rank >= 2) places.push(q.id); if (last && t - lead0 < 1 && !(last.meal && !last.key.alive)) flick.push([t.toFixed(1), last.id, q.id]); lead0 = t; last = q; } }
       if (q) at = W.want;
       if (q && q.meal && q.state === 'lead' && w.k > 0.9 && W.on.id.startsWith('food')) { const d = q.pos.distanceTo(P.pos), dy = q.pos.y - P.pos.y; if (d < 11 && d > P.size * 0.8) { near++; if (Math.abs(dy) > P.size * 0.6 + 0.45 && (!/above|below/.test(w.l) || w.up !== Math.sign(dy))) mute++; } }
-      if (C.ghost.state === 'caught' && !netAt) { netAt = t; R.push([t.toFixed(1), 'the net has her']); }
+      if (C.ghost.state === 'caught' && !netAt) { netAt = t; R.push([t.toFixed(1), 'the net has her', q ? q.id : 'nothing shown']); }
+      if (netAt && !freeAt && !P.entangled) { freeAt = t; R.push([t.toFixed(1), 'she is free']); }
+      const place = q && q.rank >= 2 && q.rank < 3 && q.state === 'lead' ? q.id : ''; if (place && place !== placeWas && !named[place]) { named[place] = t; if (C.ghost.state === 'drift') early.push([t.toFixed(1), place, 'while the net came at her']); } placeWas = place || placeWas;
+      if (freeAt && t - freeAt < 19 && place && G.food.items.some((it) => it === C.meal)) early.push([t.toFixed(1), place, 'after the net']);
+      if (C.waters === 2 && !weedAt) weedAt = t;
       if (C.ship) { rest++; if (!w.hidden && rest > 40) broke++; if (rest === 1) R.push([t.toFixed(1), 'at the ship', G.hunt.state, w.l]); if (rest > 60 * 12) break; }
       if (C.waters !== waterAt.z) { waterAt.z = C.waters; waterAt[C.waters] = t; }
       if (G.chapterIndex !== 3) break;
       if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0));
     }
     G.handleEat = eat; G.input.keys.clear();
-    return { t, most: Math.round(most), ate, dead, offered, wrong, places, turns, near: near / 60, mute: mute / 60, bad, flick, ship: C.ship, hunt: G.hunt.state, broke, netAt, waterAt, g: P.growth, R, end: T.see().l };
+    return { t, most: Math.round(most), ate, dead, offered, wrong, places, turns, near: near / 60, mute: mute / 60, bad, flick, ship: C.ship, hunt: G.hunt.state, broke, netAt, waterAt, g: P.growth, R, end: T.see().l, freeAt, early: early.slice(0, 4), glowAt: named.glow || 0, weedAt };
   });
   rows(r.R);
   check('by the compass alone she comes from the reef to the ship', r.ship && r.hunt === 'hunt', `${r.t.toFixed(0)} s, ${r.ate} meals, growth ${r.g.toFixed(2)}, in the weed at ${(r.waterAt[2] || 0).toFixed(0)} s`);
@@ -72,7 +77,8 @@ if (on('life')) {
   check('from meal to meal she is led on, not to and fro', r.turns.filter((x) => x > 90).length <= Math.max(3, r.turns.length * 0.25), `${r.turns.filter((x) => x > 90).length} of ${r.turns.length} turn her right round`);
   check('near food it always says above or below when it is', r.near > 3 && r.mute < 0.15, `${r.near.toFixed(1)} s near food, ${r.mute.toFixed(2)} s without the word`);
   check('at the ship the compass rests', r.broke === 0, `${r.broke} frames shown`);
-  check('the net came, and took nothing with it', true, r.netAt ? `caught at ${r.netAt.toFixed(0)} s` : 'she slipped past it, or it never came');
+  check('no place is named while the net comes at her, nor for 20 s after it', !r.early.length, r.netAt ? `caught at ${r.netAt.toFixed(0)} s, free at ${r.freeAt.toFixed(0)} s, the glow named at ${r.glowAt.toFixed(0)} s ${JSON.stringify(r.early)}` : `she slipped past it, or it never came. The glow at ${r.glowAt.toFixed(0)} s`);
+  check('she sees something of the weed line before the glow is named', r.glowAt - r.weedAt > 25, `${(r.glowAt - r.weedAt).toFixed(0)} s in the weed`);
 }
 if (on('glow')) {
   const r = await p.evaluate(async () => {
@@ -109,6 +115,53 @@ if (on('rips')) {
   });
   for (const g of r.out) { check(`rip ${g.i} is shown and carries her out to the weed line`, /rip/i.test(g.first) && g.z <= -455 && g.t - g.got < 35, `"${g.first}", in it after ${g.got} s, from z ${g.from} past -455 in ${g.t} s, up to ${g.top} units a second, ${g.soft} s of it let go (${g.busy} s for something to pick up), at most ${g.far} off its middle, "${g.label}"`); check('   it says so once, and "Riding the current" does not come on top', g.said.filter((x) => /rip/i.test(x)).length === 1 && !g.said.some((x) => /Riding/.test(x)), g.said.join(' / ')); }
   check('too small for the weed line: the rip lets go before the edge', r.edge < 1, `${r.edge.toFixed(1)} s pressed on, she ends at z ${r.ez.toFixed(0)}`);
+}
+if (on('mind')) {
+  // what somebody does who does not do as she is told: turns away and comes back, takes her hands off the keys, swims past the ship
+  const r = await p.evaluate(async () => {
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = {}, rest = () => new Promise((r) => setTimeout(r, 0)), id = () => (W.now ? W.now.id : '');
+    const swim = async (s, fn, stop) => { for (let k = 0; k < s * 60; k++) { fn(k); T.step(); if (stop && stop(k)) return k / 60; if (k % 300 === 0) await rest(); } return s; };
+    const setGlow = () => { T.put(0, -10, -452, 0.45); T.fresh(); C.waters = 2; C.weedMeals = 3; C.weedT = 40; };
+    const hold = (g) => { P.growth = g; P.breath = 1; P.health = P.maxHealth; P.invuln = 1; };
+    // 1: 30 s the other way, and back
+    setGlow(); await swim(10, () => { hold(0.45); T.hands(); }, () => id() === 'glow'); const far0 = W.now.d;
+    await swim(30, () => { hold(0.45); T.hands(() => -9); P.aimYaw = P.yaw + Math.max(-0.5, Math.min(0.5, T.wrap(Math.PI - 0.02 - T.see().a))); }); const far1 = W.now ? W.now.d : -1;
+    o.back = +(await swim(90, () => { hold(0.45); T.hands(() => -12); }, () => C.trenchSeen || id() !== 'glow')).toFixed(1); o.backSeen = C.trenchSeen; o.far = [Math.round(far0), Math.round(far1)];
+    // 2: 60 s the other way: it is let be, she eats, and is told of it again
+    setGlow(); await swim(10, () => { hold(0.45); T.hands(); }, () => id() === 'glow');
+    o.gone = +(await swim(70, () => { hold(0.45); T.hands(() => -9); P.aimYaw = P.yaw + Math.max(-0.5, Math.min(0.5, T.wrap(Math.PI - 0.02 - T.see().a))); }, () => id() !== 'glow')).toFixed(1);
+    o.again = +(await swim(90, () => { hold(0.45); T.hands(); }, () => id() === 'glow')).toFixed(1); o.againId = id();
+    // 3: hands off the keys for 40 s: the same thing is shown all the time
+    T.put(0, -8, -112, 0.2); T.fresh(); for (let i = 0; i < 60; i++) { hold(0.2); T.step(); } let ch = 0, k0 = W.now && W.now.key; await swim(40, () => { G.input.keys.clear(); hold(0.2); }, () => { const k = W.now && W.now.key; if (k !== k0) { ch++; k0 = k; } return false; }); o.idle = ch;
+    // 4: 20 s of rest beside the rip, then on: still the rip. And let be for good, it is shown again later
+    const c = G.currents.list.filter((c) => c.rip)[1], s = c.samples[14]; T.put(s.x + 24, s.y, s.z + 24, 0.31); T.fresh(); await swim(3, () => hold(0.31)); o.rip0 = id(); await swim(20, () => { G.input.keys.clear(); hold(0.31); }); o.rip1 = id();
+    C.ripRest = 0.5; W.drop('rip'); await swim(0.4, () => { hold(0.31); P.vel.set(0, 0, 0); }); o.rip2 = id(); await swim(6, () => { hold(0.31); P.vel.set(0, 0, 0); G.input.keys.clear(); }); o.rip3 = id();
+    // 5: grown out of the weed, on her way to the open Gulf past the ship she knows already: the compass stays
+    T.put(64, -14, -600, 0.55); T.fresh(); C.waters = 2; C.trenchSeen = true; C.shipDone = true; let hid = 0; await swim(26, () => { hold(0.55); T.hands(() => -14); }, () => { if (P.pos.z < -625 && T.see().hidden) hid++; return P.pos.z < -735; }); o.past = [hid, Math.round(P.pos.z)];
+    // 6: two meals short at the ship: they are not a long way back
+    T.put(64, -14, -700, 0.47); T.fresh(); C.waters = 2; C.trenchSeen = C.shipDone = true; let worst = 0; await swim(20, () => { hold(0.47); P.vel.set(0, 0, 0); G.input.keys.clear(); }, () => { if (W.now && W.now.meal && W.now.shownT > 0.5) worst = Math.max(worst, W.now.d); return false; }); o.meal = Math.round(worst);
+    G.input.keys.clear(); return o;
+  });
+  check('she turns away from the glow for half a minute and comes back: it is still what she is led to', r.backSeen, `from ${r.far[0]} to ${r.far[1]} units away, there after ${r.back} s`);
+  check('and let be for good it is named again after a few more meals', r.gone < 65 && r.againId === 'glow', `let be after ${r.gone} s, again ${r.again} s later`);
+  check('nobody touches the keys for 40 s: what is shown stays', r.idle === 0, `${r.idle} changes`);
+  check('a rest beside the rip does not lose it, and let be it comes back', r.rip0 === 'rip' && r.rip1 === 'rip' && r.rip2 === 'on' && r.rip3 === 'rip', JSON.stringify([r.rip0, r.rip1, r.rip2, r.rip3]));
+  check('past the ship on the way to the next waters the compass stays', r.past[0] < 30, `hidden for ${r.past[0]} frames, she came to z ${r.past[1]}`);
+  check('two meals short at the ship: they lie near her', r.meal > 0 && r.meal < 70, `${r.meal} units at most`);
+}
+if (on('whole')) {
+  // from the reef to fully grown, steered by the compass: how long each part of the chapter lasts
+  const r = await p.evaluate(async () => {
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, at = {}, seen = []; G.sys.sharks = false; T.put(0, -8, -100, 0); T.fresh(); C.ghost.state = 'none'; C.t = 0; let t = 0, was = '', meals = G.stats.eaten, held = 0;
+    const deep = (s) => { const g = T.ground(P.pos.x, P.pos.z), m = parseInt((/(\d+) m/.exec(s.l) || [0, 99])[1], 10); return /glow/.test(s.l) ? (m < 65 ? g + 3 : -12) : /wreck/.test(s.l) ? Math.max(g + 3, -27) : /drop/i.test(s.l) ? -14 : Math.max(g + 3, -8); };
+    const go = G.goto; G.goto = () => {}; for (let k = 0; k < 60 * 900 && P.growth < 0.999; k++) {
+      const s = T.hands(deep); if (s.hidden && C.ship) { P.aimYaw = P.yaw + 0.02; held += 1 / 60; if (held > 8) { P.placeAt(new T.V(20, -10, -690), Math.PI, 'swim'); held = -99; } } T.step(); t = k / 60; const g = P.growth;
+      for (const [n, v] of [['juvenile', 0.25], ['out of the reef', 0.3], ['out of the weed', 0.55], ['large enough for the drop', C.deepGate], ['grown', 0.999]]) if (g >= v - 0.001 && !at[n]) at[n] = Math.round(t);
+      const id = W.now ? W.now.id : ''; if (id && id !== was && id !== 'food') seen.push(`${id} ${Math.round(t)}`); if (id) was = id; if (k % 300 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    G.goto = go; G.input.keys.clear(); return { t, at, seen, meals: G.stats.eaten - meals };
+  });
+  check('a whole growing up by the compass alone', r.at.grown > 0, `${JSON.stringify(r.at)}, ${r.meals} meals  ·  ${r.seen.join(' > ')}`);
 }
 if (on('say')) {
   // the method for the others: offer, drop, rest, ranks, patience, the old compass calls

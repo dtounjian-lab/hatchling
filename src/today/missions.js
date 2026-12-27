@@ -693,15 +693,16 @@ class Breakfast extends Mission {
     for (const k of ['a', 'b']) if ((o[k] | 0) > (this.state[k] | 0)) { this.state[k] = o[k] | 0; ch = true; }
     return ch;
   }
-  target() { return this.done || !this.has ? null : { pos: this.near, label: 'Breakfast' }; }
+  target() { return this.done || !this.has ? null : { pos: this.near, label: 'Breakfast', meal: this.it }; }
   update(dt) {
     if (this.done) return;
-    const G = this.game, P = G.player;
+    // (one helping at a time, until it is eaten, far behind, or she plainly does not care for it)
+    const G = this.game, P = G.player, way = G.parts.way, D = this.diet(); let it = this.it;
+    if (it && way.state('day') === 'left' && way.at) { this.not = it; way.drop('day'); it = null; }
+    if (it && (!it.alive || !D.includes(it.type) || it.pos.distanceTo(P.pos) > 110)) it = null;
     this.seekT -= dt;
-    if (this.seekT > 0) return;
-    this.seekT = 0.5;
-    const it = G.food && G.food.nearestOfTypes ? G.food.nearestOfTypes(P.pos, this.diet(), 90) : null;
-    this.has = !!it;
+    if (!it && G.food && (this.seekT <= 0 || this.it)) { this.seekT = 0.5; it = G.food.bestMeal(P, D, 90, 1e9, -1e9, this.not); }
+    this.it = it; this.has = !!it;
     if (it) this.near.copy(it.pos);
   }
   // (main.js handleEat: something of her own diet went down)
