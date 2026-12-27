@@ -387,6 +387,7 @@ class Game {
   // ------------------------------------------------------------------ title
   setupTitle() {
     const P = this.player;
+    if (this.landmarks && this.landmarks.stakes) this.landmarks.stakes.visible = false; // (she stands on the nest itself: a stake of the fence round it ran up through the picture)
     const n = WORLD.nest;
     P.placeAt(new THREE.Vector3(n.x, groundHeight(n.x, n.z) + 0.02, n.z), 0.4, 'locked');
     P.growth = 0;

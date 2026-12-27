@@ -108,7 +108,7 @@ export class ShellDesigner {
     const G = this.game, P = G.player;
     this.k = damp(this.k, this.open ? 1 : 0, 5, dt);
     if (!this.view) return;
-    if (!this.open && this.k < 0.004) { G.rig.override = this.home; this.view = null; this.k = 0; this.stakes(true); return; }
+    if (!this.open && this.k < 0.004) { G.rig.override = this.home; this.view = null; this.k = 0; return; }
     P.growth = damp(P.growth, this.grown ? 1 : 0, 6, dt); if (P.growth < 0.002) P.growth = 0;
     if (this.open && !this.drag) { this.rest -= dt; this.spin = damp(this.spin, this.rest > 0 ? 0 : 0.42, 2.2, dt); P.yaw += this.spin * dt; }
     // the free part of the window is hers: the middle of it is where she stands

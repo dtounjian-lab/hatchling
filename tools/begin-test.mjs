@@ -12,6 +12,7 @@ const page = async (br, url) => { const p = await br.newPage(), errs = []; p.on(
 const A = await launch(), B = await launch();
 const a = await page(A, `${base}/?nolock&mute&q=low&pid=alphaB`);
 await a.p.click('#togetherBtn'); await a.p.waitForFunction(() => game.net.status === 'open', { timeout: 60000 });
+check('no stake of the nest stands in the title', !(await a.p.evaluate(() => game.landmarks.stakes.visible)));
 const link = await a.p.evaluate(() => document.getElementById('coopLink').value);
 const b = await page(B, `${link}&nolock&mute&q=low&pid=bravoB`); await b.p.waitForFunction(() => game.net.status === 'open', { timeout: 60000 }); await wait(1200);
 await a.p.click('#beginBtn'); await wait(700); await b.p.click('#beginBtn'); await wait(700);
@@ -23,6 +24,7 @@ await b.p.click('#bgGo'); await b.p.waitForFunction(() => game.chapter && !game.
 await a.p.evaluate(() => game.goto(1)); await wait(9000);
 const st = (q) => q.p.evaluate(() => ({ ch: game.chapterIndex, t: Math.round(game.skyClock.ms / 1000), sky: game.skyfx.skyType, rain: game.today.florida.rain.on, storm: game.today.florida.storm, bolt: +(game.today.florida.bolt || {}).t?.toFixed(1), n: game.begins.now.t + ',' + game.begins.now.w, sub: document.getElementById('cardSub').textContent }));
 const [sa, sb] = await Promise.all([st(a), st(b)]);
+check('the nest is marked once she runs', await a.p.evaluate(() => game.landmarks.stakes.visible));
 check('both are on the same beach under the same sky', sa.ch === 1 && sb.ch === 1 && Math.abs(sa.t - sb.t) < 6 && sa.sky === sb.sky && sa.n === 'sunset,storm' && sb.n === sa.n, JSON.stringify([sa, sb]));
 check('the same rain and the same lightning', sa.rain && sb.rain && sa.storm && sb.storm && (Math.abs(sa.bolt - sb.bolt) < 0.6 || Math.max(sa.bolt, sb.bolt) > 6), `${sa.bolt} ${sb.bolt}`);
 // A runs into the water while B is still up the beach
