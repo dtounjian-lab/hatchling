@@ -40,8 +40,11 @@ export class ShoreLens {
   // The picture on the water, into des (where) and look (at what). grown: 0 a hatchling, 1 a big turtle
   frame(P, dt, t, des, look, grown, place) {
     const T = TUNE.shore.lens, S = P.shore, size = P.size, s = Math.sin(P.aimYaw), c = Math.cos(P.aimYaw), a = clamp(P.aimPitch, -1.1, 0.8);
-    const back = size * lerp(T.back, 3.4, grown), above = lerp(T.above, size * 0.7 + 0.35, grown);
-    des.x = P.pos.x - s * back; des.z = P.pos.z - c * back;
+    // (two of them side by side on one wave: it looks at the middle between them, from far enough back to have both)
+    const B = S.wave && S.wave.beside, N = (this.mid ||= { x: 0, z: 0, back: 0 }), two = B ? Math.hypot(B.x - P.pos.x, B.z - P.pos.z) : 0;
+    N.x = damp(N.x, B ? clamp(B.x - P.pos.x, -3, 3) / 2 : 0, place ? 60 : 1.6, dt); N.z = damp(N.z, B ? clamp(B.z - P.pos.z, -1.5, 1.5) / 2 : 0, place ? 60 : 1.6, dt); N.back = damp(N.back, B ? Math.max(0, (two / 2 + 0.55) * 1.25 - size * T.back) : 0, place ? 60 : 1.6, dt);
+    const back = size * lerp(T.back, 3.4, grown) + N.back, above = lerp(T.above, size * 0.7 + 0.35, grown);
+    des.x = P.pos.x + N.x - s * back; des.z = P.pos.z + N.z - c * back;
     // (looking down it rises a little, looking up it comes down toward the water)
     const on = (this.rideK = place ? 0 : damp(this.rideK || 0, S.wave ? 1 : 0, 1.8, dt));
     let want = S.level.y + Math.max(T.clear + 0.05, above - a * back * 0.45) + T.ride * on;

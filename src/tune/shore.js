@@ -35,7 +35,8 @@ export default {
     tumble: { roll: 0.5, back: 3.4 },
     // in on one: nose within so much of the beach (cosine), the crest this near (share of a wave), so far down its face, and how fast she carves along it.
     // A wave that comes up behind her draws her toward it first (from so far off, so much slower), so that hardly anybody swims home without one
-    ride: { aim: 0.9, catch: 0.085, face: 0.02, carve: 1.7, draw: 1.35, far: 0.3 },
+    // (beside: two on one wave are side by side when they are this near to each other)
+    ride: { aim: 0.9, catch: 0.085, face: 0.02, carve: 1.7, draw: 1.35, far: 0.3, beside: 2.6 },
     // the night running out while she swims: seconds of play for each minute of sky, and never shorter or longer than this
     dawn: { minute: 1, least: 6, most: 28 },
     // what a find does. It is held up to the lens for so long (after so long on its way), and then:

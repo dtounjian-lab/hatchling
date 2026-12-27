@@ -68,7 +68,7 @@ export class Beachcomb extends Part {
   }
   late(dt) {
     this.game.rig.shore.picture(this.game); // (the picture where the beach meets the sea: player/shoreLens.js)
-    if (this.el) this.show.late(dt);
+    if (this.el) { this.show.late(dt); this.waves.late(); }
   }
 
   // what she wore when she was last here is on her back again (after a reload); and her partner hears of it, whenever she came

@@ -95,14 +95,15 @@ export class Shells {
     this.gifts = this.items.filter((s) => s.gift);
     this.scatter(1);
   }
-  // Where those of the beach lie in this life: most of them where the waves leave things, some on her way down. The same in both windows
+  // Where those of the beach lie in this life: most of them where the waves leave things, some on her way down. The same in both windows.
+  // (sea glass lies well off to the sides: near her way a piece of it comes with a big wave, or the lucky set would be hers in ten seconds)
   scatter(seed, solid = []) {
     if (this.seed === seed) return; this.seed = seed;
     const R = mulberry32((seed + 77) >>> 0), r = (a, b) => a + (b - a) * R(), at = this.spark && this.spark.geometry.attributes.position, had = [];
     this.items.forEach((s, i) => {
       if (!s.land || s.gift) return;
       const low = (s.kind === 'tooth' ? s.n ??= i : s.n ??= i - 8) < (s.kind === 'tooth' ? 5 : 4); let x, z, t = 0;
-      do { x = r(-26, 26); z = s.kind === 'tooth' ? (low ? r(3, 15) : r(16, 52)) : low ? r(2.5, 11) : r(11, 30); } while (++t < 40 && (had.some((q) => Math.hypot(q[0] - x, q[1] - z) < 2.5) || solid.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.4)));
+      do { x = s.kind === 'glass' ? (R() < 0.5 ? -1 : 1) * r(17, 38) : r(-26, 26); z = s.kind === 'tooth' ? (low ? r(3, 15) : r(16, 52)) : low ? r(2.5, 11) : r(11, 30); } while (++t < 40 && (had.some((q) => Math.hypot(q[0] - x, q[1] - z) < 2.5) || solid.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.4)));
       had.push([x, z]); if (s.got) { s.got = false; if (s.kind === 'tooth') this.teeth--; else this.glass--; }
       s.pos.set(x, groundHeight(x, z) + 0.06, z); if (at) { at.setXYZ(i, x, s.pos.y + 0.25, z); at.needsUpdate = true; }
     });

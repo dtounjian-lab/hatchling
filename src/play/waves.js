@@ -12,6 +12,7 @@ import { U } from '../core/shared.js';
 const HERE = [1, 2, 3];
 const FAR = -62, INNER = -7; // where there are waves to play with
 const AROUND = 56; // (steps of the ring)
+const UPRIGHT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const ROW = ['Under the wave', 'Two in a row', 'Three in a row', 'Four in a row', 'Five in a row'];
 
 export class Waves {
@@ -32,12 +33,16 @@ export class Waves {
     this.ring.userData.layerDone = true; this.ring.userData.shadowDone = true; this.ring.layers.set(2); this.game.scene.add(this.ring);
   }
   // (its radius and how wide it is. One whole hoop, lying as the sea lies under her: bent over every rise of the water it came apart)
+  // (through her own eyes a ring lying round her is only two faint lines at the edges: there it stands before her instead, see late)
   lay(x, z, r, w, t, dt) {
+    this.face = this.game.rig.view === 'first'; if (this.face) { r = r * 0.55; w *= 0.4; }
     const p = this.ring.geometry.attributes.position, d = 1.1, h = (dx, dz) => surfaceHeight(x + dx, z + dz, t), y0 = (h(0, 0) * 2 + h(0, 0.4) + h(0, -0.4) + h(0.4, 0) + h(-0.4, 0)) / 6;
-    this.slope = damp(this.slope || 0, clamp((h(0, d) - h(0, -d)) / (2 * d), -0.3, 0.3), 9, dt);
+    this.slope = this.face ? 0 : damp(this.slope || 0, clamp((h(0, d) - h(0, -d)) / (2 * d), -0.3, 0.3), 9, dt);
     for (let i = 0; i <= AROUND; i++) { const a = (i / AROUND) * Math.PI * 2, X = Math.sin(a), Z = Math.cos(a); p.setXYZ(i * 2, X * (r - w), this.slope * Z * r + 0.03, Z * (r - w)); p.setXYZ(i * 2 + 1, X * (r + w), this.slope * Z * r + 0.03, Z * (r + w)); }
-    p.needsUpdate = true; this.ring.position.set(x, y0, z); this.ring.scale.setScalar(1);
+    p.needsUpdate = true; this.ring.position.set(x, y0, z); this.ring.quaternion.identity(); this.ring.scale.setScalar(1); this.late();
   }
+  // (after the lens has moved)
+  late() { if (!this.face || !this.ring || this.ring.scale.x < 0.5) return; const cam = this.game.camera; this.ring.quaternion.copy(cam.quaternion).multiply(UPRIGHT); this.ring.position.set(0, 0, -1.4).applyQuaternion(cam.quaternion).add(cam.position); }
   reset() { this.n = null; this.row = 0; this.pressed = null; this.slip = 0; this.off(false); this.hide(); }
   hide() { if (!this.ring) return; this.mat.uniforms.uA.value = 0; this.ring.scale.setScalar(1e-5); }
 
@@ -135,7 +140,10 @@ export class Waves {
     W.foam += dt * 46 * env;
     while (W.foam > 1) { W.foam--; const s = Math.random() < 0.5 ? -1 : 1, c = Math.cos(P.yaw), q = Math.sin(P.yaw), k = P.size * rand(0.35, 0.7) * s; X.splash.spawn(P.pos.x + c * k, P.pos.y + rand(0, 0.05), P.pos.z - q * k + rand(-0.1, 0.2), c * s * rand(0.3, 1.5) + q * 2, rand(0.7, 1.9), rand(2.4, 4.6), rand(0.3, 0.6), rand(0.015, 0.045)); }
     if ((W.rush = (W.rush ?? 0) - dt) <= 0 && G.audio.ready) { W.rush = 0.24; G.audio.noiseHit(G.audio.now, 0.5, 'bandpass', 640, 980, 0.085 * env, 0.6); }
-    if (this.other && this.other.n === W.n && !W.pair && Math.abs(this.other.x - P.pos.x) < 8 && G.time - this.other.t < 6) { W.pair = true; G.ui.toast('Side by side', 'good'); [0, 2, 4].forEach((k, i) => G.later(i * 0.05, () => G.audio.note(k, 0.24))); }
+    // (the two of them on one wave, close enough to look over at each other: the lens draws back until both are in the picture, shoreLens.js)
+    const C = G.coop, Q = C && C.on ? C.partner : null, by = Q && !Q.away && this.other && this.other.n === W.n && Math.hypot(Q.pos.x - P.pos.x, Q.pos.z - P.pos.z) < TUNE.shore.ride.beside;
+    W.beside = by ? Q.pos : null;
+    if (by && !W.pair) { W.pair = true; G.ui.toast('Side by side', 'good'); [0, 2, 4].forEach((k, i) => G.later(i * 0.05, () => G.audio.note(k, 0.24))); }
     if (env < 0.1 || P.pos.z > INNER + 4) this.off(true);
   }
   // off it: on the sand she slides on (shore.js), out on the water it only lets go

@@ -35,7 +35,7 @@ async function beach(q, begin = 'moon') {
       if (REC.rows.length % 6 === 0) say();
       REC.rows.push({ ts, t, ch: G.chapterIndex, mode: P.mode, x: P.pos.x, y: P.pos.y, z: P.pos.z, surf: W.surfaceHeight(P.pos.x, P.pos.z, t), sand: T.beachY(P.pos.x, P.pos.z), size: P.size,
         cx: c.position.x, cy: c.position.y, cz: c.position.z, over: c.position.y - W.surfaceHeight(c.position.x, c.position.z, t), under: G.atmos.underwater ? 1 : 0, dist: c.position.distanceTo(P.pos) / P.size, tilt: Math.asin(d.y), turn: Math.atan2(d.x, d.z), clip: G.rig.clip ?? 1,
-        frozen: G.frozen ? 1 : 0, fade: G.ui.fadeValue || 0, ctl: P.control ? 1 : 0, held: P.grabbed ? 1 : 0, seen: P.seen ?? 1, sky: G.skyClock.ms, sea: P.sea ?? 0, pitch: P.pitch, aim: P.aimPitch, slide: P.shore && P.shore.slideT > 0 ? 1 : 0, scr: new P.pos.constructor().copy(P.pos).project(c).y });
+        frozen: G.frozen ? 1 : 0, fade: G.ui.fadeValue || 0, ctl: P.control ? 1 : 0, held: P.grabbed ? 1 : 0, seen: P.seen ?? 1, sky: G.skyClock.ms, sea: P.sea ?? 0, pitch: P.pitch, aim: P.aimPitch, slide: P.shore && P.shore.slideT > 0 ? 1 : 0, deep: P.shore ? P.shore.deep : 0, both: G.seashells && G.seashells.showing && G.parts.comb.show.held ? 1 : 0, scr: new P.pos.constructor().copy(P.pos).project(c).y });
     }; requestAnimationFrame(f);
     // (what is measured here is water, not luck with the gulls)
     window.SAFE = setInterval(() => { game.player.invuln = 3; }, 500);
@@ -95,6 +95,11 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
     const { rows } = await take(p), m = judge(rows, 0.5), e = rows[rows.length - 1];
     check(`${q} along the wash at ${z}`, Math.abs(e.z - z) < 0.5 && m.lens <= 0.06, `ends at ${e.z.toFixed(2)}, ${(e.x - rows[0].x).toFixed(1)} along, ${line(m)}`);
   }
+  if (parts.includes('along')) {
+    // ... and as fast as she can down the dry dune: no wave under her up there
+    await put(p, 1.5, 50); await p.evaluate(() => { game.player.rushT = 9; }); await p.keyboard.down('ShiftLeft'); await p.keyboard.down('KeyW'); await until(p, () => game.player.pos.z < 24, 20000); await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
+    const { rows, says } = await take(p), deep = Math.max(...rows.map((r) => r.deep)); check(`${q} down the dry dune there is no water under her`, rows.length > 60 && deep < 0.02 && !says.some((s) => /wave lifts/.test(s[1])), `felt ${deep.toFixed(2)} lengths at the most`);
+  }
   if (parts.includes('home')) {
     // 4. back to the beach
     await put(p, 0, -45, 0, 'swim'); const stop = film(p, `home-${q}`, +arg("ms", 700));
@@ -115,6 +120,10 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
     let { rows, says } = await take(p), m = judge(rows, 0.5); const under = await p.evaluate(() => game.stats.under);
     check(`${q} waves: under three in a row`, under >= 3 && says.some((s) => /Three in a row/.test(s[1])), `best row ${under}, ends at z ${rows[rows.length - 1].z.toFixed(1)}`);
     check(`${q} waves: the lens stays above while she goes under`, m.crossZ.every((z) => z < -38) && m.jerk <= (m.cross ? 0.065 : 0.03) && m.tilt <= 1.6, line(m)); // (going through the surface, past the bar, it steps over the skin of the water: three centimeters on either side)
+    // one tap of C and nothing else, early in the ring and late in it. And a tap that is too soon says so
+    await put(p, 3, -12, Math.PI, 'swim'); await p.evaluate(() => { game.stats.under = 0; game.stats.waves = 0; game.parts.comb.waves.tried = false; }); await p.keyboard.down('KeyW'); await into(1.6, 9); let went = 0; const words = [];
+    for (const [hi, lo] of [[1.9, 1.7], [0.95, 0.8], [0.6, 0.45], [0.3, 0.2]]) { await into(lo, hi); const n0 = await p.evaluate(() => game.parts.comb.waves.row); await p.keyboard.down('KeyC'); await wait(70); await p.keyboard.up('KeyC'); await into(2.4, 9); await wait(250); const n1 = await p.evaluate(() => game.parts.comb.waves.row); if (n1 > n0) went++; words.push(n1 > n0 ? 'under' : 'no'); }
+    await p.keyboard.up('KeyW'); { const { says } = await take(p); check(`${q} waves: a tap of C is enough, and one that is too soon is told so`, went === 3 && words[0] === 'no' && says.some((s) => /A moment too soon/.test(s[1])), words.join(', ')); }
     // on one of them, home
     await put(p, 2, -42, 0, 'swim'); await until(p, () => { const u = REC.W.surfPhase(game.player.pos.x, game.player.pos.z, game.time); return u > 0.4 && u < 0.6; }, 12000); await take(p); stop = film(p, `ride-${q}`, +arg('ms', 250)); await p.keyboard.down('KeyW'); const on = await until(p, () => game.player.shore.wave, 14000); await wait(2500); await p.keyboard.down('KeyA'); await wait(1200); await p.keyboard.up('KeyA');
     const land = await until(p, () => game.player.mode === 'land' && game.player.pos.z > 1.5, 20000); await p.keyboard.up('KeyW'); await stop(); ({ rows, says } = await take(p)); m = judge(rows, 0.5); const ride = await p.evaluate(() => game.stats.ride);
@@ -129,7 +138,17 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
     // 6. back on the sand with something to find: one of each kind, the lucky set, and what they are good for
     await put(p, 0, -16, 0, 'swim'); await p.keyboard.down('KeyW'); await until(p, () => game.chapterIndex === 2, 4000); await until(p, () => game.player.mode === 'land' && game.player.pos.z > 2, 20000); await p.keyboard.up('KeyW'); await wait(900);
     const now = await p.evaluate(() => ({ goal: document.getElementById('hudObjective').textContent, on: game.parts.comb.on, next: game.chapter.next(), ch: game.chapterIndex })); await wait(400);
-    check(`${q} finds: the beach is hers again, and the compass points at something`, now.on && now.ch === 2 && /beach is yours/.test(now.goal) && now.next.key === 'comb', `${now.goal}, ${now.next.label}`);
+    check(`${q} finds: the beach is hers again, and the compass points at something`, now.on && now.ch === 2 && /waves left/.test(now.goal) && now.next.key === 'comb', `${now.goal}, ${now.next.label}`);
+    // as long as brothers and sisters run something may be after her, and once the last of them is off the sand that is over, whenever it is
+    const calm = await p.evaluate(async () => { const G = game, C = G.chapter, was = !!C.peace, run = G.crowd.agents.some((a) => a.active && (a.state === 'run' || a.state === 'emerge')); for (const a of G.crowd.agents) if (a.state === 'run' || a.state === 'emerge') a.active = false; await new Promise((r) => setTimeout(r, 400)); return { was, run, now: !!C.peace }; });
+    check(`${q} finds: who hunts there is the same rule as before she swam out`, calm.was === !calm.run && calm.now, JSON.stringify(calm));
+    // what the compass shows is there, and to be had: she is put down beside it, and it must be hers
+    const had = []; for (let i = 0; i < 6; i++) {
+      const at = await p.evaluate(() => { const N = game.chapter.next(), m = game.parts.comb.mark; window.MARK = m && m.it; return N && N.at ? { ...N.at, what: m.it.kind } : null; }); if (!at) break;
+      await put(p, at.x, at.z - 0.75, 0); await p.keyboard.down('KeyW'); had.push([at.what, await until(p, () => MARK.got, 2500)]); await p.keyboard.up('KeyW'); await until(p, () => !game.seashells.held.length && !game.parts.comb.show.busy && !game.parts.comb.show.queue.length, 9000);
+    }
+    const away = await p.evaluate(() => game.seashells.items.filter((it) => !it.got && !game.seashells.lies(it)).length); check(`${q} finds: what the compass shows is there, and hers when she gets to it`, had.length >= 4 && had.every((h) => h[1]), `${had.map((h) => h.join(' ')).join(', ')}; ${away} shells are not laid out on this tier`);
+    await p.evaluate(() => { const c = game.parts.comb; for (const k of ['shell', 'tooth', 'glass', 'worn']) c.pouch[k] = null; c.pouch.lucky = false; game.seashells.shed(0, null); c.clear(); }); await wait(2800);
     for (const kind of ['tooth', 'glass', 'shell']) {
       const at = await p.evaluate((kind) => { const L = kind === 'shell' ? game.seashells.items : game.shells.items, P = game.player.pos; const all = L.filter((s) => !s.got && (kind === 'shell' ? s.pos && s.shown !== false && !s.gift : s.land && !s.gift && s.kind === kind && s.pos.z < 24)).map((s) => ({ x: s.pos.x, z: s.pos.z, i: L.indexOf(s) })).filter((s) => !game.obstacles.some((o) => Math.hypot(o.x - s.x, o.z - s.z + 1) < o.r + 1)); return all.sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0]; }, kind);
       if (!check(`${q} finds: there is a ${kind} to find`, !!at)) continue;
@@ -138,6 +157,7 @@ for (const q of parts.some((k) => k !== 'two') ? Q : []) {
       if (kind === 'glass') { await p.keyboard.down('KeyW'); await wait(1200); const v = await p.evaluate(() => [game.player.landSpeed, game.player.landMax]); check(`${q} finds: she slides`, v[0] > v[1] * 1.4, `${v[0].toFixed(1)} instead of ${v[1].toFixed(1)}`); await p.keyboard.up('KeyW'); }
       await wait(kind === 'tooth' ? 1800 : 1200); await stop(); check(`${q} finds: the ${kind} is picked up and does its thing`, got && does);
     }
+    { const { rows } = await take(p); check(`${q} finds: one thing is held up at a time`, !rows.some((r) => r.both)); }
     await wait(1200); const set = await p.evaluate(() => ({ ...game.stats.pouch, shown: document.querySelector('.pouch').className, chest: ['tooth', 'glass'].map((k) => game.treasures.count(game.stats.pouch[k])) }));
     check(`${q} finds: one of each makes the lucky set`, set.lucky && /lucky/.test(set.shown) && set.chest.every((n) => n > 0), JSON.stringify(set));
     const grab = () => p.evaluate(() => { const P = game.player, C = game.chapter; clearInterval(window.SAFE); P.invuln = 0; C.grabbed('gull', { isPlayer: true, player: P, pos: P.pos, vel: P.vel }); const r = { held: !!C.grab, worn: game.stats.pouch.worn, lucky: game.stats.pouch.lucky, safe: P.invuln > 0 }; if (C.grab) C.popFree(true); return r; });
