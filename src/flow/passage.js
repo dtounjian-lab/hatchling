@@ -62,7 +62,7 @@ export class Passage {
     const G = this.game, from = G.chapterIndex, Q = this.mate;
     // from chapter to chapter they go together. Inside a chapter each goes when she is there (4 to 5 and 6 to 7 are for both). And whoever has gone
     // through a gate without the other one goes on without her: she comes when she is there (Chapter.stays)
-    const L = this.lone, lone = !!L && L.ch === G.chapter && !(Q && L.ready && L.ready(Q)), both = !!Q && !lone && !opts.follow && !opts.alone && i >= 3 && from !== undefined && i > from;
+    const L = this.byHerself, lone = !!L && L.ch === G.chapter && !(Q && L.ready && L.ready(Q)), both = !!Q && !lone && !opts.follow && !opts.alone && i >= 3 && from !== undefined && i > from;
     let at = opts.at || null; const ms = opts.ms || G.skyClock.ms;
     if (both && !at) {
       at = G.net.now() + TUNE.pass.word * 1000; const p = G.player.pos;
@@ -102,11 +102,11 @@ export class Passage {
   gate(name, ready, where, own = false) {
     const G = this.game, Q = this.mate, P = TUNE.pass;
     let g = this.gates[name];
-    if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || this.mateBehind || (!own && this.there[name] === G.chapterIndex)) { this.unGate(name); this.lone = null; return true; }
+    if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || this.mateBehind || (!own && this.there[name] === G.chapterIndex)) { this.unGate(name); this.byHerself = null; return true; }
     if (!g || g.ch !== G.chapter) { g = this.gates[name] = { ch: G.chapter, from: G.time }; G.ui.toast(`${Q.name} is ${where}. The sea waits for you both`, 'good'); G.net.event('gate', { n: name, c: G.chapterIndex }); }
     const t = G.time - g.from;
     if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt('Press E to go now'); } if (G.input.tap('KeyE') || (!own && t > P.goes)) { this.unGate(name); g.gone = true; } }
-    this.lone = g.gone ? { ch: G.chapter, ready } : null; return !!g.gone;
+    this.byHerself = g.gone ? { ch: G.chapter, ready } : null; return !!g.gone;
   }
   // The end of the surf: there the first part of their life is over, and the open sea is for both. (The one who swam out alone waits at the last
   // wave, so surf.js needs to know nothing of it: its own end begins at 84)
