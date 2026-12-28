@@ -285,7 +285,7 @@ export class Nesting extends Chapter {
     const G = this.game, P = G.player;
     if (!this.row) {
       const e = G.stats.energy ?? 0.4, row = (say, n) => `<span>${say}<i>${[1, 2, 3, 4, 5].map((k) => `<u class="${n >= k ? 'on' : n > k - 1 ? 'half' : ''}"></u>`).join('')}</i></span>`, R = (this.row = document.createElement('div')); this.litOn = undefined; R.className = 'nest-row';
-      R.innerHTML = `<p>${strengthOf(e)}</p><div></div><small>Eggs: how many she lays there \u00b7 Safe: how many of them hatch</small>`; document.body.append(R);
+      R.innerHTML = `<p>${strengthOf(e)}</p><div></div><small>Lit: the nearest one \u00b7 Eggs: how many she lays there \u00b7 Safe: how many of them hatch</small>`; document.body.append(R);
       this.cards = this.sites.slice().sort((a, b) => b.x - a.x).map((s) => { const d = document.createElement('section'), n = dotsOf(s.id, e); d.innerHTML = `<b></b>${s.by ? '<span>Taken</span>' : row('Eggs', n[0]) + row('Safe', n[1])}`; d.firstChild.textContent = s.by ? `${s.by}'s nest` : SITES[s.id].name; if (s.by) d.className = 'taken'; R.children[1].append(d); return { s, d }; });
     }
     let near = null, best = 1e9; for (const { s } of this.cards) { const l = Math.hypot(s.x - P.pos.x, s.z - P.pos.z); if (!s.by && l < best) { best = l; near = s; } }
