@@ -202,7 +202,7 @@ if (only === 'all' || only === 'world') {
         boats: G.boats.boats.map((q) => q.x), whale: [G.whale.pos.x, G.whale.pos.y, G.whale.pos.z],
         stats: [G.stats.siblingsTotal || 0, G.stats.siblingsLost || 0],
         // (the line the run's HUD shows: "Siblings n of m")
-        hud: `Siblings ${Math.max(G.crowd.agents.filter((q) => q.active && ['run', 'emerge', 'swim'].includes(q.state)).length, G.crowd.agents.filter((q) => q.data && q.data.reached).length)} of ${G.stats.siblingsTotal || 0}`,
+        hud: `Siblings ${G.crowd.agents.filter((q) => (q.data && q.data.reached) || (q.active && !(q.data && q.data.guest) && ['run', 'emerge', 'lured', 'swim'].includes(q.state))).length} of ${G.stats.siblingsTotal || 0}`,
         me: [P.pos.x, P.pos.y, P.pos.z], her: R ? [R.pos.x, R.pos.y, R.pos.z] : null, grabbed: !!P.grabbed, herGrabbed: !!(R && R.grabbed),
         grab: G.chapter && G.chapter.grab ? G.chapter.grab.by : null, caught: G.stats.caught, health: P.health / P.maxHealth,
         sent: { ...G.net.sent }, said: (window.__said || []).slice(), fps: G.fps,

@@ -164,16 +164,26 @@ export class Growing extends Chapter {
     // ---- and else a meal. She is led to one at a time: until it is eaten, gone, or she plainly does not care for it
     // (never over the edge and never down to the floor of the shelf, however large she is: whoever came up out of the deep was led down into it again and again)
     const full = dietGuide(G.species, g).full, sea = Math.max(P.bounds.minZ + 4, EDGE), ahead = ['wait', 'lead', 'here'].includes(way.state('glow')) || way.has('river');
-    if (way.state('food') === 'left') { this.skip = this.meal; this.meal = null; }
+    if (way.state('food') === 'left') { // (she has not got it for a long while. But it stands, once, if anything else is a far longer way: from one at 16 meters she was sent to one at 57)
+      const m = this.meal, n = m && m.alive && m !== this.kept ? G.food.bestMeal(P, full, 90, ZONE_START[Z] + 6, sea, m, Z === 3, g < this.deepGate) : null; this.kept = m;
+      if (n && n !== m && n.pos.distanceTo(P.pos) > 2 * m.pos.distanceTo(P.pos)) way.drop('food'); else { this.skip = m; this.meal = null; }
+    }
     if (outgrown || g >= 0.999 || rise || below) { this.meal = null; way.drop('food'); way.drop('back'); }
     else {
       const m = this.meal; if (m && (!m.alive || !full.includes(m.type) || !G.food.feeds(m) || m.pos.z < sea - 2)) this.meal = null;
       this.foodT = (this.foodT || 0) - dt;
       const pick = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, sea, this.skip, Z === 3, g < this.deepGate);
-      // (on her way to one far off she comes upon another right before her: that one first. She used to be led past it. And from one very far off to one in these parts, as soon as there is one)
-      const q = way.now, by = T.by; if (this.meal && !this.meal.way && this.foodT <= 0 && q && q.meal && q.shownT > 1.5 && q.d > by.far) {
-        this.foodT = 0.4; const n = pick(q.d > by.away ? by.away * 0.7 : by.near);
-        if (n && n !== this.meal && (q.d > by.away || n.pos.clone().sub(P.pos).normalize().dot(P.forward()) > 0.4)) this.meal = n;
+      const q = way.now, by = T.by, led = this.meal && q && q.key === this.meal && q.state === 'lead'; if (led) { q.least = Math.min(q.least ?? 1e9, q.d); q.backT = P.pushing && !G.food.ahead(P, this.meal, -0.2) ? (q.backT || 0) + dt : 0; }
+      if (led && this.foodT <= 0) {
+        this.foodT = by.look;
+        // (what lies right before her goes first: she was sent back to one ten meters behind her with a crab at her nose. One that she will swim through on her way
+        // to the other needs no word, nor one that is hardly less of a way: then it went to and fro between two of them)
+        let n = q.shownT > by.least ? G.food.before(P, full, by.nose * P.size + by.more, by.cone, this.meal, sea) : null; if (n && (n.pos.distanceTo(P.pos) > q.d || G.food.toil(P, n) > by.gain * G.food.toil(P, this.meal) || !G.food.aside(P, n, this.meal, by.aside))) n = null;
+        // (one far off: another that lies near and before her takes its place, and one from very far off gives way to any in these parts)
+        if (!n && !this.meal.way && q.shownT > 1.5 && q.d > by.far) { n = pick(q.d > by.away ? by.away * 0.7 : by.near); if (n && q.d <= by.away && n.pos.clone().sub(P.pos).normalize().dot(P.forward()) <= 0.4) n = null; }
+        // (plainly left behind: she has swum on from it for a good while, and it lies at her back. Then what there is before her, if that is less of a way, and else it stands)
+        if (!n && q.backT > by.gone && q.d > q.least + by.left + 2 * P.size) { n = G.food.bestMeal(P, full, Math.max(30, q.d * 1.4), ZONE_START[Z] + 6, sea, this.meal, Z === 3, g < this.deepGate); if (n && (!G.food.ahead(P, n, 0.1) || G.food.toil(P, n) > G.food.toil(P, this.meal))) n = null; }
+        if (n) this.meal = n;
       }
       if (!this.meal && (this.foodT <= 0 || m)) {
         this.foodT = 0.4;

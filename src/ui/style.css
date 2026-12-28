@@ -272,8 +272,13 @@ body.her-eyes .hud-diet { bottom: 36%; } /* (looking out of her own eyes her lef
 
 .hud-prompt { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); font-family: var(--display); font-size: 26px; color: var(--moon); text-shadow: 0 0 6px rgba(2,16,34,0.8), 0 2px 20px rgba(0,0,0,0.6); text-align: center; transition: opacity 0.3s; opacity: 0; white-space: nowrap; } /* (it stands on pale shells, pale rings and the glitter of the moon) */
 .hud-prompt.show { opacity: 1; }
+/* (a warning on the beach: over the sand before her and not across her back, on a round shade as thin as the one behind the compass) */
+.hud-prompt.high { bottom: auto; top: 27vh; } .hud-prompt.high::before { content: ''; position: absolute; z-index: -1; pointer-events: none; inset: -52px -90px; background: radial-gradient(ellipse closest-side at 50% 50%, rgba(3,22,34,0.46), rgba(3,22,34,0.4) 34%, rgba(3,22,34,0.23) 60%, rgba(3,22,34,0.08) 82%, transparent); }
 .hud-hold { position: absolute; left: 50%; bottom: 236px; width: 58px; height: 58px; transform: translateX(-50%); }
 .hud-hold .fill { fill: none; stroke: var(--moon); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 252; stroke-dashoffset: 252; }
+/* (a ring that closes by the clock: all of its way to be seen, no round ends that meet too soon; and closed, it says so) */
+.hud-hold.count { width: 74px; height: 74px; bottom: 230px; transition: transform 0.16s cubic-bezier(0.2, 1.6, 0.4, 1), filter 0.16s; } .hud-hold.count .track { fill: rgba(4,14,20,0.42); stroke: rgba(226,240,244,0.36); stroke-width: 7; } .hud-hold.count .fill { stroke-width: 8; stroke-linecap: butt; }
+.hud-hold.shut { transform: translateX(-50%) scale(1.24); filter: drop-shadow(0 0 12px rgba(255,205,96,0.85)); } .hud-hold.shut .fill { stroke: #ffd267; stroke-width: 11; }
 
 /* (a column of its own under the place name: nothing else is ever written there) */
 .toasts { position: absolute; right: 30px; top: 108px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 340px; text-align: right; transition: top 0.4s ease; }

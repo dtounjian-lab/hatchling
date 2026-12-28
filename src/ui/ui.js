@@ -167,18 +167,20 @@ export class UI {
       + (g.part.length ? `<div class="dt">A little</div><div class="row">${g.part.map((t) => this.chip(t, 'part')).join('')}</div>` : '')
       + `<div class="dt">Avoid</div><div class="row">${this.chip('plastic', 'bad')}</div>`;
   }
-  prompt(text) {
+  // (high: a warning that wants an answer at once. It stands clear of her, over the sand before her and not across her back)
+  prompt(text, high = false) {
     const p = $('hudPrompt');
     if (text === this.promptText) return;
     this.promptText = text;
     // (one thing at a time: "A crab has you" stood in the middle of the line about the moon. And the line goes quickly, before the word is there: in the dance the two stand in the same place, and for half a second nobody could read either of them)
     const soft = $('softLine'), there = !!text && soft.classList.contains('show'); if (text) { this.soft(''); if (there) soft.classList.add('quick'); }
-    p.style.transitionDelay = there ? '0.2s' : ''; if (text) { p.textContent = text; p.classList.add('show'); } else { if (p.classList.contains('show')) this.promptOff = performance.now(); p.classList.remove('show'); }
+    p.style.transitionDelay = there ? '0.2s' : ''; if (text) { p.textContent = text; p.classList.toggle('high', !!high); p.classList.add('show'); } else { if (p.classList.contains('show')) this.promptOff = performance.now(); p.classList.remove('show'); }
   }
-  hold(progress) {
+  // (how: a class of its own for this ring. 'count': one that closes by the clock, with its whole way to be seen, 'shut': it is closed)
+  hold(progress, how = '') {
     const h = $('hudHold');
     if (progress == null) { h.classList.add('hidden'); return; }
-    h.classList.remove('hidden');
+    const c = how ? `hud-hold ${how}` : 'hud-hold'; if (h.className !== c) h.className = c;
     $('holdArc').style.strokeDashoffset = `${252 * (1 - progress)}`;
   }
   // While her life goes by (flow/passage.js) nothing is told: it is kept, and what is still worth knowing comes afterwards, two notes at most and one

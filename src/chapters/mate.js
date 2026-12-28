@@ -65,7 +65,7 @@ export class Mate extends Chapter {
     const t = this.clock(); if (this.mine) this.stage = t < -COME ? 'chosen' : t < DRIFT ? 'dance' : this.stage === 'gone' ? 'gone' : 'drift';
     this.attend(dt, P, lead); if (this.stage === 'choose' || this.stage === 'chosen') this.meetThem(dt, P);
     this.R = damp(this.R, this.folk.every((p) => this.owner[this.slotOf(p)]) ? 24 : T.ring, 0.9, dt);
-    for (const m of this.six) { if (m.owner >= 0 && this.danced(m, dt)) continue; m.update(dt, this.E || this.c, this.R, m.owner >= 0 ? null : m.with, P, m.owner < 0 && m.comes >= 0 ? this.folk.find((p) => this.slotOf(p) === m.comes) : null, m.with ? this.sideOf(m) : 0); for (const p of this.folk) if (m.owner < 0) m.room(p, dt); const F = this.school.stage; if (F && m !== this.near) m.clear(F.p, F.from || G.rig.pos, F.r + 2, dt); }
+    for (const m of this.six) { if (m.owner >= 0 && this.danced(m, dt)) continue; m.update(dt, this.E || this.c, this.R, m.owner >= 0 ? null : m.with, P, m.owner < 0 && m.comes >= 0 ? this.folk.find((p) => this.slotOf(p) === m.comes) : null, m.with ? this.sideOf(m) : 0); for (const p of this.folk) if (m.owner < 0) m.room(p, dt); if (m.owner < 0 && !m.with) m.shun(G.camera.position, dt); const F = this.school.stage; if (F && m !== this.near) m.clear(F.p, F.from || G.rig.pos, F.r + 2, dt); }
     if (this.mine && t >= -COME) this.film(dt, t, P);
     for (const m of this.six) m.draw(dt);
     // (the school rings them round, and once they dance it goes along with them and keeps out of the picture)
@@ -125,14 +125,18 @@ export class Mate extends Chapter {
     c.t += dt; const m = c.m, d = m.pos.distanceTo(P.pos), off = Math.abs(this.aside(m, P)); if (asks) { this.otherT = 0; return; }
     // (another one takes his place if he is clearly nearer for a good moment, or if it is him she turns to)
     this.otherT = to && sp > 1.2 && (d - bd > T.other * S || (c.t > T.join && off > 0.75 && Math.abs(this.aside(to, P)) < 0.4)) ? (this.otherT || 0) + dt : 0; if (this.otherT >= T.sure) { this.otherT = 0; this.take(to, P); return; }
+    // (she presses on: W, let go of since she has seen who he is and then held for a moment, means "not him", and he goes at once. She was told to swim on, held it
+    // for one second and for two, and nothing came of it, for the first nine of them were his. Whoever has held it all the way here has not said anything yet)
+    const on = G.input.forward; if (!on || this.near !== m || !this.saw) { c.press = 0; if (!on && this.near === m && this.saw) c.told = true; } else if (c.told) c.press += dt; if (this.near === m && this.saw) c.read += dt;
     c.away = c.t > T.join && sp > 1.5 && off > 2.1 ? c.away + dt : 0; c.on = sp > 2.2 ? c.on + dt : 0;
-    if (d > T.leave * S * (c.t < T.join ? 1.5 : 1) || (P.dashT > 0 && c.t > 1.5) || c.away > 0.7 || (c.t > T.stay && c.on > 1.5) || (c.came && c.t > 13)) { m.cool = G.time + (c.came ? 12 : 7); this.say('with', { id: null, s }); }
+    if (d > T.leave * S * (c.t < T.join ? 1.5 : 1) || (P.dashT > 0 && c.t > 1.5) || c.away > 0.7 || (c.press > T.press && c.read > T.read) || (c.t > T.stay && c.on > 1.5) || (c.came && c.t > 13)) { m.cool = G.time + (c.came ? 12 : 7); this.say('with', { id: null, s }); }
   }
   // (on which side: where he is. If he is straight ahead: so that the two of them are seen from where the light comes from)
   take(m, P, came = false) { const a = this.aside(m, P), q = P.yaw + 2.6, sun = this.sun, v = Math.abs(a) > 0.3 ? Math.sign(a) : Math.sin(q) * sun.x + Math.cos(q) * sun.z >= Math.sin(q - 5.2) * sun.x + Math.cos(q - 5.2) * sun.z ? 1 : -1; this.say('with', { id: m.id, s: this.me, v, at: Math.round(this.mate ? this.game.net.now() : this.game.time * 1000), came: came ? 1 : 0 }); }
   company(s, m, v, at, came) {
+    const c = this.co[s], p = c && c.m !== m && c.m.owner < 0 ? this.folk.find((q) => this.slotOf(q) === s) : null; if (p) c.m.leave(p, c.side); // (off to his own side, and not across the lens on its way back behind her)
     this.co[s] = null; if (!m || m.owner >= 0 || this.owner[s]) return;
-    this.co[s] = { m, at, side: v < 0 ? -1 : 1, came: !!came, t: 0, away: 0, on: 0 }; m.comes = -1; if (m.dipT > 4) { m.bow(); if (s === this.me) this.game.audio.chirp(); }
+    this.co[s] = { m, at, side: v < 0 ? -1 : 1, came: !!came, t: 0, away: 0, on: 0, press: 0, read: 0, told: false }; m.comes = -1; if (m.dipT > 4) { m.bow(); if (s === this.me) this.game.audio.chirp(); }
   }
   meetThem(dt, P) {
     const G = this.game, T = TUNE.mate, way = G.parts.way;

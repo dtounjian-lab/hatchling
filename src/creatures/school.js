@@ -138,12 +138,12 @@ export class School {
     }
   }
   // Apart, like a firework, from the place p; together again after so many seconds
-  scatter(p, back, some = null) {
+  scatter(p, back, some = null, least = 1.4) {
     let n = 0;
     for (const m of this.list) {
       if (!this.has(m) || (some !== null && n >= some)) continue; n++;
       m.away.copy(m.a.pos).sub(p); m.away.y = m.away.y * 0.6 + (m.luck - 0.35) * 3; if (m.away.lengthSq() < 0.1) m.away.set(Math.cos(m.th), 0.2, Math.sin(m.th));
-      m.away.setLength(8.5 + 4 * m.luck); m.flee = Math.max(1.4, back * (0.45 + 0.4 * m.luck));
+      m.away.setLength(8.5 + 4 * m.luck); m.flee = Math.max(least, back * (0.45 + 0.4 * m.luck));
     }
     return n;
   }

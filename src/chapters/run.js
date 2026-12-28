@@ -1,6 +1,6 @@
 // Chapter id 1, The Run to the Sea: the beach.
 import * as THREE from 'three';
-import { Chapter, spawnSibling, sistersLeft } from './base.js';
+import { Chapter, spawnSibling, sistersLeft, sistersOut } from './base.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
 import { rand } from '../core/util.js';
 import { TUNE } from '../tuning.js';
@@ -77,7 +77,7 @@ export class Run extends Chapter {
     if (this.countT <= 0) {
       this.countT = 0.5;
       const total = G.stats.siblingsTotal || 0;
-      if (total) { const left = sistersLeft(G); G.ui.setShells(`Siblings  ${left} of ${Math.max(total, left)}`); }
+      if (total) { const left = sistersLeft(G), out = sistersOut(G); G.ui.setShells(`Siblings  ${left} of ${Math.max(total, left)}${out ? `  ·  ${out} in the sea` : ''}`); }
     }
     this.updateGrab(dt);
     // porch lights on Casey Key pull hatchlings inland, until neighbors switch them off
@@ -89,7 +89,8 @@ export class Run extends Chapter {
         this.lightsOff++;
       }
       for (const l of G.beach.lures) {
-        if (!l.on) continue;
+        // (the lamp is out: whoever went after it sees the sea again, turns round and hurries. They were lost for good a few seconds before the neighbor helped)
+        if (!l.on) { for (const a of G.crowd.agents) if (a.active && a.state === 'lured' && a.data.lure === l.pos && !a.puppet) { a.state = 'run'; a.t = 0; a.data.speed = Math.min(2.4, a.data.speed * 1.3); G.stats.siblingsLost--; } continue; }
         const dx = l.pos.x - P.pos.x, dz = l.pos.z - P.pos.z;
         const d = Math.hypot(dx, dz);
         if (P.pos.z > 14 && d < 70) {

@@ -615,6 +615,19 @@ export class Food {
     return best;
   }
 
+  // Is it before her? (the cosine of how far it lies off her nose is more than k)
+  ahead(player, it, k) { player.forward(_p); return (it.pos.x - player.pos.x) * _p.x + (it.pos.y - player.pos.y) * _p.y + (it.pos.z - player.pos.z) * _p.z > k * it.pos.distanceTo(player.pos); }
+  // how much of a way it is, with the turn she has to make: straight behind her it counts for more than twice as far
+  toil(player, it) { const d = it.pos.distanceTo(player.pos); player.forward(_p); return d * 1.65 - 0.65 * _p.dot(_s.copy(it.pos).sub(player.pos)); }
+  // does she have to turn from the one to the other? (more than so many radians, seen from her)
+  aside(player, a, b, most) { const p = player.pos; return Math.cos(most) > _p.copy(a.pos).sub(p).normalize().dot(_s.copy(b.pos).sub(p).normalize()); }
+  // the nearest meal right before her, within so much of her. Not the one she is on her way to
+  before(player, types, reach, cone, not, seaward) {
+    let best = null, bd = reach * reach;
+    for (const it of this.items) { if (it === not || !it.alive || !types.includes(it.type) || it.pos.z < seaward) continue; const d = it.pos.distanceToSquared(player.pos); if (d < bd && this.feeds(it) && this.ahead(player, it, cone)) { bd = d; best = it; } }
+    return best;
+  }
+
   // The meal that costs her least: how far, how much of a turn, how much deeper or higher (TUNE.way). She is led on, not to and fro.
   // Only between shoreward and seaward. not: one she did not get to just now
   // (blue: in the open Gulf. There she is not led down to the sand far below: that is where the warning of the deep comes. onward: and she is led on and out)

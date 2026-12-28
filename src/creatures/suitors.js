@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { swim } from './school.js';
 import { surfaceHeight } from '../world/water.js';
 import { groundHeight } from '../world/terrain.js';
+import { TUNE } from '../tuning.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, smoothstep, TAU } from '../core/util.js';
 
 // shell: [dark, light, underneath], skin: [dark, light], paint: pattern and finish of the shell (paint/shellArt.js) with colors of its own
@@ -29,7 +30,7 @@ export function dress(m, d) {
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _w = new THREE.Vector3(), H = 0.12;
 export class Suitor {
   constructor(game, d, i, th) {
-    this.game = game; this.d = d; this.id = d.id; this.i = i; this.th = th; this.owner = -1; this.with = false; this.met = false; this.comes = -1; this.comeT = 0; this.cool = 0; this.side = 1; this.along = 0;
+    this.game = game; this.d = d; this.id = d.id; this.i = i; this.th = th; this.owner = -1; this.with = false; this.met = false; this.comes = -1; this.comeT = 0; this.cool = 0; this.goT = 0; this.go = new THREE.Vector3(); this.side = 1; this.along = 0;
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.roll = 0; this.turn = 0; this.glide = 0.4; this.amp = 0.6; this.phase = i * 0.31; this.headYaw = 0; this.dip = 0; this.dipT = 9; this.spin = 0; this.s = 0; this.wide = 0;
     this.temper = { f: [0.4, 0.3 + i * 0.05, 0.35], p: [i, i * 2.1, i * 3.3], pace: { swift: 1.35, strong: 0.55, golden: 0.8, diver: 0.85, rover: 1.05, gentle: 0.9 }[d.id] };
     this.model = game.cast.suitor(i); this.size = 2 * game.species.stats.size * d.size;
@@ -46,6 +47,10 @@ export class Suitor {
     return out.set(c.x + ca * r - sa * along, c.y + y, c.z + sa * r + ca * along);
   }
   bow() { this.dipT = 0; }
+  // she lets him go: away from her and ahead, with one strong stroke, for a few seconds, and then on round the ring
+  leave(p, side) { const a = p.yaw + side * 0.95, g = this.go.copy(this.pos).sub(p.pos).setY(0).normalize(); g.x += 0.9 * Math.sin(a); g.z += 0.9 * Math.cos(a); g.normalize(); g.y = -0.1; g.multiplyScalar(Math.max(7, p.vel.length() * 1.3)); this.vel.addScaledVector(g, 0.35); this.goT = TUNE.mate.off; }
+  // nobody swims into the lens, and least of all he who has just been let go: his pale belly filled a corner of the picture
+  shun(lens, dt) { _w.copy(this.pos).sub(lens); const d = Math.max(0.05, _w.length()), r = (this.goT > 0 ? 3 : 2.2) * this.size; if (d < r) this.vel.addScaledVector(_w, ((this.goT > 0 ? 55 : 26) * (1 - d / r) * dt) / d); }
   // (show: the side from which he is looked at, by the lens. He turns his shell to it)
   // her: whoever he swims beside, on his side of her (side). Else he goes on in his own way. R: how wide the ring is by now. to: somebody who keeps still, and whom he comes to see
   update(dt, c, R, her, P, to = null, show = 0) {
@@ -60,6 +65,7 @@ export class Suitor {
       this.headYaw = damp(this.headYaw, clamp(wrapAngle(to - this.yaw), -0.6, 0.6), 3, dt); this.amp = damp(this.amp, lerp(0.4 + 0.3 * Math.min(1, Math.abs(turn)), 0.55 + sp * 0.05, k), 3, dt); this.glide = damp(this.glide, 0.35, 2, dt); this.phase += dt * lerp(0.42, 0.26 + sp * 0.085, k);
     } else {
       if (to) _w.copy(_p).sub(this.pos).multiplyScalar(0.55).clampLength(0, 4.2); else { this.place(c, R, this.s + H, _q); _w.copy(_q).sub(_p).divideScalar(H).addScaledVector(_q.copy(_p).sub(this.pos), 0.7).clampLength(0, this.id === 'strong' ? 4.6 : 7.5); }
+      if (this.goT > 0) { this.goT -= dt; _w.lerp(this.go, smoothstep(0, 1.4, this.goT)); }
       swim(this.temper, this, _w, 1.8, dt, t); this.headYaw = damp(this.headYaw, clamp(this.turn, -1, 1) * 0.4, 3, dt);
       if (this.id === 'golden') this.roll += Math.sin(t * 0.5) * 0.5 * Math.min(1, dt * 3); // (so that the sun runs over his shell)
       if (this.id === 'strong') { this.glide = damp(this.glide, 0.85, 3, dt); this.amp = damp(this.amp, 0.75, 3, dt); }

@@ -4,14 +4,14 @@ export default {
   way: {
     most: 220, ease: 7, // the needle comes round at most this many degrees a second, and how firmly it settles
     fade: 0.2, mealFade: 0.12, note: 0.06, // seconds the words take to go and to come, the same from meal to meal, and how loud the soft note is when a new place is named
-    step: 2, lost: 12, meal: 12, place: 50, // coming this much nearer counts as getting on (whoever has drifted off from a place: nearer than this much less than where she turned). Seconds of swimming without it: a meal is chosen anew, a place is let be
+    step: 2, lost: 12, astray: 3, meal: 12, place: 50, // (astray: the same as lost, for a meal that is not right beside her.) coming this much nearer counts as getting on (whoever has drifted off from a place: nearer than this much less than where she turned). Seconds of swimming without it: a meal is chosen anew, a place is let be
     gap: 8, net: 20, breathe: 5, stand: 4, // seconds between two places, after a net before a new place is named, the same with nothing to eat about, and how long the next waters are shown before a rip that runs there may take their place
     stay: 2.5, wait: 12, near2: 90, // how long "here" stands, how long the first one there waits for the other, and from how near
     apart: 250, // farther apart than this each goes by herself
     under: 7, // a path that runs so many units below her: an arrow down, and the word
     side: 0.7, tall: 0.6, // what turning round for a meal costs (a share of the distance), and each unit of height
     out: 0.7, blue: -950, low: -45, close: 16, first: 18, // in the open Gulf the meals lead her on, out through the blue as far as here: each unit farther out is worth so much of the distance. (She ate her fill on a strip right behind the border, and had seen nothing of it.) And to none that lies deeper than the third. But one as close as the fourth goes first, by so much: she was sent from one right behind her to one four times as far out
-    by: { far: 20, near: 9, away: 95 }, // led to a meal farther than the first, she is given one that lies within the second right before her; and from one farther than the third any that lies nearer
+    by: { far: 20, near: 9, away: 95, nose: 5, more: 1.5, cone: 0.6, aside: 0.4, gain: 0.65, least: 1.1, look: 0.15, gone: 2.2, left: 5 }, // What lies right before her always goes first: within so many of her lengths and a little more, so nearly before her (cosine), off the way to the other by so much (radians), and clearly less of a way (that share of it, the turn counted in); what is shown stands for so many seconds at least, and she looks about so often. One is left behind when it has lain at her back for so many seconds and is so much farther off than it was (and two lengths). The first three: led to a meal farther than the first, she is given one that lies within the second right before her; and from one farther than the third any that lies nearer
     near: 11, big: 4, // within this of a meal the words say above or below, and from this many units on the arrow is a double one
     dark: 9, // down in the deep for the first time she has so many seconds before the way up is shown
     ahead: 22, // along a path the needle shows the spot so far ahead of her
