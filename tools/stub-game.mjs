@@ -45,12 +45,13 @@ export function game(over = {}) {
     ...over });
 }
 
-// ---- two of them. `at`: the part each is in, Ann's first (she sits in seat 0), room: the part the room remembers
+// ---- two of them. `at`: the part each is in, Ann's first (she sits in seat 0), room: the part the room remembers. full: parts that are played with everything
+// they do every frame, and whose word from the leader (packLife) goes over five times a second
 const M = {}; for (const [k, p] of Object.entries({ Passage: 'flow/passage', Coop: 'net/coop', World: 'net/world', Chapter: 'chapters/base', Growing: 'chapters/growing', Gathering: 'chapters/gathering', Mate: 'chapters/mate', Journey: 'chapters/journey', Nesting: 'chapters/nesting', Surf: 'chapters/surf', Run: 'chapters/run', Hatching: 'chapters/hatching' })) M[k] = (await load(`/src/${p}.js`))[k];
 export const real = M;
 const PARTS = () => [M.Hatching, M.Run, M.Surf, M.Growing, M.Gathering, M.Mate, M.Journey, M.Nesting], PLAYED = new Set([4]), ENTERED = new Set([4, 5]);
-export function two({ at: [annAt, beaAt], room = Math.max(annAt, beaAt), lag = 60 }) {
-  const T = { clock: 5000, wire: [], sec: 0 }, names = ['Ann', 'Bea'];
+export function two({ at: [annAt, beaAt], room = Math.max(annAt, beaAt), lag = 60, full = [] }) {
+  const T = { clock: 5000, wire: [], sec: 0, life: 0 }, names = ['Ann', 'Bea'];
   T.sides = [annAt, beaAt].map((ch, slot) => {
     const G = game(), Q = Object.assign(player(), { remote: true, slot: 1 - slot, out: true, name: names[1 - slot] }); G.players.push(Q); G.turtleName = names[slot]; G.log = []; G.did = [];
     const tell = (k, d) => T.wire.push({ to: 1 - slot, at: T.clock + lag, k, d: JSON.parse(JSON.stringify(d || {})), from: slot });
@@ -64,7 +65,7 @@ export function two({ at: [annAt, beaAt], room = Math.max(annAt, beaAt), lag = 6
     // (the gathering is played, the dance is set up, of the others only the clock and the keys run)
     G.change = (i, o = {}) => {
       if (G.chapter) G.chapter.exit(!!o.soft); G.chapterIndex = i; G.log.push([i, +((T.clock - 5000) / 1000).toFixed(1)]);
-      const c = (G.chapter = new (PARTS()[i])(G)); if (!ENTERED.has(i)) c.enter = c.exit = () => {}; if (!PLAYED.has(i)) c.update = M.Chapter.prototype.update; c.enter();
+      const c = (G.chapter = new (PARTS()[i])(G)); if (!ENTERED.has(i) && !full.includes(i)) c.enter = c.exit = () => {}; if (!PLAYED.has(i) && !full.includes(i)) c.update = M.Chapter.prototype.update; c.enter();
       C.following = !!o.follow; C.onGoto(i, true); if (o.then) o.then(); C.following = false;
     };
     return G;
@@ -72,7 +73,7 @@ export function two({ at: [annAt, beaAt], room = Math.max(annAt, beaAt), lag = 6
   T.sides.forEach((G, i) => { G.change([annAt, beaAt][i], { follow: true }); G.log.length = 0; G.passage.mateAt = [beaAt, annAt][i]; }); T.wire.length = 0;
   T.sides.forEach((G) => { G.net.shared.ch = room; });
   const hear = (m) => {
-    const G = T.sides[m.to]; if (m.k === 'shared') { Object.assign(G.net.shared, m.d); if (m.d.ch !== undefined) G.coop.follow(m.d.ch); } else if (m.k === 'pass') G.passage.onEvent(m.d); else if (m.k === 'gate') G.passage.onGate(m.d);
+    const G = T.sides[m.to]; if (m.k === 'shared') { Object.assign(G.net.shared, m.d); if (m.d.ch !== undefined) G.coop.follow(m.d.ch); } else if (m.k === 'pass') G.passage.onEvent(m.d); else if (m.k === 'gate') G.passage.onGate(m.d); else if (m.k === 'stream') { if (m.d.c === G.chapterIndex && G.chapter.applyLife) G.chapter.applyLife(m.d.l, lag / 1000); }
     else if (m.k === 'life' && m.d.c === G.chapterIndex && G.chapter.hear) G.chapter.hear(m.d.k, m.d, m.from);
   };
   // so many seconds. each(T, seconds gone by): what somebody does meanwhile
@@ -80,6 +81,7 @@ export function two({ at: [annAt, beaAt], room = Math.max(annAt, beaAt), lag = 6
     const dt = 1 / 30; for (let t = 0; t < seconds; t += dt) {
       T.clock += dt * 1000; if (each) each(T, t);
       for (const G of T.sides) { G.time += dt; if (!G.paused) G.chapter.update(dt); if (G.paused) G.passage.hurry(); G.passage.update(dt); G.input.pressed.clear(); }
+      if (full.includes(T.ann.chapterIndex) && (T.life += dt) > 0.2) { T.life = 0; T.wire.push({ to: 1, at: T.clock + lag, k: 'stream', d: JSON.parse(JSON.stringify({ c: T.ann.chapterIndex, l: T.ann.chapter.packLife(true) })), from: 0 }); }
       for (let i = 0; i < T.wire.length; i++) if (T.wire[i].at <= T.clock) hear(T.wire.splice(i--, 1)[0]);
       if ((T.sec += dt) >= 1) { T.sec = 0; for (const G of T.sides) { try { G.coop.lineWord(); } catch (e) { /* (the words at the edge of the picture have no page here) */ } } }
       await null;

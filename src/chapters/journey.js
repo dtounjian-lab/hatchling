@@ -8,7 +8,8 @@ import { rand, wrapAngle } from '../core/util.js';
 export const LANES = [{ z: -600, count: 2 }, { z: -470, count: 2 }, { z: -340, count: 2 }, { z: -210, count: 2 }];
 export const NETS = [{ x: 0, z: -535, w: 110, h: 13 }, { x: 40, z: -405, w: 90, h: 8.5 }, { x: -30, z: -310, w: 100, h: 7 }] /* (five units of water under each, or "dive under nets" is a lie: two of them hung down to the sand) */ /* [reef] (the last was at -275 and hung like a curtain before the arch) */;
 
-const HOME_LINE = 'Swim home to Casey Key, the beach where you were born';
+const HOME_LINE = 'Swim home to Casey Key, the beach where you were born', RID = "a young Kemp's Ridley";
+const FATE = { waiting: 0, seen: 0, free: 1, gone: 2 }, TEARS = 8; // (how far it is with the one in the net, for both; how many pulls tear it open)
 
 export class Journey extends Chapter {
   static meta = { title: 'The Journey Home', sub: 'The earth itself remembers the way back to Casey Key', mood: 'journey' };
@@ -42,7 +43,7 @@ export class Journey extends Chapter {
       setTimeout(() => G.ui.tips(''), 15000);
       G.atmos.sunset = true;
       // a young Kemp's Ridley caught in a ghost net, waiting for help
-      this.rescue = { state: 'waiting', taps: 0, t: 0 };
+      this.rescue = { state: 'waiting', taps: 0, t: 0, by: 0 }; // (by: who has pulled at it, 1 this one, 2 the other)
       const R = this.rescue;
       R.pos = new THREE.Vector3(WORLD.nest.x - 12, -9, -505);
       R.model = G.cast.ridley(); R.net = G.cast.rescueNet(); // (made behind the title: flow/cast.js)
@@ -175,20 +176,7 @@ export class Journey extends Chapter {
       const by = d < P.size * 2.2 + 4.5; G.sys.currents = !(d < 26 && !left); // (no river carries her past the one she wants to help)
       if (by) {
         P.vel.multiplyScalar(Math.exp(-1.4 * dt)); G.ui.prompt('Tap Space to tear the net');
-        if (G.input.action) {
-          R.taps++; R.net.tug();
-          G.rig.shake(0.1);
-          G.particles.bubbles.burst(R.pos, 8, 1.5, 0.8, 0.08);
-          G.audio.dig();
-          if (R.taps >= 8) {
-            R.state = 'free'; R.t = 0;
-            G.ui.prompt('');
-            G.audio.chime();
-            G.stats.rescued = true;
-            G.ui.toast("You freed a young Kemp's Ridley", 'gold');
-            G.ui.setObjective(HOME_LINE);
-          }
-        }
+        if (G.input.action) { G.rig.shake(0.1); G.audio.dig(); this.say('tear'); }
       } else if (G.ui.promptText === 'Tap Space to tear the net') G.ui.prompt('');
     } else if (R.state === 'free') {
       // she swims ahead, the way they are both going, and off to one side, while the torn net drifts away (behind her nobody saw it)
@@ -198,9 +186,28 @@ export class Journey extends Chapter {
       R.model.animate(dt, { mode: 'swim', phase: (R.t * 1.4) % 1, amp: 1, glide: 0, turn: 0 });
       R.net.adrift(dt, G); R.net.pose(dt, { size: 2.2, tear: 1 });
       R.net.mat.uniforms.uA.value = Math.max(0, 1 - R.t / 6);
-      if (R.t > 13) { R.state = 'gone'; G.cast.home(R.model); R.net.mesh.visible = false; }
+      if (R.t > 13) this.farewell();
     }
     R.model.group.position.copy(R.pos);
+  }
+  farewell() { const R = this.rescue; R.state = 'gone'; this.game.cast.home(R.model); R.net.mesh.visible = false; }
+  loose() { const G = this.game, R = this.rescue; if (R.state === 'seen') G.ui.setObjective(HOME_LINE); R.state = 'free'; R.t = 0; if (G.ui.promptText === 'Tap Space to tear the net') G.ui.prompt(''); G.sys.currents = true; }
+
+  // For two there is one net and one turtle in it: every pull of either one counts, so together they are twice as quick, and free for one is free for both
+  hear(k, d, from) {
+    const G = this.game, R = this.rescue; if (k !== 'tear' || !R || FATE[R.state]) return;
+    R.taps = d.n ? Math.max(R.taps, d.n) : R.taps + 1; R.by |= from === null ? 1 : 2; R.net.tug(); G.particles.bubbles.burst(R.pos, 8, 1.5, 0.8, 0.08);
+    if (R.taps < TEARS) return;
+    this.loose(); G.audio.chime(); if (R.by & 1) G.stats.rescued = true;
+    G.ui.toast(R.by === 1 ? `You freed ${RID}` : R.by === 3 ? `Together you freed ${RID}` : `${G.passage.mate ? G.passage.mate.name : 'Your friend'} freed ${RID}`, 'gold');
+  }
+  // (and whoever comes later, or again, finds her as she is. It only ever goes forward: what this window knows better it says)
+  packLife() { const R = this.rescue, r = Math.round; return R ? [FATE[R.state], R.taps, r(R.t * 100), r(R.pos.x * 10), r(R.pos.y * 10), r(R.pos.z * 10)] : null; }
+  applyLife(a, age) {
+    const G = this.game, R = this.rescue, f = R && FATE[R.state], t = a[2] / 100 + age; if (!R) return;
+    if (!a[0] && (f || R.taps > a[1])) { if (G.time - (this.toldT || -9) > 1) { this.toldT = G.time; G.net.event('life', { c: G.chapterIndex, k: 'tear', n: f ? TEARS : R.taps }); } return; }
+    if (!f) R.taps = a[1]; if (f || !a[0]) { if (Math.abs(R.t - t) > 0.3) R.t = t; return; }
+    this.loose(); R.t = t; R.pos.set(a[3] / 10, a[4] / 10, a[5] / 10); if (a[0] === 2) this.farewell();
   }
 
   onDeath() {
