@@ -454,7 +454,7 @@ export class Landmarks {
         g.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
         if (!src) continue;
       }
-      const geo = star ? seaStarGeometry() : src.geometry.clone().applyMatrix4(src.matrixWorld);
+      const geo = star ? seaStarGeometry() : whole(src.geometry.clone()).applyMatrix4(src.matrixWorld);
       geo.computeBoundingBox();
       const bb = geo.boundingBox;
       // rest on its base, centered
