@@ -11,6 +11,9 @@ const NAME = ['the egg', 'the beach', 'the surf', 'Growing Up', 'the Gathering',
 if (parts.includes('rule')) {
   const { load, two, game, any, player, real, vite } = await import('./stub-game.mjs'), THREE = await import('three');
   const was = (G) => G.log.map((l) => l[0]).join();
+  { // (two pieces of work that bring numbers under one name: the later file wins, and the other one has none. So the compass once lost its own to the Milky Way)
+    const { readdirSync } = await import('node:fs'), by = {}; for (const f of readdirSync(new URL('../src/tune', import.meta.url))) for (const k of Object.keys((await load(`/src/tune/${f}`)).default)) (by[k] ||= []).push(f);
+    const twice = Object.entries(by).filter(([, f]) => f.length > 1); check('no two files of numbers (src/tune) use one name', !twice.length, J(twice)); }
   // ---- one is ahead, by one, two, three chapters, and the other one comes in her own time
   for (const [ann, from, to] of [[4, 2, 3], [5, 2, 3], [6, 2, 3], [7, 2, 3], [5, 3, 4], [6, 3, 4], [7, 3, 4], [6, 4, 5], [7, 4, 5], [7, 5, 6]]) {
     const T = two({ at: [ann, from] }); T.bea.goto(to); await T.run(40);
