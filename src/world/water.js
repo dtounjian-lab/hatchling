@@ -91,6 +91,8 @@ export function drawnSurface(x, z, t) {
 export function swellScale(z) {
   return (1 - surfEnvelope(z) * 0.5) * (1 - smoothstep(-7, 0.5, z));
 }
+// the lowest the sea ever stands at z, a hand below its deepest trough (for whoever drifts right under the surface and must not come out of it)
+export function seaLow(z) { return -(0.31 * swellScale(z) + 0.48 * surfEnvelope(z)); }
 function baseHeight(x, z, t) {
   const env = surfEnvelope(z);
   let sw = 0;
