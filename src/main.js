@@ -36,7 +36,7 @@ import { edgePlace } from './ui/edge.js';
 import { ShellDesigner } from './ui/shelldesign.js';
 import { SixPack } from './play/sixpack.js';
 import { inherit, saveDesign, code as shellCode } from './paint/shellArt.js';
-import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, SITES, SIRES } from './lineage.js';
+import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, bear, SITES, SIRES } from './lineage.js';
 import { hatchOf } from './play/clutch.js'; // [life2]
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight, drawnSurface } from './world/water.js';
@@ -70,6 +70,7 @@ import { Boats, Nets } from './creatures/hazards.js';
 import { TurtleCrowd } from './creatures/turtleCrowd.js';
 import { Player } from './player/player.js';
 import { TURTLE_WET, loadTurtle, loadTurtleSpecies } from './player/turtleModel.js';
+import { simplifierReady } from './core/simplify.js';
 import { CameraRig } from './player/cameraRig.js';
 import { Hatching } from './chapters/hatching.js';
 import { Run } from './chapters/run.js';
@@ -180,6 +181,7 @@ class Game {
     this.skyfx = new SkyFX(R, S, this.camera);
     await this.skyfx.init(this.quality.tier);
     this.sandSet = await loadSand(this.quality.tier);
+    await simplifierReady; // [life] (the far shape of the school is cut from the turtle's own parts)
     await loadTurtle(speciesById(params.get('sp') || (this.lineage && this.lineage.species) || 'loggerhead'));
     this.trackMap = new TrackMap(R, this.quality.tier.trackRes || 4096);
     setSandScale(1);
@@ -566,7 +568,7 @@ class Game {
     // her mother's choices, if this is her mother's species (another species starts a new line)
     this.heritage = this.lineage && this.lineage.species === this.species.id ? this.lineage : null;
     const sire = this.heritage && SIRES[this.heritage.sire];
-    this.player.trait = { speed: sire ? sire.speed : 1, grit: sire ? sire.grit : 1 };
+    bear(this.player, sire);
     this.stats.clutch = this.heritage ? this.heritage.siblings : 44;
     // which skies this life gets
     if (this.net.active && this.net.seed !== null) {
@@ -911,6 +913,7 @@ class Game {
 
   // A shark that has seen her is told of in time, and pointed at for as long as it is after her
   sharkSays(s, active) {
+    if (s.script) { if (s.rush) this.sharkEye = s; return; } // [life] (the gathering leads it, and has its own words for it)
     const mine = !this.net.active || !this.coop.partner || s.prey === this.net.slot, hunts = s.T.dmg > 0 && (s.state === 'stalk' || s.state === 'charge');
     if (hunts && mine && active) this.sharkEye = s;
     if (hunts !== !!s.hunting) {
@@ -1058,7 +1061,8 @@ class Game {
       if (two && gain > 0) this.net.event('meal', { g: +gain.toFixed(4), z: zi });
       this.grow(gain, cap);
     }
-    if (match >= 0.75) this.ui.toast(`+ ${name}`, 'good');
+    if (this.ui.calm); // (she leads them, or chooses: a bite by the way is not spoken of)
+    else if (match >= 0.75) this.ui.toast(`+ ${name}`, 'good');
     else if (match >= 0.25) this.ui.toast(`${name}  ·  a little nourishment`, 'meh');
     else this.ui.toast(`${name} are not her food`, 'meh');
   }
@@ -1094,13 +1098,13 @@ class Game {
     // what she hands on
     if (s.nested) {
       const siteId = s.site || 'dunes', sib = clutchOf(siteId, s.plastic);
-      const next = { gen: this.heritage ? this.heritage.gen + 1 : 1, mother: name, species: this.species.id, sire: s.sire || 'swift', site: siteId, plastic: s.plastic || 0, siblings: sib, eggs: s.eggs || 108 };
+      const next = { gen: this.heritage ? this.heritage.gen + 1 : 1, mother: name, species: this.species.id, sire: s.sire || null, site: siteId, plastic: s.plastic || 0, siblings: sib, eggs: s.eggs || 108 };
       // (her daughter's shell: part of hers. It is what the title screen shows next, and can be changed there)
       const heir = inherit(this.shellshop.design); if (heir.note) { next.shell = shellCode(heir.d); next.shellNote = heir.note; saveDesign(heir.d); }
       saveLineage(next);
       const why = [];
       why.push(`She nested ${SITES[siteId].label}: ${SITES[siteId].why}`);
-      why.push(next.sire === 'strong' ? 'Their father was the big old male: they will be hard to hold' : 'Their father was the swift young male: they will be quick');
+      if (SIRES[next.sire]) why.push(SIRES[next.sire].told);
       if (heir.note) why.push(`One daughter wears ${heir.note}`);
       this.ui.legacy(`${why.join('. ')}. Of ${next.eggs} eggs, ${out} hatched${s.wave && out > s.wave ? `: ${s.wave} came up the first night, the others the next` : `, and ${sib} of them set out beside her daughter`}`, `Begin her daughter's life`);
     }
@@ -1423,7 +1427,7 @@ class Game {
     if (dd < 70) {
       this.dolphinT = (this.dolphinT ?? 0) - dt;
       if (this.dolphinT <= 0) { this.dolphinT = rand(3, 6); this.audio.dolphin(clamp(1.3 - dd / 70, 0.3, 1)); }
-      if (!this.sawDolphins && dd < 50 && !this.ui.hush) { this.sawDolphins = true; this.ui.toast('Bottlenose dolphins, like the resident pod of Sarasota Bay', 'gold'); }
+      if (!this.sawDolphins && dd < 50 && !this.ui.hush && !this.ui.calm) { this.sawDolphins = true; this.ui.toast('Bottlenose dolphins, like the resident pod of Sarasota Bay', 'gold'); }
     }
     const active = this.state === 'play' && P.alive && P.control;
     // food
@@ -1438,7 +1442,7 @@ class Game {
       }
       const it = this.food.update(dt, time, P, active && underPlayer, diet);
       if (it) this.handleEat(it);
-      if (this.food.metJelly && !this.toldJelly && active && !this.ui.hush) { this.toldJelly = true; this.ui.toast(this.species.id === 'leatherback' ? 'Golden jellyfish are her favorite meal. The clear ones only drift by' : 'Golden jellyfish are a small snack. The clear ones only drift by', 'gold'); }
+      if (this.food.metJelly && !this.toldJelly && active && !this.ui.hush && !this.ui.calm) { this.toldJelly = true; this.ui.toast(this.species.id === 'leatherback' ? 'Golden jellyfish are her favorite meal. The clear ones only drift by' : 'Golden jellyfish are a small snack. The clear ones only drift by', 'gold'); }
     }
     const tv = this.sys.shells;
     this.shells.setVisible(tv === 'land' || tv === 'both', tv === 'sea' || tv === 'both');
@@ -1458,7 +1462,7 @@ class Game {
       const inside = this.currents.update(dt, P, f, this.chapterIndex === 6, this.somethingNear(P));
       if (underPlayer) P.ext.add(f);
       if (inside && underPlayer) {
-        if (!this.inCurrent && this.time - (this.rodeAt ?? -99) > 12) { this.ui.toast('Riding the current', 'good'); this.audio.swell(); this.audio.dash(); }
+        if (!this.inCurrent && !this.ui.calm && this.time - (this.rodeAt ?? -99) > 12) { this.ui.toast('Riding the current', 'good'); this.audio.swell(); this.audio.dash(); }
       }
       if (inside && underPlayer) this.rodeAt = this.time;
       this.inCurrent = inside && underPlayer;
@@ -1535,6 +1539,7 @@ class Game {
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
     TURTLE_WET.value += ((this.chapterIndex <= 1 || (this.chapterIndex === 7 && P.mode !== 'swim') ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.setWet(TURTLE_WET.value);
+    this.crowd.farAt = this.tier.id === 'high' ? 14 : 9; // [life] beyond so many of its own lengths a grown turtle of the crowd is drawn in one light piece
     this.crowd.update(camPos, this.caught.me.lensOn || this.player, dt);
     // (a crab or a gull right in front of the lens is only legs or a wall of white: it is not drawn until it is clear)
     if (this.beachLife.group.visible) {
@@ -1618,7 +1623,7 @@ class Game {
     { const s = this.state === 'play' && !(this.play && this.play.on) && P.alive ? this.sharkEye : null; let E = this.finTag;
       if (s && !E) { E = this.finTag = document.createElement('div'); E.className = 'fin-tag'; E.innerHTML = '<svg viewBox="0 0 34 26" aria-hidden="true"><path d="M4 23C13 22 17 9 27 3c-2 8 0 15 5 20z" fill="currentColor"/></svg>'; document.body.appendChild(E); }
       if (E) { E.classList.toggle('on', !!s); if (s) { const at = edgePlace(this.camera, s.pos, s.T.len * 0.18, (this.finAt ||= {})); E.classList.toggle('rush', s.state === 'charge'); E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`; } } }
-    ui.growth(P.growth, stageName(P.growth), F.growth);
+    ui.growth(P.growth, stageName(P.growth), F.growth, this.chapter && this.chapter.ring);
     ui.diet(this.species, P.growth, F.diet);
     ui.lowAir(swim && P.breath < 0.3 ? (0.3 - P.breath) * 2.5 : 0);
     if (swim && P.breath < 0.3 && P.breath > 0) ui.prompt(P.entangled ? 'Tap Space to break free' : 'Low on air. Surface to breathe');

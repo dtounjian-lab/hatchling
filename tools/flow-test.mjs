@@ -31,11 +31,12 @@ const WAYS = {
   egg: { to: 0, secs: 5, go: async (p) => { await p.keyboard.press('Enter'); await wait(500); await p.keyboard.press('Enter'); } },
   nest: { from: 0, to: 1, secs: 3.5 }, wash: { from: 1, to: 2, secs: 2.5 },
   reef: { from: 2, to: 3, secs: 7, at: () => { game.player.placeAt(new game.player.pos.constructor(0, -2.4, -96), Math.PI, 'swim'); } },
-  years: { from: 3, to: 4, secs: 10, at: () => { game.player.growth = 0.92; } },
+  // (fully grown, five come for her and lead her to the meeting place: that is where the years go by)
+  years: { from: 3, to: 4, secs: 10, at: () => { game.player.growth = 0.92; game.player.placeAt(new game.player.pos.constructor(-90, -13, -900), Math.PI, 'swim'); } },
   deep: { from: 3, to: 4, secs: 11, at: () => { game.player.growth = 0.95; game.player.placeAt(new game.player.pos.constructor(0, -120, -1150), Math.PI, 'swim'); } },
   suitors: { from: 4, to: 5, secs: 4 },
-  // (she chooses, and dances to the end: the way home begins by itself)
-  eggs: { from: 5, to: 6, secs: 7.5, wait: 5500, prep: async (p) => { await p.keyboard.press('KeyA', { delay: 80 }); await p.waitForFunction(() => game.chapter.t > 12.2 || game.passage.on, { timeout: 40000 }); }, go: (p) => p.waitForFunction(() => game.passage.on, { timeout: 20000 }) },
+  // (she has chosen, and the dance is over but for the drifting: the way home begins by itself)
+  eggs: { from: 5, to: 6, secs: 7.5, wait: 5500, prep: async (p) => { await p.evaluate(() => { const C = game.chapter; C.say('ask', { id: 'golden', s: C.me, at: 1 }); }); await p.waitForFunction(() => game.chapter.clock() > -3, { timeout: 40000 }); await p.evaluate(() => { const C = game.chapter; C.t0[C.me] = game.time - C.song.long - 9; }); await wait(3000); }, go: (p) => p.waitForFunction(() => game.passage.on, { timeout: 20000 }) },
   beach: { from: 6, to: 7, secs: 8, at: () => { game.player.placeAt(new game.player.pos.constructor(0, -1.4, -30), 0, 'swim'); } },
   // (up the beach, the last handful of sand on the nest, and then sixty nights)
   nights: { from: 7, to: 7, secs: 17, prep: async (p) => { await p.evaluate(() => { const s = game.chapter.sites[0], P = game.player; P.placeAt(P.pos.clone().set(s.x + 0.5, 0, s.z - 1.6), 0, 'land'); }); await p.waitForFunction(() => game.chapter.stage === 'dig', { timeout: 15000 }); await wait(2500); await p.evaluate(() => { game.chapter.stage = 'cover'; game.chapter.prog = 0.86; }); await p.keyboard.down('Space'); }, go: async (p) => { await p.waitForFunction(() => game.chapter.stage === 'done', { timeout: 15000 }); await p.keyboard.up('Space'); await p.evaluate(() => { game.chapter.hasten = true; }); } },

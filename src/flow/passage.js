@@ -88,6 +88,7 @@ export class Passage {
     if (!d || typeof d.i !== 'number' || !(d.i > 0 && d.i < TODAY) || G.state !== 'play' || ch === undefined || ch >= TODAY) return;
     if (this.on && this.to === d.i) { if (this.at && d.at < this.at && this.stage !== 'open') { this.at = d.at; this.ms = d.ms; } return; } // (both set out in the same moment: the earlier word counts)
     if (d.i <= ch || G.travelTo !== null) return;
+    if (G.chapter.stays && G.chapter.stays(d.from)) return; // (what she is doing is hers alone: she comes when she is done with it)
     const away = G.paused || (G.photo && G.photo.on) || (G.album && G.album.isOpen) || (G.caught && G.caught.on);
     if (ch !== d.from || away || (N.now() - d.at) / 1000 > TUNE.pass.late) { G.coop.follow(d.i); return; }
     this.go(d.i, { at: d.at, ms: d.ms, place: Array.isArray(d.p) && d.p.length === 3 && d.p.every(Number.isFinite) ? new THREE.Vector3(...d.p) : null, second: true });
@@ -95,14 +96,14 @@ export class Passage {
 
   // ---------------------------------------------------------------- places where both must go on together
   // Asked every frame by whoever has got there. True: go. name: which place; ready: is the other one there too (she says so herself, or it can
-  // be seen); where: what to say of her
-  gate(name, ready, where) {
+  // be seen); where: what to say of her. own: whoever goes from here without the other one goes alone. Then no clock opens it, only her own key
+  gate(name, ready, where, own = false) {
     const G = this.game, Q = this.mate, P = TUNE.pass;
     let g = this.gates[name];
-    if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || this.there[name] === G.chapterIndex) { this.unGate(name); return true; }
+    if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || (!own && this.there[name] === G.chapterIndex)) { this.unGate(name); return true; }
     if (!g || g.ch !== G.chapter) { g = this.gates[name] = { ch: G.chapter, from: G.time }; G.ui.toast(`${Q.name} is ${where}. The sea waits for you both`, 'good'); G.net.event('gate', { n: name, c: G.chapterIndex }); }
     const t = G.time - g.from;
-    if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt('Press E to go now'); } if (G.input.tap('KeyE') || t > P.goes) { this.unGate(name); g.gone = true; } }
+    if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt('Press E to go now'); } if (G.input.tap('KeyE') || (!own && t > P.goes)) { this.unGate(name); g.gone = true; } }
     return !!g.gone;
   }
   // The end of the surf: there the first part of their life is over, and the open sea is for both. (The one who swam out alone waits at the last
@@ -404,7 +405,7 @@ export class Passage {
         return { cover: 'glare', peak: deep ? 0.97 : 0.62, close: deep ? 0.8 : 0.5, hold: deep ? 0.3 : 0.1, open: 0.8, at, back: t0 + run - at + 0.1, ease: 1.7, sky: 'gathering',
           start: () => { this.tint('glare', deep ? null : this.hourOf(segs, run, at - t0)); G.skyfx.hold(); G.ui.setObjective(''); if (!deep) this.runSky('gathering', run, { from, clock: this.at, delay: t0, nights: 2, always: true }); G.audio.swell(); G.ui.soft('The years go by', 4200); },
           lead: (t, dt) => { this.rowOn(0.5); if (P.pos.y < -9) P.vel.y += dt * Math.min(30, -P.pos.y * 0.7); P.growth = lerp(g0, 1, ease(t / grow)); this.lookUp(ease(t / T.rise)); this.play(dt); },
-          swapped: () => { was = true; P.growth = lerp(g0, 1, ease(at / grow)); P.vel.set(0, 0, -P.maxSpeed * 0.45); if (G.chapter.crossing) G.chapter.crossing(true); this.lookUp(1); G.skyfx.release(); if (deep) dawn(); },
+          swapped: () => { was = true; P.growth = lerp(g0, 1, ease(at / grow)); P.vel.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.45); if (G.chapter.crossing) G.chapter.crossing(true); this.lookUp(1); G.skyfx.release(); if (deep) dawn(); },
           after: (s, dt) => { if (this.on) { this.rowOn(0.06); P.growth = lerp(g0, 1, ease((at + s) / grow)); this.play(dt); } else if (was) { was = false; P.growth = 1; if (G.chapter.crossing) G.chapter.crossing(false); } this.lookUp(1); } };
       },
       // ---- two turn from the school toward her: nothing to hide

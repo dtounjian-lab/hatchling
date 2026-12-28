@@ -1,199 +1,327 @@
-// Chapter id 5, Finding a Mate.
+// Chapter id 5, Finding a Mate. Six males come out of the school, and she swims from one to the other as long as she likes: nobody is chosen for
+// her, by no key, no clock and no other player. Then the two of them dance, Space on the beat, shown like a film, and drift together in the light.
+//
+//   choose > chosen > dance > drift > gone
+//
+// From `chosen` on everything is reckoned from one moment (t0, on the clock both windows share), so for two both pairs dance to the same beat,
+// and whoever comes back in the middle of it finds it where it is. Between the windows go only: who has asked for whom, who goes with whom, when
+// the dance begins, and which beats were met. Nothing in here asks for more of the other one than that she may be late.
 import * as THREE from 'three';
+import '../ui/mate.css';
 import { Chapter } from './base.js';
-import { smoothstep, damp, dampAngle } from '../core/util.js';
+import { MEET } from './meeting.js';
+import { School, Group } from '../creatures/school.js';
+import { SIX, Suitor } from '../creatures/suitors.js';
+import { song, beatsAt, Dance, words } from '../play/rhythm.js';
+import { TUNE } from '../tuning.js';
+import { U } from '../core/shared.js';
+import { groundHeight } from '../world/terrain.js';
+import { clamp, lerp, smoothstep, damp, dampAngle, wrapAngle, mulberry32, TAU } from '../core/util.js';
 
-// ============================================================== VI Finding a Mate
+const PALE = [0.58, 0.88, 1], GOLD = [1, 0.7, 0.24], ROSE = [1, 0.58, 0.46], STILL = { forward: false, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
+const COME = 4.6, GO = 1.45, DRIFT = song.long + 2.6; // (seconds in which they come together before the count, and when they begin to drift)
+const mtof = (m) => 440 * 2 ** ((m - 69) / 12), ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+
 export class Mate extends Chapter {
-  static meta = { title: 'Finding a Mate', sub: 'One turns from the gathering toward you', mood: 'gathering' };
+  static meta = { title: 'Finding a Mate', sub: 'Six turn from the school toward you', mood: 'gathering' };
 
   enter() {
-    const G = this.game, P = G.player;
-    G.hud({ meters: false, growth: false, diet: false });
-    G.ui.tips('');
-    G.ui.setObjective('');
-    G.showCard(Mate.meta);
-    P.control = false;
-    P.auto = { forward: false, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
-    this.male = G.cast.suitor(0); // (both were made behind the title: flow/cast.js)
-    this.msize = P.size * 1.04;
-    this.male.group.scale.setScalar(this.msize);
-    // he breaks from the nearest part of the school
-    let best = null, bd = 1e9;
-    for (const a of G.crowd.agents) if (a.active && a.sp.id === G.species.id) { const d = a.pos.distanceToSquared(P.pos); if (d < bd) { bd = d; best = a; } }
-    this.mpos = best ? best.pos.clone() : P.pos.clone().add(new THREE.Vector3(12, 2, -12));
-    if (best) best.active = false;
-    this.myaw = 0; this.mpitch = 0; this.mroll = 0; this.mph = 0;
-    // two suitors: a swift young male and a big old one. Her choice is her daughters' inheritance (lineage.js).
-    this.rival = G.cast.suitor(1);
-    this.sizes = { swift: P.size * 0.95, strong: P.size * 1.18 };
-    this.msize = this.sizes.swift;
-    this.male.group.scale.setScalar(this.sizes.swift);
-    this.rival.group.scale.setScalar(this.sizes.strong);
-    this.rpos = this.mpos.clone().add(new THREE.Vector3(-7, -1.5, 5));
-    this.ryaw = 0; this.rph = 0.4;
-    this.tags = ['A', 'D'].map((k) => { const d = document.createElement('div'); d.className = 'coop-pop key-tag'; d.textContent = k; document.body.appendChild(d); return d; });
-    G.ui.setObjective('Choose her mate');
-    this.stage = 'choose';
-    this.t = 0;
-    this.center = P.pos.clone();
-    this.startY = P.pos.y;
-    this.lens = G.rig.override = { pos: G.rig.pos.clone(), look: P.pos.clone(), fov: 58, follow: 1.2, lambda: 1.5 };
-    G.audio.intensity = 0.75;
+    const G = this.game, P = G.player, S = (this.S = 2 * G.species.stats.size);
+    G.hud({ meters: false, growth: false, diet: false }); G.ui.calm = true; G.ui.tips(''); G.ui.prompt(''); G.showCard(Mate.meta);
+    G.sys.sharks = false; G.sys.currents = false; G.sys.food = true;
+    P.control = true; if (P.mode !== 'air') P.mode = 'swim'; P.lockAnim = null; P.bounds = P.bounds || { minX: -215, maxX: 215, minZ: -1370, maxZ: -60 };
+    const c = (this.c = new THREE.Vector3(clamp(P.pos.x, -150, 160), -13.5, clamp(P.pos.z, -1006, -780))); if (groundHeight(c.x, c.z) > -40) c.set(MEET.x, -13.5, MEET.z);
+    if (P.pos.distanceTo(c) > 60) { P.placeAt(new THREE.Vector3(c.x + (G.net.slot ? 1 : -1) * 2, c.y, c.z + 6), Math.PI, 'swim'); G.rig.snap(P); }
+    // the school draws back and goes round them, far out
+    const seed = (G.skySeed ?? G.worldSeed) + 5; if (!G.school || !G.school.list.length) { G.crowd.clear(); G.school = new School(G, TUNE.school.n, seed, [new Group('ring', c.x, c.y + 1, c.z)]).spawn(); }
+    this.school = G.school; this.g = this.school.groups[0]; this.school.fear = null; for (const m of this.school.list) m.g = 0; this.g.kind = 'ring'; this.g.tight = 0;
+    // the six, in another order round the ring in every life, coming in out of the haze
+    const R = mulberry32((seed * 31) >>> 0), order = SIX.map((_, i) => i); for (let i = 5; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    this.six = SIX.map((d, i) => new Suitor(G, d, i, (order.indexOf(i) / 6) * TAU + 0.5));
+    for (const m of this.six) { m.place(c, TUNE.mate.ring, 0, m.pos); _a.copy(m.pos).sub(c).setY(0).normalize(); m.pos.addScaledVector(_a, 34 + m.i * 5); if (m.id === 'diver') m.pos.y = -52; m.vel.copy(_a).multiplyScalar(-4); m.yaw = Math.atan2(-_a.x, -_a.z); m.draw(0.016); }
+    this.song = song; this.stage = 'choose'; this.t0 = [0, 0]; this.owner = [null, null]; this.mine = null; this.dance = new Dance(); this.asks = []; this.askT = -99; this.asked = null; this.holdT = 0; this.near = null; this.close = [0, 0]; this.R = TUNE.mate.ring; this.since = G.time; this.beatN = 0; this.barN = -1; this.hits = [];
+    this.rings = G.cast.rings; this.body = { her: { last: new THREE.Vector3(), roll: 0 }, him: { last: new THREE.Vector3(), roll: 0 } };
+    this.card = document.createElement('div'); this.card.className = 'suitor-card glass'; document.body.appendChild(this.card); this.cardOf = null;
+    G.audio.intensity = 0.7;
+    // (beside one of them Space is for him; everywhere else it takes her up)
+    const me = this; Object.defineProperty(G.input, 'rise', { configurable: true, get() { return me.near || me.stage !== 'choose' ? false : this.down('Space'); } });
   }
+
+  slotOf(p) { return p.remote ? p.slot : this.game.net.slot || 0; }
+  get me() { return this.game.net.slot || 0; }
+  // the other one, if she is in this part of their life too
+  get mate() { const G = this.game, Q = G.passage.mate; return Q && G.passage.mateCh === 5 && Q.alive !== false ? Q : null; }
+  get folk() { return this.mate ? [this.game.player, this.mate] : [this.game.player]; }
+  // seconds of the dance gone by (before the count: below nought)
+  clock(slot = this.me) { return this.t0[slot] ? this.game.time - this.t0[slot] : -99; }
 
   update(dt) {
     super.update(dt);
-    const G = this.game, P = G.player;
-    const S = P.size;
-    const o = this.lens;
-    P.breath = Math.max(P.breath, 0.4); // (she holds her breath as long as this takes)
-    this.mph += dt * 0.55;
-    let mTarget;
-    if (this.stage === 'choose') {
-      // (asked once the title is out of the way, and the choice is hers: it was made for her while she was still reading)
-      const ask = this.t > 4.6; if (ask && !this.asked) { this.asked = true; G.ui.prompt('Two males turn toward you  ·  A the swift young one  ·  D the big old one'); }
-      // she waits; they show themselves: the young one cannot keep still, the old one glides
-      P.vel.multiplyScalar(1 - dt * 1.5);
-      const f = P.forward(new THREE.Vector3()); f.y = 0; f.normalize();
-      const side = new THREE.Vector3(f.z, 0, -f.x);
-      const tA = P.pos.clone().addScaledVector(f, S * 3.2).addScaledVector(side, S * (2.3 + Math.sin(this.t * 1.7) * 0.8)).add(new THREE.Vector3(0, 0.3 + Math.sin(this.t * 2.3) * 0.5, 0));
-      const tD = P.pos.clone().addScaledVector(f, S * 3.6).addScaledVector(side, -S * 2.7).add(new THREE.Vector3(0, -0.2 + Math.sin(this.t * 0.6) * 0.2, 0));
-      this.mpos.lerp(tA, 1 - Math.exp(-1.6 * dt));
-      this.rpos.lerp(tD, 1 - Math.exp(-0.8 * dt));
-      this.myaw = dampAngle(this.myaw, Math.atan2(P.pos.x - this.mpos.x, P.pos.z - this.mpos.z) + Math.sin(this.t * 1.7) * 0.6, 3, dt);
-      this.ryaw = dampAngle(this.ryaw, Math.atan2(P.pos.x - this.rpos.x, P.pos.z - this.rpos.z), 1.5, dt);
-      this.center.copy(P.pos).addScaledVector(f, S * 2.0);
-      o.pos.lerp(P.pos.clone().addScaledVector(f, -S * 4.2).add(new THREE.Vector3(0, S * 1.5, 0)), 1 - Math.exp(-1.5 * dt));
-      o.look.lerp(this.center, 1 - Math.exp(-2 * dt));
-      [this.mpos, this.rpos].forEach((p, i) => {
-        const v = p.clone(); v.y += S * 0.9; v.project(G.camera);
-        const el = this.tags[i];
-        el.style.opacity = v.z < 1 && ask ? '1' : '0';
-        el.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${((1 - v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
-      });
-      const I = G.input;
-      let pick = this.t > 1.2 && I.tap('KeyA', 'ArrowLeft') ? 'swift' : this.t > 1.2 && I.tap('KeyD', 'ArrowRight') ? 'strong' : null;
-      if (!pick && this.t > 60) pick = 'swift'; // (whoever has left the room: her life goes on)
-      if (pick) this.choose(pick);
-    } else if (this.stage === 'approach') {
-      // she slows and waits, he comes to her
-      P.vel.multiplyScalar(1 - dt * 1.5);
-      mTarget = P.pos.clone().add(new THREE.Vector3(Math.sin(P.yaw + 1.2) * S * 2.2, 0.3, Math.cos(P.yaw + 1.2) * S * 2.2));
-      this.mpos.lerp(mTarget, 1 - Math.exp(-0.7 * dt));
-      const d = mTarget.clone().sub(this.mpos);
-      this.myaw = dampAngle(this.myaw, Math.atan2(P.pos.x - this.mpos.x, P.pos.z - this.mpos.z), 2, dt);
-      this.center.copy(P.pos).lerp(this.mpos, 0.5);
-      o.pos.lerp(this.center.clone().add(new THREE.Vector3(S * 7, S * 2, S * 5)), 1 - Math.exp(-1 * dt));
-      o.look.lerp(this.center, 1 - Math.exp(-2 * dt));
-      if (this.t > 4.5 || d.length() < S * 0.4) { this.stage = 'dance'; this.t = 0; this.center.copy(P.pos).lerp(this.mpos, 0.5); this.ang = Math.atan2(P.pos.x - this.center.x, P.pos.z - this.center.z); P.mode = 'locked'; P.lockAnim = 'swim'; G.audio.swell(); }
-    } else if (this.stage === 'dance') {
-      // circling and rising together toward the light
-      const R = S * 1.5;
-      const w = 0.85;
-      this.ang += w * dt;
-      const riseTo = -3.5;
-      this.center.y = Math.min(riseTo, this.center.y + dt * 1.25);
-      const a1 = this.ang, a2 = this.ang + Math.PI;
-      const bob = Math.sin(this.t * 1.4) * 0.3;
-      P.pos.set(this.center.x + Math.sin(a1) * R, this.center.y + bob, this.center.z + Math.cos(a1) * R);
-      if (!this.ending) this.mpos.set(this.center.x + Math.sin(a2) * R, this.center.y - bob + 0.2, this.center.z + Math.cos(a2) * R);
-      const tyaw = a1 + Math.PI / 2, myaw = a2 + Math.PI / 2;
-      P.yaw = dampAngle(P.yaw, tyaw, 3, dt); P.aimYaw = P.yaw;
-      P.pitch = damp(P.pitch, 0.22, 2, dt);
-      P.roll = damp(P.roll, -0.45, 2, dt);
-      P.stroke += dt * 0.55; P.amp = 0.8; P.glide = 0.2;
-      if (!this.ending) this.myaw = dampAngle(this.myaw, myaw, 3, dt);
-      this.mpitch = damp(this.mpitch, 0.22, 2, dt);
-      this.mroll = damp(this.mroll, -0.45, 2, dt);
-      const ca = this.t * 0.18 + 0.6;
-      o.pos.lerp(new THREE.Vector3(this.center.x + Math.sin(ca) * S * 8, this.center.y - S * 1.5, this.center.z + Math.cos(ca) * S * 8), 1 - Math.exp(-1.2 * dt));
-      o.look.lerp(this.center.clone().add(new THREE.Vector3(0, S * 0.8, 0)), 1 - Math.exp(-2 * dt));
-      o.fov = 54;
-      G.godrayBoost = smoothstep(2, 10, this.t) * 1.5;
-      this.ringSchool(dt, this.center);
-      // (for two: whoever has danced first dances on until the other one has too)
-      if (this.t > 13 && !this.ending && G.passage.gate('dance', null, 'still dancing')) this.end();
-      // he leaves her as the light takes her, off to one side and into the haze
-      if (this.ending) { this.off = (this.off || 0) + dt; const w = this.away; this.mpos.addScaledVector(w, dt * 2.6 * smoothstep(0, 1.2, this.off)); this.myaw = Math.atan2(w.x, w.z); }
-    }
-    // (while the suitors show themselves the school already draws back into its ring: nothing between her and them)
-    if (this.stage !== 'dance') this.ringSchool(dt, P.pos);
-    if (this.rival) {
-      if (this.leaveT !== undefined) {
-        // the one she did not choose turns for open water
-        this.leaveT += dt;
-        this.ryaw = dampAngle(this.ryaw, Math.atan2(this.rpos.x - P.pos.x, this.rpos.z - P.pos.z), 1.2, dt);
-        this.rpos.x += Math.sin(this.ryaw) * dt * 3.2; this.rpos.z += Math.cos(this.ryaw) * dt * 3.2; this.rpos.y -= dt * 0.5;
-        if (this.leaveT > 7) { G.cast.home(this.rival); this.rival = null; }
-      }
-      if (this.rival) {
-        this.rph += dt * (this.leaveT !== undefined ? 0.8 : 0.45);
-        this.rival.group.position.copy(this.rpos);
-        this.rival.group.rotation.set(0, this.ryaw, 0, 'YXZ');
-        this.rival.animate(dt, { mode: 'swim', phase: this.rph % 1, amp: 0.8, glide: 0.15, turn: 0, headYaw: 0, headPitch: 0 });
-      }
-    }
-    this.male.group.position.copy(this.mpos);
-    this.male.group.rotation.set(-this.mpitch, this.myaw, this.mroll, 'YXZ');
-    this.male.animate(dt, { mode: 'swim', phase: this.mph % 1, amp: 0.85, glide: this.stage === 'dance' ? 0.2 : 0.1, turn: 0, headYaw: 0, headPitch: 0 });
+    const G = this.game, P = G.player, lead = G.world.leads, T = TUNE.mate; P.breath = Math.max(P.breath, 0.45); // (she holds her breath as long as this takes)
+    if (lead) this.settle();
+    // who has nobody to answer her takes the matter into her own hands
+    if (this.asked && G.time - this.askT > 1.5) { const id = this.asked; this.asked = null; if (this.of(id).owner < 0) this.say('his', { id, s: this.me }); }
+    const t = this.clock(); if (this.mine) this.stage = t < -COME ? 'chosen' : t < DRIFT ? 'dance' : this.stage === 'gone' ? 'gone' : 'drift';
+    this.attend(dt, P, lead); if (this.stage === 'choose' || this.stage === 'chosen') this.meetThem(dt, P);
+    this.R = damp(this.R, this.folk.every((p) => this.owner[this.slotOf(p)]) ? 24 : T.ring, 0.9, dt);
+    for (const m of this.six) { if (m.owner >= 0 && this.danced(m, dt)) continue; m.update(dt, this.E || this.c, this.R, m.owner >= 0 ? null : m.with, P, m.owner < 0 && m.comes >= 0 ? this.folk.find((p) => this.slotOf(p) === m.comes) : null, m.with ? this.sideOf(m) : 0); for (const p of this.folk) if (m.owner < 0) m.room(p, dt); const F = this.school.stage; if (F && m !== this.near) m.clear(F.p, F.from || G.rig.pos, F.r + 2, dt); }
+    if (this.mine && t >= -COME) this.film(dt, t, P);
+    for (const m of this.six) m.draw(dt);
+    // (the school rings them round, and once they dance it goes along with them and keeps out of the picture)
+    const E = (this.E ||= this.c.clone()), all = this.folk.every((p) => this.t0[this.slotOf(p)]), on = all && this.stage !== 'choose' && t > -COME; if (on) { const two = this.folk.length > 1; this.figure(this.clock(two ? 0 : this.me), two ? 0 : this.me, 1, _her, _him, _q); if (two) _q.add(_a.set(6.2, 0.7, 2)); E.lerp(_q, 1 - Math.exp(-1.2 * dt)); } else E.copy(this.c);
+    this.g.x = E.x; this.g.y = E.y + 1; this.g.z = E.z; this.g.r0 = damp(this.g.r0 ?? 22, on ? 21 : 22, 0.6, dt); this.school.stage = this.mine && t > -COME && this.mid ? (this.stageAt ||= { p: this.mid, r: 12 }) : this.pair && this.near ? (this.pairAt ||= { p: new THREE.Vector3(), from: new THREE.Vector3(), r: 5.5 }) : null; if (this.pairAt && this.school.stage === this.pairAt) { this.pairAt.p.copy(this.near.pos).add(P.pos).multiplyScalar(0.5); this.pairAt.from.copy(this.pair.pos); }
+    this.school.update(dt); this.rings.update(dt);
+  }
+  of(id) { return this.six.find((m) => m.id === id); }
+  // where the light comes from (down here, bent by the sea): from its side everything has its colors, and against it everything is dark
+  get sun() { if (!this.sunAt) { const s = U.uFogSun.value; this.sunAt = new THREE.Vector3(s.x, Math.max(s.y, 0.5), s.z); if (Math.hypot(s.x, s.z) < 0.08) this.sunAt.z = -0.5; this.sunAt.normalize(); } return this.sunAt; }
+  // the two of them are looked at from that side: across the line between them
+  across(m, p, out) { const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, h = Math.max(0.5, Math.hypot(dx, dz)), s = this.sun; out.set(dz / h, 0, -dx / h); if (m.view === undefined || !m.with) m.view = out.x * s.x + out.z * s.z >= 0 ? 1 : -1; return out.multiplyScalar(m.view); }
+  sideOf(m) { this.across(m, m.with, _c); return _c.x * Math.cos(m.yaw) - _c.z * Math.sin(m.yaw) > 0 ? -1 : 1; }
+  // near one of them: both in one picture, from the side the light comes from. She swims as before, and as soon as she goes on the lens is behind her again
+  both(m, P) {
+    const G = this.game, S = this.S; if (!m || this.mine) { if (this.pair && G.rig.override === this.pair) G.rig.override = null; this.pair = null; return; }
+    const o = (this.pair ||= { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, follow: 3.6, lambda: 2.3 }); if (!G.rig.override) G.rig.override = o; if (G.rig.override !== o) return;
+    this.across(m, P, _c); _a.copy(m.pos).add(P.pos).multiplyScalar(0.5);
+    // (as far off as it takes to have both of them whole in the picture, above his card)
+    const flat = Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z), d = Math.max(2.6 * S + 0.42 * m.pos.distanceTo(P.pos), (0.5 * Math.abs(m.pos.y - P.pos.y) + 0.45 * S) / 0.28, (0.5 * flat + 0.6 * S) / (0.37 * (G.camera.aspect || 1.6))); o.look.copy(_a); o.look.y -= 0.14 * d; o.pos.copy(_a).addScaledVector(_c, d); o.pos.y = Math.min(o.pos.y + 1.05 * S, -0.8); _b.copy(P.pos).sub(m.pos).setY(0).normalize(); o.pos.addScaledVector(_b, 0.5 * S);
   }
 
-  // the school rings around them
-  ringSchool(dt, c) {
-    for (const a of this.game.crowd.agents) {
-      if (!a.active) continue;
-      const ang = Math.atan2(a.pos.x - c.x, a.pos.z - c.z) + dt * 0.25;
-      const rr = 20 + (a.i % 5) * 3;
-      const tgt = new THREE.Vector3(c.x + Math.sin(ang) * rr, c.y - 4 + (a.i % 7) * 1.2, c.z + Math.cos(ang) * rr);
-      const nv = tgt.sub(a.pos);
-      a.vel.lerp(nv.multiplyScalar(0.8), 1 - Math.exp(-1.5 * dt));
-      a.pos.addScaledVector(a.vel, dt);
-      a.yaw = dampAngle(a.yaw, Math.atan2(a.vel.x, a.vel.z), 3, dt);
-      a.pitch = damp(a.pitch, 0, 2, dt);
-      a.phase += dt * 0.5;
+  // ================================================================ she meets them
+  // (whatever a window is busy with itself: the same in both)
+  attend(dt, P, lead) {
+    const G = this.game, T = TUNE.mate, S = this.S, F = this.folk;
+    // (the ring comes after her, slowly, if she swims off: nobody has to look for them)
+    if (lead && !this.t0[0] && !this.t0[1]) { let far = 1e9, who = null; for (const p of F) { const d = Math.hypot(p.pos.x - this.c.x, p.pos.z - this.c.z); if (d < far) { far = d; who = p; } } if (far > 24) { const k = Math.min(1, (3 * dt) / far); this.c.x += (who.pos.x - this.c.x) * k; this.c.z += clamp(who.pos.z, -1006, -780) === who.pos.z ? (who.pos.z - this.c.z) * k : 0; } }
+    // each of them stops for whoever is near him and turned toward him, one for each of them
+    for (const m of this.six) {
+      const was = m.with; m.with = false; if (m.owner >= 0) continue;
+      if (m.comes >= 0) { if (was) m.comeT += dt; if (m.comeT > 13 || this.owner[m.comes]) { m.comes = -1; m.comeT = 0; m.cool = G.time + 12; } }
+      if (G.time < m.cool) continue;
+      for (const p of F) { if (this.owner[this.slotOf(p)]) continue; const d = m.pos.distanceTo(p.pos), off = Math.abs(wrapAngle(Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z) - p.yaw)); if (d < (was === p ? T.leave * S : T.near * S) && (was === p || off < 1.35) && !(m.with && m.with.pos.distanceTo(m.pos) < d)) m.with = p; }
+      if (m.with && !was && m.dipT > 4) { m.bow(); if (m.with === P) G.audio.chirp(); }
     }
   }
+  meetThem(dt, P) {
+    const G = this.game, T = TUNE.mate, way = G.parts.way;
+    // (somebody who keeps still, or does not know how to go to them: then they come to her, one after the other, and bow, and swim on)
+    this.stillT = this.mine || this.near || P.vel.length() > 0.8 ? 0 : (this.stillT || 0) + dt; if (this.stillT > (this.visited ? 5 : 14) && this.t > 18 && !this.six.some((m) => m.comes === this.me)) { let to = null, bd = 1e9; for (const m of this.six) { if (m.owner >= 0 || m.with || m.comes >= 0 || G.time < m.cool) continue; const d = m.pos.distanceTo(P.pos) + (m.met ? 90 : 0); if (d < bd) { bd = d; to = m; } } if (to) { this.visited = true; this.say('come', { id: to.id, s: this.me }); } }
+    let near = null, nd = 1e9; if (!this.mine) for (const m of this.six) if (m.with === P) { const d = m.pos.distanceTo(P.pos) - (m === this.near ? 1.5 : 0); if (d < nd) { nd = d; near = m; } }
+    if (near !== this.near) { this.near = near; this.nearT = 0; this.holdT = 0; this.fresh = false; G.ui.hold(null); if (near) G.ui.soft(''); if (near && !near.met) { near.met = true; G.audio.note(this.six.filter((m) => m.met).length - 1, 0.16); } if (!near) G.ui.prompt(''); }
+    this.showCard(near); this.both(near, P);
+    // (first she sees him: until the lens has both of them, no key means anything. And a key that was down before she came to him is not for him)
+    this.nearT += dt; const seen = near && this.nearT > 0.7 && (G.rig.override !== this.pair || G.rig.blend > 0.8), down = G.input.down('Space'); if (near && G.input.tap('Space')) this.fresh = true; if (!down) this.fresh = false;
+    if (near) G.ui.prompt(!seen ? '' : down && !this.fresh ? 'Let go, then hold Space to choose him' : 'Hold Space to choose him');
+    // (a quiet ring of his own color round each of them: these six, and not the school)
+    if (!this.mine) for (const m of this.six) if (m.owner < 0 && m !== near) { const d = m.pos.distanceTo(P.pos); this.rings.put(m.pos, m.size * 0.86, m.d.glow, (m.met ? 0.2 : 0.42) * (0.8 + 0.2 * Math.sin(G.time * 1.6 + m.i)) * smoothstep(3, 7, d) * smoothstep(60, 24, d), { thick: 0.035, fill: 0.1 }); }
+    if (this.stage === 'chosen') { this.waiting(); return; }
+    const met = this.six.filter((m) => m.met).length; G.ui.setObjective(this.t < 3 ? '' : met ? `Six males have come  ·  met ${met} of 6` : 'Six males have come. Meet them');
+    // Space, held for a second: him
+    if (seen && down && this.fresh && P.control && this.t > 1.5 && !this.asked) this.holdT += dt; else this.holdT = Math.max(0, this.holdT - dt * 3);
+    G.ui.hold(near && this.holdT > 0.02 ? Math.min(1, this.holdT / T.hold) : null);
+    if (near && this.holdT >= T.hold) { this.holdT = 0; this.fresh = false; G.ui.hold(null); this.asked = near.id; this.askT = G.time; this.say('ask', { id: near.id, s: this.me, at: Math.round(this.mate ? G.net.now() : G.time * 1000) }); }
+    // the needle: to one she has not met
+    if (near) way.rest(); else { let to = null, bd = 1e9; for (const m of this.six) { if (m.owner >= 0 || (m.met && met < 6)) continue; const d = m.pos.distanceTo(P.pos) - (m === this.to ? 7 : 0); if (d < bd) { bd = d; to = m; } } this.to = to; if (to && met < 6) way.offer('suitor', { key: to.id, pos: to.pos, label: 'One of the six', rank: 2, patience: 1e9 }); else way.drop('suitor'); }
+  }
+  // (what he has to give stands always in the same place, under the two of them)
+  showCard(m) {
+    const e = this.card; if (m !== this.cardOf) { this.cardOf = m; if (m) { const d = m.d; e.innerHTML = ''; e.append(Object.assign(document.createElement('b'), { textContent: d.name }), Object.assign(document.createElement('p'), { textContent: d.line })); const q = document.createElement('div'); q.className = 'sc-eggs'; q.append(Object.assign(document.createElement('span'), { textContent: 'Eggs' })); for (let i = 0; i < 5; i++) { const k = document.createElement('i'); if (i < d.eggs) k.className = 'on'; q.append(k); } e.append(q); } e.classList.toggle('show', !!m); }
+  }
+  // she has chosen, the other one has not: he swims at her side, and she may begin alone
+  waiting() {
+    const G = this.game, T = TUNE.mate, Q = this.mate, w = G.time - this.chosenT, other = Q && !this.owner[this.slotOf(Q)]; if (this.clock() > -90 || !other) { G.ui.setObjective(''); if (this.askE) { this.askE = false; G.ui.prompt(''); } return; }
+    G.ui.setObjective(`${Q.name} is still choosing. He will wait with you`);
+    if (w > T.wait && !this.askE) { this.askE = true; G.ui.prompt('Press E to dance now'); }
+    if (w > T.wait && (G.input.tap('KeyE') || w > T.goes)) { this.askE = false; G.ui.prompt(''); this.say('dance', { m: 1 << this.me, t: +(G.time + COME + 0.8).toFixed(2) }); }
+  }
 
-  choose(pick) {
-    this.game.ui.setObjective(''); // (she has chosen: the goal has nothing more to say)
+  // The one who leads the world decides who goes with whom (the earlier one, after a moment in which the other word may still come in), and when they dance
+  settle() {
+    const G = this.game; for (const a of this.asks) if (!a.done && G.time >= a.t) { a.done = true; const m = this.of(a.id); if (m && m.owner < 0) { const all = this.asks.filter((q) => q.id === a.id), first = all.reduce((x, y) => (y.at < x.at || (y.at === x.at && y.s < x.s) ? y : x)); for (const q of all) q.done = true; this.say('his', { id: a.id, s: first.s }); } }
+    this.asks = this.asks.filter((a) => !a.done);
+    const slots = this.folk.map((p) => this.slotOf(p)); if (!slots.every((s) => this.owner[s])) return; let mask = 0; for (const s of slots) if (!this.t0[s]) mask |= 1 << s;
+    if (mask && G.time > (this.lastHis || 0) + 0.6) this.say('dance', { m: mask, t: +(G.time + COME + 1.4).toFixed(2) });
+  }
+
+  hear(k, d, from) {
     const G = this.game;
-    G.stats.sire = pick;
-    if (pick === 'strong') {
-      // the big one stays: swap who is "the male" for the rest of the scene
-      [this.male, this.rival] = [this.rival, this.male];
-      const p = this.mpos; this.mpos = this.rpos; this.rpos = p;
-      const y = this.myaw; this.myaw = this.ryaw; this.ryaw = y;
-    }
-    this.msize = this.sizes[pick];
-    this.leaveT = 0;
-    for (const e of this.tags) e.remove();
-    this.tags = [];
-    G.ui.prompt('');
-    G.ui.toast(pick === 'strong' ? 'The big old male. Her daughters will be hard to hold' : 'The swift young male. Her daughters will be quick', 'good');
-    G.audio.chirp();
-    this.stage = 'approach';
-    this.t = 0;
+    if (k === 'ask') { if (G.world.leads && this.of(d.id)) this.asks.push({ id: d.id, s: d.s, at: d.at, t: G.time + (this.mate ? 0.18 : 0) }); }
+    else if (k === 'his') this.give(d.id, d.s);
+    else if (k === 'come') { const m = this.of(d.id); if (m && m.owner < 0) { m.comes = d.s; m.comeT = 0; } }
+    else if (k === 'dance') { for (const s of [0, 1]) if (d.m & (1 << s) && !this.t0[s] && Number.isFinite(d.t)) this.t0[s] = d.t; }
+    else if (k === 'hit' && from !== null) {
+      // the other one has met a beat: her note comes a third above, and if both met it, it is a chord and the two rings touch
+      const n = song.notes[d.n]; if (!n) return; this.close[from] = Math.min(1, this.close[from] + 0.12); const both = this.hits[d.n]; this.theirs = d.n; if (G.audio.ready) { const A = G.audio; A.pluck(A.now, mtof(n.f + (both ? 5 : -7)), both ? 0.1 : 0.045); }
+      this.flare(from, both ? GOLD : PALE, both ? 1 : 0.5); if (both) this.together(n.n);
+    } else if (k === 'breath' && from !== null) this.breathe(this.owner[from], from);
+    else if (k === 'went' && from !== null && !this.locked && this.mate && this.stays()) G.ui.toast(`${this.mate.name} has set out for home. Take your time`, 'good', true); // (whoever dances is told nothing: she sees them go)
   }
+  // he goes with her
+  give(id, s) {
+    const G = this.game, m = this.of(id); if (!m || m.owner >= 0 || this.owner[s]) return; m.owner = s; m.with = false; this.owner[s] = m; this.lastHis = G.time; m.bow(); if (this.asked && (s === this.me || this.asked === id)) this.asked = null;
+    if (s === this.me) {
+      this.mine = m; m.met = true; this.near = null; this.showCard(null); this.chosenT = G.time; G.stats.sire = id; this.stage = 'chosen'; G.ui.prompt(''); G.ui.hold(null); G.ui.setObjective(''); G.parts.way.drop('suitor'); G.parts.way.rest();
+      G.ui.toast(`${m.d.name} is her mate`, 'gold'); G.audio.chirp(); G.audio.chime(); this.rings.open(m.pos.clone(), 1.5, 8, 1.6, GOLD, 0.8, { thick: 0.06 }); G.particles.glow.burst(m.pos, 24, 1.6, 1.6, 0.14); for (const o of this.six) if (o !== m) o.bow();
+    } else if (this.mate) {
+      const who = this.mate.name; if (this.near === m || G.time - this.askT < 2.5) { this.near = null; this.showCard(null); G.ui.prompt(''); G.ui.toast(`${who} was quicker. He bows to you and goes with her`, 'good'); m.bow(); } else G.ui.toast(`${m.d.name} goes with ${who}`, 'good');
+    }
+  }
+
+  // ================================================================ the dance
+  // Where the two of them are at the time t, as the film has it: q the middle between them, her and him from there. c: how close they have come (0 to 1)
+  figure(t, slot, c, her, him, q) {
+    const S = this.S, side = slot ? 1 : 0, [A, B, C] = song.parts, T = TUNE.mate, big = this.owner[slot] ? this.owner[slot].size / S : 1;
+    const u = Math.max(-COME, t), go = GO * Math.min(u, A.to) + 0.5 * Math.max(0, Math.min(u, C.to) - A.to) + 0.35 * Math.max(0, u - C.to), up = ease((u - C.from) / (C.to - C.from)), down = ease((u - DRIFT) / 12);
+    q.set(this.c.x - 14 + go + side * 12.5, lerp(this.c.y, -5.2, up) - down * 0.9 + side * 1.4, this.c.z + side * 4); // (the second pair has a place of its own)
+    // side by side, one stroke for the two of them
+    const surge = Math.sin(beatsAt(u) * TAU) * 0.2, d1 = lerp(0.95, 0.62, c) * S * (0.5 + 0.5 * big);
+    const h1 = _a.set(surge + 0.25 * S, -0.16 * S + Math.sin(u * 0.9) * 0.25, d1 * 0.62), m1 = _b.set(surge - 0.2 * S, 0.34 * S + Math.sin(u * 0.9 + 1.2) * 0.25, -d1 * 0.62);
+    // round each other: half a turn in every bar, slow, quick, slow
+    const turn = (x) => { const f = Math.floor(x), r = x - f; return Math.PI * (f + r - 0.11 * Math.sin(r * TAU)); }, bar = (u - B.from) / (4 * T.beat), an = turn(bar) + 0.5 * Math.PI, r2 = lerp(1.45, 0.8, c) * S * (0.6 + 0.4 * big), k3 = smoothstep(B.to - 1, C.from + 2.5, u), r3 = lerp(r2, 0.74 * S * (0.6 + 0.4 * big) * lerp(1.25, 1, c), k3), lift = Math.sin(an) * 0.22 * S;
+    her.set(Math.cos(an) * r3, lift, Math.sin(an) * r3); him.set(-Math.cos(an) * r3, -lift + 0.08 * S, -Math.sin(an) * r3);
+    const k2 = ease((u - A.to + 0.4) / 2.6); her.lerpVectors(h1, her, k2); him.lerpVectors(m1, him, k2);
+    // and at rest: he above her
+    const k4 = ease((u - DRIFT + 2.2) / 4.5); if (k4 > 0) { _c.set(0.1 * S, -0.16 * S, 0); her.lerp(_c, k4); _c.set(-0.16 * S, 0.2 * S + 0.1 * S * big + Math.sin(u * 0.6) * 0.05, 0.02 * S); if (k4 < 0.98) him.y += Math.sin(k4 * Math.PI) * 0.55 * S; him.lerp(_c, k4); }
+    this.k4 = k4; return q;
+  }
+  // a body goes where the figure has it: its nose along the way it is going, banking into the turn
+  pose(b, a, to, dt, yaw = null) {
+    const v = _d.copy(to).sub(b.last).divideScalar(Math.max(dt, 1e-4)); if (!b.on) { v.set(0, 0, 0); b.on = true; } b.last.copy(to); const sp = v.length(), y0 = a.yaw; let want = sp > 0.35 ? Math.atan2(v.x, v.z) : a.yaw; if (yaw !== null) want = yaw;
+    a.yaw = dampAngle(a.yaw, want, yaw !== null ? 1.6 : 5, dt); const turn = wrapAngle(a.yaw - y0) / Math.max(dt, 1e-4);
+    a.pitch = damp(a.pitch, clamp(Math.asin(clamp(v.y / Math.max(sp, 1), -1, 1)), -0.7, 0.7) * (yaw !== null ? 0.4 : 1), 3, dt); a.roll = damp(a.roll, clamp(-turn * 0.42, -0.8, 0.8), 3, dt); a.pos.copy(to); if (a.vel) a.vel.copy(v).clampLength(0, 9); return turn;
+  }
+  // the one who goes with somebody: with her in the dance, at her side before it. (false: nobody has him yet)
+  danced(m, dt) {
+    const G = this.game, s = m.owner, t = this.clock(s), p = s === this.me ? G.player : this.mate, b = (m.body ||= { last: new THREE.Vector3() }); if (!p) { m.away = (m.away || 0) + dt; return false; }
+    if (t < -COME) { const yaw = p.yaw, S = this.S; _a.set(p.pos.x + Math.cos(yaw) * S * 1.35 - Math.sin(yaw) * 0.5, p.pos.y + 0.4, p.pos.z - Math.sin(yaw) * S * 1.35 - Math.cos(yaw) * 0.5).sub(m.pos); m.vel.lerp(_a.multiplyScalar(1.1).add(p.vel).clampLength(0, 8), 1 - Math.exp(-2 * dt)); m.pos.addScaledVector(m.vel, dt); const sp = m.vel.length(); m.yaw = dampAngle(m.yaw, sp > 1 ? Math.atan2(m.vel.x, m.vel.z) : yaw, 2.4, dt); m.pitch = damp(m.pitch, 0, 2, dt); m.roll = damp(m.roll, 0, 2, dt); m.phase += dt * (0.3 + sp * 0.06); m.amp = damp(m.amp, 0.6, 2, dt); m.glide = damp(m.glide, 0.4, 2, dt); m.headYaw = damp(m.headYaw, 0, 2, dt); m.bound(G.time); b.on = false; return true; }
+    if (!m.from) { m.from = m.pos.clone(); b.on = false; }
+    this.figure(t, s, this.close[s], _her, _him, _q); _him.add(_q); const k = ease((t + COME) / (COME - 0.5)); if (k < 1) _him.lerpVectors(m.from, _him, k);
+    if (this.goneT && s === this.me) { this.off = (this.off || 0) + dt; _him.add(_a.set(-0.4, 0.1, -1).multiplyScalar(2.6 * ease(this.off / 3) * this.off)); }
+    const turn = this.pose(b, m, _him, dt, this.k4 > 0.5 && !this.goneT ? Math.PI / 2 : null); m.turn = damp(m.turn, clamp(turn * 0.3, -1, 1), 4, dt); const calm = this.k4;
+    m.phase = beatsAt(t) * lerp(1, 0.5, calm) + 0.5; m.amp = damp(m.amp, lerp(0.95, 0.3, calm), 2, dt); m.glide = damp(m.glide, lerp(0.05, 0.6, calm), 2, dt); m.headYaw = damp(m.headYaw, 0, 2, dt); return true;
+  }
+
+  film(dt, t, P) {
+    const G = this.game, S = this.S, D = this.dance, me = this.me, m = this.mine, b = this.body.her;
+    if (!this.locked) { this.locked = true; b.from = P.pos.clone(); b.on = false; P.control = false; P.auto = { ...STILL }; P.mode = 'locked'; P.lockAnim = 'swim'; this.pair = null; document.body.classList.add('film'); this.quiet = G.ui.hush; G.ui.hush = true; this.lens = G.rig.override = { pos: G.rig.pos.clone(), look: P.pos.clone(), fov: 58, follow: 3, lambda: 1.6 }; G.audio.swell(); G.ui.setObjective(''); G.ui.prompt(''); G.ui.tips(''); G.parts.way.drop('suitor'); if (t > 1) { this.stage = 'dance'; D.step(t); this.beatN = song.beats.length; song.beats.forEach((q, i) => { if (q.t > t + 0.1 && i < this.beatN) this.beatN = i; }); } }
+    G.parts.way.rest(); const c = (this.close[me] = clamp(this.close[me] - dt * 0.012, 0, 1));
+    // ---- her
+    this.figure(t, me, c, _her, _him, _q); const mid = (this.mid ||= new THREE.Vector3()).copy(_q); _her.add(_q); const k = ease((t + COME) / (COME - 0.5)); if (k < 1) _her.lerpVectors(b.from, _her, k); this.pose(b, P, _her, dt, this.k4 > 0.5 ? Math.PI / 2 : null); P.aimYaw = P.yaw; P.aimPitch = P.pitch;
+    P.stroke = beatsAt(t) * lerp(1, 0.5, this.k4) + 0.5; P.amp = damp(P.amp, lerp(0.95, 0.3, this.k4), 2, dt); P.glide = damp(P.glide, lerp(0.05, 0.6, this.k4), 2, dt);
+    this.beats(t); if (t > -1.2 && t < song.long + 0.6) this.keys(t, P, mid); this.lensOf(t, t < 0 ? _d.copy(P.pos).add(m.pos).multiplyScalar(0.5).lerp(mid, ease((t + COME) / COME)) : mid); // (at first it goes by where they really are)
+    if (this.close[1 - me]) this.close[1 - me] = clamp(this.close[1 - me] - dt * 0.012, 0, 1);
+    const last = song.parts[2]; this.light(dt, t, last); G.audio.intensity = t < DRIFT ? lerp(0.6, 1, smoothstep(0, last.to, t)) : lerp(1, 0.6, smoothstep(DRIFT, DRIFT + 9, t));
+    // ---- the light round them: a ring that stays, and one that closes on it and touches it on the beat
+    const r0 = 1.72 * S * (0.7 + 0.3 * m.size / S); if (t > -0.6 && t < song.long + 0.4) {
+      this.glow = damp(this.glow || 0, 0, 3.2, dt); const pulse = 0.5 + 0.5 * Math.cos(beatsAt(t) * TAU), hold = D.held; this.rings.put(mid, r0 * (1 + 0.012 * pulse), hold || this.glow > 0.35 ? GOLD : PALE, 0.3 + 0.12 * pulse + 0.55 * this.glow + (hold ? 0.25 : 0), { thick: 0.022 + 0.016 * this.glow, fill: 0.12 * this.glow });
+      const ahead = 1.6; const come = (at, long) => { const w = at - t; if (w > ahead || w < -0.05) return; const q = w / ahead; this.rings.put(mid, r0 * (1 + 1.25 * Math.max(0, q)), long ? GOLD : PALE, 0.85 * smoothstep(1, 0.62, q), { thick: long ? 0.044 : 0.027, fill: 0 }); };
+      for (const q of song.beats) if (q.count) come(q.t, 0); for (const n of song.notes) if (D.got[n.n] === null) come(n.t, n.end);
+      if (hold) this.rings.put(mid, r0 * 1.09, GOLD, 0.9, { thick: 0.036, round: clamp((t - hold.t) / (hold.end - hold.t), 0.02, 0.998), fill: 0 });
+    }
+    const o = 1 - me; if (this.owner[o] && this.t0[o] && this.mate) { const w = this.clock(o); if (w > 0 && w < song.long) { this.glow2 = damp(this.glow2 || 0, 0, 3, dt); this.figure(w, o, this.close[o], _her, _him, _q); this.rings.put(_q, r0, this.glow2 > 0.35 ? GOLD : PALE, 0.16 + 0.5 * this.glow2, { thick: 0.03, fill: 0.08 * this.glow2 }); this.figure(t, me, c, _her, _him, _q); } }
+    // ---- the end of the tune, the drifting, and on
+    if (t > song.long + 0.3 && !this.told) { this.told = true; G.stats.dance = Math.round(D.score * 100) / 100; G.ui.soft(words(D.score), 2200); G.ui.prompt(''); G.audio.chime(); }
+    if (t > DRIFT) this.drift(t);
+  }
+
+  // The light: on the tiers that draw it through the water it stands between the lens and the two of them, and against the sun both were one milky
+  // turquoise. So it steps back while they dance, most in the shots from below, and the water is a little clearer. Elsewhere it grows toward the end
+  light(dt, t, last) {
+    const G = this.game, D = TUNE.mate.dim, k = smoothstep(-COME, 0, t), under = this.shot in { 2: 1, 6: 1, 8: 1, 10: 1 }; if (G.atmos.noShafts) { G.godrayBoost = 0.4 * smoothstep(last.from - 3, last.to, t); return; }
+    const [ray, fog] = under ? D.under : D.side; G.godrayBoost = ray * k; G.atmos.fogBoost = fog * k;
+  }
+
+  // Which key, and when: said once, and shown in the water
+  keys(t, P, mid) {
+    const G = this.game, D = this.dance, [A, B] = song.parts; let say = '';
+    if (t < A.from + 3 * TUNE.mate.beat || (D.score === 0 && t < A.to)) say = 'Press Space when the rings meet'; else if (t > A.to && t < B.from + 4 * TUNE.mate.beat) say = 'Tap, tap, and hold'; if (say !== this.said) { this.said = say; G.ui.prompt(say); }
+    if (G.input.tap('Space')) this.press(t, P);
+    if (D.held && !G.input.down('Space')) D.release(t); const h = D.held; D.step(t); if (h && !D.held && D.done === h) { D.done = null; this.flare(this.me, GOLD, 0.7); G.particles.bubbles.burst(mid, 14, 1.6, 1.4, 0.08); }
+  }
+  press(t, P) {
+    const G = this.game, r = this.dance.press(t), A = G.audio; if (!r) { if (t > song.start) this.close[this.me] = Math.max(0, this.close[this.me] - 0.02); else { G.particles.bubbles.burst(P.mouth, 4, 0.8, 0.9, 0.05); if (A.ready) A.pluck(A.now, mtof(62), 0.03); } return; }
+    const good = r.q === 'together', n = r.note; this.hits[n.n] = good; this.close[this.me] = Math.min(1, this.close[this.me] + (good ? 0.075 : 0.03)); this.say('hit', { n: n.n, q: good ? 1 : 0 });
+    // (a press a little before the beat sounds on the beat)
+    if (A.ready) { const at = A.now + clamp(n.t - t, 0, 0.17), v = good ? 0.15 : 0.08; A.pluck(at, mtof(n.f), v); A.pluck(at + 0.004, mtof(n.f + 12), v * 0.45); if (good) A.pluck(at + 0.012, mtof(n.f - 12), v * 0.5); if (n.end) A.tone(at, 'triangle', mtof(n.f - 12), mtof(n.f - 12) * 1.002, (n.end - n.t) * 1.15, 0.05, A.musicBus); }
+    this.flare(this.me, good ? GOLD : PALE, good ? 1 : 0.45); if (this.theirs === n.n) this.together(n.n); if (good) this.trail(P, this.mine);
+  }
+  flare(slot, color, k) { if (slot === this.me) this.glow = Math.max(this.glow || 0, k); else this.glow2 = Math.max(this.glow2 || 0, k); if (k < 0.4) return; this.figure(this.clock(slot), slot, this.close[slot], _her, _him, _q); const r0 = 1.72 * this.S; this.rings.open(_q, r0, r0 * (1.2 + 0.25 * k), 0.55, color, 0.45 * k, { thick: 0.03 }); }
+  together(n) { if (this.lastBoth === n) return; this.lastBoth = n; const G = this.game, A = G.audio, f = song.notes[n].f; if (A.ready) for (const q of [0, 4, 7]) A.pluck(A.now + 0.02 * q / 4, mtof(f + q), 0.07); const p = this.me; for (const s of [p, 1 - p]) if (this.owner[s] && this.t0[s]) { this.figure(this.clock(s), s, this.close[s], _her, _him, _q); this.rings.open(_q, 1.8 * this.S, 7.5 * this.S, 1.5, ROSE, 0.6, { thick: 0.025 }); } }
+  // a line of light off the tips of their front flippers
+  trail(P, m) { const G = this.game; for (const [p, yaw, s] of [[P.pos, P.yaw, P.size], [m.pos, m.yaw, m.size]]) for (const side of [-1, 1]) for (let i = 0; i < 5; i++) { const k = 0.55 + i * 0.09; G.particles.glow.spawn(p.x + Math.cos(yaw) * side * s * k - Math.sin(yaw) * s * 0.12 * i, p.y - 0.08 * s, p.z - Math.sin(yaw) * side * s * k - Math.cos(yaw) * s * 0.12 * i, -Math.sin(yaw) * 0.5, 0.12, -Math.cos(yaw) * 0.5, 1.2 + i * 0.15, 0.09 * (1.2 - i * 0.12), GLOW); } }
+
+  // what lies under her tune: a soft drum on every beat and a chord a bar, written a little ahead of the clock
+  beats(t) {
+    const G = this.game, A = G.audio, B = song.beats; while (this.beatN < B.length && B[this.beatN].t < t + 0.22) { const q = B[this.beatN++]; if (!A.ready || q.t < t - 0.05) continue; const at = A.now + Math.max(0, q.t - t), first = q.i === 0; A.tone(at, 'sine', first ? 74 : 62, 41, 0.24, first ? 0.3 : 0.19); if (q.count) { A.pluck(at, mtof(q.i === 3 ? 74 : 62), 0.05); continue; } const [bass, a, b] = q.chord; if (first) { A.tone(at, 'sine', mtof(bass), mtof(bass), 2.6, 0.13, A.musicBus); A.pluck(at, mtof(a), 0.035); } else A.pluck(at, mtof(q.i % 2 ? b : a), 0.022); }
+  }
+
+  // ---- the film. On the first beat of a bar there may be a cut, never anywhere else
+  lensOf(t, q) {
+    const G = this.game, o = this.lens, S = this.S, [A, B, C] = song.parts; let n = 0; const bar = (p) => Math.min(p.bars - 1, Math.floor((p.at.findLastIndex((x) => x <= t + 1e-3)) / 4));
+    if (t >= C.from) n = 7 + bar(C); else if (t >= B.from) n = 3 + bar(B); else if (t >= A.from) n = bar(A); if (t >= C.to + 0.9) n = 10;
+    const cut = n !== this.shot; if (cut) { this.shot = n; this.shotT = t; if (n > 0) G.sys.food = false; } // (nothing drifts through the picture)
+     const s = t - this.shotT, P = _a, L = _b.copy(q), sun = this.sun, az = Math.atan2(sun.x, sun.z); let fov = 34; // (every shot moves a little: a lens in the water never stands quite still)
+    // round them: a nought is the side the light comes from, where they have their colors. And under them, with the sun behind them
+    const round = (a, r, y) => P.set(q.x + Math.sin(az + a) * r * S, q.y + y * S, q.z + Math.cos(az + a) * r * S), under = (r, a = 0) => P.set(q.x - Math.sin(az + a) * r * S * 0.62, q.y - r * S * 0.79, q.z - Math.cos(az + a) * r * S * 0.62);
+    switch (n) {
+      case 0: round(0.3 - s * 0.03, 5.2, 0.35); fov = 56; break; // wide: they cross the picture
+      case 1: round(-0.85 + s * 0.05, 4.1, 0.3); fov = 60; break; // nearer, ahead of them
+      case 2: under(4.1 - s * 0.03, 0.25); fov = 62; break; // from below, against the light
+      case 3: round(0.2 + s * 0.04, 2.6, 4.4); fov = 56; break; // from above, the deep under them
+      case 4: round(-0.9 + s * 0.24, 4.4, -0.2); fov = 60; break; // half round them
+      case 5: round(0.5, 6 - s * 0.06, 0.5); fov = 48; break; // long, everything still
+      case 6: under(4.1, -0.3 + s * 0.05); fov = 62; break;
+      case 7: round(1 - s * 0.12, 4.3, -0.7); L.y += 0.1 * S; fov = 60; break;
+      case 8: under(4.3, 0.2); L.y += 0.25 * S; fov = 62; break; // up into the light with them
+      case 9: round(-0.5 + s * 0.05, 4.5, -1); L.y += 0.12 * S; fov = 60; break;
+      default: round(Math.PI - 0.9 + s * 0.012, 3.3 + Math.min(1.6, s * 0.1), -1.3 - Math.min(0.7, s * 0.04)); L.y += (0.3 + Math.min(0.4, s * 0.025)) * S; fov = 58; // the light behind them, and the lens draws back, and back
+    }
+    const g = groundHeight(P.x, P.z) + 1.5; if (P.y < g) P.y = g; if (P.y > -0.9) P.y = -0.9; o.pos.copy(P); o.look.copy(L); o.fov = fov; o.follow = 30;
+    // (into the first one it swims, out of her own hands. After that a cut is a cut)
+    if (t < 0) { o.follow = 2.2; o.lambda = 1.6; } else { o.lambda = 40; if (cut && n > 0 && G.rig.pos) { G.rig.blend = 1; G.rig.pos.copy(P); (G.rig.look ||= new THREE.Vector3()).copy(L); G.rig.fov = fov; } else if (s < 1.6 && n === 0) o.follow = lerp(2.2, 30, s / 1.6); }
+    const lines = { 1: 'They cross whole oceans to meet here', 5: 'He may never touch land again', 8: 'She will nest where she hatched' }; if (cut && lines[n] && t >= 0) this.lineAt = [t + 0.9, lines[n]]; if (this.lineAt && t > this.lineAt[0] + 4) this.lineAt = null; if (this.lineAt && t > this.lineAt[0] && !this.said) { // (one line at a time)
+      G.ui.soft(this.lineAt[1], 3400); this.lineAt = null; }
+  }
+
+  // ================================================================ and they drift
+  drift(t) {
+    const G = this.game, w = t - DRIFT, D = TUNE.mate.drift; if (!this.drifts) { this.drifts = true; G.ui.soft('They drift together until the light goes', 4400); }
+    // twice they come up for air a little, and she may take the breath with him
+    const at = w > 5.4 && w < 8.2 ? 1 : w > 9.4 && w < 12.2 ? 2 : 0; if (at !== this.airs) { this.airs = at; if (this.took !== at || !at) G.ui.prompt(at ? 'Breathe together' : ''); }
+    if (at && this.took !== at && G.input.tap('Space')) { this.took = at; G.ui.prompt(''); this.breathe(this.mine, this.me); this.say('breath', {}); }
+    // (for two: whoever has danced first drifts on until the other one has too, or sets out for home alone, by a key. The other one is not fetched out
+    // of her choosing or her dance by anything: she comes when she is done)
+    if (w <= D || this.goneT || G.passage.on) return; const Q = this.mate, s = Q ? this.slotOf(Q) : -1, on = Q && (this.t0[s] ? this.clock(s) < DRIFT + D - 0.5 : true); if (!on) { this.end(); return; }
+    if (this.waitAt === undefined) { this.waitAt = t; document.body.classList.remove('film'); } G.ui.setObjective(`${Q.name} is still ${this.t0[s] || this.owner[s] ? 'dancing' : 'choosing'}. The sea waits for you both`);
+    if (t - this.waitAt > 12) { if (!this.askGo) { this.askGo = true; G.ui.prompt('Press E to go home now'); } if (G.input.tap('KeyE')) { this.say('went'); this.end(true); } }
+  }
+  stays() { return this.stage !== 'gone' && (this.mine ? this.clock() < DRIFT + TUNE.mate.drift - 1 : this.wakes()); }
+  breathe(m, slot) { const G = this.game, A = G.audio, p = slot === this.me ? G.player : this.mate; for (const q of [p, m]) if (q) G.particles.bubbles.burst(_c.copy(q.pos).add(_d.set(Math.sin(q.yaw), 0.1, Math.cos(q.yaw)).multiplyScalar(this.S * 0.6)), 14, 0.7, 2.4, 0.09, null, 0.8); if (A.ready) { A.noiseHit(A.now, 1.1, 'bandpass', 420, 260, 0.12, 0.6); A.pluck(A.now, mtof(62), 0.05); A.pluck(A.now + 0.12, mtof(69), 0.05); } if (slot === this.me) this.rings.open(this.mid.clone(), 1.6 * this.S, 3.4 * this.S, 2, PALE, 0.4, { thick: 0.03 }); }
 
   // (the rest is the way home: flow/passage.js, eggs)
-  end() {
-    const G = this.game, P = G.player;
-    this.ending = true; this.away = this.mpos.clone().sub(P.pos).setY(0.4).normalize();
-    G.audio.chime();
-    P.eggs = true;
-    P.model.setGlow(0.45);
-    G.goto(6);
+  end(alone = false) { const G = this.game, P = G.player; this.goneT = G.time; this.stage = 'gone'; G.ui.prompt(''); G.audio.chime(); P.eggs = true; P.model.setGlow(0.45); G.goto(6, alone ? { alone: true } : {}); }
+
+  packLife() { const r = Math.round, c = this.c; return [r(c.x * 10), r(c.z * 10), ...this.six.map((m) => m.owner), ...this.six.map((m) => r(m.s * 10)), r(this.t0[0] * 100), r(this.t0[1] * 100),
+    // (who has stopped for somebody: just where he is. Two may be swimming into him, each in her own window)
+    ...this.six.filter((m) => m.with && m.owner < 0).flatMap((m) => [m.i, r(m.pos.x * 10), r(m.pos.y * 10), r(m.pos.z * 10)])]; }
+  applyLife(a) {
+    if (!Array.isArray(a) || a.length < 16) return; if (this.stage === 'choose' || this.stage === 'chosen') { this.c.x += (a[0] / 10 - this.c.x) * 0.4; this.c.z += (a[1] / 10 - this.c.z) * 0.4; if (this.t < 2) { this.c.x = a[0] / 10; this.c.z = a[1] / 10; } } else { this.c.x = a[0] / 10; this.c.z = a[1] / 10; }
+    // (somebody who has just come finds them where they are, and does not see them swim in once more)
+    const late = !this.linked; this.linked = true;
+    this.six.forEach((m, i) => { const o = a[2 + i], s = a[8 + i] / 10; if (late && s > 6) { m.s = s; m.place(this.c, this.R, s, m.pos); m.vel.set(0, 0, 0); } if (o >= 0 && m.owner < 0) this.give(m.id, o); if (Math.abs(s - m.s) > 1.5) m.s = s; else m.s += (s - m.s) * 0.3; }); for (const s of [0, 1]) if (a[14 + s] > 0 && !this.t0[s]) this.t0[s] = a[14 + s] / 100;
+    for (let i = 16; i + 3 < a.length; i += 4) { const m = this.six[a[i]]; if (m && m.owner < 0) m.fix.set(a[i + 1] / 10, a[i + 2] / 10, a[i + 3] / 10).sub(m.pos); }
+  }
+
+  // who does not know what to do (guide.js)
+  next() {
+    if (this.stage !== 'choose') return null; const met = this.six.filter((m) => m.met).length; if (this.near) return { key: 'him', prog: this.holdT > 0 ? 1 : 0, after: 14, say: 'Swim on with <b>W</b><br>if he is not the one' };
+    return { key: 'six', at: this.to ? this.to.pos : undefined, prog: met, after: 25, say: 'Swim close to one of them with <b>W</b><br>A and D turn her' };
   }
 
   exit() {
-    const G = this.game;
-    if (G.rig.override === this.lens) G.rig.override = null;
-    G.player.lockAnim = null; G.godrayBoost = 0;
-    G.crowd.clear();
-    for (const e of this.tags || []) e.remove();
-    G.cast.home(this.rival); G.cast.home(this.male);
-    if (!G.stats.sire) G.stats.sire = 'swift';
-    G.ui.prompt('');
+    const G = this.game, P = G.player; delete G.input.rise; G.ui.calm = false; if (this.locked) { document.body.classList.remove('film'); G.ui.hush = this.quiet || false; } if (this.pair && G.rig.override === this.pair) G.rig.override = null; this.school.stage = null; if (G.rig.override === this.lens) G.rig.override = null; P.lockAnim = null; P.control = true; if (P.mode === 'locked') P.mode = 'swim'; G.godrayBoost = 0; G.atmos.fogBoost = 0;
+    this.card.remove(); this.rings.rest(); for (const m of this.six) G.cast.home(m.model); this.school.clear(); G.school = null; G.crowd.clear(); G.parts.way.drop('suitor'); G.ui.prompt(''); G.ui.hold(null); if (this.mine && G.stats.dance === undefined) G.stats.dance = Math.round(this.dance.score * 100) / 100;
   }
 }
+const GLOW = new THREE.Color(1, 0.86, 0.55), _her = new THREE.Vector3(), _him = new THREE.Vector3(), _q = new THREE.Vector3();

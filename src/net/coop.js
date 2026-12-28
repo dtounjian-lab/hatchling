@@ -98,7 +98,8 @@ export class Coop {
         // her life is told: the two of them see the ending together
         this.partnerDone = true;
         // (not while her own telling of the last wave of hatchlings is under way: that ends by itself)
-        if (G.state === 'play' && !this.world.inFinale) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
+        // (nor while she is a whole part of their life behind, and in the middle of something of her own)
+        if (G.state === 'play' && !this.world.inFinale && !(G.chapter && G.chapter.stays && G.chapter.stays())) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
       }
     };
     N.on.shared = (patch) => {
@@ -308,6 +309,8 @@ export class Coop {
     // (that is the first chapter. In the later ones both go on together: whoever had the pause panel open when the dance began stayed behind for good)
     if (this.alone(ch)) { this.refreshPanel(); return; }
     if (G.passage.on && G.passage.to >= ch) return; // (she is on her way there)
+    // (the other one went on alone, by a key of her own, and what this one is doing is hers: she comes when she is done with it. See Mate.stays)
+    if (G.chapter && G.chapter.stays && G.chapter.stays()) { this.refreshPanel(); return; }
     const who = this.partner;
     this.rescue = false;
     G.goto(ch, { follow: true, put: () => { if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0); }, then: () => {

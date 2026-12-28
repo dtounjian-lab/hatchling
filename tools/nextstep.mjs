@@ -20,18 +20,19 @@ const cases = [
   ['3s', 'growing up, back in the reef when it no longer feeds her', async () => { await p.evaluate(() => { const P = game.player; P.growth = 0.4; game.chapter.waters = 2; P.placeAt(P.pos.clone().set(20, -8, -120), 0, 'swim'); }); await run(4); }, 50],
   ['3o', 'growing up, at the end of these waters', async () => { await p.evaluate(() => { const P = game.player; game.chapter.waters = 1; P.growth = 0.31; P.placeAt(P.pos.clone().set(20, -8, -150), 0, 'swim'); }); await run(2); }, 50],
   ['4', 'the gathering, idle', async () => { await go(4); }, 30],
+  ['5', 'her mate, idle', async () => { await go(5); }, 40],
   ['6', 'the way home, idle', async () => { await go(6); await p.evaluate(() => { game.sys.sharks = false; }); }, 45],
   ['7', 'the nest, idle', async () => { await go(7); }, 30],
 ];
 for (const [id, name, make, s] of cases) {
   if (only.length && !only.includes(id)) continue; await make(); const was = await look(); await run(s); await wait(500); const q = await look(); await p.screenshot({ path: `${out}/${id}.jpg`, type: 'jpeg', quality: 82 });
-  check(`${name}: the next step is shown`, q.ask && !!q.goal && !!q.tips && (id === '0' || id === '4' || !!q.compass), JSON.stringify([q.g, q.goal, q.tips, q.compass, q.prompt, q.z]));
+  check(`${name}: the next step is shown`, q.ask && !!q.goal && !!q.tips && (id === '0' || id === '4' || !!q.compass || (id === '5' && /choose him/.test(q.prompt))), JSON.stringify([q.g, q.goal, q.tips, q.compass, q.prompt, q.z]));
 }
 if (!only.length || only.includes('deep')) {
   await p.evaluate(() => { game.player.growth = 0.9; }); await go(3); await p.evaluate(() => { const P = game.player, D = game.deep; game.sys.sharks = false; P.growth = 0.95; const x = 0; P.placeAt(P.pos.clone().set(x, -125, -1085), Math.PI, 'swim'); }); await wait(1500); await p.evaluate(() => { game.player.growth = 1; });
   let first = null, said = 0; for (let t = 0; t < 230 && !first; t += 2) { await p.evaluate(() => { game.player.vel.set(0, 0, 0); }); await run(2); await wait(20); const q = await p.evaluate(() => [game.deep.enough, game.deep.isDown, game.deep.dive ? game.deep.dive.shown.length : 0, game.deep.downT]); if (q[0]) { first = q; said = t; } }
   await wait(1800); await p.screenshot({ path: `${out}/deep.jpg`, type: 'jpeg', quality: 86 }); const q = await look(); check('the deep: after a good look around the way up is shown', !!first && /Swim up/.test(q.goal) && /way up/i.test(q.compass), JSON.stringify([first, q.goal, q.compass]));
   check('and not at once', said > 40, `${said} s`);
-  await p.evaluate(() => { const P = game.player; P.placeAt(P.pos.clone().set(0, -60, -980), 0, 'swim'); }); await run(4); await wait(500); const r = await look(); check('up again: that is over, and her life goes on', !/Swim up/.test(r.goal), r.goal); await p.waitForFunction(() => game.chapterIndex === 4, { timeout: 60000 }).then(() => check('fully grown and up: the next chapter comes', true), () => check('fully grown and up: the next chapter comes', false));
+  await p.evaluate(() => { const P = game.player; P.placeAt(P.pos.clone().set(0, -60, -980), 0, 'swim'); }); await run(4); await wait(500); const r = await look(); check('up again: that is over, and her life goes on', !/Swim up/.test(r.goal), r.goal); await run(12); await p.waitForFunction(() => game.chapter.meet && game.chapter.meet.on, { timeout: 60000 }).then(() => check('fully grown and up: five come for her', true), () => check('fully grown and up: five come for her', false)); await run(8); await wait(500); const m = await look(); check('and the needle leads to where they meet', await p.evaluate(() => game.chapterIndex === 3) && !!m.goal && !!m.compass, JSON.stringify([m.goal, m.compass])); await p.evaluate(() => { const P = game.player; P.placeAt(P.pos.clone().set(-90, -13, -927), Math.PI, 'swim'); }); await p.waitForFunction(() => game.chapterIndex === 4, { timeout: 60000 }).then(() => check('there the next chapter comes', true), () => check('there the next chapter comes', false));
 }
 check('no page errors', !errs.length, errs.slice(0, 3).join(' | ')); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);

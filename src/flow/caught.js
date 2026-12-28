@@ -425,7 +425,8 @@ export class Caught {
   over(here) {
     const G = this.game, P = G.player, n = WORLD.nest;
     if (here) {
-      const at = { 1: [n.x + (G.net.slot && this.mate ? 0.5 : 0), 0, n.z - 1.7], 2: [0, -0.3, -1.5], 3: [0, -4, -100], 4: [0, -13, -840], 6: [n.x, -14, -700] }[this.id];
+      const g = this.id === 4 && G.chapter.groups && G.chapter.groups[0]; // (back among the ones she leads)
+      const at = { 1: [n.x + (G.net.slot && this.mate ? 0.5 : 0), 0, n.z - 1.7], 2: [0, -0.3, -1.5], 3: [0, -4, -100], 4: g ? [g.x, g.y, g.z + 7] : [-90, -13, -922], 6: [n.x, -14, -700] }[this.id];
       this.jump(new THREE.Vector3(...at), this.id === 6 ? 0 : Math.PI, this.id === 1 ? 'land' : 'swim', 'start'); return;
     }
     if (this.id <= 2) G.callHer(null); // (a new clutch: the first of them has the name she was given)

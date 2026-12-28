@@ -130,12 +130,12 @@ export class UI {
     set('mDash', dash, showDash);
     put(document.querySelector('#mDash span'), showHealth ? 'Dash' : 'Scramble');
   }
-  growth(g, stage, show) {
+  growth(g, stage, show, words) {
     $('hudGrowth').classList.toggle('hidden', !show);
     if (!show) return;
     $('growthArc').style.strokeDashoffset = `${264 * (1 - g)}`;
     put($('growthStage'), stage);
-    put($('growthPct'), `${Math.round(g * 100)}%`);
+    put($('growthPct'), words || `${Math.round(g * 100)}%`);
   }
   diet(sp, growth, show) {
     const d = $('hudDiet');
@@ -170,6 +170,7 @@ export class UI {
     const gold = K.filter((n) => n[1] === 'gold'), two = (gold.length ? gold : K).slice(-2);
     two.forEach((n, i) => setTimeout(() => this.toast(...n), 1600 + i * 3000)); // (the title of the chapter stands first)
   }
+  // (calm: she leads the school, or chooses her mate. Small notes about food and finds wait until she is on her way home: whoever has one asks for this)
   toast(text, kind = 'good', always = false) {
     if (this.hush && !always) return; // [play] (a game for two has words of its own; the line to the other one is always spoken of)
     if (this.kept && !always) { this.kept = this.kept.filter((n) => n[0] !== text); this.kept.push([text, kind]); return; }
