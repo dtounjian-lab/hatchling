@@ -60,23 +60,23 @@ const SOLID = {
 };
 // Sea oats as they are seen from across the beach, with about a third of their triangles. Thinned out all together, the first thing to go were the
 // stalks, thinner than anything else on them, and the seed heads hung in the night sky by themselves. So each part is thinned out in its own way: the stalks
-// keep half of their rings and are drawn as thick as a pixel is there, the heads stay on them, and the blades give up the most
+// keep half of their rings, are drawn half as thick again, and turned a little from the moon (lit from all round they shone like wire). The heads stay on them, and the blades give up the most
 function oatsFar(g) {
   const P = g.attributes.position, U = g.attributes.uv, I = g.index.array, n = P.count, at = new Map(), up = new Int32Array(n), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   for (let i = 0; i < n; i++) { const k = `${P.getX(i).toFixed(4)},${P.getY(i).toFixed(4)},${P.getZ(i).toFixed(4)}`; if (!at.has(k)) at.set(k, i); up[i] = at.get(k); }
   for (let i = 0; i < I.length; i += 3) { const a = root(I[i]), b = root(I[i + 1]), c = root(I[i + 2]); up[b] = a; up[root(c)] = root(a); }
   const parts = new Map(); for (let i = 0; i < I.length; i += 3) { const r = root(I[i]); (parts.get(r) || parts.set(r, []).get(r)).push(I[i], I[i + 1], I[i + 2]); }
-  const out = [], green = [], pos = Float32Array.from({ length: n * 3 }, (_, i) => P.getComponent((i / 3) | 0, i % 3));
+  const out = [], green = [], NR = g.attributes.normal, pos = Float32Array.from({ length: n * 3 }, (_, i) => P.getComponent((i / 3) | 0, i % 3)), nor = Float32Array.from({ length: n * 3 }, (_, i) => NR.getComponent((i / 3) | 0, i % 3));
   for (const T of parts.values()) {
     if (T.length === 162) { // a stalk: ten rings of four corners (u: how far up, v: how far round)
       const V = [...new Set(T)], key = (v) => Math.round(U.getX(v) * 1000), ks = [...new Set(V.map(key))].sort((a, b) => a - b); if (ks.length !== 10) { out.push(...T); continue; }
       const rings = ks.map((k) => V.filter((v) => key(v) === k).sort((a, b) => U.getY(a) - U.getY(b)));
-      for (const R of rings) { const m = [0, 1, 2].map((j) => R.reduce((q, v) => q + pos[v * 3 + j], 0) / R.length); for (const v of R) for (let j = 0; j < 3; j++) pos[v * 3 + j] = m[j] + (pos[v * 3 + j] - m[j]) * 2.2; }
+      for (const R of rings) { const m = [0, 1, 2].map((j) => R.reduce((q, v) => q + pos[v * 3 + j], 0) / R.length); for (const v of R) for (let j = 0; j < 3; j++) pos[v * 3 + j] = m[j] + (pos[v * 3 + j] - m[j]) * 1.6; for (const v of R) { const a = NR.getX(v) * 0.5, b = NR.getY(v) * 0.5 - 0.8, c = NR.getZ(v) * 0.5, l = Math.hypot(a, b, c) || 1; nor[v * 3] = a / l; nor[v * 3 + 1] = b / l; nor[v * 3 + 2] = c / l; } }
       for (const [q, w] of [[0, 3], [3, 5], [5, 7], [7, 9]]) { const A = rings[q], B = rings[w]; for (let j = 0; j + 1 < Math.min(A.length, B.length); j++) out.push(A[j], A[j + 1], B[j], A[j + 1], B[j + 1], B[j]); }
     } else if (T.length === 12) out.push(...T); else green.push(...T);
   }
   const blades = g.clone(); blades.setIndex(new THREE.BufferAttribute(Uint32Array.from(green), 1)); out.push(...simplified(blades, 0.26, 0.08).index.array);
-  const f = g.clone(); f.setAttribute('position', new THREE.BufferAttribute(pos, 3)); f.setIndex(new THREE.BufferAttribute(Uint32Array.from(out), 1)); return f;
+  const f = g.clone(); f.setAttribute('position', new THREE.BufferAttribute(pos, 3)); f.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); f.setIndex(new THREE.BufferAttribute(Uint32Array.from(out), 1)); return f;
 }
 function underside(g, long, half, ly) {
   const a = g.attributes.position, N = 12, lo = new Array(N).fill(1e9); for (let i = 0; i < a.count; i++) { const k = Math.min(N - 1, Math.max(0, Math.floor(((long ? a.getX(i) : a.getZ(i)) / half + 1) * 0.5 * N))); lo[k] = Math.min(lo[k], a.getY(i)); }
