@@ -111,6 +111,10 @@ if (part('dance')) {
   const C = Object.assign(Object.create(Mate.prototype), { game: G, dance: new Dance(), close: [0.5, 0.5], hits: {}, say() {}, flare() {}, trail() {}, rings: any('rings') }), P = { mouth: new THREE.Vector3() }, word = (off, n) => { let last = '', t0 = song.notes[n].t; for (let t = t0 - 0.6; t < t0 + 0.6; t += 1 / 60) { G.time = t; G.now = Math.abs(t - t0 - off) < 0.0084; C.keys(t, P, null); if (G.time < C.askewT) last = C.askew; } C.askewT = 0; C.askew = ''; return last; };
   const got = [word(-0.4, 6), word(-0.25, 7), word(0, 8), word(0.25, 9), word(0.4, 12)]; check('a key beside the beat is told which way, one on it is not', J(got) === J(['A little too early', 'Nearly. A little early', '', 'Nearly. A little late', 'A little too late']) && G.bubbles >= 2, J([got, G.bubbles])); }
 
+if (part('sand')) {
+  const T = two({ at: [1, 1] }), [A, B] = T.sides, d = () => Math.hypot(A.player.pos.x - B.player.pos.x, A.player.pos.z - B.player.pos.z); T.sides.forEach((G) => { const P = G.player; P.mode = 'land'; P.size = 0.3; P.control = true; P.lockAnim = null; P.grabbed = null; P.landDrift = new THREE.Vector3(); G.players[1].size = 0.3; G.players[1].grabbed = null; });
+  A.player.pos.set(0, 1, 0); B.player.pos.set(0.05, 1, 0.02); await T.run(3, () => { see(T); T.sides.forEach((G) => { G.players[1].mode = 'land'; const P = G.player; G.coop.asunder(P, G.players[1]); P.pos.addScaledVector(P.landDrift, 1 / 30); P.landDrift.set(0, 0, 0); }); }); check('two on the sand slide out of each other', d() > 0.22 && d() < 0.3, J(+d().toFixed(2))); }
+
 if (part('mate')) {
   // a lens that follows as the game's own does, her own gliding, and the keys
   const setup = async () => { const T = two({ at: [5, 5], full: [5] }); T.sides.forEach((G) => { G.species = { stats: { size: 1 } }; G.school = null; G.change(5); T.wire.length = 0;

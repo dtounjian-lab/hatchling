@@ -450,6 +450,12 @@ export class Coop {
     const m = `${Math.round(d * 0.9)} m`; if (this.markSays !== who.name + m) { this.markSays = who.name + m; E.children[1].textContent = who.name; E.children[2].textContent = m; }
   }
 
+  // on the sand as well: after a rescue the two of them sat half inside each other's shells
+  asunder(P, who) {
+    if (!P.control || P.lockAnim || P.grabbed || who.grabbed) return; const r = (P.size + who.size) * 0.42, x = P.pos.x - who.pos.x, z = P.pos.z - who.pos.z, l = Math.hypot(x, z), v = 3 * (r - l);
+    if (v > 0) { P.landDrift.x += (l > 1e-3 ? x / l : this.net.slot ? 1 : -1) * v; if (l > 1e-3) P.landDrift.z += (z / l) * v; }
+  }
+
   update(dt) {
     const G = this.game, P = G.player, I = G.input, who = this.partner;
     this.shareAlbum(dt); this.pointer(dt);
@@ -483,6 +489,7 @@ export class Coop {
     // a game says so: `bodies`)
     const room = (P.size + who.size) * 0.34, L = G.play;
     if (d < room && (!L || !L.on || (L.cur && L.cur.bodies)) && P.control && P.mode === 'swim' && who.mode === 'swim' && !P.lockAnim) { _v.copy(P.pos).sub(who.pos); if (_v.lengthSq() < 1e-3) _v.set(this.net.slot ? 1 : -1, 0, 0.2); _v.normalize(); _v.y *= 0.5; P.ext.addScaledVector(_v, (1 - d / room) * 12); }
+    if (P.mode === 'land' && who.mode === 'land') this.asunder(P, who);
     const linked = P.reach && who.reach && d < reachD && P.mode === 'swim' && who.mode === 'swim';
     const was = this.linkK > 0.5;
     this.linkK = Math.max(0, Math.min(1, this.linkK + (linked ? dt * 2.5 : -dt * 3)));

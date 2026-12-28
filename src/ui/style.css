@@ -270,7 +270,7 @@ body.her-eyes .hud-diet { bottom: 36%; } /* (looking out of her own eyes her lef
 #growthStage { font-family: var(--display); font-size: 15px; color: var(--ink); }
 .growth-pct { font-size: 11px; color: var(--ink-dim); margin-top: 2px; letter-spacing: 0.08em; }
 
-.hud-prompt { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); font-family: var(--display); font-size: 26px; color: var(--moon); text-shadow: 0 2px 20px rgba(0,0,0,0.6); text-align: center; transition: opacity 0.3s; opacity: 0; white-space: nowrap; }
+.hud-prompt { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); font-family: var(--display); font-size: 26px; color: var(--moon); text-shadow: 0 0 6px rgba(2,16,34,0.8), 0 2px 20px rgba(0,0,0,0.6); text-align: center; transition: opacity 0.3s; opacity: 0; white-space: nowrap; } /* (it stands on pale shells, pale rings and the glitter of the moon) */
 .hud-prompt.show { opacity: 1; }
 .hud-hold { position: absolute; left: 50%; bottom: 236px; width: 58px; height: 58px; transform: translateX(-50%); }
 .hud-hold .fill { fill: none; stroke: var(--moon); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 252; stroke-dashoffset: 252; }
