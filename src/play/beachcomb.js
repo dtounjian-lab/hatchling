@@ -218,7 +218,7 @@ export class Beachcomb extends Part {
     const m = this.mark, P = this.game.player; if (!m) return;
     const d = Math.hypot(m.x - P.pos.x, m.z - P.pos.z), T = TUNE.shore.finds.lost; if (m.best === undefined || d < m.best - 0.5) { m.best = d; m.t = 0; }
     if (d < 1.2) m.by = (m.by || 0) + dt; if (P.mode === 'land' && P.landSpeed > 0.4) m.t += dt;
-    if (m.by > T[0] || m.t > T[1]) { this.skip.add(m.it); this.mark = null; }
+    if (m.by > T[0] || m.t > T[1]) { this.skip.add(m.it); this.mark = null; this.pickT = 0; }
   }
   // where the compass points while she is about it: the nearest thing worth having, and that one until she has it or it is gone. (It was looked for
   // anew every second and a half, and between two that lay about as far off the needle went to and fro.) (null: she is not about it, or on her way out. The chapter knows the way then)
