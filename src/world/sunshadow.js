@@ -65,8 +65,17 @@ export class SunShadow {
     this.light.castShadow = size > 0;
     s.mapSize.set(size || 1, size || 1);
     if (s.map) { s.map.dispose(); s.map = null; }
+    if (size) s.map = this.blank(size);
     // lit materials pick up (or drop) the shadow code
     if (was !== size > 0) scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  }
+
+  // The picture of the shadows, still empty, as three makes it before the first one is drawn into it. It has to be there from the start: whatever was
+  // drawn before that (all that is drawn once unseen before play) found nothing to read, and the graphics card threw the whole draw away
+  blank(size) {
+    const R = this.renderer, m = new THREE.WebGLRenderTarget(size, size), d = m.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType), was = R.getRenderTarget();
+    d.name = 'sun.shadowMap'; d.format = THREE.DepthFormat; d.compareFunction = R.state.buffers.depth.getReversed() ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
+    R.setRenderTarget(m); R.clear(); R.setRenderTarget(was); return m;
   }
 
   // focus: point to center on; radius: half size of the box (m); lightDir: toward the light
