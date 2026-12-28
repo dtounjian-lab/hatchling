@@ -104,7 +104,7 @@ export class Beachcomb extends Part {
   wants(k) { const w = this.pouch.worn; return !w || RANK[k] > RANK[w]; }
   wear(k) {
     const G = this.game; this.pouch.worn = k; if (G.seashells) G.seashells.wear(0, k);
-    this.show.clop(); this.show.rest = TUNE.shore.finds.gap; G.player.hopT = Math.max(G.player.hopT || 0, 0.2); this.once('shell', 'She wears it. The next thing that grabs her gets the shell', 'gold');
+    this.show.clop(); this.show.rest = TUNE.shore.finds.gap; G.player.hopT = Math.max(G.player.hopT || 0, 0.2); if (G.chapterIndex <= 3) this.once('shell', 'She wears it. The next thing that grabs her gets the shell', 'gold');
     this.saidWorn = G.time; this.say('worn', { i: k }); this.pocket('shell', k);
   }
   once(k, text, how) { if (this.told[k] === this.seed) return; this.told[k] = this.seed; this.toldAt = this.game.time; this.game.ui.toast(text, how); }

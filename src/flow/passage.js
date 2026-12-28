@@ -35,7 +35,7 @@ export class Passage {
     this.game = game; this.covers = new Covers(); paintFor((k) => this.paintMs(k));
     this.on = false; this.to = null; this.from = null; this.stage = 'off'; this.t = 0; this.s = 0;
     this.sky = null; this.k = 0; this.fov = 62; this.over = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 62, follow: 60, lambda: 0 };
-    this.gates = {}; this.there = {}; this.easeT = 0; this.log = [];
+    this.gates = {}; this.there = {}; this.easeT = 0; this.log = []; game.ui.between = () => this.on; // (what is said on the way stands low on the left, clear of her)
   }
 
   // the sand before the title is up, for whoever presses Begin at once. The foam and the light come minutes later: not while the sea is loading, and in
@@ -113,10 +113,12 @@ export class Passage {
     const ch = this.mateCh; P.bounds.minZ = this.gate('out', (Q) => ch === 2 && Q.pos.z < -52, ch === 0 ? 'still in the nest' : ch === 1 ? 'still on the sand' : 'still in the waves') ? -120 : -83;
   }
   unGate(name) { const g = this.gates[name]; if (g && g.asked) { g.asked = false; this.game.ui.prompt(''); } }
-  onGate(d) { if (!d || typeof d.n !== 'string' || d.n.length > 20 || typeof d.c !== 'number') return; if (d.n === 'at') this.mateAt = d.c; else this.there[d.n] = d.c; }
+  onGate(d) { if (!d || typeof d.n !== 'string' || d.n.length > 20 || typeof d.c !== 'number') return; if (d.n === 'at') { if (this.mateAt !== d.c) this.mateT = performance.now(); this.mateAt = d.c; } else this.there[d.n] = d.c; }
   // which part of their life the other one is in. (She says so herself: the world only comes from the one who leads it, and then only sometimes)
   sayWhere() { const G = this.game, c = G.chapterIndex; if (!this.mate) { this.said = null; this.mateAt = undefined; return; } if (this.said === c && G.time - this.saidT < 5 && G.time >= this.saidT) return; this.said = c; this.saidT = G.time; G.net.event('gate', { n: 'at', c }); }
   get mateCh() { return this.mateAt ?? this.game.world.peerCh; }
+  // (and long enough that her turtle here is there as well: it is drawn a moment late)
+  mateIs(ch) { return this.mateCh === ch && performance.now() - (this.mateT || 0) > 700; }
 
   // ---------------------------------------------------------------- every frame, before the world is drawn: the sky
   // (set by hand along its course, never by a faster clock: that one is held to a walk, see MAX_RATE)
@@ -158,7 +160,7 @@ export class Passage {
 
   // ---------------------------------------------------------------- every frame, just before the lens is set
   update(dt) {
-    this.covers.step(); this.sayWhere(); this.nestMates(dt); if (!this.on) this.surfGate();
+    this.covers.step(); this.sayWhere(); this.nestMates(dt); if (!this.on) { this.surfGate(); if (this.missed) this.rejoin(dt); }
     if (this.on) this.step(dt); else if (this.easeT > 0) this.easeLens(dt);
     this.ready();
   }
@@ -170,7 +172,7 @@ export class Passage {
     if (this.t < 0) return;
     if (this.stage === 'wait') {
       this.stage = 'lead'; this.t0 = performance.now(); this.yaw = P.yaw; this.began = G.net.now ? G.net.now() : 0;
-      if (R.hush !== false) document.body.classList.add('passing');
+      if (R.hush !== false) { document.body.classList.add('passing'); G.ui.holdNotes(true); }
       const r = G.rig; if ((r.override && r.override !== this.over && r.blend > 0.05) || this.from === undefined) this.base = { pos: r.pos.clone().sub(P.pos), look: r.look.clone().sub(P.pos), fov: r.fov };
       if (R.start) R.start();
     }
@@ -239,7 +241,7 @@ export class Passage {
   end() {
     const G = this.game, i = this.to, R = this.script, again = G.travelTo;
     this.on = false; this.stage = 'off'; this.closing = false;
-    document.body.classList.remove('passing');
+    document.body.classList.remove('passing'); G.ui.holdNotes(false);
     if (R.hands !== 'chapter') { G.player.auto = { ...STILL }; G.player.control = this.hands; }
     this.easeT = this.k > 0.001 ? (R.ease ?? TUNE.pass.ease) : 0; this.easeLong = this.easeT; this.k0 = this.k; if (!this.easeT) this.letLens();
     const o = G.travelOpts; G.travelTo = null; G.quality.begin();
@@ -250,16 +252,23 @@ export class Passage {
   // One of the two is not looking (paused, in the book, taking a picture): it is done at once, behind whatever she has open
   hurry() {
     if (!this.on || !this.paired || this.busy) return;
-    const G = this.game; if (this.stage === 'wait') { this.stage = 'lead'; this.yaw = G.player.yaw; }
+    const G = this.game; this.missed = this.mate ? 3 : 0; if (this.stage === 'wait') { this.stage = 'lead'; this.yaw = G.player.yaw; }
     if (this.stage === 'lead') { this.stage = 'under'; this.swap(); if (this.busy) return; }
     if (this.sky) { const K = this.sky; K.clock = null; K.t = K.dur; this.skyStep(1e-3); } else if (this.script.sky) { const n = this.script.sky; if (!G.world.follows) G.skyClock.set(LIGHT[n][0]); this.leaveSky(n); }
     G.skyfx.leaping = null; this.covers.drop(); G.skyfx.release(); this.k = 0; this.lens = 0; this.end(); G.rig.override = null; G.rig.snap(G.player); G.skyfx.cutCube(); G.atmos.grade.cut = 2;
+  }
+  // She was taken along behind the pause panel or in the middle of a picture. Back at the wheel she is beside the other one, who has swum on meanwhile
+  rejoin(dt) {
+    const G = this.game, P = G.player, Q = this.mate, ch = G.chapterIndex; if (G.paused || (G.photo && G.photo.on) || G.frozen) return;
+    this.missed -= dt; if (this.missed > 0 && Q && (!P.control || !this.mateIs(ch))) return; // (her window has not said yet that it is there too)
+    this.missed = 0; if (!Q || !Q.visible || ch < 2 || ch >= TODAY || G.caught.on || !P.control || !this.mateIs(ch) || Q.pos.distanceTo(P.pos) < 12) return;
+    _p.copy(Q.pos); _p.x += (G.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1); P.placeAt(_p, Q.yaw, Q.mode === 'land' ? 'land' : 'swim'); P.vel.set(0, 0, 0); G.rig.snap(P); G.skyfx.cutCube(); G.atmos.grade.cut = 2;
   }
   // back to the title, or the end of everything in the middle of one
   stop() {
     const G = this.game;
     if (this.on || this.easeT > 0) { this.on = false; this.stage = 'off'; this.closing = false; this.easeT = 0; this.sky = null; G.atmos.grade.quick = 0; G.travelTo = null; G.skyfx.release(); this.letLens(); const d = this.over_; this.over_ = null; if (d) d(); }
-    this.covers.drop(); document.body.classList.remove('passing');
+    this.covers.drop(); document.body.classList.remove('passing'); G.ui.holdNotes(false);
   }
   settleLast() { if (this.easeT > 0) { this.easeT = 0; this.letLens(); } this.closing = false; }
 
@@ -404,7 +413,7 @@ export class Passage {
       eggs: () => {
         const segs = course(this.ms, LIGHT.journey[0]);
         return { cover: 'glare', peak: T.glare, close: 0.45, hold: 0.14, open: 0.9, at: 3.4, back: 0.9, ease: 1.7, sky: 'journey',
-          start: () => { this.tint('glare', this.hourOf(segs, 3, 2.7)); G.skyfx.hold(); this.runSky('journey', 3, { from: this.ms, clock: this.at, delay: 0.7 }); G.ui.line('She carries the next generation', 2600); },
+          start: () => { this.tint('glare', this.hourOf(segs, 3, 2.7)); G.skyfx.hold(); this.runSky('journey', 3, { from: this.ms, clock: this.at, delay: 0.7 }); G.ui.soft('She carries the next generation', 3000); },
           lead: (t) => this.lookUp(ease(t / 2.4), 1.15),
           swapped: () => { P.vel.set(0, 0, P.maxSpeed * 0.5); this.yaw = P.yaw; this.lookUp(1, 1.15); },
           after: () => { if (this.on) this.rowOn(0.02); this.lookUp(1, 1.15); } };

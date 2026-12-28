@@ -157,7 +157,7 @@ export class Coop {
     if (this.game.state === 'title') this.titleWord();
     { // (both lines were down at once, and one of them has moved on meanwhile: nobody told the other. She is brought along)
       const G = this.game, N = this.net, ch = N.shared && N.shared.ch;
-      if (G.state === 'play' && !G.frozen && G.travelTo === null && G.chapterIndex < TODAY && this.here && this.partner.out && ch < TODAY && actOf(ch) > actOf(G.chapterIndex)) { if ((this.behind = (this.behind || 0) + 1) > 2) { this.behind = 0; this.follow(ch); } } else this.behind = 0;
+      if (G.state === 'play' && !G.frozen && G.travelTo === null && G.chapterIndex < TODAY && this.here && this.partner.out && ch < TODAY && !this.alone(ch)) { if ((this.behind = (this.behind || 0) + 1) > 2) { this.behind = 0; this.follow(ch); } } else this.behind = 0;
     }
     const G = this.game, N = this.net, p = this.partner, down = N.down, gone = p && p.away ? (performance.now() - p.away) / 1000 : 0;
     if (gone * 1000 > HOLD) {
@@ -305,13 +305,17 @@ export class Coop {
     if (actOf(ch) < actOf(G.chapterIndex)) { this.net.setShared({ ch: G.chapterIndex }); return; }
     // and inside one chapter not at all: the first one out of the nest used to pull the other out of her egg, and the first one in the water
     // took her off the sand. Each comes when she is there
-    if (actOf(ch) === actOf(G.chapterIndex)) { this.refreshPanel(); return; }
+    // (that is the first chapter. In the later ones both go on together: whoever had the pause panel open when the dance began stayed behind for good)
+    if (this.alone(ch)) { this.refreshPanel(); return; }
     if (G.passage.on && G.passage.to >= ch) return; // (she is on her way there)
     const who = this.partner;
     this.rescue = false;
     G.goto(ch, { follow: true, put: () => { if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0); }, then: () => {
       // out at sea she is brought to her partner's side: the two of them go on together from where the leader is
-      if (ch >= 2 && who && who.visible && G.chapterIndex === ch) {
+      // (a part that begins at a place of its own puts both of them there. As long as the other one is still on her way to it, her turtle is where the
+      // last part ended: beside that, the one who was brought along was left 780 m behind)
+      const own = ch === 4 || ch >= 6;
+      if (ch >= 2 && who && who.visible && G.chapterIndex === ch && (!own || G.passage.mateIs(ch))) {
         const P = G.player, side = (this.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1);
         P.placeAt(who.pos.clone().add(new THREE.Vector3(side, 0, 0)), who.yaw, who.mode === 'land' ? 'land' : 'swim');
         P.vel.set(0, 0, 0);
@@ -320,6 +324,9 @@ export class Coop {
       G.ui.toast(who ? `${who.name} leads the way` : 'Catching up with the room', 'good');
     } });
   }
+
+  // Is there nothing to follow to? Behind her, or a part of the first chapter, where each goes at her own pace
+  alone(ch) { const at = this.game.chapterIndex; return ch <= at || (actOf(ch) === 0 && actOf(at) === 0); }
 
   // One life for the two of them: its shells, its teeth, the deep and what lies there, the ring. Each may have drawn her own, in the same
   // moment or before the line was open: the host's counts, whatever part of it they are in. (As a number that gives the host's own again)

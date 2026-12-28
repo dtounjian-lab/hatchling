@@ -51,8 +51,10 @@ export class SelfView {
     const G = this.game, P = G.player, M = P.model, rig = G.rig, own = this.mine(P), held = !!(rig.override && rig.blend > 0.35);
     if (G.photo && !this.eye) this.lens(G.photo);
     const on = own && !held && P.visible && P.mode !== 'land' && !(G.photo && G.photo.on);
-    // (somebody else holds the lens and shows her from outside: then all of her is there)
-    if (own && held) { M.headPivot.visible = M.shell.visible = M.tail.visible = M.rfR.visible = M.rfL.visible = true; M.flesh.visible = P.species.id !== 'leatherback'; }
+    // (somebody else holds the lens and shows her from outside: then all of her is there. Swimming too: the way from chapter to chapter showed
+    // two loose flippers and no turtle. There it goes by how far the lens is from her eyes, so that she is never seen from the inside on the way back)
+    const seen = held || (rig.view === 'first' && P.mode !== 'land' && P.mode !== 'locked' && rig.override && G.camera.position.distanceTo(M.headPivot.getWorldPosition(_s)) > P.size * (P.displayScale || 1) * 0.8);
+    if (rig.view === 'first' && seen && P.visible) this.show(P, M, true);
     // On the sand nothing has to be bent for her: the lens is where her eyes are, and what she sees of herself is where it is. The rim of her
     // shell under her chin, her front flippers rowing by on either side, her shadow. (She may look farther round than any neck goes: not at that)
     const land = own && P.mode === 'land';

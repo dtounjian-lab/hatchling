@@ -45,7 +45,7 @@ export function swimAhead(a, dt, G, L) {
   if (!a.puppet && (a.pos.z < -118 || a.pos.distanceToSquared(L.p) > 90 * 90)) a.active = false;
 }
 
-export const SWIM_KEYS = '<b>Mouse</b> steer<br><b>W</b> or <b>\u2191</b> swim<br><b>C</b> dive under waves<br><b>Space</b> rise<br><b>Shift</b> dash';
+export const SWIM_KEYS = '<b>Mouse</b> steer<br><b>W</b> or <b>Up</b> swim<br><b>C</b> dive under waves<br><b>Space</b> rise<br><b>Shift</b> dash';
 export const OUT = 'Swim out past the breaking waves';
 // (the hunters may know by themselves what it is to meet a shark, and ask after her shell once they have hold of it: then they are left to it)
 const WISE = 'seize' in Grab;
@@ -62,7 +62,7 @@ export const STRAND = {
       T.push({ pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => this.ready && !this.peace && P.mode === 'land' && (WISE || !comb.sharkOf(P)) && !(local && (this.caughtLock || this.grab)), invuln: () => P.invuln > 0 });
     }
     for (const a of G.crowd.agents) {
-      if (a.active && (a.state === 'run')) T.push({ pos: a.pos, vel: a.vel, agent: a, alive: () => a.active && a.state === 'run' && !a.data.to });
+      if (a.active && (a.state === 'run')) T.push({ pos: a.pos, vel: a.vel, agent: a, alive: () => a.active && a.state === 'run' && !a.data.to && !G.caught.me.spares(a) });
     }
     return T;
   },

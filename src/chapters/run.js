@@ -1,6 +1,6 @@
 // Chapter id 1, The Run to the Sea: the beach.
 import * as THREE from 'three';
-import { Chapter, spawnSibling } from './base.js';
+import { Chapter, spawnSibling, sistersLeft } from './base.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
 import { rand } from '../core/util.js';
 import { TUNE } from '../tuning.js';
@@ -74,11 +74,7 @@ export class Run extends Chapter {
     if (this.countT <= 0) {
       this.countT = 0.5;
       const total = G.stats.siblingsTotal || 0;
-      if (total) {
-        const still = G.crowd.agents.filter((a) => a.active && (a.state === 'run' || a.state === 'emerge' || a.state === 'swim')).length;
-        const safe = G.crowd.agents.filter((a) => a.data && a.data.reached).length;
-        G.ui.setShells(`Siblings  ${Math.max(still, safe)} of ${total}`);
-      }
+      if (total) G.ui.setShells(`Siblings  ${sistersLeft(G)} of ${total}`);
     }
     this.updateGrab(dt);
     // porch lights on Casey Key pull hatchlings inland, until neighbors switch them off
