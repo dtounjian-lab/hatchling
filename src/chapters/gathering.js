@@ -55,7 +55,7 @@ export class Gathering extends Chapter {
     G.crowd.clear();
     // (she stays where she is, if she has come to them. Whoever is brought here from somewhere else is set down beside them, or beside the other one)
     // (the other one has gone on with them already: then to her side, wherever they have got to)
-    const life = kept, Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.z < -300 && (life || Q.pos.distanceTo(P.pos) > 60); kept = null;
+    const life = kept, Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.z < -300 && (life || Q.pos.distanceTo(P.pos) > (performance.now() - (G.passage.mateT || 0) > 6000 ? 14 : 60)); kept = null; // (there for a while: she swims on with them during the film, and whoever came to the place they set out from was left a hundred behind)
     const o = G.passage.on && G.passage.mate && G.passage.opts && G.passage.opts.place, near = o && Math.hypot(o.x - MEET.x, o.z - MEET.z) < 60; // (where the two of them set out)
     if (far) P.placeAt(new THREE.Vector3(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -2), Q.pos.z), Q.yaw, 'swim');
     else if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60 || (o && !near)) {
