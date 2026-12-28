@@ -223,7 +223,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
-  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uClear; uniform float uSunEnter; uniform float uEyes;
+  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform vec4 uHer[2]; uniform float uSee; uniform float uClear; uniform float uSunEnter; uniform float uEyes;
   #include <fog_pars_fragment>
   ${GLSL_WAVES}
   ${GLSL_SWASH}
@@ -538,7 +538,12 @@ const FRAG = /* glsl */ `
       along *= smoothstep(0.1, 0.55, dist);
       // (nor further than what is seen there lies from the surface, nor than half the way to the lens: her shell just under the
       // surface, close to the lens, was bent as if it lay on the bed far below, and ran down the picture in long streaks)
-      along = min(along, min(film * 1.15, dist * 0.6));
+      // (a creature hangs in the water, it does not lie on the bed. Bent as far as the bed below it, or as far as the straight view happens to reach
+      // in each pixel, it came apart: teeth along every scute, the head beside the neck, torn patches. So round her and round whoever swims with
+      // her, and over deep water, where there is no bed to be seen, the view is bent only a little, and evenly)
+      float hang = smoothstep(4.0, 10.0, depthHere);
+      for (int i = 0; i < 2; i++) { vec3 to = uHer[i].xyz - vW; float r = uHer[i].w; hang = max(hang, smoothstep(r * 3.5, r * 1.1, length(cross(to, V))) * smoothstep(-r, 0.0, -dot(to, V))); }
+      along = min(along, mix(min(film * 1.15, dist * 0.6), dist * 0.06, hang));
       vec2 ruv0 = uvOf(vW + Tr * along);
       // (a bent ray that lands beyond the frame has nothing to show. Every ray is drawn in softly, the more the nearer it would come to the
       // edge, and never by more than half the way there: what is seen is stretched to twice its height at the most. Cut short at the
@@ -809,7 +814,7 @@ export function createWater(scene) {
     uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uStir: { value: stir }, uStirAt: { value: new THREE.Vector3(0, 0, 0.05) }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
-    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uEyes: U.uEyes, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 }, uClear: { value: 0 },
+    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uEyes: U.uEyes, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uHer: { value: [new THREE.Vector4(0, 1e4, 0, 1), new THREE.Vector4(0, 1e4, 0, 1)] }, uSee: { value: 0 }, uClear: { value: 0 },
   });
   for (const k of ['uTime', 'uDay', 'uRain', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);
@@ -853,6 +858,7 @@ export function createWater(scene) {
       uniforms.uStripOn.value = strip.visible ? 1 : 0;
       const { ocean, opaque, camera, skyCube, day, warm, sunE, sunTrans, moonVis, moonDir } = ctx;
       if (ctx.body) uniforms.uBody.value.fromArray(ctx.body); else uniforms.uBody.value.w = 0;
+      uniforms.uHer.value.forEach((v, i) => { const p = ctx.turtles && ctx.turtles[i]; if (p) v.set(p.pos.x, p.pos.y, p.pos.z, p.size * 1.15 + 0.22); else v.y = 1e4; });
       uniforms.uSee.value = ctx.see || 0;
       if (moonDir) uniforms.uGlintDir1.value.copy(moonDir);
       if (ocean) {

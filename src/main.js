@@ -1221,6 +1221,7 @@ class Game {
       ocean: this.ocean, opaque: this.post.scenePass.opaque, camera: this.camera, skyCube: this.skyCube,
       day: this.day, warm: U.uWarm.value, sunE: this.atmos.sunE, sunTrans: this.atmos.sunTrans, moonVis: this.atmos.moonVis, moonDir: this.atmos.moonDir,
       fx: this.atmos.real ? this.skyfx : null,
+      turtles: this.players, // (she and whoever swims with her: the water bends the view round them less, or they come apart in it)
       see: this.player && this.player.mode === 'swim' ? clamp(1.5 + this.player.pos.y / 1.6, 0, 1) : 0, // (how well one sees her from above)
       // where she is, while she swims at or just under the surface: foam parts around her
       // (wading through the swash on her flippers counts too, more faintly)
