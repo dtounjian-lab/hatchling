@@ -426,8 +426,8 @@ export class Landmarks {
         O.instanceMatrix.needsUpdate = true;
       }
       if (s.id === 'log' && L) {
-        const x = s.x + 1.2, z = s.z - 5.4, k = 7.4 / L.userData.len; L.visible = true;
-        _m.compose(_p.set(x, beachY(x, z) - L.userData.ly * k * 0.3, z), _q.setFromEuler(_e.set(0.03, L.userData.across + 0.16, -0.03, 'YXZ')), _s.set(k, k, k)); L.setMatrixAt(0, _m); L.instanceMatrix.needsUpdate = true;
+        const x = s.x + 1.2, z = s.z - 8.8, k = 7.4 / L.userData.len; L.visible = true; // (her eggs lie three to five behind her light, and the stakes stand round them)
+        _m.compose(_p.set(x, beachY(x, z) - L.userData.ly * k * 0.36, z), _q.setFromEuler(_e.set(0.03, L.userData.across + 0.16, -0.03, 'YXZ')), _s.set(k, k, k)); L.setMatrixAt(0, _m); L.instanceMatrix.needsUpdate = true;
         for (let j = -2; j <= 2; j++) obstacles.push({ x: x + j * 1.35, z: z - j * 0.2, r: 0.75, h: 1.3, nest: true });
       }
     }
