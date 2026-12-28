@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { groundHeight, beachY } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, damp, lerp, smoothstep, TAU } from '../core/util.js';
-import { Run, STEP, SECOND } from '../play/outroPlan.js';
+import { Run, STEP, SECOND, plan, waveOf } from '../play/outroPlan.js';
 import { GRAB } from '../play/grab.js';
 import { TUNE } from '../tuning.js';
 
@@ -18,25 +18,26 @@ export class Outro {
 
   // what has a place on this beach, the same in both windows
   beach(d) {
-    const G = this.game, B = G.beachLife, Q = G.parts.traffic, cars = !!(Q && Q.quad && Q.folk && Q.quad.start);
+    const G = this.game, B = G.beachLife, Q = G.parts.traffic, cars = !d.g && !!(Q && Q.quad && Q.folk && Q.quad.start); // (the second of two waves is a short one: nobody drives by)
     this.lure = G.beach.lures.map((l, i) => ({ l, i })).sort((a, b) => Math.abs(a.l.pos.x - d.x) - Math.abs(b.l.pos.x - d.x) || a.i - b.i)[0].l;
     return {
-      seed: d.seed, n: d.n, nest: { x: d.x, z: d.z }, lamp: { x: this.lure.pos.x, z: this.lure.pos.z }, burrows: B.crabs.map((c) => ({ x: near2(c.home.x), z: near2(c.home.z) })),
+      seed: d.seed, n: d.n, brief: !!d.g, nest: { x: d.x, z: d.z }, lamp: { x: this.lure.pos.x, z: this.lure.pos.z }, burrows: B.crabs.map((c) => ({ x: near2(c.home.x), z: near2(c.home.z) })),
       stones: G.obstacles.filter((o) => o.r > 0.04).map((o) => ({ x: near2(o.x), z: near2(o.z), r: near2(o.r), h: near2(o.h || o.r) })).sort((a, b) => a.x - b.x || a.z - b.z),
       quad: cars ? { scale: T.quad.scale, speed: T.quad.speed, half: T.quad.half } : null, skim: cars ? { scale: T.quad.scale } : null,
     };
   }
 
-  fresh() { return new Run({ ...this.beach(this.d), calls: this.said.map((c) => ({ k: c.at, x: c.x, z: c.z, by: c.by })) }); }
+  fresh() { return new Run({ ...this.beach(this.d), calls: this.said.filter((c) => (c.g || 0) === (this.d.g || 0)).map((c) => ({ k: c.at, x: c.x, z: c.z, by: c.by })) }); }
   // her line was down for a while and there were calls in the meantime: the wave is run through again with them, up to this moment
   anew() { const k = this.run.k, r = (this.run = this.fresh()); while (r.k < k) r.step(); }
 
   // d: { seed, n, x, z, t0 }. t0 is a moment of the game's clock, which both windows have
   begin(d, species) {
     const G = this.game, B = G.beachLife; this.on = true; this.d = d; this.sp = species; const r = (this.run = this.fresh());
-    this.at = r.kids.map((k) => ({ x: k.x, z: k.z, yaw: k.yaw })); this.who = r.kids.map(() => null); this.shot = ''; this.told = -1; this.perk = r.kids.map(() => 0); this.crys = 0; this.duel = null; this.calls = 0; this.lamp = false; this.come = this.t > 4; // (she comes to it when it has long begun)
+    this.at = r.kids.map((k) => ({ x: k.x, z: k.z, yaw: k.yaw })); this.who = r.kids.map(() => null); this.shot = ''; this.told = -1; this.perk = r.kids.map(() => 0); this.crys = 0; this.duel = null; this.calls = 0; this.lamp = false; this.come = !!d.g || this.t > 4; // (she comes to it when it has long begun, or from the other nest)
    
-    G.crowd.clear(); G.stats.wave = d.n; G.stats.arrived = 0;
+    // (hers is the wave out of her own nest. If only the other one's is seen, hers goes the way her number says)
+    this.hers = this.C.hers(d); G.crowd.clear(); if (this.hers) { G.stats.wave = d.n; G.stats.arrived = 0; } else if (!G.stats.wave) { const n = (G.stats.wave = waveOf(G.stats.hatched)); G.stats.arrived = plan((G.stats.closed && G.stats.closed.seed) || d.seed, n).arrive; }
     // the hunters only do what the plan says: nobody in here decides for himself
     this.led = B.lead; B.setVisible(true); this.wild((g, i) => { g.state = i < r.gulls.length ? 'patrol' : 'loaf'; g.t = i * 2.3; g.center.set(r.mid + (i - 2) * 6, 0, 22 + (i % 3) * 6); if (i < r.gulls.length) g.pos.set(g.center.x + Math.cos(g.ang) * g.radius, 14, g.center.z + Math.sin(g.ang) * g.radius); }, (c) => { c.state = 'hidden'; c.t = 9; c.pos.copy(c.home); c.tired = 99; });
     // the machine and the boards, a little smaller than a hatchling sees them: beside the volunteer they are people
@@ -68,9 +69,9 @@ export class Outro {
   get over() { return this.on && ((this.run.done && this.t > Math.max(...this.run.kids.map((k) => k.when || 0)) + 2.6) || this.t > 75); }
 
   // a voice from the land. Whoever is near the middle of the picture hears it and runs quicker for a moment
-  voice() { const G = this.game, L = this.eye.look, t = this.t; if (t < 2.4 || this.run.done || G.time - (this.spoke || -9) < 0.4) return; this.spoke = G.time; this.C.say('call', { at: this.run.k + (G.net.active ? 14 : 2), x: near2(L.x), z: near2(L.z), by: G.net.slot || 0 }); }
+  voice() { const G = this.game, L = this.eye.look, t = this.t; if (t < 2.4 || this.run.done || G.time - (this.spoke || -9) < 0.4) return; this.spoke = G.time; this.C.say('call', { at: this.run.k + (G.net.active ? 14 : 2), x: near2(L.x), z: near2(L.z), by: G.net.slot || 0, g: this.d.g || 0 }); }
   hear(d, old) {
-    const G = this.game; if (this.said.some((c) => c.at === d.at && c.by === d.by && c.x === d.x)) return false; this.said.push(d); if (!this.on || old) return true; this.calls++; this.run.call(d.at, d.x, d.z, d.by); G.audio.note(3 + (this.calls % 3) * 2, 0.16); G.later(0.22, () => G.audio.chirp());
+    const G = this.game; if (this.said.some((c) => c.at === d.at && c.by === d.by && c.x === d.x && (c.g || 0) === (d.g || 0))) return false; this.said.push(d); if (!this.on || old || (d.g || 0) !== (this.d.g || 0)) return true; this.calls++; this.run.call(d.at, d.x, d.z, d.by); G.audio.note(3 + (this.calls % 3) * 2, 0.16); G.later(0.22, () => G.audio.chirp());
     this.run.kids.forEach((k, i) => { if ((k.st === 'run' || k.st === 'duck') && Math.hypot(k.x - d.x, k.z - d.z) < 12) this.perk[i] = 1 + ((k.w * 3) % 0.4); }); return true;
   }
 
@@ -185,7 +186,7 @@ export class Outro {
   // (and while everybody waits for the last one, there is only a heart to hear, quicker the nearer the water is)
   count(t, dt) {
     const G = this.game, r = this.run, e = this.el; if (this.shot === 'last' && r.last.st !== 'sea' && (this.beat = (this.beat || 0) - dt) <= 0) { this.beat = lerp(0.62, 1.15, clamp(r.last.z / 45, 0, 1)); G.audio.heartbeat(0.5); }
-    if (r.reached !== this.told) { this.told = r.reached; G.stats.arrived = r.reached; e.firstChild.textContent = `${r.reached} of ${r.P.n} reached the sea`; if (r.reached && r.reached % 5 === 0) G.audio.note(Math.min(9, r.reached / 5), 0.08); }
+    if (r.reached !== this.told) { this.told = r.reached; if (this.hers) G.stats.arrived = r.reached; e.firstChild.textContent = `${r.reached} of ${r.P.n} reached the sea`; if (r.reached && r.reached % 5 === 0) G.audio.note(Math.min(9, r.reached / 5), 0.08); }
     e.classList.toggle('on', this.C.stage === 'finale' && t > 4.5); e.classList.toggle('sea', r.reached > 0); e.classList.toggle('call', this.calls < 3 && t > 5.5 && !r.done);
   }
 }

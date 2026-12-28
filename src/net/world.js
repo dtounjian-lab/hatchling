@@ -556,7 +556,7 @@ export class World {
     if (!N.active || !N.peers.size) return;
     C.waveTold = true;
     const s = C.site || { id: 'dunes', x: WORLD.nest.x, z: WORLD.nest.z };
-    N.event('w:finale', { id: s.id, x: s.x, z: s.z, h: G.stats.hatched || 0, w: C.wave });
+    N.event('w:finale', { id: s.id, x: s.x, z: s.z, h: G.stats.hatched || 0, e: G.stats.eggs || 0, w: C.wave });
   }
   // How far she is with her nest, for the other window (flow/passage.js, sayWhere): 1 it is closed, 2 her last wave runs, 3 her life is told
   get nest() {
@@ -581,7 +581,7 @@ export class World {
     if (C.stage !== 'closed' && C.stays()) { if (this.partner) G.ui.toast(`${this.partner.name} goes on ahead. Take your time`, 'good', true); return; }
     const own = C.ownNest(); // (own: she has a nest of her own here, only the wave is not out of hers. If she fell asleep at it, it is finished for her)
     C.wave = d.w || 0; C.waveTold = true; if (C.wave) { this.peerPlace = place(7, C.wave); this.peerAt = performance.now(); } // (she is there already)
-    C.site = { id: d.id, x: d.x, z: d.z, hatched: d.h || undefined };
+    C.site = { id: d.id, x: d.x, z: d.z, hatched: d.h || undefined, eggs: d.e || 0 };
     C.stage = 'done'; C.prog = 0;
     P.digging = false;
     G.ui.prompt(''); G.ui.hold(null); G.ui.tips('');
