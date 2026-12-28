@@ -77,7 +77,7 @@ export class SurfIn {
     const eta = (u * WAVE.L) / Math.max(0.8, WAVE.c - P.vel.z); if (isBig(n) && !W && z < -20 && this.toldBig !== n && eta < 4 && eta > 1 && surfEnvelope(z + P.vel.z * eta) > T.real) { this.toldBig = n; G.ui.toast('The big one is coming', 'gold'); this.hiss(1); }
     // (A and D steer along the wave. Held on when it has let go of her, or pressed a moment too late, they turned her away from the beach: until the key is let go, she swims on for it)
     const key = I.left || I.right; if (W) this.after = 1.6; else { this.after = Math.max(0, (this.after || 0) - dt); if (!key) this.late = false; else if (this.after > 0) this.late = true; if (this.late && (P.lookedT ?? 9) > 0.3) P.aimYaw = dampAngle(this.aim ?? 0, 0, 2.5, dt); } this.aim = P.aimYaw;
-    if (W && !this.curl) { if (I.back || S.dive || W.idle > 1.6) { S.wave = this.w = null; return; } if (env < T.real) return; this.stands(W, t); }
+    if (W && !this.curl) { if (I.back || S.dive || W.idle > 1.6) { S.wave = this.w = null; return; } if (env < T.real) { P.vel.y += dt * T.lift * clamp(sunk - 0.15, 0, 1); return; } this.stands(W, t); } // (it lifts her as it comes: left where she swam she was so deep under its crest that the lens went down with her)
     if (W) { this.riding(dt, W, env, Q); return; }
     this.strip(null);
     // it takes her if she swims for the beach as it comes; and the water before it draws her toward it a little first
