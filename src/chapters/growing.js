@@ -180,12 +180,12 @@ export class Growing extends Chapter {
         const b = pick(90) || pick(300);
         this.meal = w && !(b && !b.way && b.pos.distanceTo(P.pos) < 9) ? w : b;
       }
-      if (this.meal) { way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
+      if (this.meal) { this.noneT = 0; way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
       else {
-        // (nothing to eat near her: she has strayed out of the waters that feed her. Back to the middle of them)
+        // (nothing to eat near her for a second: she has strayed out of the waters that feed her. Back to the middle of them)
         way.drop('food'); const st = way.state('back'); if (st === 'there' || st === 'left') way.drop('back');
         if (!way.has('back')) { const z = [0, -215, -560, -860][Z]; this.backAt = { x: clamp(P.pos.x, -90, 90), z: Math.abs(P.pos.z - z) > 30 ? z : z - 90 }; }
-        way.offer('back', { pos: this.backAt, label: ZONES[Z].name, rank: 1.1, there: 12, patience: 60 });
+        if ((this.noneT = (this.noneT || 0) + dt) > 1) way.offer('back', { pos: this.backAt, label: ZONES[Z].name, rank: 1.1, there: 12, patience: 60 });
       }
     }
     G.food.held = this.meal;
