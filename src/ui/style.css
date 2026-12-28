@@ -834,8 +834,9 @@ body.ringing #hud > div:not(.toasts), body.ringing .hunt { opacity: 0 !important
 .mate-tag.on { opacity: 0.92; }
 .mate-tag b { font-weight: 600; } .mate-tag span { font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
 .mate-tag i { width: 9px; height: 9px; margin-bottom: 3px; border-radius: 50%; background: #f4e6bd; box-shadow: 0 0 0 2px rgba(0,16,26,0.45); }
-.mate-tag.off i { width: 0; height: 0; border-radius: 0; background: none; box-shadow: none; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 13px solid #f4e6bd; filter: drop-shadow(0 1px 2px rgba(0,16,26,0.7)); }
-.mate-tag.help { color: #ffd9c4; } .mate-tag.help i { background: #ff9d73; } .mate-tag.help.off i { background: none; border-bottom-color: #ff9d73; }
+.mate-tag.off i { width: 14px; height: 20px; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 1px 2px rgba(0,16,26,0.7)); }
+.mate-tag.off i::before { content: ''; display: block; width: 100%; height: 100%; background: #f4e6bd; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); } /* (a dart: with three equal sides nobody could tell which way it pointed) */
+.mate-tag.help { color: #ffd9c4; } .mate-tag.help i { background: #ff9d73; } .mate-tag.help.off i { background: none; } .mate-tag.help.off i::before { background: #ff9d73; }
 .fin-tag { position: fixed; left: 0; top: 0; z-index: 19; opacity: 0; pointer-events: none; transition: opacity 0.3s; color: #ffb08a; filter: drop-shadow(0 1px 3px rgba(0,16,26,0.8)); }
 .fin-tag svg { display: block; width: 32px; height: 25px; } .fin-tag.on { opacity: 0.9; } .fin-tag.rush { color: #ff7a5c; }
 body:not(.outing) .in-today, body.outing .in-life { display: none !important; }
