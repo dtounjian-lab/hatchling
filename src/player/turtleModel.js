@@ -509,7 +509,12 @@ export function makeTurtleMaterials(instanced) {
 
 // ---------------------------------------------------------------- rig
 // Local transforms for each part at maturity m (0 hatchling .. 1 adult).
+// Where the hind flippers grow out of the body, and how long they are from there: the root lies inside the shell in every pose of every stroke.
+// (It lay just outside it, and clear water stood between a flipper and the body. Most of all on a leatherback, whose shell runs out to a point:
+// hers begin nearer to the middle. low: a flat shell has its rim higher.) The far crowd (creatures/crowdFar.js) takes the same numbers
+export const HIND = { low: 0.045, own: { x: 0.165, y: 0.02, z: -0.335, s: 0.236 }, leather: { x: 0.12, y: 0.024, z: -0.35, s: 0.262 } };
 export function computeRig(m, shape) {
+  const H = shape.flipper > 1.3 ? HIND.leather : HIND.own; // (only a leatherback has flippers that long)
   const hs = lerp(1.42, 1.0, m) * shape.head;
   const es = lerp(1.8, 1.0, m);
   const fl = lerp(1.1, 1.0, m) * shape.flipper;
@@ -526,7 +531,7 @@ export function computeRig(m, shape) {
     hi: { p: [headR * 0.5 * (shape.headW ?? 1) + eyeR * 0.42, headR * 0.3 + eyeR * 0.5, headR * 0.46 + eyeR * 0.68], r: eyeR * 0.17 },
     // (thick: a hatchling's flippers are soft, fleshy paddles, an adult's are thin blades)
     ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl, thick: lerp(1.15, 1.0, smoothstep(0.0, 0.5, m)) },
-    rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m), thick: lerp(1.2, 1.0, smoothstep(0.0, 0.5, m)) },
+    rf: { p: [H.x * sw, H.y + HIND.low * (1 - (shape.shellH ?? 1)), H.z * sl], s: H.s * lerp(1.1, 1.0, m), thick: lerp(1.2, 1.0, smoothstep(0.0, 0.5, m)) },
     tail: { p: [0, -0.012, -0.44 * sl], s: [lerp(0.02, 0.035, m), lerp(0.016, 0.028, m), lerp(0.05, 0.11, m)] },
   };
   return r;

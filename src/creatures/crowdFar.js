@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { std } from '../core/shared.js';
 import { simplified } from '../core/simplify.js';
-import { EYE } from '../player/turtleModel.js';
+import { EYE, HIND } from '../player/turtleModel.js';
 
 // kinds of part, as the shader counts them: 0 shell, 1 soft body, 2 head, 3 right and 4 left front flipper, 5 and 6 the rear ones, 7 tail
 const PARTS = (G) => [[G.shells.loggerhead, 0, 420, 0.09], [G.body, 1, 110, 0.16], [G.heads.normal, 2, 190, 0.12], [G.ffR, 3, 104, 0.1], [G.ffL, 4, 104, 0.1], [G.rfR, 5, 46, 0.16], [G.rfL, 6, 46, 0.16], [G.tail, 7, 20, 0.3]];
@@ -28,6 +28,7 @@ function merge(G) {
 }
 
 // (the same strokes as flipperPose() in player/turtleModel.js, swimming, and the same places as computeRig() for a grown one)
+const rear = (h) => `vec4(${[h.x, h.y, h.z, h.s].map((v) => v.toFixed(4)).join(', ')})`;
 const POSE = /* glsl */ `
   attribute vec4 aPart; attribute vec4 aShapeA; attribute vec4 aShapeB; attribute vec4 aBeat;
   attribute vec3 aFarA; attribute vec3 aFarB; attribute vec3 aFarC; attribute vec3 aFarD; attribute vec3 aFarE;
@@ -48,7 +49,8 @@ const POSE = /* glsl */ `
       farP = vec3(0.31 * sw * side, -0.005, 0.25 * sl); farS = vec3(0.52 * aShapeB.z);
     } else {
       r = vec3(0.0, 1.2 + side * turn * 0.45, 0.08 * sin(ph + 1.2) * (1.0 - g * 0.6) + side * turn * 0.2);
-      farP = vec3(0.21 * sw * side, -0.015, -0.37 * sl); farS = vec3(0.2);
+      vec4 hind = mix(${rear(HIND.own)}, ${rear(HIND.leather)}, aShapeB.w);
+      farP = vec3(hind.x * sw * side, hind.y + ${HIND.low.toFixed(4)} * (1.0 - aShapeA.z), hind.z * sl); farS = vec3(hind.w);
     }
     r.y *= side; r.z *= side;
     float cx = cos(r.x), sx = sin(r.x), cy = cos(r.y), sy = sin(r.y), cz = cos(r.z), sz = sin(r.z);
