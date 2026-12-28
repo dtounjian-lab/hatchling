@@ -91,7 +91,7 @@ function nearest(x, y, z) {
 
 // ---------------------------------------------------------------- the name, once in a life
 const LINES = {
-  snook: 'Snook, patrolling the lee of the bar for breakfast to drift by',
+  snook: 'Snook, patrolling the lee of the bar for something to drift by',
   tarpon: 'Tarpon, the silver king, on their way along the coast',
   goliath_grouper: 'A goliath grouper, as big as a car. He only wants to look at you',
   spotted_eagle_ray: 'Spotted eagle rays, flying more than swimming',

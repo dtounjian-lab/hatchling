@@ -280,7 +280,7 @@ export class Caught {
   // what has happened, and how many are left (the same number as in the corner of the screen)
   say(word) {
     const G = this.game, h = `${SAY[this.how][0]} ${G.turtleName || 'Nokomis'}`, all = G.stats.siblingsTotal || 0, n = this.id === 1 ? sistersLeft(G) : 0, m = this.mate;
-    const sub = this.id === 1 ? (n > 1 ? `${n}${all >= n ? ` of ${all}` : ''} sisters are still on their way` : 'There are more of them') : this.id === 2 ? 'Her sisters are still swimming' : 'She was not alone out here';
+    const sub = this.id === 1 ? (n > 1 ? `${n}${all >= n ? ` of ${all}` : ''} siblings are still on their way` : 'There are more of them') : this.id === 2 ? 'Her sisters are still swimming' : 'She was not alone out here';
     if (word) this.told_ = word; const text = this.told_ || (this.seen && !this.near.length && !(this.id === 1 && n > 1) ? 'The sea has room for another' : sub), [H, S] = this.el.children;
     if (H.textContent !== h) H.textContent = h; if (S.textContent !== text) S.textContent = text; this.el.classList.toggle('timed', !!m);
   }
