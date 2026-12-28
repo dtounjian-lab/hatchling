@@ -49,6 +49,8 @@ const RAISE = {
   fragDiffuse: `if (vHid > 0.001) discard; if (vPost < 0.5) { float u = mod((2.35619 - atan(vObj.z, vObj.x)) / 1.570796 - vDone.y + 4.0, 4.0), j = floor(u); if (vDone.x < 4.0 && vDone.x < j + 0.1 + 0.9 * fract(u)) discard; }`,
 };
 const STAKED = 0.3; // (how they are turned)
+// a geometry with its corners as real numbers
+function whole(g) { const a = g.attributes.position, p = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { p[i * 3] = a.getX(i); p[i * 3 + 1] = a.getY(i); p[i * 3 + 2] = a.getZ(i); } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); return g; }
 function propMaterial(src, key, opts = {}) {
   const params = { color: 0xffffff, roughness: 0.9, metalness: 0 };
   if (src) {
@@ -426,7 +428,7 @@ export class Landmarks {
       if (s.id === 'log' && L) {
         const x = s.x + 1.2, z = s.z - 5.4, k = 7.4 / L.userData.len; L.visible = true;
         _m.compose(_p.set(x, beachY(x, z) - L.userData.ly * k * 0.3, z), _q.setFromEuler(_e.set(0.03, L.userData.across + 0.16, -0.03, 'YXZ')), _s.set(k, k, k)); L.setMatrixAt(0, _m); L.instanceMatrix.needsUpdate = true;
-        for (let j = -2; j <= 2; j++) obstacles.push({ x: x + j * 1.35, z: z - j * 0.2, r: 0.75, h: 1.1, nest: true });
+        for (let j = -2; j <= 2; j++) obstacles.push({ x: x + j * 1.35, z: z - j * 0.2, r: 0.75, h: 1.3, nest: true });
       }
     }
   }
@@ -497,7 +499,9 @@ export class Landmarks {
       mesh.instanceMatrix.needsUpdate = true;
       this.group.add(mesh);
       // (one more of the big ones, for the place behind the driftwood)
-      if (file === 'driftwood_b') { const L = this.nestLog = new THREE.InstancedMesh(geo, mesh.material, 1); L.frustumCulled = false; L.userData.shadowDone = true; L.castShadow = L.receiveShadow = true; L.visible = false; Object.assign(L.userData, { len, ly, across: lx > lz ? 0 : Math.PI / 2 }); this.group.add(L); }
+      // (its corners are stored in whole numbers that reach one meter and no further, and this piece is four meters long: set to its real size it was torn)
+      if (file === 'driftwood_b') { const g = whole(src.geometry.clone()).applyMatrix4(src.matrixWorld); g.computeBoundingBox(); const B = g.boundingBox, lx = B.max.x - B.min.x, ly = B.max.y - B.min.y, lz = B.max.z - B.min.z, len = Math.max(lx, lz); g.translate(-(B.min.x + B.max.x) / 2, -B.min.y, -(B.min.z + B.max.z) / 2);
+        const L = this.nestLog = new THREE.InstancedMesh(g, mesh.material, 1); L.frustumCulled = false; L.userData.shadowDone = true; L.castShadow = L.receiveShadow = true; L.visible = false; Object.assign(L.userData, { len, ly, across: lx > lz ? 0 : Math.PI / 2 }); this.group.add(L); }
     }
     return this.items.length;
   }

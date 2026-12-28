@@ -155,7 +155,7 @@ export class Outro {
     else { const x = clamp(E.look.x, -40, 40); if (!this.off) this.off = { x: E.pos.x, z: E.pos.z, y: E.pos.y, lx: x }; const k = smoothstep(0, T.rise, q), o = this.off; pos.set(lerp(o.x, o.lx, k), 0, lerp(o.z, 7, k)); look.set(o.lx, lerp(0.4, 1.4, k), lerp(o.z - 4, -22, k)); high = lerp(o.y - groundHeight(o.x, o.z), T.high, k); fov = 54; ease = 2.4; }
     pos.y = Math.max(groundHeight(pos.x, pos.z), pos.z < 9 ? surfaceHeight(pos.x, pos.z, G.time) : -9) + high;
     if (w === 'with' || w === 'last') for (const b of G.beachLife.gulls) { const dx = pos.x - b.pos.x, dz = pos.z - b.pos.z, d = Math.hypot(dx, pos.y - b.pos.y, dz), l = Math.hypot(dx, dz) || 1; if (d < 2.6) { pos.x += (dx / l) * (2.6 - d); pos.z += (dz / l) * (2.6 - d); } } // (and no wing fills the picture)
-    if (w === 'with' || w === 'last') this.over(pos, look);
+    if (w === 'with' || w === 'last') this.clear(pos, look);
     if (cut) { E.pos.copy(pos); E.look.copy(look); G.rig.pos.copy(pos); G.rig.look.copy(look); G.rig.fov = fov; } else { const e = 1 - Math.exp(-ease * dt); E.pos.lerp(pos, e); E.look.lerp(look, e); }
     let low = 0.3; for (const o of G.obstacles) { const k = o.h > 0.12 ? smoothstep(o.r + 0.55, o.r + 0.1, Math.hypot(o.x - E.pos.x, o.z - E.pos.z)) : 0; if (k) low = Math.max(low, k * (Math.min(o.h, 2) + 0.2)); }
     E.pos.y = Math.max(E.pos.y, groundHeight(E.pos.x, E.pos.z) + low); const L = this.lens; L.pos.copy(E.pos); L.look.copy(E.look); L.fov = fov; L.follow = 60; L.lambda = 40; G.rig.override = L; G.rig.blend = 1;
@@ -165,7 +165,7 @@ export class Outro {
   // the middle of those who are on their way, the front ones counted most
   pack() { const K = this.run.kids.filter((k) => (k.st === 'run' || k.st === 'duck') && !k.turned).sort((a, b) => a.z - b.z), n = Math.max(1, Math.ceil(K.length * 0.6)); if (!K.length) return this.mid || this.d; let x = 0, z = 0; for (const k of K.slice(0, n)) { x += k.x / Math.min(n, K.length); z += k.z / Math.min(n, K.length); } return (this.mid = { x, z }); }
   // They go past logs and stones, and the lens beside them: it rises over what lies under it or between it and them, and never goes through
-  over(pos, look) {
+  clear(pos, look) {
     const dx = look.x - pos.x, dz = look.z - pos.z, LL = dx * dx + dz * dz || 1; let up = 0; for (const o of this.game.obstacles) {
       if (!(o.h > 0.12) || Math.abs(o.x - pos.x) > 9 || Math.abs(o.z - pos.z) > 9) continue; const u = clamp(((o.x - pos.x) * dx + (o.z - pos.z) * dz) / LL, 0, 0.84), k = smoothstep(o.r + 0.8, o.r + 0.2, Math.hypot(o.x - pos.x - dx * u, o.z - pos.z - dz * u));
       if (k) up = Math.max(up, k * Math.min(1.5, (groundHeight(o.x, o.z) + o.h + 0.25 - look.y * u) / (1 - u) - pos.y));

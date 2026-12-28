@@ -147,8 +147,8 @@ export class Nesting extends Chapter {
     if (this.surf.on && this.stage !== 'surf' && P.pos.z > 15) { this.surf.end(); P.bounds.minZ = -2; }
     if (this.leaving !== null && this.leaving !== undefined) {
       // she turns and crawls down to the water, and when the nights begin to fly she is as quick as they are
-      this.pass(true); this.leaving += dt; P.aimYaw = dampAngle(P.aimYaw, Math.PI, 2.4, dt); P.aimPitch = 0;
-      if (this.hurry) { P.pos.z -= dt * 9 * this.hurry; P.pos.y = groundHeight(P.pos.x, P.pos.z); }
+      this.pass(true); this.leaving += dt; P.aimYaw = dampAngle(P.aimYaw, this.wayOut(), 2.4, dt); P.aimPitch = 0;
+      if (this.hurry) { const v = dt * 9 * this.hurry; P.pos.x += Math.sin(P.aimYaw) * v; P.pos.z += Math.cos(P.aimYaw) * v; P.pos.y = groundHeight(P.pos.x, P.pos.z); }
       if (P.pos.z < 1) this.gone();
     }
     if (this.shot) {
@@ -283,7 +283,7 @@ export class Nesting extends Chapter {
     this.film = 'nights'; G.later(1.6, () => notes.end());
     G.skyfx.hold(); G.setSky('dawn');
     const marks = () => {
-      G.eggs.clear(); G.parts.patrol.kit.clear(); G.beach.pit.visible = false; if (G.debris) G.debris.bare([]); G.tracks.clear(); G.skyfx.release();
+      this.gone(); G.eggs.clear(); G.parts.patrol.kit.clear(); G.beach.pit.visible = false; if (G.debris) G.debris.bare([]); G.tracks.clear(); G.skyfx.release();
       // (every nest of this night has its stakes by the morning, wherever it is)
       const W = this.watch, two = this.dug.find((q) => q.shut && Math.hypot(q.x - sx, q.z - sz) > 1), size = TUNE.patrol.stakes; W.clear(); this.kit.other(0, 0, 0);
       if (G.landmarks) { G.landmarks.stake(0, sx, sz, 1, W.from || 0, size); if (two) G.landmarks.stake(1, two.x, two.z, 1, 0, size); }
@@ -316,6 +316,12 @@ export class Nesting extends Chapter {
   }
 
   // she is in the water, and not seen again
+  // straight down to the water, and round the trunk if she has nested behind it
+  wayOut() {
+    const G = this.game, P = G.player, R = P.size * 0.6 + 0.5; let lo = 1e9, hi = -1e9, z = 0;
+    for (const o of G.obstacles) if (o.nest && o.z < P.pos.z + 1 && Math.abs(o.x - P.pos.x) < 9) { lo = Math.min(lo, o.x - o.r - R); hi = Math.max(hi, o.x + o.r + R); z = o.z; }
+    if (P.pos.x <= lo || P.pos.x >= hi) return Math.PI; const x = P.pos.x - lo < hi - P.pos.x ? lo - 0.4 : hi + 0.4; return Math.atan2(x - P.pos.x, Math.min(-0.3, z - P.pos.z));
+  }
   gone() { const P = this.game.player; P.visible = false; P.mode = 'locked'; P.auto = { forward: false }; this.leaving = null; this.pass(false); }
 
   // On her way back to the sea she picks nothing up: a tooth or a shell held before the lens would stand in the middle of the sixty nights.
