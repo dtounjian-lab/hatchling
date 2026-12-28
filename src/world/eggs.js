@@ -21,7 +21,7 @@ export const GLSL_NEST = /* glsl */ `
     if (distance(q.xz, uNest.xz) > uNest.w - 0.055 * vnoise(q.xz * 4.6 + 3.0) - 0.018 * vnoise(mat2(0.8, 0.6, -0.6, 0.8) * q.xz * 12.7) - 0.006 * vnoise(q.zx * 83.0)) { if (!cut || p.y > uNest.y) return; discard; }
     // (what stands a finger's breadth out of the hole keeps its place before what lies in it: with its own depth it was behind it, and the
     // sand that closes the nest had the dark of the hole and the eggs all over it, wherever it rose past the rim)
-    // (and no nearer than that: standing a hand above the sand, the sand that runs back in threw a ring of dark spots round itself, core/ao.js)
+    // (and no nearer than that: whatever stands far before the sand darkens the rim round it, core/ao.js)
     q -= d / L * (over > 0.0 ? max(over, 0.026 + 0.01 * over) : 0.026 + 0.016 * max(-1.0, over * 0.5));
     vec4 c = projectionMatrix * viewMatrix * vec4(q, 1.0); gl_FragDepth = c.z / c.w * 0.5 + 0.5;
   }
