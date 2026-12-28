@@ -284,7 +284,9 @@ export class Coop {
     // side by side, not inside each other (a game has its own places: a push here gave one of them a head start)
     const game = this.game.play && this.game.play.on;
     const side = (this.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.9);
-    if (!soft && !game && (P.mode === 'land' || P.mode === 'swim')) { P.pos.x += side; this.game.rig.snap(P); }
+    // (nothing hides the moment two turn from the school toward her: there they swim side by side already, and a push with a new lens was a hop in the picture)
+    const seen = i === 5 && this.game.passage.on && this.partner && this.partner.pos.distanceTo(P.pos) > P.size * 1.2;
+    if (!soft && !game && !seen && (P.mode === 'land' || P.mode === 'swim')) { P.pos.x += side; this.game.rig.snap(P); }
     // (today's outing is not a chapter of a life: the room's chapter stays where their lives left it)
     if (i >= TODAY) return;
     // (the room keeps the part the first of them has reached: whoever comes after inside the same chapter does not take it back)

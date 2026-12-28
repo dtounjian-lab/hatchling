@@ -89,8 +89,8 @@ export class Passage {
     if (this.on && this.to === d.i) { if (this.at && d.at < this.at && this.stage !== 'open') { this.at = d.at; this.ms = d.ms; } return; } // (both set out in the same moment: the earlier word counts)
     if (d.i <= ch || G.travelTo !== null) return;
     if (G.chapter.stays && G.chapter.stays(d.from)) return; // (what she is doing is hers alone: she comes when she is done with it)
-    const away = G.paused || (G.photo && G.photo.on) || (G.album && G.album.isOpen) || (G.caught && G.caught.on);
-    if (ch !== d.from || away || (N.now() - d.at) / 1000 > TUNE.pass.late) { G.coop.follow(d.i); return; }
+    const away = G.paused || (G.photo && G.photo.on) || (G.album && G.album.isOpen), late = (N.now() - d.at) / 1000 > TUNE.pass.late;
+    if (ch !== d.from || away || late || (G.caught.on && !G.caught.me.along())) { G.coop.follow(d.i); return; }
     this.go(d.i, { at: d.at, ms: d.ms, place: Array.isArray(d.p) && d.p.length === 3 && d.p.every(Number.isFinite) ? new THREE.Vector3(...d.p) : null, second: true });
   }
 
@@ -297,7 +297,7 @@ export class Passage {
     if (this.easeT <= 0) { this.letLens(); return; }
     this.hold(this.over.pos, this.over.look, this.fov, k);
   }
-  letLens() { const r = this.game.rig; if (r.override === this.over) { r.override = null; r.blend = 0; } this.k = 0; this.lens = 0; this.base = null; }
+  letLens() { const r = this.game.rig; if (r.override === this.over || r.override === this.game.caught.me.cam) { r.override = null; r.blend = 0; } this.k = 0; this.lens = 0; this.base = null; }
 
   // right under her, looking up: her belly, the skin of the sea and the light, and no place, no date and no reef anywhere in it
   lookUp(k, far = 1) {

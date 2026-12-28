@@ -479,6 +479,14 @@ export class Caught {
     G.goto(TODAY, { put: () => { P.visible = true; P.displayScale = 1; P.growth = 1; G.rig.override = null; } }).then(() => { if (G.chapterIndex === TODAY && G.play && G.play.showPick) G.play.showPick(true); });
   }
 
+  // Her friend has set out for the next part of their life while she is still being asked (passage.js): she goes along as the sister she is
+  // looking at, at the same moment and through the same picture, and the lens sets out from where it stands
+  along() {
+    const G = this.game, P = G.player, n = this.stage !== 'taken' && this.near[this.who]; if (!this.on || this.id < 3 || this.land || this.stage === 'shut') return false;
+    if (this.stage !== 'fly') { if (n) this.become(n); else { this.revive(P.pos.clone(), P.yaw, 'swim'); this.takeOff('', 'side'); } }
+    P.displayScale = 1; P.auto = { ...P.auto, forward: false }; P.control = true; this.close(false); return true;
+  }
+
   hide() { if (!this.el) return; this.el.classList.remove('show'); this.markBox.classList.remove('show'); this.el.setAttribute('aria-hidden', 'true'); }
   close(cut) {
     const G = this.game, P = G.player; if (!this.on) return;
