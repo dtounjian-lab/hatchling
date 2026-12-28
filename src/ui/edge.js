@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 
 const _v = new THREE.Vector3();
-const TOP = 168, SIDE = 56, LOW = 132;
+const TOP = 168, SIDE = 56, LOW = 132, BEHIND = 0.5;
 
 export function edgePlace(cam, pos, lift = 0, out = {}) {
   const W = innerWidth, H = innerHeight;
   _v.copy(pos); _v.y += lift; _v.applyMatrix4(cam.matrixWorldInverse);
-  const back = _v.z > -0.1;
+  const back = _v.z > -0.1, side = Math.abs(Math.atan2(_v.x, _v.z)); // (side: how far round from right behind the lens)
   _v.applyMatrix4(cam.projectionMatrix);
   let x = _v.x, y = _v.y;
   if (back) { x = -x; y = -y; if (Math.abs(x) + Math.abs(y) < 1e-4) y = -1; }
@@ -17,12 +17,14 @@ export function edgePlace(cam, pos, lift = 0, out = {}) {
   if (back) y = -Math.abs(y);
   if (!inside) {
     const m = Math.max(Math.abs(x), Math.abs(y)) || 1; x /= m; y /= m;
-    // (somebody behind her: at the foot of the picture the mark lay on her own shell, like a name of her own. So it goes to the side she is nearer to)
-    if (y < -0.98) { if (!out.way || Math.abs(x) > 0.2) out.way = x < 0 ? -1 : 1; } else out.way = 0;
-  }
+    // (somebody behind her: at the foot of the picture the mark lay on her own shell, like a name of her own. So it goes to the side she is nearer to. And
+    // it stays at that side until she is well round on the other one: right at her back it jumped from edge to edge with every stroke)
+    if (back) { if (!out.way || side > BEHIND) out.way = x < 0 ? -1 : 1; } else if (y < -0.98) { if (!out.way || Math.abs(x) > 0.2) out.way = x < 0 ? -1 : 1; } else out.way = 0;
+  } else out.way = 0;
+  if (back) x = out.way * Math.abs(x);
   let px = ((x + 1) / 2) * W, py = ((1 - y) / 2) * H;
   out.angle = Math.atan2(py - H / 2, px - W / 2);
-  if (!inside && out.way) { px = out.way < 0 ? 0 : W; py = H * 0.62; } else if (back) py = Math.min(py, H * 0.62);
+  if (!inside && out.way) { px = out.way < 0 ? 0 : W; py = back ? Math.min(py, H * 0.62) : H * 0.62; }
   px = Math.min(W - SIDE, Math.max(SIDE, px)); py = Math.min(H - LOW, Math.max(Math.min(TOP, H * 0.3), py));
   // (what she eats stands at the lower left, how large she is at the lower right)
   if (py > H - 270 && px < 330) { if (inside) px = 330; else py = H - 270; }

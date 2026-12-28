@@ -110,6 +110,25 @@ if (part('late')) {
     check(`seat ${seat}, her friend ${v ? 'swims on' : 'waits'}: whoever comes later is at her side when the years have gone by`, G.chapterIndex === 4 && F.chapterIndex === 4 && over !== null && over < 20 && G.player.mod === 1, J([G.chapterIndex, F.chapterIndex, 'apart as the film ends', over && +over.toFixed(1)])); }
 }
 
+if (part('shark')) {
+  // the tiger, three passes: she always has a mark that says where it is, words that say which way to turn, and a ring that closes as it is there
+  const { edgePlace } = await load('/src/ui/edge.js'), run = async (o) => {
+    const T = two({ at: [4, 4], full: [4] }); T.sides.forEach((G) => { G.sharks = [any('shark', { type: 'tiger', home: { z: -1000 }, pos: new THREE.Vector3(), fix: new THREE.Vector3(), T: { len: 4 }, yaw: 0, pitch: 0, roll: 0, pickWaypoint() {} })]; G.keys = new Set(); G.input.down = (k) => G.keys.has(k); G.ring = null; G.ui.hold = (p) => { G.ring = p; }; }); T.sides.forEach((G) => G.change(4));
+    const G = T.ann, C = G.chapter, P = G.player; P.pos.set(-88, -14, -926); T.bea.player.pos.set(-300, -12, -900); await T.run(1, () => see(T)); C.say('phase', { p: 2, t: G.time }); let dark = 0, early = 0, closed = [], was = null, n = -1; const lines = new Set(), prompts = new Set();
+    await T.run(60, () => { see(T); if (C.phase !== 'tiger') return; const s = C.tiger, p = C.pass, t = G.time - p.t0, a = Math.atan2(s.pos.x - P.pos.x, s.pos.z - P.pos.z), e = Math.atan2(Math.sin(a - P.yaw), Math.cos(a - P.yaw));
+      if (t > -3.9 && !C.over && !s.rush) dark++; lines.add(G.ui.objective); if (G.ui.promptText) prompts.add(G.ui.promptText);
+      // (she goes by the words alone: turns the way they say, and holds for as long as they say so)
+      const say = G.ui.promptText || ''; if (o.follow) { if (p.n !== n) P.yaw = a + (p.n % 2 ? -2.2 : 2.2); const w = /^Turn (left|right)/.exec(say); if (w) { if ((w[1] === 'left') !== e > 0 && Math.abs(e) < 2.6) early++; P.yaw += (w[1] === 'left' ? 1 : -1) * 1.6 / 30; } } else P.yaw = a;
+      const down = o.short ? t > 3.4 && t < 4.6 : /^(Hold Space|Hold on|Too soon)/.test(say); if (down && !G.keys.has('Space')) G.input.pressed.add('Space'); down ? G.keys.add('Space') : G.keys.delete('Space');
+      if (p.n !== n) { n = p.n; was = 0; } if (G.ring !== null && p.met === null) was = Math.max(was, G.ring); if (p.met !== null && was !== null) { closed.push(+was.toFixed(2)); was = null; } });
+    return { held: C.pass.held, tries: C.pass.tries, dark, early, closed, lines: [...lines], prompts: [...prompts], toasts: G.ui.toasts, phase: C.phase };
+  };
+  const a = await run({ follow: true }); check('by the words alone she turns to it and holds them together, three times', a.held === 3 && a.tries === 3 && !a.early && a.prompts.some((t) => /^Turn left/.test(t)) && a.prompts.some((t) => /^Turn right/.test(t)) && a.phase !== 'tiger', J(a)); check('   there is always a mark where it is, the ring closes as it comes, and at the end it is said that it is over', !a.dark && a.closed.every((r) => r > 0.96) && a.lines.includes('It gives up. They are safe'), J([a.dark, a.closed, a.lines]));
+  const b = await run({ short: true }); check('let go of too soon: she is told so', b.held === 0 && b.prompts.some((t) => /^Too soon/.test(t)) && b.toasts.some((t) => /^Let go too soon/.test(t)) && !b.dark, J(b));
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 500), at = {}, v = new THREE.Vector3(); cam.updateMatrixWorld(); let jumps = 0, last = null; for (let i = 0; i < 400; i++) { const w = Math.sin(i * 0.5) * 0.35 + Math.sin(i * 0.13) * 0.1; edgePlace(cam, v.set(Math.sin(w) * 30, 1, Math.cos(w) * 30), 0, at); if (last && Math.sign(at.x - innerWidth / 2) !== last) jumps++; last = Math.sign(at.x - innerWidth / 2); }
+  check('right at her back the mark stays at its side of the picture', jumps === 0, `${jumps} jumps`); edgePlace(cam, v.set(25, 1, 15), 0, at); const r = at.x > innerWidth / 2; edgePlace(cam, v.set(-25, 1, 15), 0, at); check('   and goes over when it is well round on the other one', r && at.x < innerWidth / 2);
+}
+
 if (part('river')) {
   const { RiverRun } = await load('/src/creatures/riverRun.js'), T = two({ at: [4, 4], full: [4] }), [A, B] = T.sides; T.sides.forEach((G) => { G.chapter.river = new RiverRun(new THREE.Group()); G.parts.way = { q: null, offers: 0, offer(id, o) { if (id === 'gate') { if (!this.q || this.q.key !== o.key) this.offers++; this.q = o; } }, drop(id) { if (id === 'gate') this.q = null; }, rest() {} }; });
   await T.run(3, () => see(T)); T.ann.chapter.say('phase', { p: 1, t: T.ann.time }); const R = A.chapter.river, end = R.at(R.len - 6); await T.run(3, () => { see(T); A.player.pos.copy(R.gates[0].pos); B.player.pos.copy(R.gates[0].pos); }); const before = [A.ui.objective, A.parts.way.q && A.parts.way.q.label];
