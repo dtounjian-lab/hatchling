@@ -63,8 +63,8 @@ export class Journey extends Chapter {
     const G = this.game, P = G.player, I = G.input;
     // compass
     this.updateRescue(dt);
-    const R = this.rescue, help = R.state === 'seen' && !R.left, to = help ? R.pos : { x: WORLD.nest.x, z: WORLD.nest.z }, L = this.across(to);
-    G.parts.way.offer('home', { key: L ? L.label : help ? 'Help' : 'Home', label: L ? L.label : help ? 'Help' : 'Home', pos: L ? L.pos : to, under: !!L || help, rank: 0, patience: 1e9 }); // (under: above and below are said at once, not only right over it)
+    const R = this.rescue, help = R.state === 'seen' && !R.left, Q = this.waits(), to = help ? R.pos : Q ? Q.pos : { x: WORLD.nest.x, z: WORLD.nest.z }, L = this.across(to), say = L ? L.label : help ? 'Help' : Q ? Q.name : 'Home';
+    G.parts.way.offer('home', { key: say, label: say, pos: L ? L.pos : to, under: !!L || help, rank: 0, patience: 1e9 }); // (under: above and below are said at once, not only right over it)
     // warn when a boat is bearing down on her lane
     let warnSide = 0;
     if (P.pos.y > -7) {
@@ -82,7 +82,7 @@ export class Journey extends Chapter {
     this.shimmerT -= dt;
     if (this.shimmerT <= 0) {
       this.shimmerT = 0.05;
-      const q = L ? L.pos : WORLD.nest, dir = new THREE.Vector3(q.x - P.pos.x, L && L.pos.y !== undefined ? L.pos.y - P.pos.y : 0, q.z - P.pos.z).normalize();
+      const q = L ? L.pos : Q ? Q.pos : WORLD.nest, dir = new THREE.Vector3(q.x - P.pos.x, L && L.pos.y !== undefined ? L.pos.y - P.pos.y : 0, q.z - P.pos.z).normalize();
       const p = P.pos.clone().addScaledVector(dir, P.size * rand(2, 9)).add(new THREE.Vector3(rand(-1.5, 1.5), rand(-1, 1.5), rand(-1.5, 1.5)));
       G.particles.glow.spawn(p.x, Math.min(-0.3, p.y), p.z, dir.x * 3, dir.y * 3 + rand(-0.2, 0.2), dir.z * 3, 1.6, rand(0.07, 0.13), new THREE.Color(1.0, 0.82, 0.5));
     }
@@ -102,8 +102,8 @@ export class Journey extends Chapter {
     if (B.hullHit) { P.vel.y -= 20 * dt; P.ext.y -= 10; }
     // nets
     // (one that has just let her go, or out of which she is helping the other one, does not take her again before she has swum clear of it)
-    const net = G.nets.update(dt, G.time, P), Q = G.coop.here ? G.coop.partner : null, F = this.freeOf;
-    if (net && Q && Q.entangled && Math.abs(Q.pos.z - net.z) < 4 && Q.pos.distanceTo(P.pos) < 30) this.freeOf = net;
+    const net = G.nets.update(dt, G.time, P), O = G.coop.here ? G.coop.partner : null, F = this.freeOf;
+    if (net && O && O.entangled && Math.abs(O.pos.z - net.z) < 4 && O.pos.distanceTo(P.pos) < 30) this.freeOf = net;
     else if (F && !P.entangled && (Math.abs(P.pos.z - F.z) > TUNE.nets.clear || Math.abs(P.pos.x - F.x) > F.w / 2 + TUNE.nets.clear)) this.freeOf = null;
     if (net && net !== this.freeOf && !P.entangled && P.alive && P.invuln <= 0) {
       P.entangled = net;
@@ -139,8 +139,16 @@ export class Journey extends Chapter {
     // (she gets as far as the breakers: riding them in belongs to the night, chapters/surfIn.js)
     if (P.pos.z > -150 && !this.doneFlag) G.passage.arm('foam');
     if (P.pos.z > -96 && !this.doneFlag) {
-      if (G.passage.gate('home', (Q) => Q.pos.z > -150, 'still on her way home')) { this.doneFlag = true; G.ui.compass(null); G.goto(7); } else P.bounds.maxZ = -84;
-    }
+      if (G.passage.gate('home', (Q) => Q.pos.z > -150, 'still on her way home', false, 'go ashore alone')) { this.doneFlag = true; G.parts.way.drop('home'); G.goto(7); }
+      else { P.bounds.maxZ = -93; if (!this.held) { this.held = true; G.ui.setObjective(`The beach waits for you both. Wait here, or swim back to ${G.passage.mate.name}`); } } // (short of the shallows: on their very edge the name of the place went to and fro)
+    } else if (this.held) G.passage.unGate('home');
+  }
+
+  // The other one, while the beach waits for her too: the needle leads back to her until they are together. (It went on pointing home, and home was a wall)
+  waits() {
+    const G = this.game, Q = this.held && G.passage.mate; if (!this.held) return null;
+    if (!Q || G.passage.mateCh !== 6 || Q.pos.distanceTo(G.player.pos) < 30 || Q.pos.z > -150) { this.held = false; G.ui.setObjective(HOME_LINE); return null; }
+    return Q;
   }
 
   // The standing net that hangs across her way to a place, if she is coming up to one: under it, or round its end where that is close by. (The needle and the
@@ -161,6 +169,7 @@ export class Journey extends Chapter {
   next() {
     const G = this.game, P = G.player, R = this.rescue; if (!this.ready || this.doneFlag || P.entangled) return null;
     if (R.state === 'seen' && !R.left) return { key: 'help', at: R.pos, prog: R.taps / 8, after: 35, say: 'Swim close and tap <b>Space</b><br>to tear the net' };
+    if (this.held) return null; // (she is there, and has been told what she can do)
     return { key: 'home', at: { x: WORLD.nest.x, z: WORLD.nest.z }, step: 6, after: 40, say: 'Keep the needle pointing up<br>and swim home with <b>W</b>' };
   }
 

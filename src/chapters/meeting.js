@@ -46,7 +46,7 @@ export class Meeting {
     const there = free && toMeet(P.pos) < T.here && P.pos.y > -60 && P.mode !== 'locked' && !P.entangled && !G.passage.on;
     if (!there) { if (this.wait) { this.wait = ''; G.passage.unGate('meet'); } return; }
     const busy = this.mateBusy, Q = this.mate, near = !!Q && G.passage.mateCh === 3 && !busy && toMeet(Q.pos) < T.here + 25 && Q.pos.y > -60;
-    if (!G.passage.gate('meet', () => near, busy || 'still on her way', true)) {
+    if (!G.passage.gate('meet', () => near, busy || 'still on her way', true, 'join the gathering alone')) {
       if (!this.wait) this.chapter.say('waits'); this.wait = busy ? `${Q.name} is ${busy}. The gathering waits for you both` : 'The gathering waits for you both'; return;
     }
     // (by her own key, and the other one not here: she goes alone, and nobody is fetched off the reef or out of the deep)

@@ -101,13 +101,15 @@ export class Passage {
   // ---------------------------------------------------------------- places where both must go on together
   // Asked every frame by whoever has got there. True: go. name: which place; ready: is the other one there too (she says so herself, or it can
   // be seen); where: what to say of her. own: no clock opens it, only her own key. Nobody waits here for one who is still in an earlier chapter
-  gate(name, ready, where, own = false) {
+  // (and never a wall without a word: go says what her key will do, and whoever stands there asks holds() for the goal line and the needle)
+  gate(name, ready, where, own = false, go = 'go on alone') {
     const G = this.game, Q = this.mate, P = TUNE.pass;
     let g = this.gates[name];
     if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || this.mateBehind || (!own && this.there[name] === G.chapterIndex)) { this.unGate(name); this.byHerself = null; return true; }
     if (!g || g.ch !== G.chapter) { g = this.gates[name] = { ch: G.chapter, from: G.time }; G.ui.toast(`${Q.name} is ${where}. The sea waits for you both`, 'good'); G.net.event('gate', { n: name, c: G.chapterIndex }); }
-    const t = G.time - g.from;
-    if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt('Press E to go now'); } if (G.input.tap('KeyE') || (!own && t > P.goes)) { this.unGate(name); g.gone = true; } }
+    if (G.time - (g.at ?? G.time) > 3) { g.from = G.time; if (g.asked) this.unGate(name); } // (she has been away from it: asked anew, and not carried through because the clock ran on)
+    const t = G.time - g.from; g.at = G.time;
+    if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt(`Press E to ${go}`); } if (G.input.tap('KeyE') || (!own && t > P.goes)) { this.unGate(name); g.gone = true; } }
     this.byHerself = g.gone ? { ch: G.chapter, ready } : null; return !!g.gone;
   }
   // The end of the surf: there the first part of their life is over, and the open sea is for both. (The one who swam out alone waits at the last
@@ -115,8 +117,10 @@ export class Passage {
   surfGate() {
     const G = this.game, C = G.chapter, P = G.player; if (G.chapterIndex !== 2 || !C || C.revealing || !P.bounds) return;
     if (P.pos.z > -76) { if (this.gates.out && this.gates.out.ch === C) this.unGate('out'); if (P.bounds.minZ === -83) P.bounds.minZ = -120; return; }
-    const ch = this.mateCh; P.bounds.minZ = this.gate('out', (Q) => ch === 2 && Q.pos.z < -52, ch === 0 ? 'still in the nest' : ch === 1 ? 'still on the sand' : 'still in the waves') ? -120 : -83;
+    const ch = this.mateCh; P.bounds.minZ = this.gate('out', (Q) => ch === 2 && Q.pos.z < -52, ch === 0 ? 'still in the nest' : ch === 1 ? 'still on the sand' : 'still in the waves', false, 'swim out alone') ? -120 : -83;
   }
+  // the other one, for as long as a gate is shut for her sake
+  holds(name) { const g = this.gates[name]; return g && g.ch === this.game.chapter && !g.gone && this.game.time - g.at < 0.5 ? this.mate : null; }
   unGate(name) { const g = this.gates[name]; if (g && g.asked) { g.asked = false; this.game.ui.prompt(''); } }
   onGate(d) { if (!d || typeof d.n !== 'string' || d.n.length > 20 || typeof d.c !== 'number') return; if (d.n === 'at') { if (this.mateAt !== d.c) this.mateT = performance.now(); this.mateAt = d.c; this.mateNest = d.w || 0; this.game.coop.partnerDone = d.w === 3; } else this.there[d.n] = d.c; }
   // which part of their life the other one is in, and how far she is with her nest (net/world.js, nest). She says so herself: the world only comes from the

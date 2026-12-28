@@ -40,4 +40,15 @@ if (part('nets')) {
     A.coop.takeRescue = () => true; await T.run(1 / 30, () => see(T)); A.coop.takeRescue = () => false; await T.run(8, () => { see(T); T.sides.forEach((G) => { G.player.invuln = Math.max(0, G.player.invuln - 1 / 30); }); }); check('   nor either of them once they are out, hands off the keys', T.sides.every((G) => !G.player.entangled) && A.stats.nets === 1 && B.stats.nets === 0, J([A.stats.nets, B.stats.nets])); }
 }
 
+if (part('home')) {
+  const T = two({ at: [6, 6], full: [6] }), [A, B] = T.sides; T.sides.forEach((G) => { hang(G); G.chapter.rescue.state = 'gone'; G.player.bounds = { minX: -200, maxX: 200, minZ: -740, maxZ: 8 }; }); A.player.pos.set(0, -4, -100); B.player.pos.set(0, -4, -320);
+  const wall = (G, v) => { const P = G.player, z = P.pos.z + v / 30; P.pos.z = P.bounds ? Math.min(z, P.bounds.maxZ + 3) : z; }, prompt = [], line = []; let asked = 0;
+  await T.run(8, (t, s) => { see(T); wall(A, 8); if (/^Press/.test(A.ui.promptText) && !asked) asked = s; }); const q = A.parts.way.q; prompt.push(A.ui.promptText); line.push(A.ui.objective);
+  check('at the beach alone: at once a word for the goal, soon what E does, the needle back to the other one', /^The beach waits for you both.*Bea$/.test(line[0]) && prompt[0] === 'Press E to go ashore alone' && asked < 6 && q.label === 'Bea' && A.chapterIndex === 6, J([line, prompt, +asked.toFixed(1), q.label, A.player.pos.z]));
+  check('   and she is held where the name of the place does not change', A.player.pos.z < -80 && A.player.pos.z > -96, J(A.player.pos.z));
+  await T.run(14, () => { see(T); if (A.chapter.held) A.player.pos.z -= 0.6; }); check('swum back to her the way home is the way home again', A.parts.way.q.label === 'Home' && /^Swim home/.test(A.ui.objective) && !A.ui.promptText, J([A.parts.way.q.label, A.ui.objective, A.ui.promptText]));
+  B.player.pos.z = -120; A.player.pos.z = -118; await T.run(9, () => { see(T); wall(A, 8); wall(B, 8); }); check('and at the beach together nobody waits', A.chapterIndex === 7 && B.chapterIndex === 7, J([A.log, B.log]));
+  const U = two({ at: [6, 6], full: [6] }), C = U.ann; U.sides.forEach((G) => { hang(G); G.chapter.rescue.state = 'gone'; }); C.player.pos.set(0, -4, -95); U.bea.player.pos.set(0, -4, -400); await U.run(12, (t, s) => { see(U); if (s > 6) C.input.pressed.add('KeyE'); }); check('E: she goes, and the other one keeps her way home', C.chapterIndex === 7 && U.bea.chapterIndex === 6, J([U.ann.log, U.bea.log]));
+}
+
 await vite.close(); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
