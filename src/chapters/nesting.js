@@ -61,15 +61,16 @@ export class Nesting extends Chapter {
     this.natal = SITE_IDS.find((id) => Math.abs(NEST.z - SITES[id].z) < 1) || 'dunes';
     this.lights = G.parts.patrol.lights; this.kit = G.parts.patrol.kit; this.glow = 0; this.film = null; this.hasten = false;
     this.settle(this.natal);
-    this.dug = []; this.mate = null; this.mateT = -99; this.watch = G.parts.patrol.watch; this.watch.begin(this);
-    this.site = null; this.outro = new Outro(this); this.plan = null; this.running = false; this.ringT = 0;
-    this.siteTip = 0;
+    this.dug = []; this.mate = this.theirs = this.own = null; this.mateT = -99; this.watch = G.parts.patrol.watch; this.watch.begin(this);
+    this.site = null; this.outro = new Outro(this); this.plan = null; this.running = false; this.ringT = 0; this.wave = null; this.past = false;
+    this.siteTip = 0; this.say('new'); // (is somebody here already, and where does she dig?)
     G.showCard(Nesting.meta);
     G.eggs.mesh.material.color.setHex(0xfff6e4); // (fresh laid, white and wet: in the color they have down in the nest they were bubbles of moonlit sand)
     if ((this.again = !!shut)) {
       this.site = { id: shut.id, x: shut.x, z: shut.z }; this.count = this.eggCount = G.stats.eggs; this.dug.push({ x: shut.x, z: shut.z, mine: true, t: G.time, shut: true });
       P.eggs = false; P.model.setGlow(0); P.control = false; P.bounds.minZ = -2; P.placeAt(new THREE.Vector3(shut.x, 0, shut.z - P.size * 0.9), Math.PI, 'land'); G.rig.snap(P); if (G.landmarks) G.landmarks.stake(0, shut.x, shut.z, 1, 0, TUNE.patrol.stakes);
       this.stage = 'closed'; this.waitT = 0; G.ui.setObjective(''); G.ui.tips('');
+      this.own = { id: shut.id, by: G.turtleName || 'Her partner' }; this.say('mine', { ...this.own, mid: this.middle, shut: 1, x: shut.x, z: shut.z }); // (and the other one hears again whose nest it is)
     }
   }
 
@@ -77,7 +78,12 @@ export class Nesting extends Chapter {
   settle(natal) {
     const G = this.game, seed = G.net.active ? G.skySeed ?? G.worldSeed : new URLSearchParams(location.search).has('ch') ? G.worldSeed : (G.stats.nestSeed ??= 1 + Math.floor(Math.random() * 1e9));
     this.middle = natal; this.sites = places(seed, natal); if (this.lights) this.lights.set(this.sites); if (G.landmarks) G.landmarks.dressNests(this.sites, G.obstacles);
-    this.unname(); this.tags = null;
+    this.unname(); this.tags = null; if (this.theirs) this.takes(this.theirs);
+  }
+  // The place the other one has taken, { id, by }: it goes dim and bears her name. Kept by its own name, for the places may be laid out once more. null: it is free again
+  takes(t) {
+    this.theirs = t; this.sites.forEach((s, i) => { const by = t && s.id === t.id ? t.by : undefined; if (s.by === by) return; s.by = by; if (this.lights) this.lights.dim(i, by ? 0.25 : 1); });
+    if (this.tags) { this.unname(); this.tags = null; }
   }
   // everything the count hangs on (what the partner ate counts half: they fed each other)
   facts(site) {
@@ -88,6 +94,8 @@ export class Nesting extends Chapter {
   // a word from the other window, and from this one (base.js)
   hear(k, d, from) {
     const mine = from === null; // (the other one may well sit in seat 0)
+    // (the last wave of one is nothing to the other one who still digs, nor the volunteer by the one's nest to the other one's wave)
+    if (!mine && (k === 'vol' || k === 'on' || k === 'plan' || k === 'call') && (d.w || 0) !== (this.wave || 0) && !(this.wave === 0 && (this.stage === 'done' || this.stage === 'finale'))) return;
     if (k === 'curl') this.surf.hear(k, d, from);
     if (k === 'vol') this.watch.hear(d);
     // (where the hole is that somebody digs, and that it is closed: the volunteer comes to the first one, and hers is seen from the other's)
@@ -96,20 +104,32 @@ export class Nesting extends Chapter {
     if (k === 'on') this.hasten = true;
     if (k === 'ring' && !mine) this.mateT = this.game.time;
     if (k === 'plan') this.planned(d, mine); if (k === 'call') this.outro.hear(d);
-    if (k === 'dig') { const i = this.sites.findIndex((s) => s.id === d.id); if (i >= 0 && !mine) { this.sites[i].by = d.by; if (this.lights) this.lights.dim(i, 0.25); if (this.tags) { this.unname(); this.tags = null; } } }
+    if (k === 'dig') { if (mine) this.own = d; else this.takes({ id: d.id, by: d.by }); }
+    // The other one has only just come, or comes once more ("Stuck?"): nothing of hers is here yet, and she is told of the nest that is
+    if (k === 'new' && !mine) {
+      if (this.theirs || this.mate) { this.takes(null); this.dug = this.dug.filter((q) => q.mine); this.mate = null; this.kit.other(0, 0, 0); }
+      const o = this.own, q = this.dug.find((e) => e.mine); if (o) this.say('mine', { id: o.id, by: o.by, mid: this.middle, shut: q && q.shut ? 1 : 0, ...(q ? { x: q.x, z: q.z } : {}) });
+    }
+    if (k === 'mine' && !mine) {
+      if (d.mid !== this.middle && SITE_IDS.includes(d.mid) && (this.stage === 'crawl' || this.stage === 'surf')) this.settle(d.mid);
+      this.takes({ id: d.id, by: d.by }); this.dug = this.dug.filter((q) => q.mine); if (Number.isFinite(d.x + d.z)) this.dug.push({ x: d.x, z: d.z, mine: false, shut: !!d.shut, t: this.game.time - 12 });
+      this.mate = d.shut ? 'closed' : 'dig';
+    }
   }
+  // (every word says out of which last wave it comes: net/world.js)
+  say(k, data = {}) { super.say(k, { ...data, w: this.wave || 0 }); }
   // One plan for both. If there are two after all (a line was down, and each window went on by itself), the one that was said first holds: whoever
   // said it says it again, and the other goes over to it. (Said first by the room's clock: the game's own may have stood still in one of them)
   planned(d, mine) {
-    const p = this.plan, same = p && p.seed === d.seed && p.w === d.w; if (same) return;
-    if (p && (p.w || 0) <= (d.w || 0)) { if (!mine) this.say('plan', p); return; }
+    const p = this.plan, same = p && p.seed === d.seed && p.c === d.c; if (same) return;
+    if (p && (p.c || 0) <= (d.c || 0)) { if (!mine) this.say('plan', p); return; }
     this.plan = d; if (this.outro.on) { this.outro.end(); this.outro.begin(d, this.game.species); }
   }
   // what the other window is told five times a second: whose cradle lies in the middle, that the films are running, and the plan of the last wave.
   // (Everything: all the calls there have been too, for somebody who comes back in the middle of it)
   packLife(all) {
     const l = [SITE_IDS.indexOf(this.middle), FILM.includes(this.stage) ? 1 : 0], p = this.plan; if (!p) return l;
-    l.push(p.w, p.seed, p.n, p.x, p.z, p.t0, this.outro.said.length); if (all) for (const c of this.outro.said) l.push(c.at, c.x, c.z, c.by); return l;
+    l.push(p.c, p.seed, p.n, p.x, p.z, p.t0, this.outro.said.length); if (all) for (const c of this.outro.said) l.push(c.at, c.x, c.z, c.by); return l;
   }
   applyLife(l) {
     const id = SITE_IDS[l[0]]; if (id && id !== this.middle && (this.stage === 'crawl' || this.stage === 'surf')) this.settle(id);
@@ -117,7 +137,7 @@ export class Nesting extends Chapter {
     // (each round says how many calls there have been. The plan is taken with all of them or not yet, or the wave would run another way in this window)
     let more = false; for (let i = 9; i + 3 < l.length; i += 4) if (this.outro.hear({ at: l[i], x: l[i + 1], z: l[i + 2], by: l[i + 3] }, true)) more = true;
     if (more && this.outro.on) this.outro.anew();
-    if (!this.plan && this.outro.said.length >= l[8]) this.plan = { w: l[2], seed: l[3], n: l[4], x: l[5], z: l[6], t0: l[7] };
+    if (!this.plan && this.outro.said.length >= l[8]) this.plan = { c: l[2], seed: l[3], n: l[4], x: l[5], z: l[6], t0: l[7] };
     this.late();
   }
   // She was not there when the last wave set out (she had paused, or the page was loaded again): what is left of the sixty nights is over at once,
@@ -132,7 +152,7 @@ export class Nesting extends Chapter {
     const P = this.game.player, s = this.stage;
     if (s === 'surf' && P.mode === 'land') return { key: 'up', at: { x: P.pos.x, z: 8 }, label: 'The beach', step: 3, after: 20, say: 'Crawl up the beach with <b>W</b>' };
     if (s === 'surf') return { key: 'in', at: { x: P.pos.x, z: 8 }, label: 'The beach', step: 4, after: 26, say: 'Swim for the beach with <b>W</b><br>A wave from behind carries her in' };
-    if (s === 'crawl') { let to = this.sites[0]; for (const q of this.sites) if (!q.by && Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < Math.hypot(to.x - P.pos.x, to.z - P.pos.z)) to = q; return { key: 'to' + to.id, at: to, label: SITES[to.id].name, step: 2, after: 20, say: 'Crawl with <b>W</b> to one of the lights<br>She digs where she stops' }; }
+    if (s === 'crawl') { let to = this.sites.find((q) => !q.by); for (const q of this.sites) if (!q.by && Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < Math.hypot(to.x - P.pos.x, to.z - P.pos.z)) to = q; return { key: 'to' + to.id, at: to, label: SITES[to.id].name, step: 2, after: 20, say: 'Crawl with <b>W</b> to one of the lights<br>She digs where she stops' }; }
     return s === 'dig' || s === 'lay' || s === 'cover' ? { key: s, prog: this.prog, grain: 0.05, after: 14, say: 'Hold the <b>Space</b> bar down<br>until the ring is full' } : null;
   }
 
@@ -202,7 +222,7 @@ export class Nesting extends Chapter {
       const Q = !(this.again && this.running) && !this.plan && G.coop && G.coop.world.nestOpen(this.waitT);
       // (back from a reload in a room: a moment to hear who is there and how far they are, before she takes herself for alone)
       if (!Q && this.again && G.net.active && !this.running && !this.plan && (this.hold = (this.hold || 0) + dt) < 3) { /* listening */ }
-      else if (!Q) { this.stage = 'done'; G.ui.tips(''); this.finale(); }
+      else if (!Q) { if (this.running || this.plan) this.wave = 0; this.stage = 'done'; G.ui.tips(''); if (G.coop) G.coop.world.finale(7); this.finale(); } // (the wave runs already: it is that one, for both)
       else { if (!this.waitT) { G.ui.setObjective('Her nest is safe'); G.ui.tips(`Waiting for ${Q.name} to finish hers`); } if (this.waitT < 140 || G.time - this.mateT > 40) this.waitT += dt; }
     }
     if (this.film === 'nights') this.late();
@@ -283,6 +303,7 @@ export class Nesting extends Chapter {
     this.film = 'nights'; G.later(1.6, () => notes.end());
     G.skyfx.hold(); G.setSky('dawn');
     const marks = () => {
+      this.past = true; // (whoever still digs on the other one's beach is not on this one any more: net/remotePlayer.js)
       this.gone(); G.eggs.clear(); G.parts.patrol.kit.clear(); G.beach.pit.visible = false; if (G.debris) G.debris.bare([]); G.tracks.clear(); G.skyfx.release();
       // (every nest of this night has its stakes by the morning, wherever it is)
       const W = this.watch, two = this.dug.find((q) => q.shut && Math.hypot(q.x - sx, q.z - sz) > 1), size = TUNE.patrol.stakes; W.clear(); this.kit.other(0, 0, 0);
@@ -295,14 +316,14 @@ export class Nesting extends Chapter {
       if (!R) done();
     });
     if (G.chapter !== this) return;
-    this.gone(); this.stage = 'finale'; this.shot = null;
+    this.gone(); this.stage = 'finale'; this.shot = null; this.past = true;
     this.lens.follow = 2; G.rig.override = this.lens;
     G.audio.intensity = 0.8;
     // Who of them gets to the sea is worked out from one number (play/outroPlan.js), and whoever leads says it: the same run in both windows
     // (and if nothing is heard from her for a while, whoever is here says it: there is never more than one, see planned)
     for (let k = 0; k < 30 && !this.plan && G.chapter === this && !this.watch.leads(); k++) await G.sleep(0.1);
     if (G.chapter !== this) return;
-    if (!this.plan) this.say('plan', { w: Math.round(G.net.now()), seed: (G.stats.closed && G.stats.closed.seed) || 1 + Math.floor(Math.random() * 1e6), n: waveOf(this.site.hatched ?? G.stats.hatched), x: +c.x.toFixed(2), z: +c.z.toFixed(2), t0: +(G.time + 1.9).toFixed(2) });
+    if (!this.plan) this.say('plan', { c: Math.round(G.net.now()), seed: (G.stats.closed && G.stats.closed.seed) || 1 + Math.floor(Math.random() * 1e6), n: waveOf(this.site.hatched ?? G.stats.hatched), x: +c.x.toFixed(2), z: +c.z.toFixed(2), t0: +(G.time + 1.9).toFixed(2) });
     G.stats.hatchlings = this.site.hatched ?? G.stats.hatched ?? 0; this.outro.begin(this.plan, G.species);
     // the sand stirs, then they come up
     for (let k = 0; k < 16 && this.outro.t < 2.4; k++) { G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1); await G.sleep(0.16); }

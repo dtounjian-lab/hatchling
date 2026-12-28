@@ -31,8 +31,9 @@ const SIB = ['emerge', 'run', 'lured', 'swim', 'taken'];
 const CLUTCH = [1, 2]; // (the last wave of chapter 7 is worked out in both windows from the same number: chapters/outro.js)
 const SEA = [1, 2, 3, 4, 5, 6, TODAY]; // (today's outing is a sea like the others; from the beach one sees the boats)
 // The beach and the first water are one place. One of them may still be on the sand while the other swims: whoever decided goes on deciding,
-// and what she tells counts for both. Everywhere else a part of her life is a place of its own
-const place = (ch) => (ch === 2 ? 1 : ch);
+// and what she tells counts for both. Everywhere else a part of her life is a place of its own. (And so is the last wave of hatchlings, if one of them
+// has gone into it without the other: sixty nights go by over it, and whoever still digs keeps the night she came in)
+const place = (ch, wave = 0) => (ch === 2 ? 1 : ch === 7 && wave ? 70 + wave : ch);
 const WHALE = ['loop', 'approach', 'pass'];
 const _v = new THREE.Vector3();
 const r = Math.round;
@@ -44,7 +45,7 @@ export class World {
     this.role = 'solo'; // solo | lead | follow | adopt (a host taking the world over from her partner)
     this.roleCh = -1;
     this.lastTick = -1e9;
-    this.peerAt = -1e9; this.peerCh = -1; // when the partner last sent her world, and for which chapter
+    this.peerAt = -1e9; this.peerCh = this.peerPlace = -1; // when the partner last sent her world, and for which chapter
     this.inbox = [];
     this.sentAt = 0; this.round = 0; this.all = true;
     this.clock = null; // the leader's last word on the time
@@ -63,26 +64,28 @@ export class World {
 
   get partner() { return this.game.players.find((p) => p.remote) || null; }
   get leads() { return this.role === 'lead' || this.role === 'solo'; }
+  // which last wave of hatchlings this window is in: 0 none, or the one both of them see, otherwise 1 and the seat of her out of whose nest it comes
+  get wave() { const G = this.game, C = G.chapter; return (G.chapterIndex === 7 && C && C.wave) || 0; }
 
   // Is another window deciding the world of the chapter she is in? Asked by the chapters' own clock and
   // clutch calls, which may come in the middle of a change of chapter: so it is worked out on the spot.
   get follows() {
     const G = this.game, N = this.net;
     if (G.state !== 'play' || !N.active || !N.peers.size) return false;
-    const now = performance.now(), ch = place(G.chapterIndex);
+    const now = performance.now(), ch = place(G.chapterIndex, this.wave);
     if (this.roleCh === ch && now - this.lastTick < GAP) return !this.leads;
     // not settled for this chapter yet: she follows if her partner is already sending it
-    return this.peerCh === ch && now - this.peerAt < STALE;
+    return this.peerPlace === ch && now - this.peerAt < STALE;
   }
 
   // ---------------------------------------------------------------- who decides
   decide(now) {
-    const G = this.game, N = this.net, ch = place(G.chapterIndex);
+    const G = this.game, N = this.net, ch = place(G.chapterIndex, this.wave);
     let role;
     if (!N.active || !N.peers.size) role = 'solo';
     else {
       const kept = this.roleCh === ch && now - this.lastTick < GAP ? this.role : 'new';
-      const fresh = this.peerCh === ch && now - this.peerAt < STALE;
+      const fresh = this.peerPlace === ch && now - this.peerAt < STALE;
       if (!N.isHost) role = fresh ? 'follow' : 'lead';
       else if (kept === 'lead') role = 'lead';
       else if (kept === 'adopt') role = this.gotAll || now > this.adoptUntil ? 'lead' : 'adopt';
@@ -130,7 +133,7 @@ export class World {
   onWorld(d) {
     if (!d || typeof d.c !== 'number' || !Array.isArray(d.k)) return;
     const now = performance.now();
-    this.peerAt = now; this.peerCh = place(d.c);
+    this.peerAt = now; this.peerCh = place(d.c); this.peerPlace = place(d.c, d.v);
     d.at = now;
     this.inbox.push(d);
     if (this.inbox.length > 30) this.inbox.shift();
@@ -154,7 +157,7 @@ export class World {
     } else if (kind === 'finale') this.finaleIn(d);
     else if (kind === 'nest') {
       // her partner's nest is closed: she waits by it for this one
-      const Q = this.partner, new_ = !this.mateNested; this.mateNested = true;
+      const Q = this.partner, new_ = !G.passage.mateNest; if (new_) G.passage.mateNest = 1;
       if (new_ && Q && G.state === 'play' && G.chapterIndex === 7 && C && ['surf', 'crawl', 'dig', 'lay', 'cover'].includes(C.stage)) G.ui.toast(`${Q.name}'s nest is covered. She waits for you`, 'good');
     }
   }
@@ -191,7 +194,7 @@ export class World {
         this.send(now, ch);
       }
     } else {
-      for (const d of this.inbox) if (place(d.c) === place(ch)) this.take(d, now, ch);
+      for (const d of this.inbox) if (place(d.c, d.v) === place(ch, this.wave)) this.take(d, now, ch);
       this.inbox.length = 0;
       this.ease(dt, now, ch);
     }
@@ -233,6 +236,7 @@ export class World {
     const tick = this.round;
     // the clock: game time, the room's wall time it was read at, the sky's moment, and where a chapter is running it to
     const d = { c: ch, k: [r(G.time * 1000), r(N.now()), r(S.ms / 100), S.target && S.ms < S.target.ms ? r(S.target.ms / 100) : 0, S.target ? S.target.rate : 0, S.on ? 1 : 0] };
+    if (this.wave) d.v = this.wave;
     if (all) d.f = 1;
     if (all || ss !== this.statsSent || (due && tick % 5 === 0)) { d.st = st; this.statsSent = ss; }
     if (due || all) {
@@ -544,27 +548,39 @@ export class World {
   // ---------------------------------------------------------------- the last wave of hatchlings
   // One event for the room: whoever finishes her nest first starts it for both, out of her nest,
   // so the two of them watch the same clutch run for the sea (and the same dawn come up over it).
+  // (if the other one has closed hers as well. Otherwise it is this one's alone. Said before anything else of it is: chapters/nesting.js)
   finale(ch) {
     const G = this.game, C = G.chapter, N = this.net;
-    if (ch !== 7 || !C) { this.finaleTold = this.mateNested = false; return; }
-    if (C.stage !== 'done' || this.finaleTold || !N.active || !N.peers.size) return;
-    this.finaleTold = true;
+    if (ch !== 7 || !C || C.stage !== 'done' || C.waveTold) return;
+    C.wave ??= G.passage.mateNest === 1 ? 0 : 1 + (N.slot || 0);
+    if (!N.active || !N.peers.size) return;
+    C.waveTold = true;
     const s = C.site || { id: 'dunes', x: WORLD.nest.x, z: WORLD.nest.z };
-    N.event('w:finale', { id: s.id, x: s.x, z: s.z, h: G.stats.hatched || 0 });
+    N.event('w:finale', { id: s.id, x: s.x, z: s.z, h: G.stats.hatched || 0, w: C.wave });
+  }
+  // How far she is with her nest, for the other window (flow/passage.js, sayWhere): 1 it is closed, 2 her last wave runs, 3 her life is told
+  get nest() {
+    const G = this.game, C = G.chapter, s = G.chapterIndex === 7 && C ? C.stage : '';
+    return G.state === 'results' || s === 'told' ? 3 : s === 'done' || s === 'finale' ? 2 : s === 'closed' ? 1 : 0;
   }
   // Is there somebody to wait for, once her own nest is closed? Asked every frame while she waits, `t` seconds by now: the other one is told
   // (and told again, a word can be lost), and is given two minutes and a half. She may have been called to the door. And one who is still in an
-  // earlier chapter is not waited for: her own wave is before her
+  // earlier chapter is not waited for: her own wave is before her. Nor one whose nest was closed long ago. A line that stumbles ends nothing (Passage.mate)
   nestOpen(t) {
-    const G = this.game, N = this.net, Q = this.partner;
-    if (!N.active || !N.peers.size || !Q || !Q.out || t > 150 || G.passage.mateBehind) return null;
-    if (t === 0 || t - this.nestSaid > 4) { this.nestSaid = t; N.event('w:nest', {}); }
-    return this.mateNested || (N.shared.ch !== undefined && N.shared.ch !== 7) ? null : Q;
+    const G = this.game, W = G.passage, Q = W.mate;
+    if (!Q || t > 150 || W.mateBehind) return null;
+    if (t === 0 || t - this.nestSaid > 4) { this.nestSaid = t; this.net.event('w:nest', {}); }
+    return W.mateNest ? null : Q;
   }
   finaleIn(d) {
-    const G = this.game, C = G.chapter, P = G.player;
-    if (!d || G.state !== 'play' || G.chapterIndex !== 7 || !C || !C.finale || C.stage === 'done' || C.stage === 'finale' || C.stage === 'told') return;
-    this.finaleTold = true; const own = C.ownNest(); // (own: she has a nest of her own here, only the wave is not out of hers)
+    const G = this.game, C = G.chapter, P = G.player, W = G.passage; if (!d) return;
+    W.mateNest = Math.max(2, W.mateNest || 0);
+    if (G.state !== 'play' || G.chapterIndex !== 7 || !C || !C.finale || C.stage === 'finale' || C.stage === 'told') return;
+    if (C.stage === 'done') { if (!d.w) C.wave = 0; return; } // (both in the same moment, and the other one knew of this nest: then it is one wave)
+    // whoever is still on her way up the beach, or digs, does it to its end: her own wave comes after it. Only one who sleeps is taken along
+    if (C.stage !== 'closed' && C.stays()) { if (this.partner) G.ui.toast(`${this.partner.name} goes on ahead. Take your time`, 'good', true); return; }
+    const own = C.ownNest(); // (own: she has a nest of her own here, only the wave is not out of hers. If she fell asleep at it, it is finished for her)
+    C.wave = d.w || 0; C.waveTold = true; if (C.wave) { this.peerPlace = place(7, C.wave); this.peerAt = performance.now(); } // (she is there already)
     C.site = { id: d.id, x: d.x, z: d.z, hatched: d.h || undefined };
     C.stage = 'done'; C.prog = 0;
     P.digging = false;

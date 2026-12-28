@@ -39,6 +39,10 @@ export function tigerAt(t, a, s, met, out, first = false, T = TUNE.school) {
   return out.set(bez(u, sx * IN, -sx * 8 + tx * 1.5, cx, ex), bez(u, 0.2, 3.2, 1, -4), bez(u, sz * IN, -sz * 8 + tz * 1.5, cz, ez));
 }
 
+// ("Stuck?", for two: only she begins this part anew. What the two of them have done together stays done, and she is set down beside the other one. The one
+// who leads began all of it anew, and threw the other one back from the tiger to the first call)
+let kept = null;
+
 export class Gathering extends Chapter {
   static meta = { title: 'The Gathering', sub: 'You are not alone out here', mood: 'gathering' };
 
@@ -51,7 +55,7 @@ export class Gathering extends Chapter {
     G.crowd.clear();
     // (she stays where she is, if she has come to them. Whoever is brought here from somewhere else is set down beside them, or beside the other one)
     // (the other one has gone on with them already: then to her side, wherever they have got to)
-    const Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.z < -300 && Q.pos.distanceTo(P.pos) > 60;
+    const life = kept, Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.z < -300 && (life || Q.pos.distanceTo(P.pos) > 60); kept = null;
     const o = G.passage.on && G.passage.mate && G.passage.opts && G.passage.opts.place, near = o && Math.hypot(o.x - MEET.x, o.z - MEET.z) < 60; // (where the two of them set out)
     if (far) P.placeAt(new THREE.Vector3(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -2), Q.pos.z), Q.yaw, 'swim');
     else if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60 || (o && !near)) {
@@ -74,6 +78,7 @@ export class Gathering extends Chapter {
     // (a tap of Space is a call, held it takes her up as everywhere. While the tiger is there it draws the school close)
     const I = G.input, me = this;
     Object.defineProperty(I, 'rise', { configurable: true, get() { return me.phase === 'tiger' || me.phase === 'end' ? false : this.down('Space') && me.spaceT > 0.25; } });
+    if (life) this.applyLife(life, 0);
   }
 
   // the end of the years that went by (flow/passage.js)
@@ -359,7 +364,7 @@ export class Gathering extends Chapter {
   onDeath() { const G = this.game, g = this.groups[0]; G.respawnAt(new THREE.Vector3(g.x, Math.min(-4, g.y), g.z), g.yaw); }
 
   exit() {
-    const G = this.game, P = G.player; delete G.input.rise; G.ui.hold(null); G.ui.prompt(''); G.ui.tips(''); G.parts.way.drop('lost'); G.parts.way.drop('gate');
+    const G = this.game, P = G.player; kept = G.travelTo === 4 && G.passage.mate && G.passage.mateCh === 4 ? this.packLife() : null; delete G.input.rise; G.ui.hold(null); G.ui.prompt(''); G.ui.tips(''); G.parts.way.drop('lost'); G.parts.way.drop('gate');
     P.mod = 1; G.rig.wide = 0; G.rig.distScale = 1; if (G.rig.override === this.lens) G.rig.override = null; G.godrayBoost = 0; G.atmos.fogBoost = 0; G.sys.currents = false; P.control = true;
     this.river.hide(); this.rings.rest(); this.letTiger(); this.school.fear = null; G.ui.calm = false;
     if (G.travelTo !== 5) { this.school.clear(); G.school = null; }
