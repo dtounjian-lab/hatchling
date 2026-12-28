@@ -279,7 +279,7 @@ export class Coop {
   // the chapter the game should start in: the one her partner is in, if she is already out there. (She has said which: the room only knows the farthest
   // that one of them has been, and that may have been this one, in the life she has just ended)
   startChapter(ch) {
-    const N = this.net, room = N.shared && N.shared.ch, out = this.on && this.partner && this.partner.out, s = this.game.passage.mateAt ?? room;
+    const N = this.net, room = N.shared && N.shared.ch, out = this.on && this.partner && this.partner.out, at = this.game.passage.mateAt, s = at < TODAY ? at : room; // (today's sea is no part of a life)
     const to = out && !this.partnerDone && s !== undefined && s > ch ? s : ch; // (not a chapter left over from another evening)
     if (out && room > to) N.setShared({ ch: to }); // (or its welcome sends her on to there after all)
     return to;
