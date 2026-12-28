@@ -110,21 +110,21 @@ export class Mate extends Chapter {
   aside(m, P) { return wrapAngle(Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z) - P.yaw); }
   // Which of the six swims beside her: one at a time, and only her own window decides it for her. (Both windows used to judge it from where everybody
   // was, and he stood where she had passed him: his card was gone after a second.) He comes along at her side at her pace, and she is free of him by
-  // swimming away: past him, off to the other side, to another one, or simply on, once there was time to read who he is
+  // swimming away: a dash, off to the other side, to another one, or simply on, once there was time to read who he is
   keep(dt, P) {
     const G = this.game, T = TUNE.mate, S = this.S, s = this.me, c = this.co[s], sp = P.vel.length(); if (this.mine || this.owner[s]) return;
     const asks = this.holdT > 0 || !!this.asked; let to = null, bd = 1e9;
     for (const m of this.six) {
       if (m.owner >= 0 || (c && c.m === m) || (this.co[1 - s] && this.co[1 - s].m === m) || G.time < m.cool) continue; const d = m.pos.distanceTo(P.pos), off = Math.abs(this.aside(m, P));
-      // (near her and before her, or a little further off if she comes straight at him: then he turns to her in good time)
-      if ((d < T.near * S && off < 1.35) || (!c && d < T.sees * S && off < 0.5 && sp > 1.5)) { if (d < bd) { bd = d; to = m; } }
+      // (near her and before her, or a little further off if she comes straight at him: then he turns to her in good time. Swimming past at speed, on her way to another one, she is left alone, and most of all by one she has met)
+      if ((d < T.near * S && off < (sp > 3 ? (m.met ? 0.45 : 0.8) : 1.35)) || (!c && d < T.sees * S && off < 0.5 && sp > 1.5)) { if (d < bd) { bd = d; to = m; } }
     }
     if (!c) { this.otherT = 0; if (to) this.take(to, P, to.comes === s); return; }
     c.t += dt; const m = c.m, d = m.pos.distanceTo(P.pos), off = Math.abs(this.aside(m, P)); if (asks) { this.otherT = 0; return; }
     // (another one takes his place if he is clearly nearer for a good moment, or if it is him she turns to)
     this.otherT = to && sp > 1.2 && (d - bd > T.other * S || (c.t > T.join && off > 0.75 && Math.abs(this.aside(to, P)) < 0.4)) ? (this.otherT || 0) + dt : 0; if (this.otherT >= T.sure) { this.otherT = 0; this.take(to, P); return; }
     c.away = c.t > T.join && sp > 1.5 && off > 2.1 ? c.away + dt : 0; c.on = sp > 2.2 ? c.on + dt : 0;
-    if (d > T.leave * S * (c.t < T.join ? 1.5 : 1) || c.away > 0.7 || (c.t > T.stay && c.on > 1.5) || (c.came && c.t > 13)) { m.cool = G.time + (c.came ? 12 : 7); this.say('with', { id: null, s }); }
+    if (d > T.leave * S * (c.t < T.join ? 1.5 : 1) || (P.dashT > 0 && c.t > 1.5) || c.away > 0.7 || (c.t > T.stay && c.on > 1.5) || (c.came && c.t > 13)) { m.cool = G.time + (c.came ? 12 : 7); this.say('with', { id: null, s }); }
   }
   // (on which side: where he is. If he is straight ahead: so that the two of them are seen from where the light comes from)
   take(m, P, came = false) { const a = this.aside(m, P), q = P.yaw + 2.6, sun = this.sun, v = Math.abs(a) > 0.3 ? Math.sign(a) : Math.sin(q) * sun.x + Math.cos(q) * sun.z >= Math.sin(q - 5.2) * sun.x + Math.cos(q - 5.2) * sun.z ? 1 : -1; this.say('with', { id: m.id, s: this.me, v, at: Math.round(this.mate ? this.game.net.now() : this.game.time * 1000), came: came ? 1 : 0 }); }
