@@ -100,6 +100,16 @@ if (part('meet')) {
   const C = A.chapter, g = C.meet.g; C.goal = 'meet'; C.meet.wait = ''; g.x = A.player.pos.x + 12; g.y = -6; g.z = A.player.pos.z; const near = C.next().say; g.x += 200; const far = C.next().say; check('the five are named only where she can see them', /^Five/.test(near) && !/Five/.test(far), J([near, far]));
   C.meet.mateAt = 1; const deep = C.meet.line; C.meet.mateAt = 0; const own = C.meet.line; check('while the other one is on her way into the deep the line says so', /^Bea is on her way into the deep\. The gathering waits/.test(deep) && !/deep/.test(own), J([deep, own])); }
 
+if (part('late')) {
+  // one of them has gone on with the school, the other one comes to the meeting place later: she is set down at her side, also when the film is over, and is still there after it
+  for (const seat of [0, 1]) for (const v of [0, 8]) {
+    const T = two({ at: seat ? [4, 3] : [3, 4], full: [4] }), G = T.sides[seat], F = T.sides[1 - seat]; await T.run(2, () => see(T)); F.player.pos.set(-59, -20, -915); G.player.pos.set(-90, -14, -915); let t = 0, over = null; F.player.pos.z += 100 * (v ? 1 : 0); G.passage.mateT = -1e9; // (she has been there for a while)
+    G.goto(4); await T.run(16, () => { t += 1 / 30; const P = G.player, Q = F.player; Q.yaw = 0.35 * Math.sin(t * 0.4); Q.vel.set(Math.sin(Q.yaw), 0, Math.cos(Q.yaw)).multiplyScalar(v); Q.pos.addScaledVector(Q.vel, 1 / 30); see(T); for (const s of T.sides) { const o = T.sides[1 - T.sides.indexOf(s)].player, r = s.players[1]; r.vel.copy(o.vel); r.yaw = o.yaw; }
+      if (P.auto && P.auto.forward) P.vel.addScaledVector(P.forward(), 4 / 30); P.vel.multiplyScalar(1 - 0.6 / 30).addScaledVector(P.ext, 1 / 30); P.ext.set(0, 0, 0); P.pos.addScaledVector(P.vel, 1 / 30);
+      if (G.chapterIndex === 4 && !G.passage.on) { const d = P.pos.distanceTo(Q.pos); over ??= d; } });
+    check(`seat ${seat}, her friend ${v ? 'swims on' : 'waits'}: whoever comes later is at her side when the years have gone by`, G.chapterIndex === 4 && F.chapterIndex === 4 && over !== null && over < 20 && G.player.mod === 1, J([G.chapterIndex, F.chapterIndex, 'apart as the film ends', over && +over.toFixed(1)])); }
+}
+
 if (part('river')) {
   const { RiverRun } = await load('/src/creatures/riverRun.js'), T = two({ at: [4, 4], full: [4] }), [A, B] = T.sides; T.sides.forEach((G) => { G.chapter.river = new RiverRun(new THREE.Group()); G.parts.way = { q: null, offers: 0, offer(id, o) { if (id === 'gate') { if (!this.q || this.q.key !== o.key) this.offers++; this.q = o; } }, drop(id) { if (id === 'gate') this.q = null; }, rest() {} }; });
   await T.run(3, () => see(T)); T.ann.chapter.say('phase', { p: 1, t: T.ann.time }); const R = A.chapter.river, end = R.at(R.len - 6); await T.run(3, () => { see(T); A.player.pos.copy(R.gates[0].pos); B.player.pos.copy(R.gates[0].pos); }); const before = [A.ui.objective, A.parts.way.q && A.parts.way.q.label];

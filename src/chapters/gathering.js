@@ -57,7 +57,8 @@ export class Gathering extends Chapter {
     // (the other one has gone on with them already: then to her side, wherever they have got to)
     const life = kept, Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.z < -300 && (life || Q.pos.distanceTo(P.pos) > (performance.now() - (G.passage.mateT || 0) > 6000 ? 14 : 60)); kept = null; // (there for a while: she swims on with them during the film, and whoever came to the place they set out from was left a hundred behind)
     const o = G.passage.on && G.passage.mate && G.passage.opts && G.passage.opts.place, near = o && Math.hypot(o.x - MEET.x, o.z - MEET.z) < 60; // (where the two of them set out)
-    if (far) P.placeAt(new THREE.Vector3(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -2), Q.pos.z), Q.yaw, 'swim');
+    // (and that is her place from now on: the film put her back to where she had set out from, a hundred and ten behind the two of them)
+    this.beside = far ? Q : null; if (far) { P.placeAt(new THREE.Vector3(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -2), Q.pos.z), Q.yaw, 'swim'); if (G.passage.on && G.passage.opts) { G.passage.opts.place = null; G.passage.opts.yaw = Q.yaw; } }
     else if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60 || (o && !near)) {
       const side = (G.net.slot ? 1 : -1) * (G.passage.mate ? 1.8 : 0);
       P.placeAt(near ? new THREE.Vector3(o.x + side, o.y, o.z) : new THREE.Vector3(MEET.x + side, MEET.y + 1, MEET.z + 34), Math.PI, 'swim');
@@ -99,6 +100,12 @@ export class Gathering extends Chapter {
     if (!I.left && !I.right) P.aimYaw += clamp(wrapAngle(Math.atan2(_v.x, _v.z) - P.aimYaw), -1, 1) * dt * 1.6 * q;
     if (Math.random() < dt * 16 * q) { _w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(12).add(P.pos); _v.multiplyScalar(11 / Math.max(l, 1)); G.particles.bubbles.spawn(_w.x, _w.y, _w.z, _v.x, _v.y + 0.3, _v.z, 1.4, 0.05 + Math.random() * 0.07); }
   }
+  // Set down beside the other one, who does not wait: she goes along at her side while the film runs, and what is still missing afterwards a current makes good
+  keepUp(dt, P) {
+    const G = this.game, Q = this.beside, film = G.passage.on, there = () => { this.beside = null; P.mod = 1; }; if (Q !== G.passage.mate || Q.alive === false || Q.mode === 'land' || (film ? 0 : (this.besideT = (this.besideT || 0) + dt)) > 9) return there();
+    _v.set(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -P.size * 0.6), Q.pos.z).sub(P.pos); const l = _v.length(); if (!film && l < 12) return there(); if (l > 90) return;
+    _v.multiplyScalar(film ? 4 : 2.2).addScaledVector(_w.copy(Q.vel).sub(P.vel), film ? 4 : 1.4).clampLength(0, film ? 90 : 45); P.ext.add(_v); P.mod = 1.6; if (!film) G.rodeAt = G.time;
+  }
   count() { return this.school.list.filter((m) => m.g === 0).length; }
 
   begin(phase, t0, from = null) {
@@ -119,7 +126,7 @@ export class Gathering extends Chapter {
     const G = this.game, P = G.player, S = this.school, lead = G.world.leads, I = G.input;
     this.spaceT = I.down('Space') ? this.spaceT + dt : 0;
     for (let i = this.later.length - 1; i >= 0; i--) if (G.time >= this.later[i][0]) { const f = this.later[i][1]; this.later.splice(i, 1); f(); }
-    if (S.cross) { S.update(dt); return; }
+    if (this.beside) this.keepUp(dt, P); if (S.cross) { S.update(dt); return; }
     S.home(G.camera);
     if (this.phase === 'wait') { if (!G.passage.on && lead) this.say('phase', { p: 0, t: G.time }); }
     this.leader(dt, lead); if (lead) for (let g = 1; g < 4; g++) if (!(this.joined & (1 << g))) this.drift(g, dt);
