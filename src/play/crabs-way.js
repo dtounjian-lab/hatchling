@@ -64,16 +64,18 @@ export class CrabWay {
 
   // the bend: three blocks of the reef's own stone in the gap between two ledges, too high to cross without his saying so
   rocks() {
-    const kit = this.game.reef && this.game.reef.kit; if (!kit || !kit.geo.rock_a) return; const F = (x, z) => this.game.reef.surface(x, z), by = {}, UPQ = new THREE.Quaternion();
+    const kit = this.game.reef && this.game.reef.kit; if (!kit || !kit.geo.rock_a) return; const F = (x, z) => this.game.reef.surface(x, z), by = {}, balls = [], UPQ = new THREE.Quaternion();
     const lean = new THREE.Quaternion(), ax = new THREE.Vector3(), add = (kind, mat, x, y, z, yaw, sx, sy, tint, tilt = 0) => (by[kind] ||= { mat, L: [] }).L.push([new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), UPQ.setFromAxisAngle(UP, yaw).premultiply(lean.setFromAxisAngle(ax.set(Math.cos(yaw * 3), 0, Math.sin(yaw * 3)), tilt)).clone(), new THREE.Vector3(sx, sy, sx)), tint]);
     for (const [kind, x, z, wide, high, yaw] of K.rocks) {
       const g = kit.size[kind], s = wide / Math.max(g.x, g.z), sy = high / g.y / 0.8, y = Math.min(F(x + wide * 0.3, z), F(x - wide * 0.3, z), F(x, z + wide * 0.3), F(x, z - wide * 0.3)) - high * 0.2; add(kind, kit.mat.rock, x, y, z, yaw, s, sy, [0.98, 0.94, 0.86], 0.16);
-      const r = wide * 0.4, top = y + high * 1.2; addCollider(x, top - high * 0.62, z, r, (high * 0.6) / r); addCollider(x, y + high * 0.3, z, r * 1.08, 0.8);
+      const r = wide * 0.4, top = y + high * 1.2; balls.push(addCollider(x, top - high * 0.62, z, r, (high * 0.6) / r), addCollider(x, y + high * 0.3, z, r * 1.08, 0.8));
       // (one stone alone looks like an egg: what broke off it lies against it)
       for (const [a, k, w, h, d] of [[yaw + 1.3, 'rock_c', 0.66, 0.62, 0.36], [yaw + 3.5, 'rock_a', 0.5, 0.44, 0.42], [yaw + 5.0, 'rock_c', 0.38, 0.22, 0.52]]) { const px = x + Math.sin(a) * wide * d, pz = z + Math.cos(a) * wide * d; if (this.near(_a.set(px, 0, pz)) && this.off < 1.9 + wide * w * 0.4) continue; const q = kit.size[k], ww = (wide * w) / Math.max(q.x, q.z); add(k, kit.mat.rock, px, F(px, pz) - high * h * 0.25, pz, a * 1.7, ww, (high * h) / q.y / 0.75, [0.92, 0.9, 0.84], 0.12); }
       // (somebody lives at its foot)
       for (const [a, k, w, c] of [[yaw + 0.6, 'sea_fan_purple', 1.7, [0.42, 0.34, 0.44]], [yaw + 2.7, 'sponge_barrel', 1.0, [0.5, 0.36, 0.28]], [yaw + 4.6, 'sea_fan_purple', 1.25, [0.46, 0.36, 0.42]]]) { if (!kit.geo[k]) continue; const d = wide * 0.46, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; if (this.near(_a.set(px, 0, pz)) && this.off < 1.7) continue; add(k, kit.mat.soft, px, F(px, pz) - 0.12, pz, a, w * M, w * M, [c[0], c[1] + (k === 'sea_fan_purple' ? 8 : 0), c[2]]); }
     }
+    // (as they are drawn, for her and for the lens: solids.js)
+    if (this.game.solids) for (const k of ['rock_a', 'rock_c']) if (by[k]) this.game.solids.also(k, by[k].L.map(([m]) => m), k === 'rock_a' ? balls : []);
     for (const k in by) {
       const { mat, L } = by[k], g = new THREE.BufferGeometry(), src = kit.geo[k]; for (const a in src.attributes) g.setAttribute(a, src.attributes[a]); g.setIndex(src.index); const ai = new Float32Array(L.length * 4), m = new THREE.InstancedMesh(g, mat, L.length);
       L.forEach(([mx, t], i) => { m.setMatrixAt(i, mx); ai.set([t[0], t[1], t[2], 150], i * 4); }); g.setAttribute('aInst', new THREE.InstancedBufferAttribute(ai, 4)); m.name = 'crabs:' + k; m.frustumCulled = false; m.receiveShadow = true; m.userData.shadowDone = true; m.userData.shadowCast = 0; this.group.add(m);
