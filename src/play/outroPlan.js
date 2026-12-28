@@ -8,7 +8,7 @@ const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 export const dice = (seed) => { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 // how many of the hatched run in this first wave (the rest of them come up the next night)
-export const waveOf = (hatched) => clamp(Math.round((hatched || 90) * 0.6), 40, 64);
+export const waveOf = (hatched) => clamp(Math.round((hatched || 90) * 0.55), 40, 64);
 
 // The fates. lost: at most 15 in 100, and always rounded down, so 85 in 100 is the least there can be
 export function plan(seed, n) {

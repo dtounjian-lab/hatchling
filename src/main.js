@@ -1083,7 +1083,7 @@ class Game {
     this.ui.showHUD(false);
     const s = this.stats;
     const mm = Math.floor(s.playTime / 60), ss = Math.floor(s.playTime % 60);
-    const name = this.turtleName || 'Nokomis', out = s.nested ? s.hatched ?? hatchOf(s.eggs || 100, s.site || 'dunes') : s.hatchlings || 0; // [life2]
+    const name = this.turtleName || 'Nokomis', out = s.nested ? s.hatched ?? hatchOf(s.eggs || 100, s.site || 'dunes') : 0; // [life2] (no nest of her own: none of those she saw run are hers)
     this.ui.results({
       title: `${name}'s life, complete`,
       sub: `${this.species.name}  ·  ${this.species.latin}  ·  Casey Key, Florida`,
@@ -1095,7 +1095,7 @@ class Game {
         ['Sea glass', `${this.shells.glass} / ${this.shells.totalGlass}`],
         ['Eggs laid', s.eggs || 0],
         ['Hatched', out],
-        ...(s.wave ? [['Reached the sea', `${s.arrived} of ${s.wave}`]] : []),
+        ...(s.wave && s.nested ? [['Reached the sea', `${s.arrived} of ${s.wave}`]] : []),
         ['Plastic eaten', `${s.plastic} of ${Math.max(this.food.met || 0, s.plastic)}`],
         ['Second chances', s.deaths + s.caught],
       ],
@@ -1109,7 +1109,7 @@ class Game {
       const heir = inherit(this.shellshop.design); if (heir.note) { next.shell = shellCode(heir.d); next.shellNote = heir.note; saveDesign(heir.d); }
       saveLineage(next);
       const why = [];
-      why.push(`She nested ${SITES[siteId].label}: ${SITES[siteId].why}`);
+      why.push(`She nested ${SITES[siteId].label}: ${SITES[siteId].why}${s.shallow ? '. She was tired from the way up, and dug it less deep' : ''}`);
       if (SIRES[next.sire]) why.push(SIRES[next.sire].told);
       if (heir.note) why.push(`One daughter wears ${heir.note}`);
       this.ui.legacy(`${why.join('. ')}. Of ${next.eggs} eggs, ${out} hatched${s.wave && out > s.wave ? `: ${s.wave} came up the first night, the others the next` : `, and ${sib} of them set out beside her daughter`}`, `Begin her daughter's life`);

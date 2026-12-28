@@ -79,7 +79,9 @@ export class SurfIn {
     // it takes her if she swims for the beach as it comes; and the water before it draws her toward it a little first
     // (whoever does nothing at all is carried in by the sea)
     this.idle = I.forward || I.back || I.left || I.right || I.dive ? 0 : this.idle + dt; const lazy = this.idle > 9;
-    const along = Math.cos(P.yaw), home = along > 0.75 && (P.pushing || I.forward || lazy) && !S.dive && sunk < 1.4 && env > 0.24 && z < -14 && S.tumT <= 0;
+    // (only near the surface: from under water she comes up by herself first, if she swims for the beach and does not want to go down)
+    const along = Math.cos(P.yaw), ahead = along > 0.75 && (P.pushing || I.forward || lazy) && !S.dive && !I.dive && z < -14 && S.tumT <= 0, home = ahead && sunk < T.near && env > 0.24;
+    if (ahead && sunk > T.near * 0.7 && P.aimPitch > -0.5) P.vel.y += dt * T.lift * clamp(sunk - T.near * 0.7, 0, 1);
     if (home && u < T.catch && this.gone !== n) { this.take(n, t); return; }
     S.pull = lazy ? -1.7 : home && u < T.far ? T.draw : 0; if (lazy && z < -58) P.vel.z += dt * 2.2;
     if (home && u < 0.24 && this.hissed !== n) { this.hissed = n; this.hiss(isBig(n) ? 1 : 0.8); }

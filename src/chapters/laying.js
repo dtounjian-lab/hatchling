@@ -118,8 +118,10 @@ export class Laying {
     this.hind(1, 0.25 * inn - 0.1, 0.75 - 0.75 * inn); this.hind(-1, 0.25 * inn - 0.1, 0.75 - 0.75 * inn); P.model.body.rotation.z += 0.05 * Math.sin(w * Math.PI) * go * 0.5;
     if (go && q > 0.35 && this.pat !== n) { this.pat = n; G.audio.dig(); for (const s of [1, -1]) { _v.copy(this.hole).addScaledVector(this.side, s * 0.75); _v.y = this.kit.pos.y + 0.1; this.throwSand(_v, -s, 0.7); } }
     this.kit.setCover(C.prog); if (C.prog > 0.72) G.eggs.clear(); this.asks();
-    if (C.prog >= 1) { this.kit.setCover(1); this.kit.flask.visible = false; this.end(); C.prog = 0; C.stage = 'closed'; C.waitT = 0; C.say('shut', { x: +this.hole.x.toFixed(2), z: +this.hole.z.toFixed(2) }); G.ui.prompt(''); G.ui.hold(null); P.digging = false; }
+    if (C.prog >= 1) this.finish();
   }
+  // it is closed, and she is done with it. (Also when somebody else could not wait: chapters/nesting.js, ownNest)
+  finish() { const G = this.game; this.kit.setDig(1); this.kit.setCover(1); this.kit.flask.visible = false; G.eggs.clear(); this.weep(-1); this.end(); this.C.shut(); G.ui.prompt(''); G.ui.hold(null); G.player.digging = false; }
   asks() { const s = this.C.stage, w = s === 'dig' ? 'Hold Space to dig' : s === 'lay' ? 'Hold Space to lay your eggs' : 'Hold Space to cover the nest'; if (w !== this.word) { this.word = w; this.game.ui.prompt(w); } }
 
   // ---- why there are so many: beside the hole, while they fall
@@ -133,8 +135,9 @@ export class Laying {
     while (this.told < want) { this.rows[this.told].classList.add('on'); if (this.told) G.audio.note(Math.min(9, this.told + 1), 0.1); this.told++; }
     if (this.shown !== C.eggCount) { this.shown = C.eggCount; this.sum.textContent = `${C.eggCount} ${C.eggCount === 1 ? 'egg' : 'eggs'}`; }
     this.el.classList.toggle('on', C.eggCount > 0 && this.shot === 'hole' && G.state === 'play' && (C.stage === 'lay' || (C.stage === 'cover' && C.prog <= 0.6)));
-    // (to the right of the hole, wherever the lens is)
-    _v.copy(this.kit.pos).project(G.camera); const x = clamp(((_v.x + 1) / 2) * innerWidth + innerHeight * 0.27, 20, innerWidth - 268), y = clamp(((1 - _v.y) / 2) * innerHeight, 170, innerHeight - 190);
+    // (to the right of the hole and of her shell, wherever the lens is. In a window with no room there it is smaller, and at the very edge)
+    const w = innerWidth / innerHeight < 1.45 ? 0.8 : 1; if (w !== this.wide) { this.wide = w; this.el.style.fontSize = `${15 * w}px`; this.el.style.width = `${248 * w}px`; }
+    _v.copy(this.kit.pos).project(G.camera); const at = ((_v.x + 1) / 2) * innerWidth, x = clamp(Math.max(at + innerHeight * 0.27, at + (innerWidth - at) * 0.4), 20, innerWidth - 248 * w - 20), y = clamp(((1 - _v.y) / 2) * innerHeight, 170, innerHeight - 190);
     this.el.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translateY(-50%)`;
   }
 }

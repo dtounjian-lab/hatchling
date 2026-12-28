@@ -10,8 +10,8 @@ const REMARK = (C) => {
 
 export class Notes {
   constructor(C) {
-    const G = C.game, no = 100 + (Math.abs(Math.round(C.sites[1].z * 37 + (G.worldSeed || 7))) % 87), min = 12 + (no % 41), n = C.count || G.stats.eggs || 0;
-    const L = [[`Nest ${no}`, 'b'], [`June 30 \u00b7 10:${min} pm`], [`${G.species.name}${n ? ` \u00b7 about ${Math.round(n / 5) * 5} eggs` : ''}`], [(SITES[C.site.id] || SITES.dunes).name], [REMARK(C), 'i']];
+    const G = C.game, no = 100 + (Math.abs(Math.round(C.sites[1].z * 37 + (G.worldSeed || 7))) % 87), min = 12 + (no % 41), theirs = C.site.hatched && G.coop && G.coop.partner, who = (theirs && theirs.species) || G.species, n = theirs ? 0 : C.count || G.stats.eggs || 0; // (it may be the other one's nest)
+    const L = [[`Nest ${no}`, 'b'], [`June 30 \u00b7 10:${min} pm`], [`${who.name}${n ? ` \u00b7 about ${Math.round(n / 5) * 5} eggs` : ''}`], [(SITES[C.site.id] || SITES.dunes).name], [REMARK(C), 'i']];
     this.el = document.createElement('div'); this.el.className = 'patrol-notes';
     this.rows = L.map(([t, tag]) => { const e = document.createElement(tag || 'p'); e.textContent = t; this.el.append(e); return e; });
     const k = document.createElement('small'); k.textContent = 'Space \u00b7 sixty nights on'; this.el.append(k); this.rows.push(k); document.body.append(this.el);

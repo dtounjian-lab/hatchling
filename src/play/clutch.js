@@ -4,19 +4,30 @@
 export const BASE = 100, LEAST = 84, MOST = 134;
 
 // Five places to nest. z is also where her daughters hatch, so `dunes` and `beach` keep the z they had before there were five.
-// eggs: more or fewer than usual. hatch: how many in a hundred come out of the sand. All five end within a few hatchlings of each other:
-// there is no wrong answer, only another story
+// eggs: more than usual. hatch: how many in a hundred come out of the sand. needs: how much of her strength (0 to 1, what the waves left her) the
+// way up there takes: a tired turtle pays for what she lacks with eggs, and digs less deep. So each of the five is the best one for some turtle, and
+// a tired one high up in the oats, or a strong one just above the tide, brings an eighth to a quarter fewer into the sun
 export const SITES = {
-  oats: { z: 62, eggs: -14, hatch: 0.95, name: 'In the sea oats', label: 'in the sea oats', dots: [1, 5], why: 'the roots hold the sand and keep it safe, but it is hard to dig' },
-  dunes: { z: 58, eggs: 0, hatch: 0.9, name: 'At the foot of the dunes', label: 'by the dunes', dots: [2, 4], why: 'it stays dry every year' },
-  log: { z: 50, eggs: 6, hatch: 0.84, name: 'Behind the driftwood', label: 'behind the driftwood', dots: [3, 3], why: 'out of the wind, with crabs near by' },
-  beach: { z: 46, eggs: 14, hatch: 0.76, name: 'On the open beach', label: 'on the open beach', dots: [4, 2], why: 'the sand is soft, and the spring tide comes near' },
-  low: { z: 40, eggs: 26, hatch: 0.66, name: 'Above the tide line', label: 'above the tide line', dots: [5, 1], why: 'a short crawl saves her strength for eggs, but the sea may take some' },
+  oats: { z: 62, eggs: 5, hatch: 0.965, needs: 0.95, name: 'In the sea oats', label: 'in the sea oats', why: 'the roots hold the sand and keep it safe, but it is a long way up and hard to dig' },
+  dunes: { z: 58, eggs: 7, hatch: 0.935, needs: 0.8, name: 'At the foot of the dunes', label: 'by the dunes', why: 'it stays dry every year' },
+  log: { z: 50, eggs: 10, hatch: 0.88, needs: 0.64, name: 'Behind the driftwood', label: 'behind the driftwood', why: 'out of the wind, with crabs near by' },
+  beach: { z: 46, eggs: 16, hatch: 0.83, needs: 0.55, name: 'On the open beach', label: 'on the open beach', why: 'the sand is soft, and the spring tide comes near' },
+  low: { z: 40, eggs: 26, hatch: 0.71, needs: 0, name: 'Above the tide line', label: 'above the tide line', why: 'a short crawl saves her strength for eggs, but the sea may take some' },
 };
+const EFFORT = 20, DEPTH = 0.25; // eggs, and the share that hatches, for each whole measure of strength she lacks
 export const SITE_IDS = Object.keys(SITES);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FATHER = { swift: 'The swift one', strong: 'The old giant', golden: 'The golden one', diver: 'The deep diver', rover: 'The wanderer', gentle: 'The gentle one' };
+
+// what she lacks for the way up there, and what that leaves of the eggs and of the depth
+export const lacks = (site, energy = 1) => Math.max(0, (SITES[site] || SITES.dunes).needs - clamp(energy, 0, 1));
+export const safeAt = (site, energy) => (SITES[site] || SITES.dunes).hatch - DEPTH * lacks(site, energy);
+// the same for the eye: [eggs, safe], 0.5 to 5 in halves. What the five places are for her tonight, not what they are for anybody
+const half = (v) => clamp(Math.round(v * 2) / 2, 0.5, 5);
+export const dotsOf = (site, energy) => [half(1 + ((SITES[site].eggs - EFFORT * lacks(site, energy) - 5) / 21) * 4), half(1 + ((safeAt(site, energy) - 0.71) / 0.255) * 4)];
+// how she is after the way in, in one line
+export const strengthOf = (energy) => (energy < 0.45 ? 'She is tired tonight: a short crawl costs her least' : energy < 0.74 ? 'She has some strength left: halfway up suits her tonight' : 'She is strong tonight: the high places are worth the climb');
 
 // plastic: the first two pieces cost nothing, then three eggs each, twelve at most
 export const plasticCost = (n) => Math.min(12, 3 * Math.max(0, Math.floor(n || 0) - 2));
@@ -36,12 +47,12 @@ export function reasons(f = {}) {
   sum += add('plastic', 'Plastic in her belly', -plasticCost(f.plastic));
   if (sum < LEAST) sum += add('least', 'Even a tired mother lays this many', LEAST - sum);
   if (sum > MOST) sum += add('most', 'No mother carries more', MOST - sum);
-  const S = SITES[f.site]; if (S) add('site', S.name, S.eggs);
+  const S = SITES[f.site]; if (S) { add('site', S.name, S.eggs); add('climb', 'The long way up tired her', -EFFORT * lacks(f.site, f.energy ?? 0.4)); }
   return out;
 }
 export const eggsOf = (f) => reasons(f).reduce((a, r) => a + r.n, BASE);
 // how many come out of the sand (live: a little more from the gentle father)
-export const hatchOf = (eggs, site, live = 1) => Math.round(eggs * Math.min(0.98, (SITES[site] || SITES.dunes).hatch * live));
+export const hatchOf = (eggs, site, live = 1, energy = 1) => Math.round(eggs * Math.min(0.98, safeAt(site, energy) * live));
 // how many of them crawl beside her daughter in the daughter's own first hour
 export const clutchOf = (site, plastic) => clamp(Math.round(48 * (SITES[site] || SITES.dunes).hatch) - Math.round(plasticCost(plastic) * 2 / 3), 24, 48);
 

@@ -41,13 +41,16 @@ function placeholderPebble(seed) {
 // The stakes go up one after another as the volunteer walks round the nest (creatures/patrol.js), and the tape runs out behind her from one to the
 // next: aDone is how far she is (0 to 4) and at which of the four she began. A stake stands a hand higher until it has had its knock
 const RAISE = {
-  vertexHead: 'attribute vec2 aDone; varying vec2 vDone; varying float vPost;',
+  vertexHead: 'attribute vec2 aDone; varying vec2 vDone; varying float vPost; varying float vHid;',
   vertexTransform: `{ float j = position.z > 0.0 ? (position.x < 0.0 ? 0.0 : 1.0) : (position.x > 0.0 ? 2.0 : 3.0); vPost = max(abs(abs(position.x) - 0.5), abs(abs(position.z) - 0.5)) < 0.11 ? 1.0 : 0.0; vDone = aDone;
-    float q = aDone.x - mod(j - aDone.y + 4.0, 4.0); if (vPost > 0.5) { transformed.y += 0.16 * (1.0 - smoothstep(0.03, 0.09, q)); if (q <= 0.0) transformed = vec3(0.0, -0.4, 0.0); } }`,
-  fragHead: 'varying vec2 vDone; varying float vPost;',
-  fragDiffuse: `if (vPost < 0.5) { float u = mod((2.35619 - atan(vObj.z, vObj.x)) / 1.570796 - vDone.y + 4.0, 4.0), j = floor(u); if (vDone.x < 4.0 && vDone.x < j + 0.1 + 0.9 * fract(u)) discard; }`,
+    float q = aDone.x - mod(j - aDone.y + 4.0, 4.0); vHid = 0.0; if (vPost > 0.5) { transformed.y += 0.16 * (1.0 - smoothstep(0.03, 0.09, q)); if (q <= 0.0) { transformed = vec3(0.0, -0.4, 0.0); vHid = 1.0; } } }`,
+  fragHead: 'varying vec2 vDone; varying float vPost; varying float vHid;',
+  // (the last hand of tape hangs on a post that does not stand yet: it waits for it, or its ends hung in the air over the nest)
+  fragDiffuse: `if (vHid > 0.001) discard; if (vPost < 0.5) { float u = mod((2.35619 - atan(vObj.z, vObj.x)) / 1.570796 - vDone.y + 4.0, 4.0), j = floor(u); if (vDone.x < 4.0 && vDone.x < j + 0.1 + 0.9 * fract(u)) discard; }`,
 };
 const STAKED = 0.3; // (how they are turned)
+// a geometry with its corners as real numbers
+function whole(g) { const a = g.attributes.position, p = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { p[i * 3] = a.getX(i); p[i * 3 + 1] = a.getY(i); p[i * 3 + 2] = a.getZ(i); } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); return g; }
 function propMaterial(src, key, opts = {}) {
   const params = { color: 0xffffff, roughness: 0.9, metalness: 0 };
   if (src) {
@@ -389,7 +392,7 @@ export class Landmarks {
     for (let x = -66; x < 66; x += 7.1) if (Math.sin(x * 0.31) > -0.55) fence.push([x, 77 + Math.sin(x * 0.07) * 2.5, 3, Math.PI / 2 + Math.sin(x * 0.4) * 0.12]);
     place('sand_fence_section', fence, { solid: 0.0, cover: 0, dust: 0.2 });
     // what people left behind
-    place('beach_chair', [[-9.5, 44, 4.2, 2.4], [28.5, 51, 4.2, 3.6]], { solid: 0.42, cover: 0.9 });
+    const n0 = obstacles.length; this.chairs = place('beach_chair', [[-15.5, 44, 4.2, 2.4], [19, 51, 4.2, 3.6]], { solid: 0.42, cover: 0.9, here: true }); this.chairsAt = obstacles.slice(n0); // (they are taken in for the night she nests: dressNests)
     place('driftwood_small_a', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
     place('driftwood_small_b', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
     // the marked nest: stakes and tape around the spot (hidden until volunteers have found a nest)
@@ -398,7 +401,8 @@ export class Landmarks {
     if (this.stakes) this.stakes.geometry.setAttribute('aDone', (this.done = new THREE.InstancedBufferAttribute(new Float32Array([4, 0, 4, 0]), 2)));
     this.home = nest; this.unstake();
     // what marks two of the five places: sea oats round the one, a driftwood trunk before the other. They come out with her (dressNests)
-    const A = this.oats[0]; if (A) { const O = this.nestOats = new THREE.InstancedMesh(A.geometry, A.material, 13); O.frustumCulled = false; O.userData.shadowDone = true; O.castShadow = false; O.receiveShadow = true; O.visible = false; this.group.add(O); }
+    // (seen from near by, these have all their triangles: with a third of them the stalks were gone and the seed heads hung in the air)
+    const A = this.oats[0]; if (A) { const O = this.nestOats = new THREE.InstancedMesh(kit.sea_oats_a.geometry.clone(), A.material, 14); O.frustumCulled = false; O.userData.shadowDone = true; O.castShadow = false; O.receiveShadow = true; O.visible = false; this.group.add(O); }
   }
 
   // The stakes round a nest, as far as k (0 none, 1 done, between them see RAISE), begun at the corner `from`, at this size
@@ -413,21 +417,24 @@ export class Landmarks {
 
   // Tonight's five places: [{ id, x, z }]. The marks of two of them are put where they are this time. Gives back the trunk, as something to go round
   dressNests(sites, obstacles) {
-    this.undressNests(obstacles); const O = this.nestOats, L = this.nestLog, rnd = mulberry32(this.seed * 53 + 9);
+    this.undressNests(obstacles); this.furniture(false); const O = this.nestOats, L = this.nestLog, rnd = mulberry32(this.seed * 53 + 9);
     for (const s of sites) {
       if (s.id === 'oats' && O) {
         O.visible = true;
-        for (let i = 0; i < O.count; i++) { const a = (i / O.count) * 5.2 - 1.05 + (rnd() - 0.5) * 0.3, d = 3.3 + rnd() * 1.9, x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d, k = 1.7 + rnd() * 1.3; _m.compose(_p.set(x, beachY(x, z), z), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), _s.set(k, k, k)); O.setMatrixAt(i, _m); }
+        // (a drift on either side, and the way open to the sea and to the land: whoever watches her from down there sees her, and she sees them)
+        for (let i = 0; i < O.count; i++) { const q = (i >> 1) / 6, x = s.x + (i & 1 ? 1 : -1) * (4.7 + q * 4 + rnd() * 0.7), z = s.z + 0.9 + (rnd() - 0.5) * (2.2 + q * 1.8), k = 1.2 + rnd() * 0.8; _m.compose(_p.set(x, beachY(x, z), z), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), _s.set(k, k, k)); O.setMatrixAt(i, _m); }
         O.instanceMatrix.needsUpdate = true;
       }
       if (s.id === 'log' && L) {
         const x = s.x + 1.2, z = s.z - 5.4, k = 7.4 / L.userData.len; L.visible = true;
         _m.compose(_p.set(x, beachY(x, z) - L.userData.ly * k * 0.3, z), _q.setFromEuler(_e.set(0.03, L.userData.across + 0.16, -0.03, 'YXZ')), _s.set(k, k, k)); L.setMatrixAt(0, _m); L.instanceMatrix.needsUpdate = true;
-        for (let j = -2; j <= 2; j++) obstacles.push({ x: x + j * 1.35, z: z - j * 0.2, r: 0.75, h: 1.1, nest: true });
+        for (let j = -2; j <= 2; j++) obstacles.push({ x: x + j * 1.35, z: z - j * 0.2, r: 0.75, h: 1.3, nest: true });
       }
     }
   }
-  undressNests(obstacles) { if (this.nestOats) this.nestOats.visible = false; if (this.nestLog) this.nestLog.visible = false; for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].nest) obstacles.splice(i, 1); }
+  // Beach chairs stand in the way of a turtle, so in the nesting season they are taken in for the night, as on the real beach
+  furniture(out) { if (!this.chairs || this.chairs.visible === out) return; this.chairs.visible = out; for (const o of this.chairsAt) o.x += out ? -9e3 : 9e3; }
+  undressNests(obstacles) { this.furniture(true); if (this.nestOats) this.nestOats.visible = false; if (this.nestLog) this.nestLog.visible = false; for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].nest) obstacles.splice(i, 1); }
 
   // obstacles and cover are the game's shared lists; both are appended to
   async build(obstacles, cover) {
@@ -492,7 +499,9 @@ export class Landmarks {
       mesh.instanceMatrix.needsUpdate = true;
       this.group.add(mesh);
       // (one more of the big ones, for the place behind the driftwood)
-      if (file === 'driftwood_b') { const L = this.nestLog = new THREE.InstancedMesh(geo, mesh.material, 1); L.frustumCulled = false; L.userData.shadowDone = true; L.castShadow = L.receiveShadow = true; L.visible = false; Object.assign(L.userData, { len, ly, across: lx > lz ? 0 : Math.PI / 2 }); this.group.add(L); }
+      // (its corners are stored in whole numbers that reach one meter and no further, and this piece is four meters long: set to its real size it was torn)
+      if (file === 'driftwood_b') { const g = whole(src.geometry.clone()).applyMatrix4(src.matrixWorld); g.computeBoundingBox(); const B = g.boundingBox, lx = B.max.x - B.min.x, ly = B.max.y - B.min.y, lz = B.max.z - B.min.z, len = Math.max(lx, lz); g.translate(-(B.min.x + B.max.x) / 2, -B.min.y, -(B.min.z + B.max.z) / 2);
+        const L = this.nestLog = new THREE.InstancedMesh(g, mesh.material, 1); L.frustumCulled = false; L.userData.shadowDone = true; L.castShadow = L.receiveShadow = true; L.visible = false; Object.assign(L.userData, { len, ly, across: lx > lz ? 0 : Math.PI / 2 }); this.group.add(L); }
     }
     return this.items.length;
   }
