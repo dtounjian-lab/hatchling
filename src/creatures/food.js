@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { std } from '../core/shared.js';
 import { bedY, zoneIndexAt } from '../world/terrain.js';
 import { clearOf } from '../world/colliders.js';
-import { rand, pick, mulberry32, TAU } from '../core/util.js';
+import { rand, pick, smoothstep, mulberry32, TAU } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
@@ -468,7 +468,16 @@ export class Food {
       // a gentle pull: food in her diet drifts into reach when she is close
       if (canEat && diet.includes(it.type)) {
         const md = it.pos.distanceTo(mouth);
-        const pull = reach * 2.6 + it.size;
+        const pull = reach * 2.6 + it.size, B = TUNE.bite, wide = player.size * B.ahead;
+        // (and what is close ahead of her comes over into her path, not toward her: from the lens behind her nobody can tell how near a shrimp is, and she went round and round it)
+        if (md < wide && md > pull * 0.5) {
+          player.forward(_p); const a = (it.pos.x - mouth.x) * _p.x + (it.pos.y - mouth.y) * _p.y + (it.pos.z - mouth.z) * _p.z, c = smoothstep(B.cone[0], B.cone[1], a / md);
+          if (c > 0) {
+            _p.multiplyScalar(a).add(mouth).sub(it.pos); if (it.onFloor) _p.y = 0;
+            const l = _p.length(), go = Math.min(l * B.pull, player.size * B.most) * c * smoothstep(0, 0.4, 1 - md / wide) * dt;
+            if (l > 1e-3) { _p.multiplyScalar(go / l); it.home.add(_p); it.pos.add(_p); _m.compose(it.pos, _q, _s.setScalar(it.size)); mesh.setMatrixAt(it.idx, _m); }
+          }
+        }
         if (md < pull && md > 1e-3) {
           const k = Math.min(1, dt * 3.5 * (1 - md / pull) + dt);
           _p.copy(mouth).sub(it.pos).multiplyScalar(k);
@@ -480,7 +489,7 @@ export class Food {
       if (!eaten && canEat) {
         // (plastic only when she really runs into it: there is room to turn away at the last moment)
         const r = it.type === 'plastic' ? reach * 0.8 + it.size * 0.4 : reach + it.size * 0.55;
-        if (it.pos.distanceToSquared(mouth) < r * r) {
+        if (it.pos.distanceToSquared(mouth) < r * r || (diet.includes(it.type) && it.pos.distanceToSquared(pp) < (player.size * TUNE.bite.touch) ** 2)) {
           eaten = it;
           it.alive = false;
           it.respawn = 50;

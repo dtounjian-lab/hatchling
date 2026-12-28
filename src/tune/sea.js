@@ -47,6 +47,8 @@ export default {
     sting: { slow: 0.7, for: 1.4, hurt: 3, least: 20, rest: 4, warn: 5 }, // so slow for so long, so much health but never below that, so long until the next; from so near on they flare and hum
     garland: { groups: 3, each: [7, 8], gap: 7, scale: [0.9, 1.5], speed: 0.8 }, // strung along each rip: so many groups, so many in each (Low, else), so far apart
   },
+  // Food close ahead of her (creatures/food.js): from so many of her lengths on, and so nearly before her nose (cosine: a little, fully), it comes over into her path: this share of the way a second, and at most so many lengths a second. What touches her (within so much of her length of her middle) is eaten as well
+  bite: { ahead: 5.5, cone: [0.5, 0.8], pull: 3, most: 1.6, touch: 0.6 },
   // What a meal in the weed and in the open Gulf is worth, next to what it was (with rips and no dead meals she was through both of them in no time)
   // (drop: on her way to the drop she grows no further than this. Fully grown, the chapter is over)
   grow: { weed: 0.72, open: 0.6, drop: 0.95 },
