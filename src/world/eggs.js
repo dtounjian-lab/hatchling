@@ -60,7 +60,7 @@ export class Eggs {
     this.mesh.frustumCulled = false;
     this.max = max;
     this.list = [];
-    for (let i = 0; i < max; i++) { this.mesh.setMatrixAt(i, ZERO); this.list.push({ i, on: false, pos: new THREE.Vector3(), r: 0.16, wob: 0, crack: 0, rot: new THREE.Euler() }); }
+    for (let i = 0; i < max; i++) { this.mesh.setMatrixAt(i, ZERO); this.list.push({ i, on: false, deep: false, pos: new THREE.Vector3(), r: 0.16, wob: 0, crack: 0, rot: new THREE.Euler() }); }
     this.mesh.count = 0; this.mesh.visible = false;
     scene.add(this.mesh);
   }
@@ -68,7 +68,7 @@ export class Eggs {
   add(pos, r = 0.16) {
     const e = this.list.find((x) => !x.on);
     if (!e) return null;
-    e.on = true; e.pos.copy(pos); e.r = r; e.wob = 0; e.crack = 0; e.sq = 0;
+    e.on = true; e.deep = false; e.pos.copy(pos); e.r = r; e.wob = 0; e.crack = 0; e.sq = 0;
     e.rot.set(rand(-0.3, 0.3), rand(0, TAU), rand(-0.3, 0.3));
     return e;
   }

@@ -52,6 +52,8 @@ const HEAD = /* glsl */ `
   varying float vK; vec2 gN2 = vec2(0.0); float gA2 = 1.0;`;
 // (vK 1: the wall and the floor of the hole, 2: the sand that comes back in. uFill: how far it has come, and whether any is running just now)
 const DIFFUSE = /* glsl */ `{
+  // (the mouth closes over it before it is quite done: what stands a little over the rim beside it was a pale splinter on the beach, as long as she rested there)
+  if (vK > 1.5 && vWPos.y > uNest.y && distance(vWPos.xz, uNest.xz) > uNest.w) discard;
   nestDepth(vWPos);
   vec2 rel = vWPos.xz - uNest.xz, sp = vWPos.xz; float dp = max(0.0, uNest.y - vWPos.y), ang = atan(rel.y, rel.x);
   bool wall = vK < 1.5; if (wall) sp = uNest.xz + vec2(ang * 0.45, vWPos.y * 1.2);
@@ -141,11 +143,11 @@ export class NestKit {
   // egg number i (0 the first) falls from there into its place
   layEgg(i, from) {
     const e = this.game.eggs.list[i], p = places()[i]; if (!e || !p) return;
-    e.on = true; e.r = EGG * (0.95 + 0.09 * ((i * 0.618) % 1)); e.wob = 0; e.crack = 0; e.sq = 0; e.rot.set(((i * 0.37) % 1) - 0.5, i * 2.4, ((i * 0.71) % 1) - 0.5); e.pos.copy(from);
+    e.on = e.deep = true; e.r = EGG * (0.95 + 0.09 * ((i * 0.618) % 1)); e.wob = 0; e.crack = 0; e.sq = 0; e.rot.set(((i * 0.37) % 1) - 0.5, i * 2.4, ((i * 0.71) % 1) - 0.5); e.pos.copy(from);
     this.fall.push({ e, t: 0, a: from.clone(), b: new THREE.Vector3(this.pos.x + p.x, this.pos.y + p.y, this.pos.z + p.z) }); this.n = Math.max(this.n, i + 1);
   }
   // so many of them, lying still
-  setCount(n) { this.fall.length = 0; places().forEach((p, i) => { const e = this.game.eggs.list[i]; if (!e) return; e.on = i < n; if (!e.on) return; e.r = EGG * (0.95 + 0.09 * ((i * 0.618) % 1)); e.sq = 0; e.crack = 0; e.pos.set(this.pos.x + p.x, this.pos.y + p.y, this.pos.z + p.z); }); this.n = n; this.game.eggs.sync(this.game.time); }
+  setCount(n) { this.fall.length = 0; places().forEach((p, i) => { const e = this.game.eggs.list[i]; if (!e) return; e.on = e.deep = i < n; if (!e.on) return; e.r = EGG * (0.95 + 0.09 * ((i * 0.618) % 1)); e.sq = 0; e.crack = 0; e.pos.set(this.pos.x + p.x, this.pos.y + p.y, this.pos.z + p.z); }); this.n = n; this.game.eggs.sync(this.game.time); }
 
   // The surface of the sand that has run in, c: 0 none of it, 1 level with the beach. It comes down over the rim, so it stands higher at the wall than
   // in the middle; it closes over the eggs from the outside in, and levels out as it rises
