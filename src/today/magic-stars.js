@@ -9,6 +9,7 @@ import { U, GLSL_NOISE } from '../core/shared.js';
 import { SITE } from '../world/ephemeris.js';
 import { seabedY } from '../creatures/sealife.js';
 import { surfaceHeight } from '../world/water.js';
+import { streakMesh } from '../world/shootingStars.js';
 import { clamp, lerp, mulberry32, smoothstep, TAU } from '../core/util.js';
 
 const LAST = 182, BIG = [96, 138]; // seconds: how long they fall, and between which the big one does (sooner if she is up to see it)
@@ -30,32 +31,7 @@ export class Stars {
     this.M = M; const G = (this.game = M.game), add = (o, name) => { o.name = name; o.visible = false; o.frustumCulled = false; o.userData.shadowDone = true; G.scene.add(o); return o; };
     const quad = (n, attrs) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 2, 1, 3]); for (const k of attrs) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = n; return g; };
     // ---- the streaks: in front of the sky, the way the green flash is (skyfx.js). aA: the tail's end and how wide; aB: the head and how bright; aC: color, and what kind
-    const g = quad(N, ['aA', 'aB', 'aC']); this.A = g.attributes.aA; this.B = g.attributes.aB; this.C = g.attributes.aC;
-    this.streaks = add(new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide, uniforms: { uPx: { value: 0.002 } },
-      vertexShader: /* glsl */ `
-        attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; uniform float uPx; varying vec3 vP; varying vec4 vC; varying float vE; varying float vPx;
-        void main(){
-          vC = aC; vE = aB.w; vP = vec3(0.0); vPx = 1.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); if (aB.w <= 0.0) return;
-          vec3 d = aB.xyz - aA.xyz; float L = max(length(d), 1e-3); d /= L; vec3 at = mix(aA.xyz, aB.xyz, position.x * 0.5 + 0.5), s = normalize(cross(d, cameraPosition - at));
-          float w = aA.w; vPx = w / (distance(at, cameraPosition) * uPx); at += d * position.x * w + s * position.y * w; vP = vec3((position.x * 0.5 + 0.5) * (L + 2.0 * w) / w - 1.0, position.y, L / w);
-          gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        varying vec3 vP; varying vec4 vC; varying float vE; varying float vPx; ${GLSL_NOISE}
-        void main(){
-          float u = clamp(vP.x / vP.z, 0.0, 1.0), y = vP.y, over = max(vP.x - vP.z, 0.0) + max(-vP.x, 0.0), e; vec3 c = vC.rgb;
-          if (vC.w > 0.5 && vC.w < 1.5) { // what stays behind in the air for a second: thin, a little ragged, brightest in the middle
-            float K = min(14.0, vPx * vPx * 0.35), r = 0.35 + 0.9 * vnoise(vec2(vP.x * 0.16, 3.0)); y += 0.5 * (vnoise(vec2(vP.x * 0.07, 9.0)) - 0.5); e = exp(-y * y * K) * sqrt(K / 14.0) * smoothstep(0.0, 0.3, u) * smoothstep(1.0, 0.72, u) * r;
-          } else {
-            // (never thinner than a pixel can show: it would break into dashes)
-            float k = pow(u, 2.4), K0 = mix(420.0, 60.0, k), K = min(K0, vPx * vPx * 0.35), core = exp(-y * y * K) * sqrt(K / K0), q = length(vec2(vP.x - vP.z, y));
-            if (vC.w > 1.5) c = mix(vec3(1.0, 0.20, 0.04), c, smoothstep(0.05, 0.95, u));
-            e = k * core * exp(-over * over * 30.0) + 0.9 * exp(-q * q * 34.0) + 0.06 * exp(-q * 3.6) * smoothstep(1.0, 0.55, q);
-            c = mix(c, vec3(1.0), 0.55 * exp(-q * q * 40.0));
-          }
-          gl_FragColor = vec4(c * e * vE, 1.0);
-        }` })), 'falling-stars');
+    this.streaks = add(streakMesh(N), 'falling-stars'); const g = this.streaks.geometry; this.A = g.attributes.aA; this.B = g.attributes.aB; this.C = g.attributes.aC;
     this.streaks.renderOrder = 1004; this.streaks.userData.layerDone = true;
     // ---- its light in the water and over it: soft round lights, a pale beam up to the surface, the column of spray. aA: where, how wide; aB: color and how bright; aC: how high, kind
     const h = quad(5, ['aA', 'aB', 'aC']); this.hA = h.attributes.aA; this.hB = h.attributes.aB; this.hC = h.attributes.aC;

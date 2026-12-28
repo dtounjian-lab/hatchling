@@ -233,8 +233,7 @@ export class Growing extends Chapter {
   updateGhostNet(dt, zi) {
     const G = this.game, P = G.player, gh = this.ghost, N = G.ghostNet;
     gh.t += dt;
-    N.mat.uniforms.uTime.value = G.time;
-    N.mat.uniforms.uLit.value = Math.max(0.1, Math.min(0.55, (0.35 + 0.65 * G.day) * Math.exp(-Math.max(0, -P.pos.y) * 0.02) * (1 - 0.85 * (G.atmos.gloom || 0)) * 0.8));
+    N.light(G, P.pos.y);
     if (gh.state === 'none') {
       // (never in the trench or around the wreck: that stretch belongs to the jellyfish and the ship. Nor over the drop [deep])
       // (nor on the way there: she would be let off it before she was out of the net. Nor in a river: at that speed it would be on her in a second)
@@ -245,8 +244,7 @@ export class Growing extends Chapter {
         gh.pos.y = Math.min(-2, P.pos.y + 1);
         gh.size = P.size * 2.4;
         gh.state = 'drift'; gh.t = 0;
-        N.mesh.visible = true;
-        N.mat.uniforms.uA.value = 1;
+        N.clear(); N.mesh.visible = true; N.mesh.position.copy(gh.pos); N.mesh.scale.setScalar(gh.size);
         G.ui.banner('A ghost net', 'Abandoned fishing gear drifts toward you. Get away, or break free');
         G.audio.swell();
       }
@@ -258,7 +256,7 @@ export class Growing extends Chapter {
       const d = to.length();
       gh.pos.addScaledVector(to.normalize(), Math.min(d, 4.2 * dt));
       if (d < P.size * 0.7 + gh.size * 0.55 && P.alive) {
-        gh.state = 'caught'; gh.taps = 0; gh.t = 0;
+        gh.state = 'caught'; gh.taps = 0; gh.t = 0; N.tug();
         P.entangled = { ghost: true };
         G.stats.nets++;
         G.audio.hurt();
@@ -267,17 +265,19 @@ export class Growing extends Chapter {
         gh.state = 'leaving'; gh.t = 0;
         G.ui.toast('You slipped past the ghost net', 'good');
       }
+    } else if (gh.state === 'caught' && !P.alive) {
+      gh.state = 'leaving'; gh.t = 0; P.entangled = null; G.ui.prompt(''); // (she is lost: it sinks away empty, and nobody is asked to tap any more)
     } else if (gh.state === 'caught') {
       gh.pos.lerp(P.pos, 1 - Math.exp(-6 * dt));
-      gh.size += (P.size * 1.15 - gh.size) * Math.min(1, dt * 3);
+      gh.size = P.size * 1.15; // (what it is once it has let go of her)
       P.breath = Math.max(0, P.breath - dt * 0.07);
       G.ui.prompt('Tap Space to break free');
       const freedG = G.coop.takeRescue();
       if (G.input.action || freedG) {
-        gh.taps += freedG ? 10 : 1;
-        G.rig.shake(0.12);
-        G.particles.bubbles.burst(P.pos, 6, 1.5, 0.8, 0.08);
-        G.audio.dig();
+        gh.taps += freedG ? 10 : 1; const snap = gh.taps === 4 || gh.taps === 7; // (twice a strand gives: heard, seen, and felt)
+        G.rig.shake(snap ? 0.22 : 0.12); N.tug();
+        G.particles.bubbles.burst(P.pos, snap ? 14 : 6, snap ? 2.2 : 1.5, 0.8, 0.08);
+        G.audio.dig(); if (snap && G.audio.ctx) G.audio.tone(G.audio.now, 'triangle', 420, 130, 0.12, 0.16);
         if (gh.taps >= 10) {
           P.entangled = null;
           P.invuln = 2.5;
@@ -288,21 +288,18 @@ export class Growing extends Chapter {
         }
       }
     } else if (gh.state === 'leaving') {
-      gh.pos.y += dt * 0.6;
-      gh.pos.z += dt * 1.5;
+      N.adrift(dt, G);
       N.mat.uniforms.uA.value = Math.max(0, 1 - gh.t / 8);
       if (gh.t > 8) { gh.state = 'done'; N.mesh.visible = false; }
     }
     if (gh.state !== 'done') {
-      N.mesh.position.copy(gh.pos);
-      N.mesh.scale.setScalar(gh.size);
-      N.mesh.rotation.set(G.time * 0.2, G.time * 0.13, 0);
+      N.pose(dt, { pos: gh.state === 'drift' ? gh.pos : null, size: gh.size, on: gh.state === 'caught' ? P.model.group : null, tear: Math.min(1, gh.taps / 10) });
     }
   }
 
   onDeath() {
     const G = this.game, P = G.player;
-    if (P.entangled) { P.entangled = null; G.ui.prompt(''); }
+    P.entangled = null; G.ui.prompt(''); // ("Stuck?" in the menu has let go of her already, and the words are still there)
     if (this.ghost.state === 'caught') { this.ghost.state = 'leaving'; this.ghost.t = 0; }
     const zi = zoneIndexAt(P.pos.z, P.pos.y);
     const spots = [[0, -5, -95], [0, -5, -110], [0, -10, -440], [0, -18, -740], [0, -40, -1070]];

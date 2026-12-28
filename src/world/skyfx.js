@@ -14,6 +14,7 @@ import {
 } from '@takram/three-atmosphere';
 import { CloudsEffect, CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from '@takram/three-clouds';
 import { Ellipsoid, Geodetic, radians, degrees } from '@takram/three-geospatial';
+import { milkyWay } from './milkyWay.js';
 import starsUrl from '../../node_modules/@takram/three-atmosphere/assets/stars.bin?url';
 import { SITE } from './ephemeris.js';
 
@@ -327,17 +328,26 @@ export class SkyFX {
       transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false,
       uniforms: { uK: { value: 0 }, uT: { value: 0 }, uPx: { value: 1 }, uMoon: { value: new THREE.Vector3(0, 1, 0) } },
       vertexShader: /* glsl */ `
-        attribute float magnitude; attribute vec3 color; uniform float uK, uT, uPx; uniform vec3 uMoon; varying vec3 vC;
+        attribute float magnitude; attribute vec3 color; uniform float uK, uT, uPx; uniform vec3 uMoon; varying vec3 vC; varying vec2 vS;
         void main(){
           vec3 d = normalize(mat3(modelMatrix) * position);
-          float b = pow(10.0, -0.24 * (mix(-2.0, 8.0, magnitude) - 1.2)), s = fract(dot(position, vec3(127.1, 311.7, 74.7)) * 43.7);
+          float b = pow(10.0, -0.215 * (mix(-2.0, 8.0, magnitude) - 1.2)), s = fract(dot(position, vec3(127.1, 311.7, 74.7)) * 43.7);
           float tw = 0.78 + 0.22 * sin(uT * (1.6 + 4.0 * s) + s * 60.0), up = smoothstep(0.015, 0.3, d.y), by = 1.0 - 0.8 * smoothstep(0.93, 0.995, dot(d, uMoon));
           vC = mix(vec3(0.8, 0.88, 1.0), color, 0.5) * min(b, 1.8) * tw * up * by * uK;
           gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + d * 1000.0, 1.0); gl_Position.z = gl_Position.w * 0.99999;
-          gl_PointSize = b < 0.1 || up < 0.01 ? 0.0 : clamp(1.5 + 2.1 * b, 1.7, 4.6) * uPx;
+          // (the few really bright ones have a soft cross of light, as a lens sees them: a larger point, with the same small heart)
+          float w = clamp(1.5 + 2.1 * b, 1.6, 4.6), big = smoothstep(0.62, 1.5, b); vS = vec2(mix(1.0, 5.0, big), big * (0.75 + 0.25 * tw));
+          gl_PointSize = b < 0.07 || up < 0.01 ? 0.0 : w * vS.x * uPx;
         }`,
-      fragmentShader: 'varying vec3 vC; void main(){ vec2 p = gl_PointCoord - 0.5; float a = exp(-dot(p, p) * 13.0) - 0.04; if (a <= 0.0) discard; gl_FragColor = vec4(vC * a, 1.0); }',
+      fragmentShader: /* glsl */ `
+        varying vec3 vC; varying vec2 vS;
+        void main(){
+          vec2 p = (gl_PointCoord - 0.5) * vS.x, q = abs(p); float r2 = dot(p, p), a = max(exp(-r2 * 13.0) - 0.04, 0.0), end = smoothstep(0.5, 0.1, max(q.x, q.y) / vS.x);
+          if (vS.y > 0.0) a += vS.y * end * (0.06 * exp(-r2 * 1.4) + 0.42 * (exp(-q.x * 1.25 - q.y * q.y * 70.0) + exp(-q.y * 1.25 - q.x * q.x * 70.0)));
+          if (a <= 0.0) discard; gl_FragColor = vec4(vC * a, 1.0);
+        }`,
     });
+    this.way = tag(milkyWay(this.starsMat.uniforms.uK, this.starsMat.uniforms.uMoon), 1001); this.way.frustumCulled = false; this.way.visible = false; this.scene.add(this.way);
     this.stars = null;
     fetch(starsUrl).then((r) => r.arrayBuffer()).then((buf) => {
       this.stars = tag(new THREE.Points(new StarsGeometry(buf), this.starsMat), 1001);
@@ -501,6 +511,7 @@ export class SkyFX {
     let shift = 0;
     if (this.leaping) { const L = this.leaping; L.k -= dt / L.sec; if (L.k <= 0) this.leaping = null; else { this.moonW.applyQuaternion(this.leapTurn); moonE.copy(this.moonW).applyMatrix3((this._w2e ||= this.ecefToWorldRot.clone().transpose())); shift = L.s * smooth(0, 1, L.k); } }
     const sEl = degrees(Math.asin(this.sunW.y)), mEl = degrees(Math.asin(this.moonW.y));
+    if (this.stars) this.way.quaternion.copy(this.stars.quaternion); // (a frame behind them: nobody can see it)
     if (this.stars) this.stars.setRotationFromMatrix((this._tm ||= new THREE.Matrix4()).multiplyMatrices(this.rot4, getECIToECEFRotationMatrix(shift ? new Date(ms + shift) : date, (this._eci ||= new THREE.Matrix4()))));
 
     // one body lights the clouds, the haze and the scene at a time
@@ -574,7 +585,7 @@ export class SkyFX {
     this.moonGlow.visible = vis && this.live && mEl > -3 && sEl < 2;
     // (under a full moon only the brighter stars show: enough of them to read as a night sky)
     { const u = this.starsMat.uniforms; u.uK.value = this.starK * smooth(-3.2, -8, sEl); u.uT.value += dt; u.uPx.value = this.renderer.getPixelRatio() * Math.max(1, window.innerHeight / 900); u.uMoon.value.copy(this.moonW); }
-    if (this.stars) this.stars.visible = vis && sEl < -3.2;
+    if (this.stars) this.stars.visible = this.way.visible = vis && sEl < -3.2;
     this.placeMoon(vis, sEl, mEl, moonUnit);
     // (the other qualities have them too for the quarter hour before the sun: the shadow of the earth stood in the west as a ruled band of blue under the rose)
     this.placeWisps(vis && (!this.live || (this.sunW.z > 0 && sEl > -9 && sEl < -0.8)), sEl, ms);

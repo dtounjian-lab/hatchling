@@ -1358,7 +1358,7 @@ class Game {
     this.sunShadow.update(fwd.multiplyScalar(rad * 0.35).add(P.pos), rad, this.atmos.lightDir, under, Math.max(0, -camPos.y));
     // the live sky draws itself; the old dome only shows the baked cube on the Low tier (and in debug day mode)
     this.sky.mesh.visible = !under && !(realSky && this.skyfx.live);
-    if (!realSky) { this.skyfx.sky.visible = this.skyfx.moonGlow.visible = false; if (this.skyfx.moon) this.skyfx.moon.visible = false; if (this.skyfx.stars) this.skyfx.stars.visible = false; }
+    if (!realSky) { this.skyfx.sky.visible = this.skyfx.moonGlow.visible = false; if (this.skyfx.moon) this.skyfx.moon.visible = false; if (this.skyfx.stars) this.skyfx.stars.visible = this.skyfx.way.visible = false; }
     this.post.setSky(!under && realSky, this.skyfx.live);
     // the displaced sand patch follows whoever the camera is with, while they are on the beach
     const onBeach = (P.mode === 'land' || P.mode === 'locked' || this.state === 'title') && camPos.y > -0.5 && camPos.z > -6 && !this.rig.noClip;

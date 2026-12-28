@@ -253,7 +253,7 @@ export class Player {
       this.vel.multiplyScalar(Math.exp(-8 * dt));
       this.pos.addScaledVector(this.vel, dt);
       this.stroke += dt * 3;
-      this.amp = 1; this.glide = 0;
+      this.amp = 0.36; this.glide = 0; // (bound: short, quick beats, not whole strokes through the twine)
       this.roll = Math.sin(this.stroke * 5) * 0.3;
       return;
     }

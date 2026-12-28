@@ -219,7 +219,7 @@ const FRAG = /* glsl */ `
   uniform sampler2D uOpaque; uniform sampler2D uOpaqueDepth;
   uniform mat4 uProj; uniform mat4 uInvProj; uniform mat4 uInvViewProj; uniform vec2 uInvRes;
   uniform samplerCube uSky; uniform float uSkyLod;
-  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio; uniform vec3 uWB;
+  uniform vec3 uZoneCol[5]; uniform vec3 uSigma; uniform vec3 uSssCol; uniform float uBio; uniform sampler2D uStir; uniform vec3 uStirAt; uniform vec3 uWB;
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
@@ -319,6 +319,32 @@ const FRAG = /* glsl */ `
     float halo = 0.06 / (PI * hd * hd);
     return col * smoothstep(-0.02, 0.06, Lg.y) * (D * Fh * Gs / (4.0 * NdV) + halo * 0.012 * NdL);
   }
+  // ---- living light. Water that is stirred folds into thin sheets, and the light lies in them: long wisps two ways, and finer threads in them.
+  // p in widths of a wisp, foot what a pixel covers there
+  float threads(vec2 p, float t, float foot){
+    vec2 w = vec2(vnoise(p * 0.37 + vec2(t * 0.13, 0.0)), vnoise(p * 0.37 + vec2(7.3, -t * 0.11))) - 0.5, a = p + w * 3.8;
+    float u = smoothstep(0.4, 0.9, vnoise(vec2(a.x * 0.42 + a.y * 0.16, a.y * 1.35 - a.x * 0.3))), v = smoothstep(0.43, 0.9, vnoise(vec2(a.x * 1.5 + a.y * 0.7 + 31.7, a.y * 0.55 - a.x * 0.22 + 11.3)));
+    float r = 1.0 - abs(2.0 * vnoise(vec2(a.x * 1.7 + 5.1, a.y * 2.3 + w.x * 3.0)) - 1.0);
+    return mix(min(1.3, u * u + v * v * 0.8) * (0.35 + 1.25 * r * r * r), 0.3, smoothstep(0.35, 1.2, foot));
+  }
+  // it is no glowing cloth: it is thousands of small lives, and near the lens one sees the grain of it. p in grains
+  float grain(vec2 p, float t, float foot){
+    vec2 a = p + vec2(t * 0.35, -t * 0.22); float g = smoothstep(0.25, 0.85, vnoise(mat2(0.6, 0.8, -0.8, 0.6) * a) * 0.5 + vnoise(mat2(0.8, 0.6, -0.6, 0.8) * a * 2.1 + 5.7) * 0.5);
+    return mix(0.42 + 1.7 * g * g, 1.0, smoothstep(0.35, 1.1, foot));
+  }
+  // k cells to the meter, share of them alive, few of those bright. Round in the picture and not on the water, and never less than a pixel
+  float cells(vec2 p, float t, float k, float share, vec2 to, float flatK, float px){
+    vec2 u = p * k, i = floor(u); float a = hash12(i); if (a > share) return 0.0;
+    vec2 h = vec2(hash12(i + vec2(37.1, 11.7)), hash12(i + vec2(5.3, 71.9))), d = fract(u) - 0.32 - 0.36 * h; d -= to * dot(d, to) * (1.0 - flatK);
+    float r = max(0.0018, px * 0.9) * k, l = length(d) / r, ph = fract(t * (0.35 + 0.5 * h.x) + h.y * 7.0), e = a / share;
+    return exp(-l * l * 1.2) * exp(-ph * 3.5) * smoothstep(0.0, 0.03, ph) * (0.2 + 2.4 * e * e * e) * smoothstep(0.32, 0.16, r);
+  }
+  // the map of stirred water, read through a soft round window of four by four
+  float stirred(vec2 uv){
+    vec2 p = uv * 128.0 - 0.5, i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f, w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, g0 = w0 + w1, g1 = 1.0 - g0;
+    vec2 a = (i - 0.5 + w1 / g0) / 128.0, b = (i + 1.5 + w3 / g1) / 128.0;
+    return g0.y * (g0.x * texture(uStir, a).r + g1.x * texture(uStir, vec2(b.x, a.y)).r) + g1.y * (g0.x * texture(uStir, vec2(a.x, b.y)).r + g1.x * texture(uStir, b).r);
+  }
   void main(){
     vec2 q = vW.xz;
     #ifndef SURF_STRIP
@@ -379,7 +405,8 @@ const FRAG = /* glsl */ `
     float depthHere = vW.y - groundAt(q);
 
     // ---- foam: breaking surf, swash, the shoreline, and whitecaps where the sea folds
-    float foam = 0.0, glowFoam = 0.0, faceK = 0.0, boil = 0.5, whiteK = 0.0, lipK = 1.0, froth = 1.0;
+    float foam = 0.0, faceK = 0.0, boil = 0.5, whiteK = 0.0, lipK = 1.0, froth = 1.0;
+    vec4 torn = vec4(0.0); float herK = 0.0; // (for the living light at the end: the lip of the wave, foam it has just left, the edge of the wash, the number of the wave)
     // two scales of bubble cells drifting past each other; G is the distance to a cell wall
     // (a slow, large copy of the same cells bends the lookups, so the lace never reads as a grid)
     vec2 fw = texture(uFoam, q * 0.027 + vec2(0.0, -uTime * 0.008)).rg - vec2(0.35, 0.2);
@@ -442,7 +469,7 @@ const FRAG = /* glsl */ `
       }
       float amt = max(max(trail * 0.72, residual), max(shoreLine * (1.0 - vSheet), max(sheet, drag * 0.42) * inSwash));
       foam = white + LACE(amt) * smoothstep(0.0, 0.08, amt) + swFront * inSwash * 0.85;
-      glowFoam = white + swFront * inSwash * 0.6;
+      if (uBio > 0.0) torn = vec4(max(smoothstep(0.035, 0.0, u), smoothstep(0.98, 1.0, u)) * brk, LACE(trail * 0.72) * exp((u - 1.0) * 15.0), swFront * inSwash, wv.y);
       faceK = smoothstep(0.3, 0.0, u) * smoothstep(0.05, 0.3, A);
     }
     // Jacobian whitecaps: smooth in texture space, broken into lacy bubbles here
@@ -609,13 +636,13 @@ const FRAG = /* glsl */ `
         float bits = mix(smoothstep(0.2, 0.5, sp2) * 1.7 + 0.12, twinkle, smoothstep(14.0, 60.0, dist));
         col += glint(N, V, NdV, a2 + uMoonPath.y, uGlintDir1, uGlintCol1) * uMoonPath.x * thin * bits * keyLit * (1.0 - 0.6 * vSheet);
       }
+      herK = uBody.w * smoothstep(uBody.z * 0.95, uBody.z * 0.6, length(sw0.xz - uBody.xy)) * smoothstep(0.02, 0.08, depthHere - max(vW.y - sw0.y, 0.0));
       if (filmK < 1.0) col = mix(texture(uOpaque, suv).rgb, col, filmK); // (its edge on the sand: no wall, no rim)
       float sunUp = smoothstep(-0.02, 0.06, L.y);
       // ---- foam, lit like any rough white surface
       // (foam is a froth of bubbles facing every way: it catches a low sun that the flat water under it cannot)
       vec3 foamCol = 0.9 * (uSunColor * uSunE * (0.3 + 0.7 * max(dot(Nm, L), 0.0)) * sunUp * keyLit / PI + skyIrr);
       // (sea sparkle in the breaking foam: a rare night, not every night)
-      foamCol += vec3(0.3, 0.95, 0.9) * 0.38 * (1.0 - uDay) * min(glowFoam, 1.0) * uBio;
       // (a thin raft of bubbles lets the water and the sand show through)
       // foam is white: under a red sun it warms, but it never takes the full color of the light the way paint
       // would (each bubble mirrors the whole sky). Judged as the camera will show it, after its white balance.
@@ -662,6 +689,36 @@ const FRAG = /* glsl */ `
       // (from below a raft of foam is a soft bright patch in the ceiling, never a sheet of paper)
       col = mix(col, foamBelow * (0.85 + 0.4 * laceRaw), smoothstep(0.0, 1.0, foamSoft) * 0.3);
     }
+    // living light: the torn lip of a wave, and what somebody stirs (seaGlow.js), shine blue from inside. After the foam and not before it, or
+    // the white bleaches it, and divided by the balance of the night, or blue is white. It is threads and single cells and hardly any even
+    // light: foam keeps its own shade under it, and a wave that rolls over the lens is a wave and no lamp
+    if (uBio > 0.0) {
+      vec2 qx = dFdx(q), qy = dFdy(q); float px = min(length(qx), length(qy)), foot = max(length(qx), length(qy)), bk = uBio * (1.0 - smoothstep(0.05, 0.45, uDay)), bg = 0.0;
+      if (vEnv > 0.002 || q.y > -14.0) {
+        // (along the beach it comes in runs: a stretch of the crest lights up as it breaks, and the next one stays dark)
+        float run = smoothstep(0.36, 0.66, vnoise(vec2(q.x * 0.11 + torn.w * 17.3, uTime * 0.3 + torn.w * 5.1)) * 0.7 + vnoise(vec2(q.x * 0.43 - torn.w * 9.1, uTime * 0.7)) * 0.3);
+        if (run * (whiteK + torn.x + torn.y + torn.z + faceK) > 0.01) {
+          float th = threads(q / vec2(0.15, 0.085), uTime, foot / 0.085) * grain(q * 105.0, uTime, foot * 105.0), tb = smoothstep(0.42, 0.72, boil * 0.75 + laceRaw * 0.25), soft = smoothstep(5.0, 18.0, dist);
+          bg = run * (4.0 * whiteK * (1.0 - whiteK) * (0.12 + 0.9 * th) * (0.35 + tb) + torn.x * (0.25 + 1.1 * tb * tb) + whiteK * tb * (0.1 + 0.25 * soft + th) + torn.y * (0.15 + 0.9 * th) + torn.z * (0.12 + 0.7 * th) + faceK * 0.1 * th);
+          bg *= mix(0.5, 1.7, smoothstep(1.5, 13.0, dist)); // (near the lens it fills the picture)
+        }
+      }
+      // (what is remembered of the water is coarse: it is read softly, and bent, or its squares show)
+      float cell = 1.0 / (uStirAt.z * 128.0); vec2 sq = q / cell;
+      vec2 su = (sq + 1.3 * vec2(vnoise(sq * 0.6), vnoise(sq * 0.6 + 31.0)) - 0.65) * cell; su = (su - uStirAt.xy) * uStirAt.z + 0.5;
+      float st = max(abs(su.x - 0.5), abs(su.y - 0.5)) < 0.49 ? stirred(su) : 0.0;
+      if (st > 0.003) bg += st * (0.14 + 2.3 * threads(sq * 1.9, uTime * 1.6, foot / cell * 1.9)) * grain(sq * 11.0, uTime * 1.6, foot / cell * 11.0);
+      // single cells, each lit for a moment, points from whatever side they are seen
+      float seed = min(1.0, st * 1.8 + bg * 0.6), sp = 0.0;
+      if (seed > 0.02 && px < 0.014) {
+        vec2 to = normalize(V.xz + 1e-4); float flatK = max(abs(dot(Nm, V)), 0.28);
+        sp = (cells(q, uTime, 24.0, 0.4, to, flatK, px) + 0.7 * cells(q + 3.7, uTime, 57.0, 0.3, to, flatK, px)) * seed * (0.3 + 1.2 * smoothstep(0.3, 0.7, vnoise(q * 5.1) * 0.6 + vnoise(q * 13.0) * 0.4));
+      }
+      bg = 1.4 * (1.0 - exp(-0.75 * bg)) * (1.0 - 0.85 * herK); sp *= 1.0 - 0.6 * herK; // (what one sees of herself through the water stays herself)
+      float hot = smoothstep(0.1, 0.9, bg);
+      col *= mix(vec3(1.0), vec3(0.3, 0.55, 1.0), smoothstep(0.15, 0.9, bg) * 0.5 * min(1.0, bk * 12.0));
+      col += (mix(vec3(0.0, 0.15, 0.78), vec3(0.03, 0.55, 1.0), hot) * bg * (0.6 + bg) * 1.6 + vec3(0.2, 0.7, 1.0) * sp * 3.5) / uWB * bk * (gl_FrontFacing ? 1.0 : 0.6);
+    }
     // the far sea melts into the air above it: no knife edge at the horizon
     if (gl_FrontFacing) {
       vec3 hz = sky(normalize(vec3(-V.x, 0.035, -V.z)), 2.0);
@@ -706,6 +763,9 @@ function foamTexture(n = 512, cells = 20, seed = 5) {
 }
 
 export function createWater(scene) {
+  // (what is stirred round her on a dark night: seaGlow.js writes into it. Always bound, black when nothing shines, so there is one program)
+  const stir = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat, THREE.UnsignedByteType);
+  stir.minFilter = stir.magFilter = THREE.LinearFilter; stir.needsUpdate = true;
   const N = 300;
   const g = new THREE.PlaneGeometry(2, 2, N, N);
   g.rotateX(-Math.PI / 2);
@@ -738,7 +798,7 @@ export function createWater(scene) {
     uSky: { value: null }, uSkyLod: { value: 7 }, uSunE: { value: 1 },
     uZoneCol: { value: ZONE.map(() => new THREE.Color()) },
     uSigma: { value: new THREE.Vector3(0.32, 0.075, 0.07) },
-    uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) },
+    uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uStir: { value: stir }, uStirAt: { value: new THREE.Vector3(0, 0, 0.05) }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
     uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 }, uClear: { value: 0 },

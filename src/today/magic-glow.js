@@ -163,7 +163,7 @@ export class Glow {
   }
 
   start(fast = false) { this.on = true; this.want = 1; if (fast) this.k = 1; this.clear(); this.lines.visible = this.dots.visible = true; }
-  stop() { this.on = false; this.want = 0; this.k = 0; this.lines.visible = this.dots.visible = false; const w = this.game.water; if (w && this.bio) { w.uniforms.uBio.value = 0; this.bio = false; } }
+  stop() { this.on = false; this.want = 0; this.k = 0; this.lines.visible = this.dots.visible = false; if (this.bio) { this.game.parts.glow.want(0); this.bio = false; } }
   clear() {
     for (let l = 0; l < LANES; l++) { const L = this.lanes[l]; L.open = false; for (let i = 0; i < N; i++) this.data[((l * 2 + 1) * N + i) * 4 + 3] = 0; }
     this.tex.clearUpdateRanges(); this.tex.needsUpdate = true; for (const w of this.who) w.fresh = true;
@@ -288,7 +288,7 @@ export class Glow {
     const H = G.renderer.domElement.height, f = Math.tan((cam.fov * Math.PI) / 360); this.lineMat.uniforms.uPx.value = (2 * f) / H; this.dotMat.uniforms.uH.value = H / (2 * f);
     // (over the water the picture is balanced for the light of the night: taken off again here, so that blue stays blue)
     if (G.atmos.underwater) this.tint.value.set(1, 1, 1); else { const w = G.skyfx.wb, k = 2.5; this.tint.value.set(k / Math.max(w.x, 0.2), k / Math.max(w.y, 0.2), k / Math.max(w.z, 0.2)); }
-    G.water.uniforms.uBio.value = 0.8 * e; this.bio = true; // (the crests that break have it in them too)
+    G.parts.glow.want(e); this.bio = true; // (the crests that break have it in them too)
     this.turtle(G.player, 0, dt); this.turtle(G.coop && G.coop.partner, 1, dt); this.others(dt); this.send();
   }
 
