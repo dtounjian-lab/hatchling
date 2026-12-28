@@ -97,7 +97,8 @@ if (part('meet')) {
   const step = async (s, x) => T.run(s, () => { see(T); B.player.pos.set(300, -4, -500); A.player.pos.set(MEET.x + x, -6, MEET.z); A.chapter.meet.update(1 / 30); });
   await step(1.5, 36); await step(3, 48); const edge = said.length; await step(1.5, 36); await step(1, 48); check('who only touches the edge of the gathering and swims on is not said to wait there', edge === 0 && !said.length, J(said));
   await step(5, 30); check('   and who stays is, once', said.length === 1 && B.ui.toasts.filter((t) => t === 'Ann is waiting at the gathering').length === 1, J([said, B.ui.toasts]));
-  const C = A.chapter, g = C.meet.g; C.goal = 'meet'; C.meet.wait = ''; g.x = A.player.pos.x + 12; g.y = -6; g.z = A.player.pos.z; const near = C.next().say; g.x += 200; const far = C.next().say; check('the five are named only where she can see them', /^Five/.test(near) && !/Five/.test(far), J([near, far])); }
+  const C = A.chapter, g = C.meet.g; C.goal = 'meet'; C.meet.wait = ''; g.x = A.player.pos.x + 12; g.y = -6; g.z = A.player.pos.z; const near = C.next().say; g.x += 200; const far = C.next().say; check('the five are named only where she can see them', /^Five/.test(near) && !/Five/.test(far), J([near, far]));
+  C.meet.mateAt = 1; const deep = C.meet.line; C.meet.mateAt = 0; const own = C.meet.line; check('while the other one is on her way into the deep the line says so', /^Bea is on her way into the deep\. The gathering waits/.test(deep) && !/deep/.test(own), J([deep, own])); }
 
 if (part('mate')) {
   // a lens that follows as the game's own does, her own gliding, and the keys

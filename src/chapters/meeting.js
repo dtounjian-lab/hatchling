@@ -87,7 +87,8 @@ export class Meeting {
   // where the others are, for the compass, and the line that goes with it
   offer() { this.game.parts.way.offer('meet', { pos: MEET, label: 'The gathering', rank: 2, patience: 1e9 }); }
   get line() {
-    if (this.wait) return this.wait; const Q = this.mate, ch = this.game.passage.mateCh; if (Q && toMeet(this.game.player.pos) < TUNE.meet.here) return '';
+    if (this.wait) return this.wait; const Q = this.mate, ch = this.game.passage.mateCh; if (Q && ch === 3 && this.mateAt in { 1: 1, 2: 1, 5: 1 }) return `${Q.name} is ${BUSY[this.mateAt]}. The gathering waits for you both`; // (the two of them have different goals for a while)
+    if (Q && toMeet(this.game.player.pos) < TUNE.meet.here) return '';
     return Q && (ch > 3 || (ch === 3 && toMeet(Q.pos) < TUNE.meet.here && Q.pos.y > -60)) ? `${Q.name} is with the others. Follow them when you are ready` : 'Turtles are gathering. Follow them when you are ready';
   }
 
