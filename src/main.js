@@ -712,11 +712,13 @@ class Game {
     this.change(i, opts);
     try { await this.settle(); } catch (e) { console.error('settling chapter', i, e); }
     this.remember();
+    const again = this.travelTo, o = this.travelOpts;
     this.travelTo = null;
     this.frozen = false;
     this.ui.dark(false);
     this.quality.begin();
     if (this.chapter.lit) this.chapter.lit(); else this.ui.fade(0, 1100);
+    if (again !== i) return this.goto(again, o); // (asked for while this one was settling: it used to be forgotten)
   }
 
   // The middle of it: out of one chapter and into the next, at once. `goto` does it in the dark; whoever changes chapters in plain sight
