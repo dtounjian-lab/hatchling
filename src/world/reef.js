@@ -477,6 +477,8 @@ export function createReef(scene) {
       let foot = 0, lowest = 1e9, mean = 0;
       for (let k = -1; k <= 1; k++) foot += surf(cx + hx * k * sx * 0.6 + px * D * 0.45, cz + hz * k * sx * 0.6 + pz * D * 0.45) / 3;
       for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283, ox = Math.cos(a) * sx, oz = Math.sin(a) * D * 0.5, g = surf(cx + hx * ox - px * oz, cz + hz * ox - pz * oz); lowest = Math.min(lowest, g); mean += g / 10; }
+      // (and out at its real edge, which is squarer than that ellipse: on a slope one corner used to hang over the sand)
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.283, c = Math.cos(a), s = Math.sin(a), R = 1.1 * Math.pow(Math.pow(Math.abs(c), 2.4) + Math.pow(Math.abs(s / b), 2.4), -1 / 2.4), ox = c * R * sx, oz = s * R * sz; lowest = Math.min(lowest, surf(cx + hx * ox - px * oz, cz + hz * ox - pz * oz)); }
       // (a round outcrop has no scarp side: it rides on the average ground around it)
       const y = Math.min(variant === 0 ? foot : mean, lowest + (SKIRT[variant] - 0.15) * H) - 0.04;
       put(S['slab' + variant], cx, y, cz, yaw, sx, H, sz, tint, variant ? RL + 3 : 990);
