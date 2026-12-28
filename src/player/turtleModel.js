@@ -414,8 +414,8 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           totalEmissiveRadiance += diffuseColor.rgb * uSunColor * vec3(1.0, 0.72, 0.58) * wrap * 0.16 * smoothstep(-0.05, 0.1, Ls.y) * csT;
         }
         ${bend ? `// before her own eyes at first light her dark flippers over the pale sand were two black holes in the picture: the glow of the water round
-        // her, and of the sand below, lies on them there
-        totalEmissiveRadiance += uEyes * uFogExt.w * (1.0 - smoothstep(0.35, 0.75, uDay)) * mix(uUnderColor, vec3(uUnderColor.b), 0.65) * diffuseColor.rgb * (0.6 + 0.4 * normalize(vWNrm).y) * 12.0;` : ''}
+        // her, and of the sand below, lies on them there (on a leatherback too, who is nearly black)
+        totalEmissiveRadiance += uEyes * uFogExt.w * (1.0 - smoothstep(0.35, 0.75, uDay)) * mix(uUnderColor, vec3(uUnderColor.b), 0.65) * max(diffuseColor.rgb, vec3(0.036, 0.04, 0.046)) * (0.55 + 0.5 * dot(normal, viewMatrix[1].xyz)) * 12.0;` : ''}
       `,
     }
   )) - 1];
