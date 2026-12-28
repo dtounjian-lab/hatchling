@@ -45,7 +45,7 @@ export class Nesting extends Chapter {
     P.health = P.maxHealth;
     G.rig.override = null;
     G.rig.snap(P);
-    G.beach.pit.visible = false;
+    G.beach.pit.visible = false; if (G.tracks && G.tracks.layStatics) G.tracks.layStatics(G.worldSeed, 0.58);
     // (nesting season on Casey Key: the porch lights are off for the turtles)
     for (const l of G.beach.lures) G.beach.setLure(l, false);
     // (no stakes yet: the volunteers mark her nest after she has gone)
@@ -391,7 +391,7 @@ export class Nesting extends Chapter {
     document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = G.player.bend = null; G.player.digging = false; G.eggs.mesh.material.color.setHex(0xb9ad94);
     this.unwatch(); if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear(); this.pass(false);
     this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear();
-    if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]);
+    if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]); if (G.tracks && G.tracks.layStatics) G.tracks.layStatics(G.worldSeed);
     if (G.landmarks) { G.landmarks.unstake(); G.landmarks.undressNests(G.obstacles); }
   }
 }

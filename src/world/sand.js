@@ -284,7 +284,7 @@ const STAMP_FRAG = /* glsl */ `
       float heel = length((a - vec2(0.0, -0.62)) * vec2(1.9, 1.5));
       float ball = length((a - vec2(-0.06, 0.32)) * vec2(1.45, 1.6));
       float arch = length((a - vec2(0.14, -0.12)) * vec2(2.6, 1.3));
-      float f = min(min(heel, ball), arch + 0.25);
+      float f = min(min(heel, ball), arch + 0.6); // (the arch hardly touches the sand)
       d = smoothstep(1.0, 0.45, f);
       for (int i = 0; i < 5; i++) {
         float fi = float(i);
@@ -404,7 +404,7 @@ export class TrackMap {
       if (p.kind < 0.5) { dd = ss(1, 0.25, r); ll = ss(0.55, 0.82, r) * ss(1, 0.85, r); }
       else if (p.kind < 2.5) {
         const heel = Math.hypot((qx) * 1.9, (qy + 0.62) * 1.5), ball = Math.hypot((qx + 0.06) * 1.45, (qy - 0.32) * 1.6), arch = Math.hypot((qx - 0.14) * 2.6, (qy + 0.12) * 1.3);
-        const f = Math.min(heel, ball, arch + 0.25);
+        const f = Math.min(heel, ball, arch + 0.6);
         dd = ss(1, 0.45, f); ll = ss(0.75, 1.05, f) * ss(1.5, 1.05, f) * 0.5;
       } else if (p.kind < 3.5) {
         const fr = (qy * p.freq + Math.abs(qx) * 0.9); const lf = fr - Math.floor(fr), lug = ss(0.36, 0.56, lf) * ss(1, 0.8, lf);

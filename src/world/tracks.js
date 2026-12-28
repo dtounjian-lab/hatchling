@@ -39,8 +39,9 @@ export class Tracks {
   clear() { this.map.clear(); }
   update() {}
 
-  // What yesterday left on the beach (seeded, so every player sees the same sand).
-  layStatics(seed = 7) {
+  // What yesterday left on the beach (seeded, so every player sees the same sand). foot: how large its people were, 1 as they are to a hatchling.
+  // (on the night she nests people are half as large beside her, and their old prints were two and a half times as long as the volunteer's foot)
+  layStatics(seed = 7, foot = 1) {
     const M = this.map, rnd = mulberry32(seed);
     M.clearStatics();
     const r = (a, b) => a + (b - a) * rnd();
@@ -51,7 +52,7 @@ export class Tracks {
         x += Math.sin(yaw) * stride; z += Math.cos(yaw) * stride;
         if (z < 4 || z > 78 || Math.abs(x) > 50) break;
         const s = i % 2 ? 1 : -1;
-        M.addStatic(x + Math.cos(yaw) * s * 0.42, z - Math.sin(yaw) * s * 0.42, yaw + s * 0.12 + (s > 0 ? 0 : 0), 0.33 * (s > 0 ? 1 : -1), 0.62, r(0.32, 0.5), 0.45, 2);
+        M.addStatic(x + Math.cos(yaw) * s * 0.42, z - Math.sin(yaw) * s * 0.42, yaw + s * 0.12 + (s > 0 ? 0 : 0), 0.33 * foot * (s > 0 ? 1 : -1), 0.62 * foot, r(0.32, 0.5), 0.45, 2);
       }
     };
     trail(-50, 19, Math.PI / 2 + 0.05, 60, 1.75, 0.06);
