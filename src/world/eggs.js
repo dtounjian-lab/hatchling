@@ -13,12 +13,13 @@ export const GLSL_NEST = /* glsl */ `
   uniform vec4 uNest; uniform mat4 projectionMatrix;
   void nestDepth(vec3 p){
     gl_FragDepth = gl_FragCoord.z;
-    if (uNest.w <= 0.0 || p.y > uNest.y || cameraPosition.y <= uNest.y) return;
-    if (distance(p.xz, uNest.xz) > 1.2) return;
-    vec3 d = p - cameraPosition; float s = (cameraPosition.y - uNest.y) / max(cameraPosition.y - p.y, 1e-4), L = length(d);
+    if (uNest.w <= 0.0 || cameraPosition.y <= uNest.y || p.y >= cameraPosition.y || distance(p.xz, uNest.xz) > 1.2) return;
+    vec3 d = p - cameraPosition; float s = (cameraPosition.y - uNest.y) / max(cameraPosition.y - p.y, 1e-4), L = length(d), over = L * (s - 1.0);
     vec3 q = cameraPosition + d * s;
-    if (distance(q.xz, uNest.xz) > uNest.w) discard;
-    q -= d / L * (0.05 - 0.02 * min(1.0, L * (1.0 - s) * 0.5));
+    if (distance(q.xz, uNest.xz) > uNest.w) { if (p.y > uNest.y) return; discard; }
+    // (what stands a finger's breadth out of the hole keeps its place before what lies in it: with its own depth it was behind it, and the
+    // sand that closes the nest had the dark of the hole and the eggs all over it, wherever it rose past the rim)
+    q -= d / L * (over > 0.0 ? max(over, 0.05 + 0.01 * over) : 0.05 + 0.02 * max(-1.0, over * 0.5));
     vec4 c = projectionMatrix * viewMatrix * vec4(q, 1.0); gl_FragDepth = c.z / c.w * 0.5 + 0.5;
   }`;
 
