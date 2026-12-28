@@ -21,7 +21,7 @@ function paint(W = 1024, H = 128) {
   const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat); t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
-// uniforms: uK and uMoon are the stars' own, uWayK is set by skyfx.js (TUNE.way)
+// uniforms: uK and uMoon are the stars' own, uWayK is set by skyfx.js (TUNE.milky)
 export function milkyWay(uK, uMoon) {
   const NL = 72, NB = 6, pos = [], uv = [], idx = [], v = new THREE.Vector3();
   for (let j = 0; j <= NB; j++) for (let i = 0; i <= NL; i++) { const l = (i / NL) * TAU, b = (j / NB * 2 - 1) * WIDE; v.copy(HEART).multiplyScalar(Math.cos(l)).addScaledVector(SIDE, Math.sin(l)).multiplyScalar(Math.cos(b)).addScaledVector(POLE, Math.sin(b)); pos.push(v.x, v.y, v.z); uv.push(i / NL, j / NB); }
