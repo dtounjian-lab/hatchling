@@ -80,7 +80,7 @@ export class Passage {
     this.t = o.at ? (G.net.now() - o.at) / 1000 : 0; this.s = 0; this.stage = 'wait';
     this.paired = !!o.at || !!o.follow;
     this.script = this.choose(from, i, o);
-    this.lens = 0; this.base = null; this.busy = null; this.hands = true; this.closing = false;
+    this.lens = 0; this.base = null; this.busy = null; this.hands = true; this.closing = false; this.round = false; this.hand = 0;
     return new Promise((r) => { this.over_ = r; });
   }
 
@@ -293,7 +293,7 @@ export class Passage {
   // surf, the dance) it starts from that one instead of from behind her
   aim(pos, look, fov, k) { this.lens = 1; this.over.pos.copy(pos); this.over.look.copy(look); this.fov = fov; this.k = clamp(k, 0, 1); }
   setLens() {
-    const G = this.game, r = G.rig, o = this.over, P = G.player;
+    const G = this.game, r = G.rig, o = this.over, P = G.player; if (this.round) { this.round = false; if (this.lens) { this.hold(o.pos, o.look, this.fov, 1); return; } }
     if (!this.lens) { if (this.k > 0) { this.k = 0; if (r.override === o) r.override = null; } return; }
     let k = this.k, fov = this.fov;
     if (this.base) { const e = this.k, b = this.base; o.pos.lerpVectors(_w.copy(b.pos).add(P.pos), o.pos, e); o.look.lerpVectors(_w.copy(b.look).add(P.pos), o.look, e); fov = lerp(b.fov, fov, e); k = 1; }
@@ -308,20 +308,29 @@ export class Passage {
     const G = this.game, R = this.script; this.easeT = Math.max(0, this.easeT - dt); this.t += dt; this.s += dt;
     if (G.state !== 'play' || (G.rig.override && G.rig.override !== this.over)) { this.easeT = 0; this.lens = 0; this.k = 0; return; } // (somebody else has it now)
     this.base = null; if (R.after) R.after(this.s, dt);
-    const k = this.k0 * (1 - ease(1 - this.easeT / this.easeLong));
+    const k = this.round ? 1 : this.k0 * (1 - ease(1 - this.easeT / this.easeLong)); this.round = false;
     if (this.easeT <= 0) { this.letLens(); return; }
     this.hold(this.over.pos, this.over.look, this.fov, k);
   }
   letLens() { const r = this.game.rig; if (r.override === this.over || r.override === this.game.caught.me.cam) { r.override = null; r.blend = 0; } this.k = 0; this.lens = 0; this.base = null; }
 
-  // right under her, looking up: her belly, the skin of the sea and the light, and no place, no date and no reef anywhere in it
+  // At her side and under her, looking up: her belly, the skin of the sea and the light, and no place, no date and no reef anywhere in it.
+  // k: how far the lens has come from where it was, or from behind her, round to there. It goes round her in a curve, turning evenly all the way.
+  // (It used to go straight down behind her. From there her tail is on top in the picture and her head at the bottom, so every new part of her
+  // life began with a turtle upside down)
   lookUp(k, far = 1) {
-    const G = this.game, P = G.player, T = TUNE.pass.shot, z = P.size * far, Q = this.mate, two = Q && Q.visible && Q.pos.distanceTo(P.pos) < P.size * 7 ? T.two : 1;
-    this.yaw = dampAngle(this.yaw ?? P.yaw, P.yaw, 5, 1 / 60);
-    _f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); _s.set(_f.z, 0, -_f.x);
-    _p.copy(P.pos).addScaledVector(_f, -T.back * z).addScaledVector(_s, T.side * z); _p.y -= T.down * z * two;
-    _l.copy(P.pos).addScaledVector(_f, T.ahead * z); _l.y += T.up * z;
-    this.aim(_p, _l, T.fov, k);
+    const G = this.game, P = G.player, R = G.rig, T = TUNE.pass.shot, z = P.size * far, Q = this.mate, two = Q && Q.visible && Q.pos.distanceTo(P.pos) < P.size * 7 ? T.two : 1;
+    this.yaw = dampAngle(this.yaw ?? P.yaw, P.yaw, 5, 1 / 60); this.round = true;
+    if (!this.on) k = Math.min(k, 1 - ease(1 - this.easeT / Math.max(1e-3, this.easeLong)));
+    else if (k < 1 && !this.base) this.base = { pos: R.pos.clone().sub(P.pos), look: R.look.clone().sub(P.pos), fov: R.fov };
+    const b = this.base; if (b) { _p.copy(b.pos); _l.copy(b.look); } else { _p.copy(R.free0).sub(P.pos); _l.copy(R.freeLook).sub(P.pos); }
+    _l.sub(_p); const r = Math.hypot(_p.x, _p.z), back = this.yaw + Math.PI, a = r > P.size * 0.6 ? wrapAngle(Math.atan2(_p.x, _p.z) - back) : 0, turn = wrapAngle(Math.atan2(_l.x, _l.z) - this.yaw), tilt = Math.atan2(_l.y, Math.hypot(_l.x, _l.z));
+    // (away from the other one, so that both of them are in it)
+    if ((this.on && k < 0.02) || !this.hand) this.hand = two > 1 ? (Math.sin(this.yaw - Math.PI / 2) * (Q.pos.x - P.pos.x) + Math.cos(this.yaw - Math.PI / 2) * (Q.pos.z - P.pos.z) > 0 ? -1 : 1) : a < 0 ? -1 : 1;
+    const to = T.turn * this.hand, az = back + lerp(a, to, k), h = this.yaw + lerp(turn, to, k), e = lerp(tilt, T.tilt, k), d = lerp(r, T.side * z * two, k);
+    _p.set(P.pos.x + Math.sin(az) * d, P.pos.y + lerp(_p.y, -T.down * z * two, k), P.pos.z + Math.cos(az) * d);
+    _l.set(Math.sin(h) * Math.cos(e), Math.sin(e), Math.cos(h) * Math.cos(e)).multiplyScalar(P.size * 5).add(_p);
+    this.aim(_p, _l, lerp(b ? b.fov : R.baseFov, T.fov, k), 1);
   }
   // she rows on by herself, a little upward
   // (and stays in the water: seen from right under her, a leap was a dark thing up in the air)
@@ -407,7 +416,7 @@ export class Passage {
       // ---- the sea opens: under her, looking up, while the morning comes
       reef: () => {
         const now = this.ms, segs = course(now, LIGHT.growing[0], 0), night = segs.length > 1, run = night ? 5 : 3, at = night ? 2.9 : 2.5, two = !!this.mate;
-        return { cover: two ? 'glare' : null, peak: 0.5, hold: 0.05, close: 0.3, open: 0.6, at, back: 0.8 + run + 0.3 - at, ease: 1.5, sky: 'growing',
+        return { cover: two ? 'glare' : null, peak: 0.5, hold: 0.05, close: 0.3, open: 0.6, at, back: 0.8 + run + 0.3 - at, ease: 2, sky: 'growing',
           start: () => { if (two) this.tint('glare', this.hourOf(segs, run, at - 0.8)); G.skyfx.hold(); this.runSky('growing', run, { from: now, clock: this.at, delay: 0.8 }); },
           lead: (t, dt) => { this.rowOn(0.16); this.sameWay(dt); this.lookUp(ease(t / T.rise)); },
           swapped: () => { this.sideBySide(); P.vel.set(Math.sin(P.yaw), 0.1, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.5); this.lookUp(1); },
@@ -421,7 +430,7 @@ export class Passage {
         let u = 0; while (u < 1 && days(u) * long < segs[0][1] - segs[0][0]) u += 0.004;
         const at = deep ? 2 : clamp(t0 + u * run, 2.6, 4.2), g0 = P.growth, grow = at + 1.8; let was = false;
         const dawn = () => { const r = run - (at - t0); this.runSky('gathering', r, { segs: segs.slice(1), clock: this.at, delay: at }); this.sky.t = 0; };
-        return { cover: 'glare', peak: deep ? 0.97 : 0.62, close: deep ? 0.8 : 0.5, hold: deep ? 0.3 : 0.1, open: 0.8, at, back: t0 + run - at + 0.1, ease: 1.7, sky: 'gathering',
+        return { cover: 'glare', peak: deep ? 0.97 : 0.62, close: deep ? 0.8 : 0.5, hold: deep ? 0.3 : 0.1, open: 0.8, at, back: t0 + run - at + 0.1, ease: 2.1, sky: 'gathering',
           start: () => { this.tint('glare', deep ? null : this.hourOf(segs, run, at - t0)); G.skyfx.hold(); G.ui.setObjective(''); if (!deep) this.runSky('gathering', run, { from, clock: this.at, delay: t0, nights: 2, always: true }); G.audio.swell(); G.ui.soft('The years go by', 4200); },
           lead: (t, dt) => { this.rowOn(0.5); this.sameWay(dt); if (P.pos.y < -9) P.vel.y += dt * Math.min(30, -P.pos.y * 0.7); P.growth = lerp(g0, 1, ease(t / grow)); this.lookUp(ease(t / T.rise)); this.play(dt); },
           swapped: () => { was = true; P.growth = lerp(g0, 1, ease(at / grow)); this.sideBySide(150); P.vel.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.45); if (G.chapter.crossing) G.chapter.crossing(true); this.lookUp(1); G.skyfx.release(); if (deep) dawn(); },
@@ -432,7 +441,7 @@ export class Passage {
       // ---- out of the dance, and home
       eggs: () => {
         const segs = course(this.ms, LIGHT.journey[0]);
-        return { cover: 'glare', peak: T.glare, close: 0.45, hold: 0.14, open: 0.9, at: 3.4, back: 0.9, ease: 1.7, sky: 'journey',
+        return { cover: 'glare', peak: T.glare, close: 0.45, hold: 0.14, open: 0.9, at: 3.4, back: 0.9, ease: 2.1, sky: 'journey',
           start: () => { this.tint('glare', this.hourOf(segs, 3, 2.7)); G.skyfx.hold(); this.runSky('journey', 3, { from: this.ms, clock: this.at, delay: 0.7 }); G.ui.soft('She carries the next generation', 3000); },
           lead: (t) => this.lookUp(ease(t / 2.4), 1.15),
           swapped: () => { P.vel.set(0, 0, P.maxSpeed * 0.5); this.yaw = P.yaw; this.lookUp(1, 1.15); },

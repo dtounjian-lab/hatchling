@@ -68,8 +68,9 @@ export class Hatching extends Chapter {
     P.displayScale = 0.6;
     this.stage = 'dark';
     this.taps = 0; this.push = 0; this.prog = 0; this.wob = 0; this.pulse = 0; this.climbers = [];
-    // (she wakes with her chin on her chest, looking at herself, and then lifts her head toward the light)
-    this.age = 0; this.cut = 0; this.lookX = 0; this.lookY = -1.3; this.idle = 0; this.setYaw = null; this.beat = 0; this.mate = 0; this.gone = 0; this.torn = 0; this.warm = 0;
+    // (the first thing she sees is the light through the shell. It used to be herself, chin on her chest: a belly and two hind flippers upside down
+    // under the name of the chapter. Whoever looks down still sees all of that)
+    this.age = 0; this.cut = 0; this.lookX = 0; this.lookY = 0; this.idle = 0; this.setYaw = null; this.beat = 0; this.mate = 0; this.gone = 0; this.torn = 0; this.warm = 0;
     this.warmth ||= N.caveU.uWarm.value.clone(); N.caveU.uWarm.value.copy(this.warmth);
     { const EU = N.eggU; EU.uDent.value = EU.uCrack.value = EU.uWob.value = EU.uPulse.value = EU.uMate.value.w = 0; EU.uGlow.value = 0.3; N.openEgg(0, 0); }
     this.curl(0); P.syncModel(0); this.curl(0); P.syncModel(0);
@@ -217,8 +218,8 @@ export class Hatching extends Chapter {
     const G = this.game, P = G.player, N = G.nestInterior, T = TUNE.egg, w = this.wob, u = this.push, R = this.eggR, t = G.time;
     // she may look about: what the mouse has turned since the last frame is kept, and let go of again after a while
     if (this.setYaw !== null) { const dx = P.aimYaw - this.setYaw, dy = P.aimPitch - this.setPitch; if (Math.abs(dx) + Math.abs(dy) > 1e-5) { this.lookX += dx; this.lookY += dy; this.idle = 0; } }
-    this.idle += dt; const wake = this.age < 3.2 ? 0 : 1; // (at first she only looks at herself)
-    if (this.idle > T.rest && wake) { this.lookX = damp(this.lookX, 0, 2.4, dt); this.lookY = damp(this.lookY, 0, 2.4, dt); }
+    this.idle += dt;
+    if (this.idle > T.rest) { this.lookX = damp(this.lookX, 0, 2.4, dt); this.lookY = damp(this.lookY, 0, 2.4, dt); }
     const base = AHEAD - u * 0.12; this.lookX = clamp(this.lookX, -T.side, T.side); this.lookY = clamp(this.lookY, T.down - base, T.up - base);
     P.aimYaw = this.setYaw = Math.PI + this.lookX + Math.sin(t * 0.6) * 0.05; P.aimPitch = this.setPitch = base + this.lookY + Math.sin(t * 0.43) * 0.03;
     P.yaw = Math.PI + Math.sin(t * 7) * 0.05 * w; P.pitch = AHEAD - u * 0.3; P.roll = Math.sin(t * 9) * 0.1 * w;

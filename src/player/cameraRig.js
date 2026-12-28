@@ -22,7 +22,7 @@ export class CameraRig {
     this.shakeAmt = 0;
     this.shakeT = 0;
     this.override = null; // { pos, look, fov, lambda }
-    this.blend = 0;
+    this.blend = 0; this.free0 = new THREE.Vector3(); this.freeLook = new THREE.Vector3();
     this.roll = 0;
     this.distScale = 1;
     this.view = 'third'; // 'third' | 'first'
@@ -331,6 +331,7 @@ export class CameraRig {
     if (this.override) {
       this.blend = damp(this.blend, 1, this.override.lambda ?? 2, dt);
     } else this.blend = damp(this.blend, 0, 2.5, dt);
+    this.free0.copy(this.desired); this.freeLook.copy(this.desiredLook); // (where it would be if nobody else held it: flow/passage.js brings it back there)
     if (this.blend > 0.001 && this.override) {
       this.desired.lerp(this.override.pos, this.blend);
       this.desiredLook.lerp(this.override.look, this.blend);
@@ -376,8 +377,8 @@ export class CameraRig {
     }
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);
-    // ... and out of the great wall of the deep, whose drawn rock stands further out than the stones that stop her
     if (this.whale && !this.noClip && this.view !== 'first') this.whale.push(this.pos, 0.3 + player.size * 0.1);
+    // ... and out of the great wall of the deep, whose drawn rock stands further out than the stones that stop her
     if (this.face && player.mode === 'swim' && this.pos.y < -98 && this.pos.z < -1030 && !(this.override && this.blend > 0.5)) {
       const f = this.face(this.pos.x, this.pos.y), over = f < 1e8 ? this.pos.z - (f - 0.6 - player.size * 0.15) : 0, want = over > 0 && over < 15 ? Math.min(over, Math.max(0, this.pos.z - player.pos.z)) : 0;
       this.offWall = damp(this.offWall || 0, want, want > (this.offWall || 0) ? 14 : 3, dt); this.pos.z -= this.offWall; this.pos.y += this.offWall * 0.35;
