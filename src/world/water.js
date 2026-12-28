@@ -542,7 +542,7 @@ const FRAG = /* glsl */ `
       // edge instead, the last rows of the picture stood under the water as tall pillars of blue and green)
       float offK = 1.0;
       {
-        vec2 dlt = ruv0 - suv, room = 0.5 * mix(suv, 1.0 - suv, step(vec2(0.0), dlt)), l = abs(dlt) / max(room, vec2(1e-3)), k = (1.0 - exp(-l)) / max(l, vec2(1e-3));
+        vec2 dlt = ruv0 - suv, room = 0.5 * mix(suv, 1.0 - suv, step(vec2(0.0), dlt)), l = abs(dlt) / max(room, vec2(1e-3)), k = (1.0 - exp(-max(l, vec2(1e-3)))) / max(l, vec2(1e-3)); // (straight below the lens nothing is bent, and l is 0: that is all of it and not none, or two dark cracks cross there)
         ruv0 = suv + dlt * k; offK = min(k.x, k.y);
       }
       vec2 ruv = clamp(ruv0, vec2(0.002), vec2(0.998));
@@ -615,6 +615,7 @@ const FRAG = /* glsl */ `
       // light scattering through backlit crests
       vec2 hv = normalize(-V.xz + 1e-4), hl = normalize(L.xz + 1e-4);
       float back = pow(max(dot(hv, hl), 0.0), 3.0) * (1.0 - L.y * 0.55) * step(0.0, L.y);
+      back *= smoothstep(0.03, 0.5, length(V.xz)); // (straight down there is no way toward the sun: it stood on the water as a bright wedge with its tip right under the lens)
       // (only the thin water of a crest lets the low sun through: the flat sea between them does not glow)
       float lift = clamp(vCrest * 4.0 + max(vSurf - 0.14, 0.0) * 0.9 + 0.02, 0.0, 1.6);
       // (the red light of a low sun has lost what makes a wave glow green: the crest burns amber then, and softly. Multiplied as
