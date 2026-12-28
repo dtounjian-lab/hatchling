@@ -51,6 +51,12 @@ const RAISE = {
 const STAKED = 0.3; // (how they are turned)
 // a geometry with its corners as real numbers
 function whole(g) { const a = g.attributes.position, p = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { p[i * 3] = a.getX(i); p[i * 3 + 1] = a.getY(i); p[i * 3 + 2] = a.getZ(i); } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); return g; }
+// The underside of a long piece from end to end, in twelve parts: where it hangs lowest. (Only the trunk: a branch may stand up in the air)
+function underside(g, long, half, ly) {
+  const a = g.attributes.position, N = 12, lo = new Array(N).fill(1e9); for (let i = 0; i < a.count; i++) { const k = Math.min(N - 1, Math.max(0, Math.floor(((long ? a.getX(i) : a.getZ(i)) / half + 1) * 0.5 * N))); lo[k] = Math.min(lo[k], a.getY(i)); }
+  const L = lo.map((y, k) => ({ u: ((k + 0.5) / N * 2 - 1) * half, y })).filter((q) => q.y < ly * 0.4), n = L.length, mu = L.reduce((q, v) => q + v.u, 0) / n, my = L.reduce((q, v) => q + v.y, 0) / n;
+  return { L, lean: Math.atan(L.reduce((q, v) => q + (v.u - mu) * (v.y - my), 0) / Math.max(1e-6, L.reduce((q, v) => q + (v.u - mu) ** 2, 0))) };
+}
 function propMaterial(src, key, opts = {}) {
   const params = { color: 0xffffff, roughness: 0.9, metalness: 0 };
   if (src) {
@@ -460,7 +466,7 @@ export class Landmarks {
       // rest on its base, centered
       geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, ly = bb.max.y - bb.min.y, len = Math.max(lx, lz);
-      const wood = /driftwood/.test(file);
+      const wood = /driftwood/.test(file), bed = file === 'driftwood_b' ? underside(geo, lx > lz, len / 2, ly) : null;
       if (star) sink = STAR.sink / ly;
       const mesh = new THREE.InstancedMesh(geo, star ? starMaterial() : propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.72 : /scallop/.test(file) ? 0.38 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count);
       mesh.frustumCulled = false;
@@ -479,13 +485,20 @@ export class Landmarks {
         }
         const s = r(size[0], size[1]) / len; x = besideNests(x, z, Math.max(lx, lz) * s * 0.5);
         const yaw = r(0, 6.28);
-        const y = beachY(x, z) - ly * s * sink;
+        let y = beachY(x, z) - ly * s * sink;
         // (a long piece barely tips: a steep tilt lifts one end clear of the sand)
         const tip = /driftwood/.test(file) ? 0.035 : 0.12;
-        _q.setFromEuler(_e.set(r(-tip, tip), yaw, r(-tip, tip), 'YXZ'));
+        _e.set(r(-tip, tip), yaw, r(-tip, tip), 'YXZ');
+        // (the big one lies along the slope of the sand on the whole of its trunk: laid level, one end of it hung in the air)
+        if (bed) {
+          const dx = lx > lz ? Math.cos(yaw) : Math.sin(yaw), dz = lx > lz ? -Math.sin(yaw) : Math.cos(yaw), at = (u) => beachY(x + dx * u, z + dz * u), e = len * s * 0.35, lean = Math.atan((at(e) - at(-e)) / (2 * e)) - bed.lean;
+          if (lx > lz) _e.z = lean; else _e.x = -lean;
+          let gap = -9; for (const q of bed.L) gap = Math.max(gap, q.y * s * Math.cos(lean) + q.u * s * Math.sin(lean) - at(q.u * s * Math.cos(lean))); y = -gap - ly * s * 0.07;
+        }
+        _q.setFromEuler(_e);
         _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s));
         mesh.setMatrixAt(i, _m);
-        const rad = Math.max(lx, lz) * s * 0.5, h = star ? 0.17 * len * s : ly * s * (1 - sink);
+        const rad = Math.max(lx, lz) * s * 0.5, h = star ? 0.17 * len * s : bed ? Math.max(0.1, ly * s + y - beachY(x, z)) : ly * s * (1 - sink);
         this.items.push({ x, z, r: rad, h, file });
         if (h > 0.14) {
           // collision: circles along the long axis
