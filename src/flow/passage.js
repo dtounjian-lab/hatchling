@@ -354,7 +354,7 @@ export class Passage {
   tone(kind, ms = null, inNest = false) {
     const el = (ms ? skyAt(ms) : this.game.skyClock.now).sunEl, d = smoothstep(-7, 6, el), low = smoothstep(-7, 0, el) * (1 - smoothstep(3, 16, el)), m = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
     let c = kind === 'sand' ? (inNest ? [0.62, 0.45, 0.3] : m([0.3, 0.34, 0.42], [1, 0.95, 0.87], d)) : kind === 'foam' ? m([0.31, 0.38, 0.5], [0.97, 0.99, 1], d) : m([0.1, 0.2, 0.36], [1, 1, 1], d);
-    if (!inNest) c = m(c, kind === 'sand' ? [0.86, 0.62, 0.48] : [0.9, 0.74, 0.68], low * 0.6);
+    if (!inNest) c = m(c, kind === 'sand' ? [0.86, 0.62, 0.48] : kind === 'foam' ? [1, 0.86, 0.8] : [0.9, 0.74, 0.68], low * (kind === 'foam' ? 0.5 : 0.6)); // (white water at sunset is still the lightest thing there is)
     return c;
   }
   tint(kind, ms, inNest) { this.covers.tint(kind, this.tone(kind, ms, inNest)); }

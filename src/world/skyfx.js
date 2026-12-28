@@ -270,7 +270,10 @@ export class SkyFX {
 
   async init(tier) {
     const R = this.renderer;
-    const originECEF = (this.originECEF = new Geodetic(radians(SITE.lon), radians(SITE.lat), 0).toECEF());
+    // (her sea lies two meters above the sea level of the globe. The card counts from the middle of the earth in steps of half a meter, and with the lens
+    // low over the water, at that very level, the drawn sky had no number for what lies below the horizon. Nobody sees it there but the water, which
+    // looks into it where there is no bed: the sea stood black with white specks in it)
+    const originECEF = (this.originECEF = new Geodetic(radians(SITE.lon), radians(SITE.lat), 2).toECEF());
     const W2E = (this.worldToECEF = Ellipsoid.WGS84.getNorthUpEastFrame(originECEF, new THREE.Matrix4()));
     this.ecefToWorld = W2E.clone().invert();
     this.ecefToWorldRot = new THREE.Matrix3().setFromMatrix4(W2E).transpose();
