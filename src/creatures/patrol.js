@@ -106,6 +106,7 @@ export class Watch {
   mind(dt) {
     const G = this.game, C = this.chapter, P = G.player, Q = G.coop && G.coop.partner, H = [{ p: P.pos, on: P.mode === 'land', s: C.stage }]; if (Q && Q.visible) H.push({ p: Q.pos, on: Q.pos.z > -2, s: C.mate || 'crawl' });
     this.t += dt; this.think -= dt; if (this.think > 0) return; this.think = 0.3;
+    if (this.act) this.wait = false; // (she walks already, by the word of the other window that led until now: not from the end of the beach again)
     if (this.wait) { if (H.some((h) => h.on) || this.t > 40) { this.wait = false; this.order('walk', { x: this.seed * T.from, z: T.line }); } return; }
     const p = this.pos, near = H.filter((h) => h.on).map((h) => ({ h, d: Math.hypot(h.p.x - p.x, h.p.z - p.z) })).sort((a, b) => a.d - b.d)[0], nest = C.dug && C.dug[0];
     if (nest && this.act !== 'settle' && this.act !== 'mark') { // behind her, to the side she is already on
