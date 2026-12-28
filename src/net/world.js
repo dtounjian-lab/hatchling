@@ -562,8 +562,8 @@ export class World {
   }
   finaleIn(d) {
     const G = this.game, C = G.chapter, P = G.player;
-    if (!d || G.state !== 'play' || G.chapterIndex !== 7 || !C || !C.finale || C.stage === 'done' || C.stage === 'finale') return;
-    this.finaleTold = true; const own = C.stage === 'closed'; // (own: she has a nest of her own here, only the wave is not out of hers)
+    if (!d || G.state !== 'play' || G.chapterIndex !== 7 || !C || !C.finale || C.stage === 'done' || C.stage === 'finale' || C.stage === 'told') return;
+    this.finaleTold = true; const own = C.ownNest(); // (own: she has a nest of her own here, only the wave is not out of hers)
     C.site = { id: d.id, x: d.x, z: d.z, hatched: d.h || undefined };
     C.stage = 'done'; C.prog = 0;
     P.digging = false;

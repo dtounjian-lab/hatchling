@@ -95,7 +95,12 @@ export class UI {
   // [life2] why she laid as many as she did, in one line under the numbers: [{ say, n }]
   whyEggs(list, eggs) {
     let e = $('resWhy'); if (!e) { e = document.createElement('p'); e.id = 'resWhy'; e.className = 'results-lineage'; e.style.cssText = 'font-size:14px;color:var(--ink-dim);text-wrap:balance;max-width:620px'; $('resGrid').after(e); }
-    e.classList.toggle('hidden', !list); if (list) e.innerHTML = `<span style="white-space:nowrap">100 to begin with</span>\u00a0· ${list.map((r) => `<span style="white-space:nowrap">${r.say} <b style="color:var(--moon);font-weight:600">${r.n > 0 ? '+' : '\u2212'}${Math.abs(r.n)}</b></span>`).join('\u00a0· ')}${list.length ? '\u00a0· ' : ''}<span style="white-space:nowrap">${eggs} eggs</span>`;
+    e.classList.toggle('hidden', !list); if (!list) return;
+    const all = ['100 to begin with', ...list.map((r) => `${r.say} <b style="color:var(--moon);font-weight:600">${r.n > 0 ? '+' : '\u2212'}${Math.abs(r.n)}</b>`), `${eggs} eggs`];
+    // (as few lines as they need, all about as long, and no dot left over at the end of one)
+    e.innerHTML = all.map((t) => `<span style="white-space:nowrap">${t}</span>`).join(' '); const w = [...e.children].map((c) => c.getBoundingClientRect().width + 12), room = e.clientWidth || 600;
+    const fill = (most) => { const L = [[]]; let at = 0; all.forEach((t, i) => { if (at && at + w[i] > most) { L.push([]); at = 0; } L.at(-1).push(t); at += w[i]; }); return L; }; let L = fill(room + 12); const n = L.length; for (let m = room; m > 80; m -= 12) { const q = fill(m); if (q.length > n) break; L = q; }
+    e.innerHTML = L.map((l) => `<span style="display:block">${l.map((t) => `<span style="white-space:nowrap">${t}</span>`).join(' \u00b7 ')}</span>`).join('');
   }
   // what this life hands to the next, and the button that begins it
   legacy(text, button) { const e = $('resLegacy'); e.textContent = text; e.classList.remove('hidden'); if (button) $('againBtn').textContent = button; }

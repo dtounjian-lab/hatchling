@@ -82,13 +82,15 @@ export class Watch {
       for (let i = 0; i < 40; i++) { const w = r(), a = w < 0.42 ? 'write' : w < 0.74 ? 'look' : 'photo', q = a === last ? (a === 'write' ? 'look' : 'write') : a; last = q; S.push({ do: q, for: T[q], eye: 'nest' }); }
       this.run(at, S); this.nest = { x: d.nx, z: d.nz };
     } else if (d.act === 'mark') { // four stakes, a knock each, the tape from one to the next, and her hand on the sand over them
-      this.nest = { x: d.nx, z: d.nz }; const c = (j, o = T.beside) => { const q = Landmarks.corner(d.nx, d.nz, (d.from + j) % 4, o, T.stakes); return [q.x, q.z]; }, side = d.x < d.nx ? -1 : 1, by = { x: d.nx + side * 9.5, z: d.nz + 1.5 }; // (round the turtle on her way down, never through her path)
+      this.nest = { x: d.nx, z: d.nz }; const c = (j, o = T.beside) => { const q = Landmarks.corner(d.nx, d.nz, (d.from + j) % 4, o, T.stakes); return [q.x, q.z]; }, side = d.x < d.nx ? -1 : 1, by = { x: d.nx + side * 9.5, z: d.nz + this.beside(d.nx, d.nz) }; // (round the turtle on her way down, never through her path)
       const S = [...this.road(at, by, 3.3), ...this.road(by, { x: c(0)[0], z: c(0)[1] }, 3.3)];
       for (let j = 0; j < 4; j++) S.push({ do: 'knock', for: 1.05, eye: 'nest', mark: j }, { to: c(j + 1), speed: 3.3, tape: j }); S.push({ do: 'tie', for: 0.9, eye: 'nest' }, { do: 'pat', for: 2.4, eye: 'nest', done: true }, { do: 'stand', for: 60, eye: [d.nx * 0.6, -30] });
       this.run(at, S); this.marks = S; this.from = d.from; const e = S.find((q) => q.done); this.tied = e.t; this.over = e.t + 2.4;
     } else if (d.act === 'wait') this.run(at, [{ do: 'stand', for: 600, eye: d.eye || 'nest' }]);
     if (d.act !== 'walk' && !this.told && this.game.state === 'play' && this.game.chapterIndex === 7) { this.told = true; G.ui.toast('A volunteer of the turtle patrol keeps her distance'); }
   }
+  // from which side she comes to a nest: from the land, a little. (Not through the oats that stand to both sides of one of them)
+  beside(x, z) { return this.chapter.sites.some((s) => s.id === 'oats' && Math.hypot(s.x - x, s.z - z) < 6) ? -3.4 : 1.5; }
   // round whatever stands in the way (a chair, a log)
   road(a, b, speed, deep = 0) {
     const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1; let hit = null, best = 1e9;
@@ -123,7 +125,7 @@ export class Watch {
   // her nest is closed and she is on her way down to the sea: the volunteer comes and marks it. (If she never got near she comes from beside the picture)
   mark(x, z) {
     const p = this.pos, far = !this.v.on || Math.hypot(p.x - x, p.z - z) > 26, s = far ? (this.seed || 1) : p.x < x ? -1 : 1, at = far ? { x: x + s * 18, z: z + 1 } : { x: p.x, z: p.z }; let from = 0, best = 1e9;
-    for (let j = 0; j < 4; j++) { const q = Landmarks.corner(x, z, j, T.beside, T.stakes), d = Math.hypot(q.x - x - s * 9.5, q.z - z - 1.5); if (d < best) { best = d; from = j; } }
+    for (let j = 0; j < 4; j++) { const q = Landmarks.corner(x, z, j, T.beside, T.stakes), d = Math.hypot(q.x - x - s * 9.5, q.z - z - this.beside(x, z)); if (d < best) { best = d; from = j; } }
     if (far) this.v.show(false); this.order('mark', { x: at.x, z: at.z, n: { nx: +x.toFixed(2), nz: +z.toFixed(2), from } });
   }
 
@@ -152,9 +154,14 @@ export class Patrol extends Part {
   constructor(game) {
     super(game);
     const css = document.createElement('style');
-    css.textContent = `.coop-pop.nest-tag { padding: 8px 13px 9px; text-align: center; white-space: nowrap; line-height: 1.2; }
-.nest-tag b { display: block; font-weight: 600; } .nest-tag span { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 104px; margin: 5px auto 0; font-size: 12.5px; }
-.nest-tag i { display: flex; gap: 4px; } .nest-tag u { width: 7px; height: 7px; border-radius: 50%; background: rgba(6,32,25,0.2); } .nest-tag u.on { background: #b3661c; }
+    css.textContent = `.nest-row { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 10px); z-index: 12; width: max-content; text-align: center; font-family: var(--ui); color: #fbf6e6; opacity: 0; transition: opacity 0.6s, transform 0.6s; pointer-events: none; }
+.nest-row.on { opacity: 1; transform: translate(-50%, 0); } .nest-row p { margin: 0 0 11px; font-family: var(--display); font-size: 20px; } .nest-row small { display: block; margin-top: 10px; font-size: 13px; } .nest-row p, .nest-row small { text-shadow: 0 1px 2px rgba(0,8,12,0.9), 0 0 10px rgba(0,8,12,0.65); }
+.nest-row > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 852px; } .nest-row section { box-sizing: border-box; width: 164px; padding: 9px 10px 10px; border-radius: 9px; background: rgba(244,230,189,0.72); color: #062019; font-size: 13px; line-height: 1.2; transition: background 0.3s, box-shadow 0.3s, transform 0.3s; }
+.nest-row section.near { background: #f8ecc8; box-shadow: 0 0 0 2px #b3661c, 0 6px 20px rgba(0,0,0,0.4); transform: translateY(-4px); } .nest-row section.taken { opacity: 0.62; } .nest-row b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.nest-row span { display: flex; justify-content: space-between; align-items: center; width: 104px; margin: 6px auto 0; } .nest-row section.taken span { justify-content: center; }
+.nest-row i { display: flex; gap: 4px; } .nest-row u { width: 8px; height: 8px; border-radius: 50%; background: rgba(6,32,25,0.2); } .nest-row u.on { background: #a85c14; } .nest-row u.half { background: linear-gradient(90deg, #a85c14 50%, rgba(6,32,25,0.2) 50%); }
+@media (max-width: 900px) { .nest-row > div { width: 508px; } } @media (max-width: 540px) { .nest-row > div { width: 336px; } }
+body:has(#hud.hidden) :is(.nest-row, .nest-why, .surf-strength, .outro-count) { opacity: 0; }
 .surf-strength { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 12; width: 210px; text-align: center; font-family: var(--ui); font-size: 13px; color: #fbf6e6; text-shadow: 0 1px 2px rgba(0,14,20,0.8), 0 0 9px rgba(0,14,20,0.55); opacity: 0; transition: opacity 0.6s; pointer-events: none; }
 .surf-strength.on { opacity: 1; } .surf-strength i { display: block; height: 7px; margin-top: 7px; border-radius: 4px; background: rgba(3,18,25,0.5); box-shadow: 0 0 0 1px rgba(255,255,255,0.14); overflow: hidden; } .surf-strength b { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #58c8c0, #c8fff0); transition: width 0.3s; }
 .nest-why { position: fixed; left: 0; top: 0; z-index: 12; width: 248px; font-family: var(--ui); font-size: 15px; line-height: 1.3; color: #fbf6e6; text-shadow: 0 1px 2px rgba(0,8,12,0.9), 0 0 10px rgba(0,8,12,0.65); opacity: 0; transition: opacity 0.7s; pointer-events: none; }
@@ -173,6 +180,7 @@ body.passing .surf-strength, body.passing .nest-why { opacity: 0; }`;
   }
   async load(tier) { const G = this.game; this.lights = new Lights(G); this.face = new Face(G); this.kit = new NestKit(G); this.watch = new Watch(G); await this.watch.v.load(tier); }
   update(dt) { if (this.watch) this.watch.update(dt); }
+  late() { const O = this.game.chapter && this.game.chapter.outro; if (O && O.on) O.warm(); }
   onChapter(i) { if (i !== 7 && this.watch) this.watch.clear(); }
   rest() { if (this.lights) { this.lights.show(0); this.face.lay(null); this.kit.clear(); if (this.watch) this.watch.clear(); } }
 }
