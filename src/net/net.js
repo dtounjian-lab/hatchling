@@ -137,7 +137,8 @@ export class Net {
     // (longer than that and the room has given the line up already)
     if (slept > 9000 && ws.readyState === 1) this.heard = 0; else if (slept > 4000) { this.heard = Math.min(now, now - QUIET + HURRY); this.pingAt = 0; }
     if (ws.readyState === 1 && now - this.pingAt >= PING) { this.pingAt = now; try { ws.send('ping'); } catch (e) { /* closing */ } }
-    if (now - this.heard > QUIET) { this.ws = null; try { ws.close(); } catch (e) { /* never opened */ } this.lost(); this.again(); }
+    // (with a word why: hung up without one, the room took it for a goodbye, and what the two of them were waiting for each other with was over)
+    if (now - this.heard > QUIET) { this.ws = null; try { ws.close(4003, 'quiet'); } catch (e) { /* never opened */ } this.lost(); this.again(); }
   }
 
   close() { this.closed = true; if (this.ws) this.ws.close(1000); this.ws = null; this.setStatus('off'); }
