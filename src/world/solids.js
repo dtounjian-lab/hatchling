@@ -66,6 +66,12 @@ export class Solids {
     const jobs = list.map((q) => this.shape(q.name, q.src, true, TUNE.solid.cells[0], 0));
     this.bake(jobs, () => { for (const q of list) this.place(this.shapes[q.name], { count: q.mats.length, mats: Float32Array.from(q.mats.flatMap((m) => m.elements)) }); for (const c of stood) c.drawn = drawn(c); this.tidy(); });
   }
+  // ... and where they are the reef's own shapes, standing in a place of their own (the bend on the way of the two crabs): nothing to bake, only where they are.
+  // Unknown here, the lens went right through a stone of six meters while she ate at its foot
+  also(name, mats, stood) {
+    const go = () => { const s = this.shapes[name]; if (!s || !s.g) return; this.place(s, { count: mats.length, mats: Float32Array.from(mats.flatMap((m) => m.elements)) }); for (const c of stood) c.drawn = true; };
+    if (this.ready) { go(); this.tidy(); } else (this.later ||= []).push(go);
+  }
   bake(jobs, then) {
     let left = jobs.length; const done = (name, g) => { this.shapes[name].g = g; if (--left === 0) then(); };
     const here = async () => { const { bake } = await import('./solid-bake.js'); for (const j of jobs) if (!this.shapes[j.name].g) { done(j.name, bake(j)); await new Promise((r) => setTimeout(r, 0)); } };
@@ -90,7 +96,7 @@ export class Solids {
   }
   finish() {
     if (this.mine) for (const c of rocks()) if (this.mine.has(`${c.x} ${c.y} ${c.z} ${c.r}`)) c.drawn = true;
-    this.mine = null; this.ready = true; this.tidy();
+    this.mine = null; this.ready = true; for (const go of this.later || []) go(); this.later = null; this.tidy();
   }
   tidy() {
     // (a meal or a tooth inside a coral could not be reached. The plastic lies in the same places in both windows, so for it only rock counts)

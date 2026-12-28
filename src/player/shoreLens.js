@@ -30,12 +30,15 @@ export class ShoreLens {
     if (P.mode === 'swim') {
       const wish = S.dive || P.aimPitch < T.nose;
       let sub;
-      if (z < -40) sub = rig.lensUnder ? low > Math.max(size * 0.26, 0.24) : low > Math.max(size * 0.46, 0.44) && (wish || S.up < 0.5); // (out here she goes where she looks, and the lens with her)
+      // (out here she goes where she looks, and the lens with her. How deep she is without the waves counts as well: swimming on level just under them she was a hand
+      // deep in every trough and an arm deep under every crest, and the lens went down, up and down again within three seconds)
+      const deep = -P.pos.y, up = Math.max(size * 0.26, 0.24), down = Math.max(size * 0.46, 0.44);
+      if (z < -40) sub = rig.lensUnder ? low > up || deep > (up + down) / 2 : low > down && deep > down && (wish || S.up < 0.5);
       else sub = rig.lensUnder ? low > Math.max(size * 0.26, 0.2) && (wish || low > 0.45) : wish && low > T.down && still > T.deep;
       if (S.wave) sub = false; // (on a wave nobody dives)
       this.meanT = sub !== !!rig.lensUnder ? this.meanT + dt : 0; if (place && sub !== !!rig.lensUnder) { rig.lensUnder = sub; this.meanT = 0; }
-      if (this.meanT > (sub ? (z < -40 ? 0.3 : T.downFor) : z < -40 ? 0.6 : 0.12) && this.sideT > 0.9) { rig.lensUnder = sub; this.sideT = 0; this.meanT = 0; }
-    } else if (rig.lensUnder) { rig.lensUnder = false; this.sideT = 0; }
+      if (this.meanT > (sub ? (z < -40 ? 0.3 : T.downFor) : z < -40 ? 0.6 : 0.12) && this.sideT > (S.wave || still < 0.9 || (sub && (wish || low > down * 2.2)) ? 0.9 : T.side)) { rig.lensUnder = sub; this.sideT = 0; this.meanT = 0; } // (a dip is no change of side: once through it stays there a while)
+    } else if (rig.lensUnder && !rig.hops(P)) { rig.lensUnder = false; this.sideT = 0; }
   }
 
   // The picture on the water, into des (where) and look (at what). grown: 0 a hatchling, 1 a big turtle

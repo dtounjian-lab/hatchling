@@ -49,7 +49,7 @@ const HEAD = /* glsl */ `
   ${GLSL_SAND}
   ${GLSL_NEST}
   uniform sampler2D uGrain; uniform float uGrainS; uniform vec2 uFill;
-  varying float vK; vec2 gN2 = vec2(0.0); float gA2 = 1.0;`;
+  varying float vK; vec2 gN2 = vec2(0.0); float gA2 = 1.0, gLit = 1.0;`;
 // (vK 1: the wall and the floor of the hole, 2: the sand that comes back in. uFill: how far it has come, and whether any is running just now)
 const DIFFUSE = /* glsl */ `{
   // (the mouth closes over it before it is quite done: what stands a little over the rim beside it was a pale splinter on the beach, as long as she rested there)
@@ -70,12 +70,23 @@ float ua = abs(ang) + 0.25 * sin(ang), rr = length(rel), along = wall ? dp * 2.2
     if (!wall) run = max(run, uFill.y * 0.5 * smoothstep(0.5, 0.8, vnoise(sp * 11.0 - normalize(rel + 1e-4) * uTime * 0.5) * 0.7 + vnoise(sp * 37.0) * 0.3));
   }
   // (what comes from below is damp and darker. What falls back is a mixture, and at the top it is the dry sand of the beach)
-  float wet = wall ? 1.0 - 0.75 * run : (0.35 + 0.5 * smoothstep(0.3, 0.7, vnoise(sp * 7.0 + 2.0) * 0.7 + vnoise(sp * 19.0) * 0.3)) * (1.0 - 0.8 * run) * mix(1.0, 0.25, smoothstep(0.55, 1.0, uFill.x));
+  // (and the uppermost hand of the wall is the beach itself, dry and crumbling: damp up to the very edge it was a cut through clay)
+  float wet = wall ? (1.0 - 0.75 * run) * smoothstep(0.02, 0.17, dp + 0.11 * (vnoise(sp * 15.0) - 0.5)) : (0.35 + 0.5 * smoothstep(0.3, 0.7, vnoise(sp * 7.0 + 2.0) * 0.7 + vnoise(sp * 19.0) * 0.3)) * (1.0 - 0.8 * run) * mix(1.0, 0.25, smoothstep(0.55, 1.0, uFill.x));
   c *= mix(vec3(1.0), vec3(0.62, 0.57, 0.50), wet);
-  if (!wall) gN2 *= 0.3; // (what has just fallen has no ripples of the wind yet)
+  gN2 *= 0.3; // (what has just fallen has no ripples of the wind yet, and the wall has none either)
+  if (wall) {
+    // she scoops it out a flipper full at a time: hollows and crumbs, and no wall as smooth as a cup
+    vec3 q = vWPos - uNest.xyz; vec2 on = normalize(rel + 1e-5); on *= on; float e = 0.012;
+    #define LUMPS(p) (vnoise((p) * 8.0) * 0.05 + vnoise((p) * 21.0 + 3.0) * 0.022 + vnoise((p) * 47.0 + 9.0) * 0.008)
+    // (from the side it faces: x and y, or z and y)
+    vec2 a = q.xy + 5.0, b = q.zy + 9.0; float ha = LUMPS(a), hb = LUMPS(b), across = mix((LUMPS(a + vec2(e, 0.0)) - ha) * sign(-rel.y), (LUMPS(b + vec2(e, 0.0)) - hb) * sign(rel.x), on.x), up = mix(LUMPS(a + vec2(0.0, e)) - ha, LUMPS(b + vec2(0.0, e)) - hb, on.x);
+    gN2 += vec2(across, up) / e; float h = mix(ha, hb, on.x) / 0.08; c *= 0.8 + 0.4 * h; gA2 *= 0.75 + 0.5 * h;
+  }
+  // (the light comes in through the mouth, so only as deep as it slants. On Low nothing else says so: one half of the wall was lit down to the floor, with an edge like a fold)
+  { vec3 L = normalize(uSunDir); float w = max(uNest.w, 0.396); gLit = 1.0 - 0.9 * smoothstep(w * 1.02, w * 1.3, distance(vWPos.xz + L.xz * dp / max(L.y, 0.06), uNest.xz) + 0.07 * (vnoise(sp * 9.0) - 0.5)); }
   // single grains, as on the beach round it
   { float gk = smoothstep(3.2, 0.5, length(cameraPosition - vWPos) / uSandK); vec4 g = texture(uGrain, sp / uGrainS), g3 = texture(uGrain, (SAND_R * sp.yx) / (uGrainS * 2.6) + 0.57); c *= mix(1.0, (0.5 + 0.7 * g.b) * (0.8 + 0.3 * g3.b), gk); gN2 += ((g.rg * 2.0 - 1.0) * 0.5 + (g3.rg * 2.0 - 1.0).yx * 0.3) * gk; gA2 *= mix(1.0, 0.72 + 0.34 * g.b, gk); }
-  gA2 *= mix(1.0, wall ? 0.34 : 0.45, smoothstep(0.0, wall ? 0.9 : 0.7, dp)); c *= mix(1.0, 0.72, smoothstep(0.0, 0.7, dp)); if (wall) gN2 = vec2(0.0);
+  gA2 *= mix(1.0, wall ? 0.42 : 0.45, smoothstep(0.0, wall ? 0.9 : 0.7, dp)); c *= mix(1.0, 0.72, smoothstep(0.0, 0.7, dp)) * mix(1.0, 0.45 + 0.55 * gMouth, smoothstep(0.06, 0.3, dp));
   diffuseColor.rgb = c;
 }`;
 
@@ -85,8 +96,9 @@ export class NestKit {
     // (seen from both sides, but the normals of the shapes are right whichever way a triangle is wound: faceDirection is taken back again)
     this.mat = std({ color: 0xffffff, roughness: 0.96 }, {
       key: 'nestsand', caustics: 0, uniforms: { ...SAND, uNest: NEST, uFill: this.run }, vertexHead: 'attribute float aK; varying float vK;', vertexTransform: 'vK = aK;', fragHead: HEAD, fragDiffuse: DIFFUSE,
-      fragNormal: 'normal *= faceDirection; if (vK > 1.5) { vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz); nWd = normalize(vec3(nWd.x + gN2.x * nWd.y, nWd.y, nWd.z + gN2.y * nWd.y)); normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz); }',
-      fragAO: 'reflectedLight.indirectDiffuse *= gA2; reflectedLight.directDiffuse *= mix(1.0, gA2, 0.6); reflectedLight.indirectSpecular *= gA2;',
+      fragNormal: `normal *= faceDirection; if (vK > 1.5) { vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz); nWd = normalize(vec3(nWd.x + gN2.x * nWd.y, nWd.y, nWd.z + gN2.y * nWd.y)); normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz); }
+        else { vec3 nWd = normalize((vec4(normal, 0.0) * viewMatrix).xyz), t = normalize(vec3(uNest.z - vWPos.z, 0.0, vWPos.x - uNest.x) + 1e-5); nWd = normalize(nWd - t * gN2.x - normalize(cross(nWd, t) + 1e-5) * sign(dot(cross(nWd, t), vec3(0.0, 1.0, 0.0)) + 1e-4) * gN2.y); normal = normalize((viewMatrix * vec4(nWd, 0.0)).xyz); }`,
+      fragAO: 'reflectedLight.indirectDiffuse *= gA2; reflectedLight.directDiffuse *= mix(1.0, gA2, 0.6) * gLit; reflectedLight.directSpecular *= gLit; reflectedLight.indirectSpecular *= gA2;',
     });
     const kind = (g, k) => { g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); g.deleteAttribute('uv'); return g; };
     const add = (g) => { const m = new THREE.Mesh(g, this.mat); m.visible = false; m.frustumCulled = false; m.receiveShadow = true; m.userData.shadowDone = true; S.add(m); return m; };

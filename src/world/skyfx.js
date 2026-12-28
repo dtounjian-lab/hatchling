@@ -293,7 +293,24 @@ export class SkyFX {
     this.primSun = this.baseSun.clone(); this.primSky = this.baseSky.clone(); // whatever lights clouds and haze: sun, or the moon at night
     this.glowSun = this.baseSun.clone(); this.glowSky = this.baseSky.clone(); // the moonlit air, added to the sky
 
-    const mkSky = (params) => { const m = new SkyMaterial(params); Object.assign(m, T); m.worldToECEFMatrix.copy(W2E); return m; };
+    // (with the sun low the strip below the horizon is nearly black, and one pixel row of it showed past the far edge of the sea as
+    // a ruled dark line under the sky. A ray that dips just under the horizon is lifted back onto it, so the last
+    // of the sea meets air of the horizon's own color. So too in the cube, which is all the sky there is on Low: its first row of dots
+    // below the horizon met the planet straight ahead and only air farther to the sides, a black bar over the sea that broke off left and right)
+    const lift = (m) => {
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (sh, r) => {
+        if (prev) prev.call(m, sh, r);
+        const a = 'vec3 rayDirection = normalize(vRayDirection);';
+        if (sh.fragmentShader.includes(a)) {
+          sh.fragmentShader = sh.fragmentShader.replace(a, a + `
+          { vec3 upH = normalize(vCameraPosition); float eH = dot(rayDirection, upH);
+            if (eH < 0.004 && eH > -0.02) rayDirection = normalize(rayDirection + upH * (0.004 - eH)); }`);
+        }
+      };
+      return m;
+    };
+    const mkSky = (params) => { const m = new SkyMaterial(params); Object.assign(m, T); m.worldToECEFMatrix.copy(W2E); return lift(m); };
     const mkGlow = () => {
       const m = mkSky({ sun: false, moon: false });
       m.blending = THREE.AdditiveBlending; m.transparent = true;
@@ -310,21 +327,6 @@ export class SkyFX {
     // (SkyMaterial notices this color when it is first drawn and becomes another program then: the one built ahead was never used, and the real one
     // was built on the spot, up to a second of the dark before the egg)
     this.skyMat.defines.GROUND_ALBEDO = '1';
-    // (with the sun low that strip is nearly black, and one pixel row of it showed past the far edge of the sea as
-    // a ruled dark line under the sky. A ray that dips just under the horizon is lifted back onto it, so the last
-    // of the sea meets air of the horizon's own color)
-    {
-      const prev = this.skyMat.onBeforeCompile;
-      this.skyMat.onBeforeCompile = (sh, r) => {
-        if (prev) prev.call(this.skyMat, sh, r);
-        const a = 'vec3 rayDirection = normalize(vRayDirection);';
-        if (sh.fragmentShader.includes(a)) {
-          sh.fragmentShader = sh.fragmentShader.replace(a, a + `
-          { vec3 upH = normalize(vCameraPosition); float eH = dot(rayDirection, upH);
-            if (eH < 0.004 && eH > -0.02) rayDirection = normalize(rayDirection + upH * (0.004 - eH)); }`);
-        }
-      };
-    }
     this.sky = tag(new THREE.Mesh(fsGeo, this.skyMat), 1000);
     this.moonGlow = tag(new THREE.Mesh(fsGeo, mkGlow()), 1002);
     this.scene.add(this.sky, this.moonGlow);
