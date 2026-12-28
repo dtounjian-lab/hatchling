@@ -308,6 +308,7 @@ export class Seashells {
   take(it) {
     const G = this.game, S = G.stats, s = BY[it.kind];
     it.got = true;
+    if (!this.held.length) this.arrived = S.seashells || 0; // (the small ones count at once: without this the number went back by one while a shell was in the air)
     S.seashells = (S.seashells || 0) + 1;
     if (!S.shore || S.shore.seed !== this.seed) S.shore = { seed: this.seed, got: [] };
     if (!it.gift) S.shore.got.push(it.i);
@@ -356,8 +357,8 @@ export class Seashells {
         // it goes along over her back until the one before it is on its way
         const u = smoothstep(0, 0.3, h.t);
         it.pos.copy(h.from); it.pos.y += u * P.size * 1.1 + Math.sin(h.t * 4) * 0.01; _b.copy(P.pos).y += P.size * 1.3; it.pos.lerp(_b, smoothstep(0.25, 0.9, h.t));
-        it.quat.copy(h.q).premultiply(_q.setFromAxisAngle(UP, h.t * 2.2)); it.len = h.len;
-        if (!showing && !(this.busy && this.busy())) { h.from.copy(it.pos); h.q.copy(it.quat); this.hold(h); }
+        it.quat.copy(h.q).premultiply(_q.setFromAxisAngle(UP, h.t * 2.2)); it.len = lerp(h.len, Math.min(h.len, P.size * 0.5), smoothstep(0.1, 0.6, h.t)); // (small up there: as large as it lay it hung before the lens and the words)
+        if (!showing && !(this.busy && this.busy())) { h.from.copy(it.pos); h.q.copy(it.quat); h.len = it.len; this.hold(h); }
       } else if (h.phase === 'show') {
         const up = 0.38, stay = rare ? 1.9 : 1.2, end = up + stay, off = 0.42;
         const u = smoothstep(0, up, h.t), v = smoothstep(end, end + off, h.t), size = big * (rare ? 0.34 : 0.28);
