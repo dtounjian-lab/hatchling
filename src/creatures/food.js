@@ -243,11 +243,12 @@ export class Food {
           else if (cfg.place === 'low') y = g + rand(0.4, 2.5) * Z.sizeK;
           else if (t === 'algae' && zid === 'open') y = rand(-2.5, -0.8); // sargassum rafts
           else y = Math.min(-1.2, rand(g + 3, Math.max(g + 4, zid === 'deep' ? -60 : -2)));
-          if (zid === 'open' && cfg.place === 'floor' && t !== 'algae') y = rand(-40, -4); // drifting in the blue
+          const adrift = zid === 'open' && t !== 'sponge'; // (a sponge grows on the bottom, there too)
+          if (adrift && cfg.place === 'floor' && t !== 'algae') y = rand(-40, -4); // drifting in the blue
           const size = rand(0.28, 0.45) * Z.sizeK * (t === 'jelly' ? 1.4 : 1) * (t === 'seagrass' ? 1.5 : 1);
           const it = {
             type: t, idx, zone: zid, home: new THREE.Vector3(x, y, z), pos: new THREE.Vector3(x, y, z),
-            size, alive: true, respawn: 0, phase: rand(0, 100), yaw: rand(0, TAU), onFloor: cfg.place === 'floor' && !(zid === 'open'),
+            size, alive: true, respawn: 0, phase: rand(0, 100), yaw: rand(0, TAU), onFloor: cfg.place === 'floor' && !adrift,
             float: zid === 'open' && t === 'algae',
           };
           this.items.push(it);
@@ -558,7 +559,7 @@ export class Food {
     let need = want - near;
     for (const it of this.items) {
       if (need <= 0) break;
-      if (types.includes(it.type) && far(it) && !(zoneId === 'open' && it.type === 'conch')) { place(it); need--; } // (a conch does not swim: none in the blue)
+      if (types.includes(it.type) && far(it) && !(zoneId === 'open' && (it.type === 'conch' || it.type === 'sponge'))) { place(it); need--; } // (a conch does not swim, nor does a sponge: none in the blue)
     }
   }
 

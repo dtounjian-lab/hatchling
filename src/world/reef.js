@@ -479,8 +479,13 @@ export function createReef(scene) {
       for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283, ox = Math.cos(a) * sx, oz = Math.sin(a) * D * 0.5, g = surf(cx + hx * ox - px * oz, cz + hz * ox - pz * oz); lowest = Math.min(lowest, g); mean += g / 10; }
       // (a round outcrop has no scarp side: it rides on the average ground around it)
       const y = Math.min(variant === 0 ? foot : mean, lowest + (SKIRT[variant] - 0.15) * H) - 0.04;
-      put(S['slab' + variant], cx, y, cz, yaw, sx, H, sz, tint, variant ? RL + 3 : 990);
-      if (variant) put(S['slabFar' + variant], cx, y, cz, yaw, sx, H, sz, tint, 990);
+      // (its real edge is squarer than that ellipse. Where a corner would hang free over the sand of a slope the rock is made deeper, its top stays where it is
+      // and everything that grows on it)
+      let hang = 0;
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.283, c = Math.cos(a), s = Math.sin(a), R = 1.1 * Math.pow(Math.pow(Math.abs(c), 2.4) + Math.pow(Math.abs(s / b), 2.4), -1 / 2.4), ox = c * R * sx, oz = s * R * sz; hang = Math.max(hang, y - SKIRT[variant] * H + 0.04 - surf(cx + hx * ox - px * oz, cz + hz * ox - pz * oz)); }
+      const more = hang / (1 + SKIRT[variant]);
+      put(S['slab' + variant], cx, y - more, cz, yaw, sx, H + more, sz, tint, variant ? RL + 3 : 990);
+      if (variant) put(S['slabFar' + variant], cx, y - more, cz, yaw, sx, H + more, sz, tint, 990);
       const rec = rockRec(slabTop[variant], cx, y, cz, yaw, sx, H, sz);
       rec.H = H; rec.hx = hx; rec.hz = hz; rec.px = px; rec.pz = pz; rec.L = L; rec.D = D; rec.spread = spread;
       F.rocks.push(rec); if (!ghost) slabRecs.push(rec);

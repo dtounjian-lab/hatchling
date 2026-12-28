@@ -6,7 +6,9 @@ import { groundHeight } from '../world/terrain.js';
 import { rand, clamp, damp, wrapAngle } from '../core/util.js';
 import { M, loadSeaKit, swimSolo, beatHz } from './sealife.js';
 
-const _a = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
+// how thick it is, from the nose back, in meters: z, half its width, half its height (with the rise and fall of the tail in it)
+const GIRTH = [[6.1, 0.05, 0.05], [5.4, 0.4, 0.38], [4.4, 0.63, 0.6], [3.4, 0.76, 0.76], [2.3, 0.81, 0.84], [0.3, 0.77, 0.85], [-0.7, 0.66, 0.84], [-1.7, 0.51, 0.78], [-2.7, 0.36, 0.7], [-3.7, 0.24, 0.62], [-4.7, 0.22, 0.6], [-5.5, 1.1, 0.5], [-6, 1.2, 0.45]];
 
 export class Whale {
   constructor(scene) {
@@ -51,6 +53,29 @@ export class Whale {
     this.pos.set(point.x + fz * gap * side - fx * 14, clamp(point.y - 2.5, -60, -7), point.z - fx * gap * side - fz * 14);
     this.yaw = heading; this.pitch = 0; this.roll = 0;
     this.mode = 'pass'; this.hold = 40; this.passT = rand(120, 180);
+  }
+
+  // It is a body, not a picture of one: whoever comes nearer to its skin than `pad` is moved out to there. Says how far that was
+  push(p, pad) {
+    const R = this.length * 0.52 + pad; if (!this.body || !this.mesh.visible || p.distanceToSquared(this.pos) > R * R) return 0;
+    _b.copy(p).sub(this.pos).applyQuaternion(_q.copy(this.mesh.quaternion).invert()).divideScalar(M); pad /= M;
+    if (_b.z > GIRTH[0][0] + pad || _b.z < -6 - pad) return 0;
+    let i = 0; while (i < GIRTH.length - 2 && _b.z < GIRTH[i + 1][0]) i++;
+    const a = GIRTH[i], b = GIRTH[i + 1], k = clamp((a[0] - _b.z) / (a[0] - b[0]), 0, 1), over = Math.max(0, _b.z - a[0], -6 - _b.z), P = Math.sqrt(Math.max(0, pad * pad - over * over)), w = a[1] + (b[1] - a[1]) * k + P, h = a[2] + (b[2] - a[2]) * k + P;
+    const q = Math.hypot(_b.x / w, _b.y / h); if (q >= 1) return 0;
+    if (q < 0.02) { _b.y = h; } else { _b.x /= q; _b.y /= q; }
+    _c.copy(p); p.copy(_b.multiplyScalar(M).applyQuaternion(this.mesh.quaternion)).add(this.pos); return _c.distanceTo(p);
+  }
+  // how much of the line from a to b is clear of it (0 to 1)
+  clear(a, b, pad) {
+    const R = this.length * 0.52 + pad + a.distanceTo(b); if (!this.body || a.distanceToSquared(this.pos) > R * R) return 1;
+    let out = false; for (let i = 0; i <= 14; i++) { _a.lerpVectors(a, b, i / 14); const hit = this.push(_a, pad) > 0; if (!hit) out = true; else if (out) return Math.max(0, i - 1) / 14; } // (she lies against it herself: from there on)
+    return 1;
+  }
+  // to the far side of its round, away from a point: where a new part of her life begins it does not swim through the first picture
+  away(p) {
+    const c = this.center, a = Math.atan2(c.z - p.z, c.x - p.x); this.pos.set(c.x + Math.cos(a) * this.radius, c.y, c.z + Math.sin(a) * this.radius * 0.8);
+    this.yaw = Math.atan2(-Math.sin(a), Math.cos(a) * 0.8); this.pitch = this.roll = 0; this.mode = 'loop'; this.passT = Math.max(this.passT, 60);
   }
 
   update(dt) {
@@ -106,6 +131,8 @@ export class Whale {
     const b = this.body;
     if (!b) return;
     this.mesh.visible = !P || p.distanceToSquared(P.pos) < 260 * 260;
+    // (she swims along it, not into it)
+    if (P && P.mode === 'swim' && P.alive) { _d.copy(P.pos); if (this.push(P.pos, P.size * 0.3)) { _d.subVectors(P.pos, _d).normalize(); const v = P.vel.dot(_d); if (v < 0) P.vel.addScaledVector(_d, -v); } }
     // long slow strokes of the flukes; the whole rear third of the animal rises and falls
     this.ph += dt * Math.PI * 2 * beatHz(b.sp, this.speed);
     if (this.ph > 6283.18) this.ph -= 6283.18;

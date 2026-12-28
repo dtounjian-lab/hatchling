@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { U, std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
-import { mulberry32, clamp, lerp, smoothstep } from '../core/util.js';
+import { mulberry32, clamp, lerp, smoothstep, damp } from '../core/util.js';
 import { beachY, groundHeight, groundNormal } from './terrain.js';
 import { swashFront } from './water.js';
 import { SHELLS } from '../album/data.js';
@@ -232,6 +232,8 @@ export class Seashells {
   wear(who, kind) { const w = this.worn && this.worn[who]; if (!w || !this.shape[kind]) return; w.kind = kind; w.t = 0; w.bird = null; w.fly = 0; this.mesh.setGeometryIdAt(w.i, this.shape[kind].near); this.mesh.setVisibleAt(w.i, true); w.q = null; }
   // (it is gone from there: with whoever took it, or up and away)
   shed(who, taker) { const w = this.worn && this.worn[who]; if (!w || !w.kind) return; w.bird = taker || { pos: null }; w.fly = 1e-6; w.from = (w.at || this.game.player.pos).clone(); w.up = 0; }
+  // (one that has just come off, in the light between two parts of her life: nobody sees it go)
+  forget() { for (const w of this.worn || []) if (w.fly) w.fly = 9; }
   backs(dt) {
     for (let who = 0; who < (this.worn ? this.worn.length : 0); who++) {
       const w = this.worn[who], P = who ? this.game.players.find((q) => q.remote) : this.game.player; if (!w.kind) continue;
@@ -246,11 +248,12 @@ export class Seashells {
         w.turn.premultiply(_q.setFromAxisAngle(UP, dt * (T ? 1.5 : 7)));
         _s.setScalar(L * smoothstep(2.6, 2.1, w.fly));
       } else {
+        // (where she turns to glass before the lens, it goes with her)
         if (!M || !P.visible || !M.group.visible) { this.mesh.setVisibleAt(w.i, false); w.off = true; continue; } if (w.off) { w.off = false; this.mesh.setVisibleAt(w.i, true); }
         const g = M.shell.geometry; if (!g.boundingBox) g.computeBoundingBox(); M.group.updateWorldMatrix(true, false);
         const land = Math.min(1, w.t / 0.28), hop = 1 + 0.5 * Math.sin(land * Math.PI) * (1 - land); // (it sets itself down)
         _p.set(0, M.shell.position.y + g.boundingBox.max.y * M.shell.scale.y - 0.012, -0.05).applyMatrix4(M.group.matrixWorld); M.group.getWorldQuaternion(_q);
-        w.at.copy(_p); w.turn.copy(_q).multiply(w.q); _s.setScalar(L * hop); _p.set(0, -w.lo * L * 0.9, 0).applyQuaternion(_q); w.at.add(_p);
+        w.at.copy(_p); w.turn.copy(_q).multiply(w.q); w.k = damp(w.k ?? 1, P.seen < 0.55 ? 0 : 1, 14, dt); _s.setScalar(L * hop * Math.max(0.001, w.k)); _p.set(0, -w.lo * L * 0.9, 0).applyQuaternion(_q); w.at.add(_p);
       }
       this.mesh.setMatrixAt(w.i, _m.compose(w.at, w.turn, _s)); this.mesh.setColorAt(w.i, _v4.set(P && P.mode === 'swim' ? 1 : 0.55, -9999, 1, 0));
     }

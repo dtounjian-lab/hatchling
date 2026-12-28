@@ -22,12 +22,14 @@ export class CameraRig {
     this.shakeAmt = 0;
     this.shakeT = 0;
     this.override = null; // { pos, look, fov, lambda }
-    this.blend = 0;
+    this.blend = 0; this.free0 = new THREE.Vector3(); this.freeLook = new THREE.Vector3();
     this.roll = 0;
     this.distScale = 1;
     this.view = 'third'; // 'third' | 'first'
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
     this.tight = false;
+    this.top = null; // (x, z) => how high the drawn rock stands at the great drop (world/deepPlace.js)
+    this.whale = null; // creatures/whale.js: a body the lens stays out of, and never behind
     this.beast = null; // { pos, yaw, pitch, speed, len, at }: a shark near the lens, and whether it is going for her (0..1)
     this.shove = new THREE.Vector3(); this.beastK = 0;
     this.ship = null; // (point) => is it inside the wreck: there the lens rides nearer, sees wider and looks for the roomiest place behind her
@@ -266,20 +268,26 @@ export class CameraRig {
     // a meter it was pulled right into her shell, for the whole first second of the surf)
     // (and no more under water: a hatchling on the sea bed had the lens in her neck for most of her first swim)
     const room = land ? size * 0.1 : Math.min(0.4 + size * 0.15, Math.max(size * 0.08, (tgt.y - bedY(tgt.x, tgt.z)) * 0.85));
+    // (at the great drop the rock stands well in front of the ground: what is drawn there counts, unless she is under a ledge of it herself)
+    const rock = this.top && tgt.y < -88 && tgt.z < -1030 && tgt.y > this.top(tgt.x, tgt.z) ? this.top : null;
     for (let k = 1; k <= 10; k++) {
       const f = k / 10;
       _p.lerpVectors(tgt, des, f);
-      const over = _p.y - (bedY(_p.x, _p.z) + room);
+      const over = _p.y - ((rock ? Math.max(bedY(_p.x, _p.z), rock(_p.x, _p.z)) : bedY(_p.x, _p.z)) + room);
       if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 10 : 0); break; }
       before = over;
     }
     if (land) return clip;
     const bed = clip;
     clip = Math.min(clip, Math.max(0.25, clearLine(tgt, des, 0.25 + size * 0.08)));
+    if (this.whale) clip = Math.min(clip, Math.max(0.25, this.whale.clear(tgt, des, 0.3 + size * 0.08)));
     if (this.solid) { this.solid(tgt, des, _p); clip = Math.min(clip, Math.max(0.22, size * (this.shipK > 0.5 ? 1.05 : 2.1) / Math.max(1e-3, this.full), _p.distanceTo(tgt) / Math.max(1e-3, des.distanceTo(tgt)))); } // (nearer than that only while a wall really holds it there)
     this.bedOnly = clip >= bed; // (nothing but the sand was in the way: it may draw back sooner)
     return clip;
   }
+
+  // Can she be seen from where the lens is? (A bite out of a picture of nothing but whale is no fault of hers: main.js asks before it counts)
+  sees(player) { return this.view === 'first' || (!this.tight && this.free(player.pos, this.cam.position, false, player.size) > 0.8); }
 
   // A shark never swims through the lens, nor so close past it that its side is the whole picture: the lens gives way, up and aside,
   // before it is there (along its body, and along the way it will come in the next moment)
@@ -293,6 +301,8 @@ export class CameraRig {
       const d = _a.length();
       if (d < R) { _a.y += R * 0.35; if (_a.lengthSq() < 1e-4) _a.y = 1; _a.normalize().multiplyScalar(R - d); } else _a.set(0, 0, 0);
     }
+    // (nor is it ever inside the whale: it slides along that great flank with room to spare)
+    if (this.whale && player.mode === 'swim' && !(this.override && this.blend > 0.5) && this.view !== 'first') { _b.copy(this.desired).add(_a); _w.copy(_b); if (this.whale.push(_b, 0.9 + player.size * 0.3)) _a.add(_b.sub(_w)); }
     const more = _a.lengthSq() > this.shove.lengthSq();
     dampV3(this.shove, _a, more ? 7 : 1.2, dt);
   }
@@ -321,6 +331,7 @@ export class CameraRig {
     if (this.override) {
       this.blend = damp(this.blend, 1, this.override.lambda ?? 2, dt);
     } else this.blend = damp(this.blend, 0, 2.5, dt);
+    this.free0.copy(this.desired); this.freeLook.copy(this.desiredLook); // (where it would be if nobody else held it: flow/passage.js brings it back there)
     if (this.blend > 0.001 && this.override) {
       this.desired.lerp(this.override.pos, this.blend);
       this.desiredLook.lerp(this.override.look, this.blend);
@@ -366,11 +377,15 @@ export class CameraRig {
     }
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);
+    if (this.whale && !this.noClip && this.view !== 'first') this.whale.push(this.pos, 0.3 + player.size * 0.1);
     // ... and out of the great wall of the deep, whose drawn rock stands further out than the stones that stop her
     if (this.face && player.mode === 'swim' && this.pos.y < -98 && this.pos.z < -1030 && !(this.override && this.blend > 0.5)) {
       const f = this.face(this.pos.x, this.pos.y), over = f < 1e8 ? this.pos.z - (f - 0.6 - player.size * 0.15) : 0, want = over > 0 && over < 15 ? Math.min(over, Math.max(0, this.pos.z - player.pos.z)) : 0;
       this.offWall = damp(this.offWall || 0, want, want > (this.offWall || 0) ? 14 : 3, dt); this.pos.z -= this.offWall; this.pos.y += this.offWall * 0.35;
-    } else this.offWall = 0;
+      // (over the brink itself it is the top of the rock that it must not sit in)
+      const lie = this.top ? this.top(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12 - this.pos.y : 0, up = lie > 0 && lie < 3 ? lie : 0;
+      this.offTop = damp(this.offTop || 0, up, up > (this.offTop || 0) ? 14 : 3, dt); this.pos.y += this.offTop;
+    } else this.offWall = this.offTop = 0;
     this.wayRound(dt, player);
     this.fov = damp(this.fov, fov, 4, dt);
     // (a dash throws the lens wide at once, and it is back within half a second. Never while somebody else holds the camera)

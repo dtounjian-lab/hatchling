@@ -8,14 +8,14 @@ export default {
     least: 0.2, most: 1.6, // but it stays shut at least and at most so long
     open: 0.9,         // and slides off
     ease: 1.2,         // the lens goes back behind her, with the keys already in her hands
-    rise: 2.2,         // from behind her to right under her, looking up (never faster than about 60 degrees a second)
+    rise: 2.4,         // from behind her round to her side and under her, looking up (never faster than about 70 degrees a second)
     glare: 0.85,       // how much of the picture the light through the water may cover: never all of it
     cube: 6,           // while the sky runs: frames between two whole new skies in the mirrors
     quick: 25,         // and so many times faster do the meter and the colors follow
     nights: 7,         // the sixty nights over her closed nest
     gate: 12, goes: 45, // at a place where both must go: when the first one there may press E, and when it goes by itself
     climb: 1.6,        // the other one is out already: she climbs so many times as fast
-    shot: { back: 0.8, side: 0.2, down: 2.2, ahead: 0.6, up: 6, fov: 62, two: 1.25 }, // the look up at her, in her own lengths
+    shot: { turn: 1.65, side: 1.35, down: 1.9, tilt: 1.13, fov: 62, two: 1.25 }, // the look up at her: how far round her (radians from right behind her), how far to the side and below in her own lengths, how steeply up
   },
   caught: {
     grace: 0,          // so many times she is let go again without the choice (0: the choice comes every time)

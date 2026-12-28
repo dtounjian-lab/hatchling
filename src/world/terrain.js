@@ -223,6 +223,20 @@ export function seabedY(x, z) {
   const hc = groundHeight(xa + GDX, za + GDZ);
   return hc + (hb - hc) * (1 - fu) + (hd - hc) * (1 - fv);
 }
+// ... and how those squares lie in the light: the mean of the triangles around each corner, and between the corners as the graphics card has it
+const _bend = new Map();
+export function seabedNormal(x, z, out = new THREE.Vector3()) {
+  const u = (x - GX0) / GDX, v = (z - GZ0) / GDZ, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const h = (a, b) => groundHeight(GX0 + a * GDX, GZ0 + b * GDZ), at = (a, b) => {
+    const key = a * 1000 + b; let n = _bend.get(key); if (n) return n;
+    const o = h(a, b), e = h(a + 1, b), w = h(a - 1, b), s = h(a, b + 1), t = h(a, b - 1), et = h(a + 1, b - 1), ws = h(a - 1, b + 1);
+    n = new THREE.Vector3(-(2 * (e - w) + et - t + s - ws) / (6 * GDX), 1, -(2 * (s - t) + e - et + ws - w) / (6 * GDZ)).normalize(); _bend.set(key, n); return n;
+  };
+  const B = at(i, j + 1), D = at(i + 1, j);
+  if (fu + fv <= 1) out.copy(at(i, j)).multiplyScalar(1 - fu - fv).addScaledVector(D, fu).addScaledVector(B, fv);
+  else out.copy(at(i + 1, j + 1)).multiplyScalar(fu + fv - 1).addScaledVector(B, 1 - fu).addScaledVector(D, 1 - fv);
+  return out.normalize();
+}
 // What she may not sink into, nor the lens: the sand by the formula or the sand that is drawn, whichever stands higher. (By the formula alone she
 // lay in the drawn sand to the edge of her shell wherever the bed curves, and the lens behind her looked out from under the sea floor.
 // Not at the great drop: there the ground is drawn by its own hand, and four meters from the edge is another world)
