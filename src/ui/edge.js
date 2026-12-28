@@ -13,6 +13,8 @@ export function edgePlace(cam, pos, lift = 0, out = {}) {
   let x = _v.x, y = _v.y;
   if (back) { x = -x; y = -y; if (Math.abs(x) + Math.abs(y) < 1e-4) y = -1; }
   const inside = !back && Math.abs(x) < 1 && Math.abs(y) < 1;
+  // (whatever is behind the lens stands at one side, never at the top: a shark at her back a little higher than she is had his fin up there, as if he came from ahead)
+  if (back) y = -Math.abs(y);
   if (!inside) {
     const m = Math.max(Math.abs(x), Math.abs(y)) || 1; x /= m; y /= m;
     // (somebody behind her: at the foot of the picture the mark lay on her own shell, like a name of her own. So it goes to the side she is nearer to)
@@ -20,7 +22,7 @@ export function edgePlace(cam, pos, lift = 0, out = {}) {
   }
   let px = ((x + 1) / 2) * W, py = ((1 - y) / 2) * H;
   out.angle = Math.atan2(py - H / 2, px - W / 2);
-  if (!inside && out.way) { px = out.way < 0 ? 0 : W; py = H * 0.62; }
+  if (!inside && out.way) { px = out.way < 0 ? 0 : W; py = H * 0.62; } else if (back) py = Math.min(py, H * 0.62);
   px = Math.min(W - SIDE, Math.max(SIDE, px)); py = Math.min(H - LOW, Math.max(Math.min(TOP, H * 0.3), py));
   // (what she eats stands at the lower left, how large she is at the lower right)
   if (py > H - 270 && px < 330) { if (inside) px = 330; else py = H - 270; }
