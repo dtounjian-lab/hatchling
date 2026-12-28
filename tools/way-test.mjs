@@ -231,15 +231,15 @@ if (on('say')) {
   const r = await p.evaluate(() => {
     const G = game, P = G.player, W = G.parts.way, C = G.chapter, out = []; T.put(0, -8, -150, 0.2); T.fresh(); const go = (s) => { for (let i = 0; i < s * 60; i++) { P.vel.set(0, 0, 0); P.breath = 1; T.step(); } };
     const spot = P.pos.clone().add({ x: 30, y: 0, z: 0 }); go(2); out.push(['a meal first', W.now && W.now.id, T.see().l]);
-    W.offer('meet', { pos: spot, label: 'The gathering', rank: 2, patience: 1e9 }); go(1); out.push(['a place waits for the meal in hand', W.now.id]);
+    W.offer('spot', { pos: spot, label: 'The gathering', rank: 2, patience: 1e9 }); go(1); out.push(['a place waits for the meal in hand', W.now.id]);
     W.now.key.alive = false; go(1.2); out.push(['then it is shown', W.now.id, T.see().l]);
     W.offer('help', { pos: spot, label: 'Help', rank: 3, patience: 1e9 }); go(0.6); out.push(['help at once', W.now.id, T.see().l]); W.drop('help'); go(1); out.push(['and back', W.now.id, T.see().l]);
     for (let i = 0; i < 60; i++) { W.rest(); P.vel.set(0, 0, 0); T.step(); } out.push(['at rest nothing is shown', T.see().hidden]); go(1); out.push(['and after it as before', W.now.id, T.see().l]);
-    W.drop('meet'); go(0.8); out.push(['dropped', W.now && W.now.id]);
+    W.drop('spot'); go(0.8); out.push(['dropped', W.now && W.now.id]);
     return out;
   });
   rows(r); const v = r.map((x) => x[1]);
-  check('others can offer a place, help comes first, rest hides it all', JSON.stringify(v) === JSON.stringify(['food', 'food', 'meet', 'help', 'meet', true, 'meet', 'food']), JSON.stringify(r));
+  check('others can offer a place, help comes first, rest hides it all', JSON.stringify(v) === JSON.stringify(['food', 'food', 'spot', 'help', 'spot', true, 'spot', 'food']), JSON.stringify(r));
 }
 if (on('deep')) {
   const r = await p.evaluate(async () => {

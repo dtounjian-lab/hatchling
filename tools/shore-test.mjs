@@ -39,6 +39,7 @@ async function beach(q, begin = 'moon') {
     }; requestAnimationFrame(f);
     // (what is measured here is water, not luck with the gulls)
     window.SAFE = setInterval(() => { game.player.invuln = 3; }, 500);
+    game.parts.traffic.set('off'); // (nor with the riders: one that passes close shakes the picture, and is meant to)
   });
   return { b, p, errs };
 }
