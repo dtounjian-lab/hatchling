@@ -122,7 +122,7 @@ function propMaterial(src, key, opts = {}) {
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, uH, vObj.y);
       }${opts.gives ? `
       // (it gives way before a lens that is right up against it, as the weed and the big animals do: she crawls in under its beams, and the lens after her)
-      { float dl = length(cameraPosition - vWPos), rch = mix(${opts.gives.toFixed(2)}, 0.2, uEyes); if (dl < rch && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.35 * rch, rch, dl)) discard; }` : ''}`,
+      { float dl = length(cameraPosition - vWPos), rch = mix(${opts.gives.toFixed(2)}, 0.2, uEyes); if (dl < rch && hash12(floor(gl_FragCoord.xy)) > smoothstep(0.35 * rch, rch, dl)) discard; }` : ''}`,
   });
 }
 
