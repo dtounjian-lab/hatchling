@@ -54,6 +54,7 @@ export const TUNE = {
     hold: 1.2, crowd: 2.6, // seconds the way must stay clear before it draws back, and how much longer among many rocks
     out: 0.2, // and how much of its full distance it draws back in a second, at most
     close: 0.62, closer: 0.42, least: 0.3, about: 1.3, open: 2.4, stay: 2.2, // among rocks it keeps to this share of its full distance (the second where it is really narrow, never nearer than the third for a rock) until there has been open water all round her, so many of its distances wide, for so many seconds; how much longer it stays where a rock has put it
+    rise: 0.5, sunk: 0.3, // over one that lies just under the swell: how steeply it looks down on her, all of it when the waves go over her by so much
     ship: 2.15, shipWide: 13, spot: 1.2, // inside the wreck: lengths from her, how much wider it sees, and how long it keeps to one place behind her
     soon: 0.5, // it looks this many seconds ahead, so it can come in gently
     glass: 0.98, gone: 0.66, // a wall presses it up to her: from this many lengths on she turns clear as glass, and here she is not drawn at all
