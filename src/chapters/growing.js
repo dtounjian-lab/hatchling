@@ -279,7 +279,9 @@ export class Growing extends Chapter {
       const to = P.pos.clone().sub(gh.pos);
       const d = to.length();
       gh.pos.addScaledVector(to.normalize(), Math.min(d, 4.2 * dt));
-      if (d < P.size * 0.7 + gh.size * 0.55 && P.alive) {
+      const has = d < P.size * 0.7 + gh.size * 0.55 && P.alive;
+      if (has && G.parts.comb.shield('net')) { gh.state = 'leaving'; gh.t = 0; G.audio.dash(); } // (it closes round her shell, or round nothing: whatever grabs her, she was told)
+      else if (has) {
         gh.state = 'caught'; gh.taps = 0; gh.t = 0; N.tug();
         P.entangled = { ghost: true };
         G.stats.nets++;

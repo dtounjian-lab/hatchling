@@ -119,9 +119,9 @@ export class Beachcomb extends Part {
     G.later(0.25, () => { G.particles.glow.burst(G.player.pos, 40, 1.8, 1.1, 0.05, { r: 1, g: 0.85, b: 0.45 }, 1.2); });
   }
 
-  // Something has her. Does what she carries save her? Then it is used up, and she is free
+  // Something has her: on the beach, or a net or a shark out in the sea. Does what she carries save her? Then it is used up, and she is free
   shield(how) {
-    const G = this.game, P = G.player, p = this.pouch; if (!P.alive || !(p.worn || p.lucky)) return false;
+    const G = this.game, P = G.player, p = this.pouch, wet = P.mode === 'swim'; if (!P.alive || !(p.worn || p.lucky)) return false;
     const who = how || 'thief', near = this.taker(P, how);
     if (p.worn) {
       const k = p.worn; p.worn = null; if (!p.lucky) p.shell = null;
@@ -131,9 +131,9 @@ export class Beachcomb extends Part {
       p.lucky = false; p.shell = p.tooth = p.glass = null; this.bump = 'all';
       [4, 3, 4].forEach((k, i) => G.later(i * 0.08, () => G.audio.note(k, 0.3))); G.audio.pop(1);
       G.particles.glow.burst(P.pos, 60, 2.6, 1.0, 0.06, { r: 1, g: 0.85, b: 0.45 }, 1.6); P.hopT = 0.55; P.spinT = 0.9;
-      G.ui.toast(`Lucky! The ${who} got nothing`, 'gold');
+      G.ui.toast(`Lucky! The ${who} got nothing. The set is used up`, 'gold');
     }
-    P.invuln = Math.max(P.invuln, TUNE.grab.peace); P.rushT = TUNE.dodge.rush; P.stamina = 1; G.rig.shake(0.12); G.particles.sand.burst(P.pos, 40, 2, 0.8, 0.08, null, 1.9);
+    P.invuln = Math.max(P.invuln, TUNE.grab.peace); P.rushT = TUNE.dodge.rush; P.stamina = 1; G.rig.shake(0.12); if (wet) { P.hopT = 0; G.particles.bubbles.burst(P.pos, 24, 2, 1, 0.06 + P.size * 0.04); } else G.particles.sand.burst(P.pos, 40, 2, 0.8, 0.08, null, 1.9);
     G.stats.saved = (G.stats.saved || 0) + 1; this.say('shed', { h: who }); return true;
   }
   // the one that has hold of a turtle, to give the shell to: the nearest of its kind
@@ -292,7 +292,8 @@ export class Beachcomb extends Part {
     if (i === 3 && G.player.bounds) G.player.bounds.maxZ = 64;
     if (soft) return;
     this.on = false; this.mark = null; this.landT = 0; this.clear();
-    if (i > 3) { const p = this.pouch; p.shell = p.tooth = p.glass = p.worn = null; p.lucky = false; if (G.seashells) G.seashells.shed(0, null); }
+    if (i > 3) { const p = this.pouch, L = KINDS.filter((k) => p[k]); if (i === 4 && L.length) G.ui.toast(`The years have given her ${L.join(L.length > 2 ? ', ' : ' and ').replace(/, (?=\w+$)/, ' and ')} back to the sea`, 'gold'); // (she had it in her pouch until now, and wondered where it was)
+      p.shell = p.tooth = p.glass = p.worn = null; p.lucky = false; if (G.seashells) G.seashells.shed(0, null); }
   }
   clear() { const G = this.game; this.sharkT = this.peerShark = this.glideT = 0; G.player.belly = 0; if (this.show.halo) this.show.stop(); for (const e of this.live.values()) { if (e.kind === 'shell') G.seashells.fetch(e.pool); else if (e.ref) e.ref.got = true; } this.live.clear(); }
   onDeath() { this.waves.reset(); this.clear(); }
