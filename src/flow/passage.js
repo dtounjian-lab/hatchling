@@ -55,8 +55,8 @@ export class Passage {
     return !G.chapter || !!G.warmed; // (from the title also when everything has still to be built)
   }
 
-  // is somebody else here to go with?
-  get mate() { const Q = this.game.coop && this.game.coop.here && this.game.coop.partner; return Q && Q.out ? Q : null; }
+  // is somebody else here to go with? (Also while her line stumbles: coop.js, kept)
+  get mate() { const Q = this.game.coop && this.game.coop.kept && this.game.coop.partner; return Q && Q.out ? Q : null; }
 
   go(i, opts = {}) {
     const G = this.game, from = G.chapterIndex, Q = this.mate;

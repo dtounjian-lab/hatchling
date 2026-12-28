@@ -146,6 +146,9 @@ export class Coop {
   // ---------------------------------------------------------------- a line that drops
   // Is the other one there, right now? (Her turtle may still hang in her place while a line is down)
   get here() { const p = this.partner; return this.on && !!p && !p.away; }
+  // Or is her line only down for a moment? As long as her turtle hangs in her place she still counts, for everything the two of them wait for each
+  // other with. (A stumble of a seventh of a second opened the gates, began the dance and took a nest from the one who was digging it)
+  get kept() { const p = this.partner; return this.here || (!!p && !!p.away && performance.now() - p.away < HOLD); }
   // On the title screen: the other one has set out. (It said so only if the room's chapter happened to change just then: whoever began a second
   // life left the other sitting there without a word)
   titleWord() {
