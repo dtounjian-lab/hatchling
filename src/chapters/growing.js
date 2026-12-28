@@ -126,7 +126,7 @@ export class Growing extends Chapter {
     // (the one the other has been told of, if it is near; else the nearest. Let be, it rests a while, and then the nearest is shown again)
     const call = way.called('rip'); this.ripRest = Math.max(0, this.ripRest - dt);
     const rip = outgrown && Z === 1 && !this.ripRest && this.t - this.rideAt > 8 ? (way.state('rip') === 'lead' ? C.ripFor(P.pos, this.ripI) : (call && C.ripFor(P.pos, call.x)) || C.ripFor(P.pos)) : null;
-    if (rip) { this.ripI = rip.i; way.offer('rip', { pos: rip, x: rip.i, label: 'The rip', rank: 2.5, pair: true, patience: TUNE.rips.patience, onLeft: () => { this.ripRest = TUNE.rips.rest; } }); } else way.drop('rip');
+    if (rip) { this.ripI = rip.i; way.offer('rip', { pos: rip, by: rip.on, x: rip.i, label: 'The rip', rank: 2.5, pair: true, patience: TUNE.rips.patience, onLeft: () => { this.ripRest = TUNE.rips.rest; } }); } else way.drop('rip');
     C.asked = rip && way.state('rip') === 'lead' ? rip.i : -1;
 
     // ---- the trench: something glows beyond the weed. She is told between two meals, once she has fed there a little, and it is held until she is there.

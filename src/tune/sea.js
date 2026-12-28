@@ -24,9 +24,10 @@ export default {
     ride: 34, // the push for somebody swimming along (the other rivers: 13). About two and a half times as fast as she swims
     find: 95, wide: 60, patience: 20, rest: 25, // once she has outgrown the reef the nearest one is shown if it is within so many units and so many degrees of the way out, for so many seconds of swimming without coming nearer; and so many seconds later the nearest is shown again
     turn: 16, ahead: 15, middle: 1.2, own: 0.8, // while she steers nothing herself it turns her at most so many degrees a second toward its line so many units on, and draws her to its middle; not for so many seconds after she has steered
+    lead: 16, door: 5, tall: 0.45, any: -0.4, take: 75, // the needle shows a spot so many units down it from where it is nearest; the one she is told of holds so much wider, height counts only so much, it takes hold of her unless she points this far against it (cosine), and until it has her it turns her so many degrees a second
     safe: 5, // nothing hunts her in it, nor for so many seconds after
     calm: 9, // seconds after one has let go of her in which no net comes
-    see: 30, far: 0.22, // its water shows fully within so many units of her or once the compass names it, and else only so much
+    see: 30, far: 0.22, show: 2.5, // its water shows fully within so many units of her, else only so much, and so much more from outside while the compass names it: over bright sand there was nothing to be seen where the needle led
   },
   // Rock and coral are solid as they are drawn (world/solids.js). Lengths of her: shares of her size
   solid: {
