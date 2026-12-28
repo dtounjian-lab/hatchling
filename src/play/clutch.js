@@ -10,7 +10,7 @@ export const BASE = 100, LEAST = 84, MOST = 134;
 export const SITES = {
   oats: { z: 62, eggs: 5, hatch: 0.965, needs: 0.95, name: 'In the sea oats', label: 'in the sea oats', why: 'the roots hold the sand and keep it safe, but it is a long way up and hard to dig' },
   dunes: { z: 58, eggs: 7, hatch: 0.935, needs: 0.8, name: 'At the foot of the dunes', label: 'by the dunes', why: 'it stays dry every year' },
-  log: { z: 50, eggs: 10, hatch: 0.88, needs: 0.64, name: 'Behind the driftwood', label: 'behind the driftwood', why: 'out of the wind, with crabs near by' },
+  log: { z: 50, eggs: 10, hatch: 0.88, needs: 0.64, name: 'Behind the driftwood', label: 'behind the driftwood', why: 'out of the wind, with crabs nearby' },
   beach: { z: 46, eggs: 16, hatch: 0.83, needs: 0.55, name: 'On the open beach', label: 'on the open beach', why: 'the sand is soft, and the spring tide comes near' },
   low: { z: 40, eggs: 26, hatch: 0.71, needs: 0, name: 'Above the tide line', label: 'above the tide line', why: 'a short crawl saves her strength for eggs, but the sea may take some' },
 };
@@ -23,11 +23,16 @@ const FATHER = { swift: 'The swift one', strong: 'The old giant', golden: 'The g
 // what she lacks for the way up there, and what that leaves of the eggs and of the depth
 export const lacks = (site, energy = 1) => Math.max(0, (SITES[site] || SITES.dunes).needs - clamp(energy, 0, 1));
 export const safeAt = (site, energy) => (SITES[site] || SITES.dunes).hatch - DEPTH * lacks(site, energy);
-// the same for the eye: [eggs, safe], 0.5 to 5 in halves. What the five places are for her tonight, not what they are for anybody
+// and in whole eggs: what the place gives her tonight, the way up there taken off. The one number that the dots show before she digs and that the sum tells after it
+// (the card had one and a half of five dots, and then the sum said ten eggs more, and three lines further down three less)
+export const givesOf = (site, energy) => SITES[site].eggs - Math.round(EFFORT * lacks(site, energy));
+// the same for the eye: [eggs, safe], 0.5 to 5 in halves, one dot for every five eggs. What the five places are for her tonight, not what they are for anybody
 const half = (v) => clamp(Math.round(v * 2) / 2, 0.5, 5);
-export const dotsOf = (site, energy) => [half(1 + ((SITES[site].eggs - EFFORT * lacks(site, energy) - 5) / 21) * 4), half(1 + ((safeAt(site, energy) - 0.71) / 0.255) * 4)];
-// how she is after the way in, in one line
-export const strengthOf = (energy) => (energy < 0.45 ? 'She is tired tonight: a short crawl costs her least' : energy < 0.74 ? 'She has some strength left: halfway up suits her tonight' : 'She is strong tonight: the high places are worth the climb');
+export const dotsOf = (site, energy) => [half(givesOf(site, energy) / 5), half(1 + ((safeAt(site, energy) - 0.71) / 0.255) * 4)];
+// the place that brings most of hers into the sun tonight, for a mother in the middle
+export const bestFor = (energy) => { const n = (k) => (114 + 10 * clamp(energy, 0, 1) - 6 + givesOf(k, energy)) * safeAt(k, energy); return SITE_IDS.reduce((a, b) => (n(b) > n(a) ? b : a)); };
+// how she is after the way in, in one line, and the name of the card that suits her ("halfway up" stood on none of them)
+export const strengthOf = (energy) => `${energy < 0.45 ? 'She is tired tonight' : energy < 0.74 ? 'She has some strength left' : 'She is strong tonight'}. Best for her: ${SITES[bestFor(energy)].name}`;
 
 // plastic: the first two pieces cost nothing, then three eggs each, twelve at most
 export const plasticCost = (n) => Math.min(12, 3 * Math.max(0, Math.floor(n || 0) - 2));
@@ -47,7 +52,7 @@ export function reasons(f = {}) {
   sum += add('plastic', 'Plastic in her belly', -plasticCost(f.plastic));
   if (sum < LEAST) sum += add('least', 'Even a tired mother lays this many', LEAST - sum);
   if (sum > MOST) sum += add('most', 'No mother carries more', MOST - sum);
-  const S = SITES[f.site]; if (S) { add('site', S.name, S.eggs); add('climb', 'The long way up tired her', -EFFORT * lacks(f.site, f.energy ?? 0.4)); }
+  const S = SITES[f.site]; if (S) { const e = f.energy ?? 0.4, n = givesOf(f.site, e); add('site', n < S.eggs ? `${S.name} \u00b7 a long climb` : S.name, n); }
   return out;
 }
 export const eggsOf = (f) => reasons(f).reduce((a, r) => a + r.n, BASE);
