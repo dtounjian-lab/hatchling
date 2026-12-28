@@ -527,18 +527,21 @@ export class Food {
     // (in the open Gulf they lie as far apart as they do there by chance, so that growing up in it is a swim through it. On the journey home as everywhere)
     const wide = zoneId === 'open' && want > 4; if (wide) want = 5;
     const R2 = wide ? 75 * 75 : 42 * 42;
+    // (these waters end somewhere. Whoever is close to their edge, or past it, gets hers on this side of it, turned back from the line and not put down on it: they stood there in one row)
+    const top = Z.z[0], out = Math.max(Z.z[1], player.bounds ? player.bounds.minZ + 7 : -1e9), pz = Math.max(out, Math.min(top, pp.z));
     let near = 0;
     for (const it of this.items) {
       if (!it.alive) continue;
-      const d = (it.pos.x - pp.x) ** 2 + (it.pos.y - py) ** 2 + (it.pos.z - pp.z) ** 2;
+      const d = (it.pos.x - pp.x) ** 2 + (it.pos.y - py) ** 2 + (it.pos.z - pz) ** 2;
       if (d < R2 && types.includes(it.type) && !(zoneId === 'open' && it.pos.y < TUNE.way.low) && (it.zone === zoneId || this.feeds(it)) && !(player.bounds && it.pos.z < player.bounds.minZ + 4)) near++;
     }
     const fwd = player.forward(_p).setY(0).normalize();
     const place = (it) => {
       const a = Math.atan2(fwd.x, fwd.z) + rand(-1.9, 1.9);
       const d = wide ? rand(42, 70) : rand(16, 38) * Math.max(1, Z.sizeK * 0.8);
-      const x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d));
-      const z = Math.min(Z.z[0], Math.max(Z.z[1], player.bounds ? player.bounds.minZ + 7 : -1e9, pp.z + Math.cos(a) * d));
+      let x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d)), z = pz + Math.cos(a) * d;
+      if (z > top) z = 2 * top - z; else if (z < out) z = 2 * out - z; z = Math.max(out, Math.min(top, z));
+      if (Math.hypot(x - pp.x, z - pp.z) < d * 0.7) x = pp.x + d * (Math.abs(pp.x + d * Math.sign(x - pp.x || 1)) < 190 ? 1 : -1) * Math.sign(x - pp.x || 1); // (never right beside her, where it would be seen to appear)
       const g = bedY(x, z);
       const cfg = this.types[it.type];
       let y;
