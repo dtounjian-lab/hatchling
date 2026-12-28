@@ -91,6 +91,8 @@ export function drawnSurface(x, z, t) {
 export function swellScale(z) {
   return (1 - surfEnvelope(z) * 0.5) * (1 - smoothstep(-7, 0.5, z));
 }
+// the lowest the sea ever stands at z, a hand below its deepest trough (for whoever drifts right under the surface and must not come out of it)
+export function seaLow(z) { return -(0.31 * swellScale(z) + 0.48 * surfEnvelope(z)); }
 function baseHeight(x, z, t) {
   const env = surfEnvelope(z);
   let sw = 0;
@@ -256,6 +258,16 @@ const FRAG = /* glsl */ `
   }
   #ifdef SSR
   // screen-space reflection against the opaque scene, falls back to the sky cube
+  // (the same ray, looked up beside the thing that hides it: rgb and how sure, or below 0 while it has met nothing)
+  vec4 beside(vec3 p, vec3 d, float stp, vec2 uv, float off, float i){
+    float x = uv.x + off; if (x < 0.01 || x > 0.99) return vec4(0.0, 0.0, 0.0, -1.0);
+    float diff = viewAt(uv, textureLod(uOpaqueDepth, vec2(x, uv.y), 0.0).r).z - p.z;
+    if (diff <= 0.0 || diff > stp * 2.5 + 0.12) return vec4(0.0, 0.0, 0.0, -1.0);
+    vec3 a = p - d * stp, b = p; vec2 u = uv;
+    for (int k = 0; k < 3; k++) { vec3 m = (a + b) * 0.5; vec4 c = uProj * vec4(m, 1.0); vec2 um = c.xy / c.w * 0.5 + 0.5; if (viewAt(um, textureLod(uOpaqueDepth, vec2(um.x + off, um.y), 0.0).r).z - m.z > 0.0) { b = m; u = um; } else a = m; }
+    float e = smoothstep(0.0, 0.07, u.y) * smoothstep(1.0, 0.93, u.y) * smoothstep(0.01, 0.1, x) * smoothstep(0.99, 0.9, x);
+    return vec4(textureLod(uOpaque, vec2(u.x + off, u.y), 0.0).rgb, e * (1.0 - i / 26.0) * smoothstep(0.55, 0.15, d.z));
+  }
   vec4 trace(vec3 wp, vec3 dir, float dist){
     vec3 p = (viewMatrix * vec4(wp, 1.0)).xyz;
     vec3 d = normalize((viewMatrix * vec4(dir, 0.0)).xyz);
@@ -264,7 +276,7 @@ const FRAG = /* glsl */ `
     // than she is found her reflection in some pixels and missed it in the next, a grainy smudge)
     float stp = 0.035 + dist * 0.014;
     p += d * stp * hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0);
-    vec3 hid = vec3(0.0); // (where the ray first went behind something near, and how sure it still was)
+    float side = -1.0; vec4 L = vec4(0.0, 0.0, 0.0, -1.0), R = L; // (where the ray went behind something near, and what it would meet from there on a quarter of the picture to either side)
     for (int i = 0; i < 26; i++) {
       p += d * stp; stp *= 1.13;
       vec4 c = uProj * vec4(p, 1.0);
@@ -291,18 +303,22 @@ const FRAG = /* glsl */ `
         }
         continue;
       }
-      if (diff > 0.0 && hid.z == 0.0) hid = vec3(uv, (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z));
+      if (diff > 0.0 && side < 0.0) side = uv.x;
+      if (side >= 0.0) {
+        if (L.w < 0.0) L = beside(p, d, stp, uv, -0.24, float(i));
+        if (R.w < 0.0) R = beside(p, d, stp, uv, 0.24, float(i));
+        if (L.w >= 0.0 && R.w >= 0.0) break;
+      }
     }
     // what is mirrored there cannot be seen, because she is in front of it: it is the same sand as to her left and right.
     // (plain water color instead was a square patch standing over her)
-    // (seen from below, that is: there the water mirrors the sea floor. From above only in by the beach. Out at sea there is sky and island to
-    // her left and right, and she lay on gray boxes there)
-    if (dir.y > 0.0) hid.z *= smoothstep(-30.0, -12.0, wp.z);
-    if (hid.z > 0.0) {
-      vec2 l = vec2(max(hid.x - 0.24, 0.01), hid.y), r = vec2(min(hid.x + 0.24, 0.99), hid.y);
-      return vec4(mix(texture(uOpaque, l).rgb, texture(uOpaque, r).rgb, smoothstep(0.35, 0.65, hid.x)), hid.z);
-    }
-    return vec4(0.0);
+    // (and only what the same ray really meets there. Whatever color the picture had to her left and right was a bright box over every turtle out
+    // in the blue, where there is nothing to be mirrored, and pale blocks behind the legs of whoever stood before the sea at dusk)
+    if (side < 0.0) return vec4(0.0);
+    float k = smoothstep(0.35, 0.65, side); k = mix(1.0, k, smoothstep(0.26, 0.32, side)); k *= smoothstep(0.74, 0.68, side); // (at the rim of the picture there is only the one side)
+    float l = (1.0 - k) * max(L.w, 0.0), r = k * max(R.w, 0.0), o = l + r;
+    if (o < 1e-3) return vec4(0.0);
+    return vec4((L.rgb * l + R.rgb * r) / o, o);
   }
   #endif
   // GGX highlight of a distant light (sun or moon) plus a soft halo around it
@@ -495,7 +511,8 @@ const FRAG = /* glsl */ `
       float lace = clamp(web * smoothstep(0.0, 0.4, d) + smoothstep(0.62, 1.0, d) * 0.85, 0.0, 1.0);
       foamShade = mix(1.0, 0.82 + 0.18 * web, nearF);
       // (right under her own eyes a wall between two bubbles is as wide as a hand, and the lace a white wire fence: there it is a film of the finest froth)
-      float film = uEyes * smoothstep(1.5, 0.45, dist);
+      // (and out at sea under any lens that lies that low on the water, where a torn cap drifts by right in front of it)
+      float film = max(uEyes * smoothstep(1.5, 0.45, dist), smoothstep(3.4, 1.5, dist) * smoothstep(-80.0, -90.0, q.y));
       if (film > 0.0) { lace = mix(lace, smoothstep(0.05, 0.9, d) * (0.2 + 0.5 * vnoise(q * 47.0 + fw * 3.0) + 0.3 * vnoise(q * 118.0 - fw * 5.0)), film); foamShade = mix(foamShade, 0.92, film); }
       foam = mix(foam, lace, nearF);
     }
@@ -532,6 +549,7 @@ const FRAG = /* glsl */ `
       // itself: that fold was a band of vertically smeared sand along the bottom of the frame.
       vec2 es = smoothstep(vec2(0.0), vec2(0.14), suv) * smoothstep(vec2(1.0), vec2(0.86), suv);
       // (in the clear water of the first swim the sides are left to the bounds below: eased there as well, the bed turned up at both edges like the wall of a pool)
+      float flat0 = along / max(dist, 0.1); // (how far the view would be bent here)
       along *= mix(es.x, 1.0, 0.85 * uClear) * es.y;
       // (and water within a hand's width of the lens is not bent at all: with the lens riding in the surface
       // the lookups there run off in long vertical streaks along the bottom of the frame)
@@ -573,6 +591,9 @@ const FRAG = /* glsl */ `
           if (cd < 0.99999 && viewAt(c, cd).z < wz - 0.02 && viewAt(vec2(cx, c.y), textureLod(uOpaqueDepth, vec2(cx, c.y), 0.0).r).z < wz - 0.02) { aside = true; ruv = c; rd = cd; shift = rt * w * float(j); break; }
         }
       }
+      // (a ray on its way to the bed that lands on a fish hanging high over it has gone by behind that fish: the bed beside it is shown, straight. It was a second
+      // piece of the fish, thrown as far as the bed is bent, and by the rim of the picture they stood as torn bright shapes)
+      if (!leak && film > 1.0) { float hd = distance(worldAt(ruv, rd), vW); if (hd < 0.5 * film && hd < 0.7 * along) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; } }
       if (leak && !aside) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
       vec3 seen = texture(uOpaque, ruv).rgb;
       // (the bed was drawn as if it lay in the open air under the whole bright sky. With the sun on the horizon
@@ -614,6 +635,9 @@ const FRAG = /* glsl */ `
       // (only where the water is deep: over the shallows the shortened ray still lands on bed close to the true spot,
       // and cutting it there made the see-through shallows end at straight lines and pop to dark as she swam out)
       Tv *= mix(1.0, smoothstep(0.25, 0.95, offK), smoothstep(3.5, 9.0, max(depthHere, 0.0)));
+      // (and at the left and right rim, where the bending is eased off, whatever stands there was drawn out into a bright arm along the edge: over water deeper than
+      // a reef's shallows the bed goes over softly into the plain color of the sea. What hangs close under the surface is hardly bent, and stays)
+      Tv *= mix(1.0, smoothstep(0.0, 0.11, min(suv.x, 1.0 - suv.x)), smoothstep(3.0, 6.5, depthHere) * smoothstep(0.06, 0.25, min(flat0, film / max(dist, 0.1))) * (1.0 - uClear));
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
       // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color
       // is only what the sky puts into it, and the glitter path needs a sun above it)

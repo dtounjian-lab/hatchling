@@ -10,6 +10,7 @@ import { Assets } from '../core/assets.js';
 import { patchMaterial, U } from '../core/shared.js';
 import { beachY } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
+import { WB } from '../world/skyfx.js';
 import { clamp, lerp, smoothstep, mulberry32 } from '../core/util.js';
 import { WALK, RUN, STEP, FROM, travel } from './skimRun.js';
 
@@ -18,14 +19,15 @@ const TAU = Math.PI * 2, UP = V3(0, 1, 0);
 
 // ------------------------------------------------------------------ what they are made of
 // One material for each body: the colors sit in the mesh, sharp lines (stripes, seams, lashes, brows) are drawn from the place at rest
-const looks = [];
+const looks = [], LAMP = { value: new THREE.Color(1, 1, 1) }; // (what makes a lamp's light warm in the picture, whatever the camera does to the dusk: it came out mint green)
 function coat(o = {}) {
   const c = (h) => ({ value: new THREE.Color(h) });
-  const u = { uCloth: c(o.cloth || 0xffffff), uTrim: c(o.trim || 0xffffff), uSecond: c(o.second || 0x000000), uBrow: c(o.brow || 0x2a1a10), uWear: { value: o.wear || 0 }, uTall: { value: o.tall || 1 }, uFade: { value: 1 }, uLamp: { value: 0 }, uBrake: { value: 0 }, uWet: { value: 0 } };
+  const u = { uCloth: c(o.cloth || 0xffffff), uTrim: c(o.trim || 0xffffff), uSecond: c(o.second || 0x000000), uBrow: c(o.brow || 0x2a1a10), uWear: { value: o.wear || 0 }, uTall: { value: o.tall || 1 }, uFade: { value: 1 }, uLamp: { value: 0 }, uLampCol: LAMP, uBrake: { value: 0 }, uWet: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, vertexColors: true, side: o.both ? THREE.DoubleSide : THREE.FrontSide });
   patchMaterial(m, {
-    key: 'beachfolk', caustics: 0, rim: 0.12, uniforms: u, defines: { USE_UV: '' },
-    fragHead: 'uniform vec3 uCloth, uTrim, uSecond, uBrow; uniform float uWear, uTall, uFade, uLamp, uBrake, uWet; float bfK = 0.0;',
+    key: 'beachfolk', caustics: 0, rim: 0.03, // (a trace of the sky along their edges: with more they were cut out with a white line)
+     uniforms: u, defines: { USE_UV: '' },
+    fragHead: 'uniform vec3 uCloth, uTrim, uSecond, uBrow; uniform vec3 uLampCol; uniform float uWear, uTall, uFade, uLamp, uBrake, uWet; float bfK = 0.0;',
     fragDiffuse: `{
       diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2)); bfK = floor(vUv.y + 0.5);
       if (uFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > uFade) discard;
@@ -55,7 +57,7 @@ function coat(o = {}) {
     }`,
     fragRoughness: 'roughnessFactor = vUv.x; if (uWet > 0.0 && bfK < 8.0) roughnessFactor = mix(roughnessFactor, 0.3, uWet * smoothstep(0.5, 0.2, vObj.y / uTall));',
     // the lamps: the glass of the headlights glows with a hot heart, the red ones a little, and brighter when it brakes
-    fragEmissive: `if (bfK == 13.0) { vec2 lc = vec2(abs(vObj.x) - 0.165, vObj.y - 0.735); totalEmissiveRadiance += uLamp * mix(vec3(1.5, 1.2, 0.75), vec3(9.0, 8.2, 6.4), smoothstep(0.055, 0.0, length(lc))); }
+    fragEmissive: `if (bfK == 13.0) { vec2 lc = vec2(abs(vObj.x) - 0.165, vObj.y - 0.735); totalEmissiveRadiance += uLamp * uLampCol * mix(vec3(1.5, 1.2, 0.75), vec3(9.0, 8.2, 6.4), smoothstep(0.055, 0.0, length(lc))); }
       if (bfK == 14.0) totalEmissiveRadiance += vec3(1.5, 0.03, 0.015) * (0.12 + uLamp * 0.9 + uBrake * 2.2);`,
   });
   m.userData.u = u; looks.push(m); return m;
@@ -156,17 +158,18 @@ function shine() {
   for (const kind of [0, 1]) for (const s of [1, -1]) { const b = P.length / 3; for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(s * 0.165, 0.735, 0.99); C.push(x, kind ? y : y * 2 - 1); K.push(kind); } T.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute(C, 2)); g.setAttribute('kind', new THREE.Float32BufferAttribute(K, 1)); g.setIndex(T);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uK: { value: 0 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uK: { value: 0 }, uLampCol: LAMP },
     vertexShader: `attribute vec2 corner; attribute float kind; varying vec2 vC; varying float vKind, vA;
       void main() {
         vC = corner; vKind = kind; vec4 p = modelViewMatrix * vec4(position, 1.0); vec3 ax = normalize((modelViewMatrix * vec4(0.0, -0.05, 1.0, 0.0)).xyz), to = normalize(-p.xyz); float face = dot(ax, to), far = length(p.xyz);
         if (kind < 0.5) { p.xy += corner * (0.55 + far * 0.055) * smoothstep(-0.05, 0.7, face); p.xyz += to * min(0.5, far * 0.2); vA = smoothstep(-0.05, 0.85, face) * (0.55 + 0.45 * smoothstep(4.0, 30.0, far)); }
-        else { p.xyz += ax * corner.y * 15.0; p.xyz += normalize(cross(ax, normalize(-p.xyz)) + 1e-4) * corner.x * mix(0.2, 2.5, corner.y); vA = (1.0 - abs(face) * 0.65) * smoothstep(1.0, 5.0, length(p.xyz)); }
+        else { p.xyz += ax * corner.y * 15.0; // (looked at from in front it is hardly there: it lay over the whole machine and its driver like a fog)
+          p.xyz += normalize(cross(ax, normalize(-p.xyz)) + 1e-4) * corner.x * mix(0.2, 2.5, corner.y); vA = (1.0 - abs(face) * 0.94) * smoothstep(1.0, 5.0, length(p.xyz)); }
         gl_Position = projectionMatrix * p;
       }`,
-    fragmentShader: `uniform float uK; varying vec2 vC; varying float vKind, vA;
-      void main() { float a; if (vKind < 0.5) { float d = length(vC); a = pow(max(0.0, 1.0 - d), 3.0) * 1.1 + smoothstep(0.16, 0.0, d) * 2.4; } else a = pow(1.0 - vC.y, 1.7) * pow(max(0.0, 1.0 - abs(vC.x)), 1.6) * 0.17 * smoothstep(0.0, 0.03, vC.y);
-        gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a * vA * uK, 1.0); }`,
+    fragmentShader: `uniform float uK; uniform vec3 uLampCol; varying vec2 vC; varying float vKind, vA;
+      void main() { float a; if (vKind < 0.5) { float d = length(vC); a = pow(max(0.0, 1.0 - d), 4.5) * 0.7 + smoothstep(0.16, 0.0, d) * 2.4; } else a = pow(1.0 - vC.y, 1.7) * pow(max(0.0, 1.0 - abs(vC.x)), 1.6) * 0.17 * smoothstep(0.0, 0.03, vC.y);
+        gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * uLampCol * a * vA * uK, 1.0); }`,
   }));
   m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.userData.shadowDone = true; m.renderOrder = 6; return m;
 }
@@ -224,7 +227,7 @@ export class FourWheeler {
     const bob = 0.012 * Math.sin(p.s * 1.7 / S * 2.1 + g.look) + 0.008 * Math.sin(p.s * 4.3 / S * 2.1), side = clamp(-bend * v / S * 0.02, -0.09, 0.09);
     this.body.position.y = bob + 0.0016 * Math.sin(time * 61); this.body.rotation.set(pitch * 0.85 + 0.012 * Math.sin(p.s * 2.9 / S + 1), 0, roll * 0.8 + side);
     // (by day the lamps are on too, but only the glass shows it)
-    const dark = clamp(1 - U.uDay.value + U.uRain.value * 0.35, 0, 1); this.mat.userData.u.uLamp.value = 0.25 + 0.75 * dark; this.shine.material.uniforms.uK.value = dark; this.shine.visible = dark > 0.01;
+    const dark = clamp(1 - U.uDay.value + U.uRain.value * 0.35, 0, 1); this.mat.userData.u.uLamp.value = 0.25 + 0.75 * dark; this.shine.material.uniforms.uK.value = dark; this.shine.visible = dark > 0.01; { const c = LAMP.value.setRGB(1 / WB.x, 1 / WB.y, 1 / WB.z), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; if (l > 0) c.multiplyScalar(1 / l); }
     const steer = clamp(bend * 1.28 * S / v * 1.4, -0.45, 0.45), spin = p.s / (R_ROLL * S);
     this.hubs.forEach((H, i) => { H.position.y = R_ROLL + h[i]; H.rotation.y = i < 2 ? steer : 0; H.userData.w.rotation.x = spin * H.userData.s; });
     this.bars.rotation.y = steer * 0.8;

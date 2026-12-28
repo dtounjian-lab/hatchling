@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { U, std } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { groundHeight, TRENCH, gloomAt } from '../world/terrain.js';
-import { surfaceHeight } from '../world/water.js';
+import { surfaceHeight, seaLow } from '../world/water.js';
 import { mulberry32, clamp, lerp, smoothstep, TAU } from '../core/util.js';
 
 const M = 2.1; // world units per meter for sea life
@@ -307,6 +307,8 @@ function streamAt(S, s, u) {
 }
 
 // ---------------------------------------------------------------- one swarm (one kind of animal)
+const SHALLOW = 1.7; // a jellyfish wants at least so much water, besides its own length
+
 class Swarm {
   constructor(J, index, o) {
     const K = KINDS[o.kind];
@@ -352,7 +354,9 @@ class Swarm {
       for (let i = 0; i < n; i++) {
         // loose, a little denser toward the middle
         const a = R() * TAU, r = rad * Math.pow(R(), 0.9);
-        const x = this.center.x + Math.cos(a) * r, z = this.center.z + Math.sin(a) * r * (o.squash ?? 1);
+        const x = this.center.x + Math.cos(a) * r; let z = this.center.z + Math.sin(a) * r * (o.squash ?? 1);
+        // (off the beach: far enough out that it still has water under it where it drifts nearest to the sand)
+        if (z > -90 && !this.surface) { const need = SHALLOW + sc[1] * M * (K.bell + K.trail), by = (1.2 + sc[1] * M * 1.6) * 0.9; while (z > -90 && Math.max(groundHeight(x, z), groundHeight(x, z + by)) > -need) z -= 1.5; }
         const g = groundHeight(x, z);
         let y = lerp(dep[0], dep[1], R());
         y = Math.max(y, g + 1.2 + K.trail * M * 2.5);
@@ -470,7 +474,7 @@ class Swarm {
     {
       const kOff = Math.exp(-dt * 0.3), kFl = Math.exp(-dt * 1.5), soft = K.sting ? 1 : 0.4; // (she goes through a clear one, she does not shove it off)
       for (let i = 0; i < n; i++) {
-        this.fade[i] = this.place(i, t);
+        this.fade[i] = this.place(i, t); if (_p.z > -38 && !this.surface) this.fade[i] *= smoothstep(-31, -37, _p.z); // (and over the bar before the beach there are none)
         const o = i * 3;
         this.lean[o] = _ax.x; this.lean[o + 1] = _ax.z; this.lean[o + 2] = this._lean;
         if (touch) {
@@ -492,6 +496,9 @@ class Swarm {
         if (fl[i] > 0) { fl[i] *= kFl; if (fl[i] < 0.004) fl[i] = 0; }
         if (this.squash[i] > 0) this.squash[i] = Math.max(0, this.squash[i] - dt / 0.7);
         pos[o] = _p.x + off[o]; pos[o + 1] = _p.y + off[o + 1]; pos[o + 2] = _p.z + off[o + 2];
+        // (never higher than the lowest trough that can pass over it, less the height of its bell: one drifted up out of the sea off the beach and
+        // hung in the air. It comes to that height softly, and keeps it while the waves go over)
+        if (pos[o + 1] > -4 && !this.surface) { const top = seaLow(pos[o + 2]) - 0.12 - this.scale[i] * (K.bell + 0.02), over = pos[o + 1] - top + 0.5; if (over > 0) pos[o + 1] = top - 0.5 * Math.exp(-over / 0.5); }
       }
       this.fresh = true;
     }

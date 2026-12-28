@@ -49,7 +49,7 @@ export class CameraRig {
   snap(player) {
     this.sideT = 9; this.shore.y = null; this.shore.on = false; this.shore.step(0, player, this.time || 0, this, true); if (!this.shore.on) this.chooseSide(0, player, this.time || 0);
     this.cross = this.lensUnder ? 1 : 0;
-    this.clip = undefined; this.holdT = 0; this.crowd = 0; this.among = false; this.ring.fill(1); this.score.fill(0); this.shipK = this.ship && player.mode === 'swim' && this.ship(player.pos) ? 1 : 0; this.lift = this.side = 0; this.spot = 0; this.easeT = 0; this.sp = player.vel.length(); this.shove.set(0, 0, 0); this.beastK = 0;
+    this.clip = undefined; this.sunk = undefined; this.holdT = 0; this.crowd = 0; this.among = false; this.ring.fill(1); this.score.fill(0); this.shipK = this.ship && player.mode === 'swim' && this.ship(player.pos) ? 1 : 0; this.lift = this.side = 0; this.spot = 0; this.easeT = 0; this.sp = player.vel.length(); this.shove.set(0, 0, 0); this.beastK = 0;
     this.compute(player, 1 / 60);
     this.pos.copy(this.desired);
     this.look.copy(this.desiredLook);
@@ -145,7 +145,14 @@ export class CameraRig {
       const down = smoothstep(0, 1, (this.cross ??= this.lensUnder ? 1 : 0));
       if (player.mode === 'swim' || Z.on) {
         // (a little higher for a hatchling: the lens has to see her over the crest of the next wave)
-        const above = Math.max(des.y, sY + size * 0.7 + 0.35 + 0.28 * (1 - clamp((size - 0.34) / 0.9, 0, 1))), below = down > 0 ? Math.min(des.y, surfaceHeight(des.x, des.z, this.time || 0) - 0.4) : 0;
+        // (and higher over a grown one that lies still with the swell going over her: looked at so flat the water was all mirror, and she was gone from the
+        // picture for seconds. It stays up there from wave to wave and does not bob with them. Over one that swims on top it is as low as ever, and it does not
+        // rise first when she dives)
+        const under = clamp(sY - player.pos.y - size * 0.13 - 0.08, 0, 1) * smoothstep(-1.5, -0.4, player.vel.y), was = this.sunk ?? under, off = Z.on || player.mode !== 'swim'; this.sunk = off ? damp(was, 0, 3, dt) : damp(was, under, under > was ? 1.5 : 0.12, dt);
+        const flat = Math.hypot(des.x - _t.x, des.z - _t.z), low = Math.max(des.y, sY + size * 0.7 + 0.35 + 0.28 * (1 - clamp((size - 0.34) / 0.9, 0, 1)));
+        const above = Math.max(low, player.pos.y + flat * TUNE.lens.rise * smoothstep(0, TUNE.lens.sunk, this.sunk)), below = down > 0 ? Math.min(des.y, surfaceHeight(des.x, des.z, this.time || 0) - 0.4) : 0;
+        // (up and over, not up and away: she stays as large)
+        if (above > low && flat > 0.1) { const a = low - player.pos.y, b = above - player.pos.y, k = lerp(Math.sqrt(Math.max(0.6, 1 - (b * b - a * a) / (flat * flat))), 1, down); des.x = _t.x + (des.x - _t.x) * k; des.z = _t.z + (des.z - _t.z) * k; }
         des.y = lerp(above, below, down); dl.y = lerp(Math.max(dl.y, sY + size * 0.2), dl.y, down);
       }
       // (a hatchling's frenzy is many body lengths a second: the lens keeps up with her, or she shrinks to a dot)
