@@ -29,7 +29,8 @@ const seen = [
   { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spd: 0, size: 1, yaw: 0, d: 0 },
 ];
 
-function trackSlot(o, px, py, pz, size, yaw, visible, dt) {
+function trackSlot(o, px, py, pz, size, yaw, visible, dt, mine = true) {
+  o.mine = mine;
   if (!visible) { o.on = false; return; }
   const jump = !o.on || dt <= 0 || (px - o.x) ** 2 + (py - o.y) ** 2 + (pz - o.z) ** 2 > 9;
   if (jump) {
@@ -55,7 +56,7 @@ export function watchTurtles(game, dt, threats = null) {
     for (let i = 0; i < L.length && used < seen.length; i++) {
       const p = L[i];
       if (!p || !p.pos) continue;
-      trackSlot(seen[used++], p.pos.x, p.pos.y, p.pos.z, p.size || 1, p.yaw || 0, p.visible !== false, dt);
+      trackSlot(seen[used++], p.pos.x, p.pos.y, p.pos.z, p.size || 1, p.yaw || 0, p.visible !== false, dt, !p.remote);
     }
   } else if (threats && threats.length) {
     for (let i = 0; i < threats.length && used < seen.length; i++) {
@@ -96,8 +97,10 @@ const LINES = {
   goliath_grouper: 'A goliath grouper, as big as a car. He only wants to look at you',
   spotted_eagle_ray: 'Spotted eagle rays, flying more than swimming',
 };
-function tell(F, kind) {
-  const G = F.game;
+// (only to the one who has them near her: the fish mind both of them, and the snook that the other one met on the bar were named here as well, sixty meters off)
+function tell(F, kind, x, y, z, r) {
+  const G = F.game, me = seen.find((o) => o.on && o.mine);
+  if (!me || Math.hypot(me.x - x, me.y - y, me.z - z) > r) return;
   if (!G || !G.ui || !G.stats || G.state !== 'play' || G.ui.calm) return; // (she rides the last waves, or leads them: then not a word about fish. It comes when she next sees one)
   const named = G.stats.named || (G.stats.named = {}); // (kept with the life, so a life picked up again does not repeat itself)
   if (named[kind]) return;
@@ -331,7 +334,7 @@ function sentinel(F, s) {
         hx += (wx - hx) * k; hz += (wz - hz) * k;
         const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l;
         S.t += dt;
-        if (d < 15 * uSc) tell(F, 'goliath_grouper');
+        if (d < 15 * uSc) tell(F, 'goliath_grouper', x, y, z, 15 * uSc);
         if (S.t > 6 && S.cool < 0 && d < 13 * uSc && way.length) { S.mode = 'stroll'; S.i = 0; S.t = 0; }
       } else {
         S.t = Math.max(0, S.t - dt);
@@ -448,7 +451,7 @@ function parade(F, s) {
       S.fw += ((by ? clamp((T.vx * side.x + T.vz * side.z) + al * 0.9, -2, 7) : 0) - S.fw) * Math.min(1, dt * 1.5);
       P0.x += side.x * S.fw * dt; P0.z += side.z * S.fw * dt;
       S.y += (clamp(T.y + 0.9, o0.depth[0], o0.depth[1]) - S.y) * Math.min(1, dt * 0.6);
-      if (Math.min(Math.abs(mid), Math.abs(S.u)) < 9 && T.d < 24) tell(F, s.kind);
+      if (Math.min(Math.abs(mid), Math.abs(S.u)) < 9 && T.d < 24) tell(F, s.kind, s.anchor.x, s.anchor.y, s.anchor.z, 24);
     }
     let x0 = 0, y0 = 0, z0 = 0;
     for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {
@@ -509,7 +512,7 @@ function lurkers(F, s) {
   return (dt, time) => {
     const uSc = F.unitScale || 1;
     const T0 = nearest(s.anchor.x, s.anchor.y, s.anchor.z);
-    if (T0 && T0.d < 9 * uSc) tell(F, s.kind);
+    if (T0 && T0.d < 9 * uSc) tell(F, s.kind, s.anchor.x, s.anchor.y, s.anchor.z, 9 * uSc);
     const dirX = Math.sin(s.fa), dirZ = Math.cos(s.fa);
     const latX = dirZ, latZ = -dirX;
     for (let i = 0, o = 0; i < s.n; i++, o += STRIDE) {

@@ -202,9 +202,9 @@ export class Gathering extends Chapter {
       if (this.gates & (1 << q.i) || !(was < q.s && n.s >= q.s) || n.s - was > 20) continue;
       const d = _v.copy(P.pos).sub(q.pos).addScaledVector(q.t, -_v.dot(q.t)).length(); if (d < T.gate + P.size * 0.35) this.say('gate', { i: q.i });
     }
-    // the needle: to the next one, and at first to the place where it begins
+    // the needle: to the next shaft of light. (The first one was called the river, and as she passed it, beside it or through it, the name changed as if she had been there)
     const g = this.nextGate, end = n.s > R.len - 16 && n.d < 40, gate = R.gates[g];
-    if (gate) way.offer('gate', { key: g, pos: gate.pos, label: g === 0 ? 'The river' : 'The light', rank: 2.5, patience: 1e9 });
+    if (gate) way.offer('gate', { key: g, pos: gate.pos, label: 'The light', rank: 2.5, patience: 1e9 });
     // (nobody is left standing beside it: after a while it reaches for her, sooner if she does nothing. And once the other one is through, it takes her
     // along with all its strength)
     const all = this.folk, thru = (p) => { const q = p === P ? n : R.near(p.pos, (this._q ||= { s: 0, d: 0, t: new THREE.Vector3(), c: new THREE.Vector3() })); return q.s > R.len - 16 && q.d < 60; }, there = all.filter(thru), late = there.length > 0 && !there.includes(P);
@@ -246,7 +246,7 @@ export class Gathering extends Chapter {
   // the last pass is decided: it gives up
   get over() { const p = this.pass; return p.met !== null && (p.held >= p.need || p.tries >= TUNE.school.most); }
   // to which side she has to turn to have it before her. (Right behind her it stays the side it was)
-  sideTo(P) { const s = this.tiger, a = s ? wrapAngle(Math.atan2(s.pos.x - P.pos.x, s.pos.z - P.pos.z) - P.yaw) : 0; if (!this.turnTo || Math.abs(a) < Math.PI - 0.5) this.turnTo = a > 0 ? 'left' : 'right'; return this.turnTo; }
+  sideTo(P) { const s = this.tiger, a = s ? wrapAngle(Math.atan2(s.pos.x - P.pos.x, s.pos.z - P.pos.z) - P.yaw) : 0, F = this.game.finAt; if (F && F.way && Math.abs(a) > 2.2) this.turnTo = F.way < 0 ? 'left' : 'right'; /* (at her back the words go by the side its fin stands at: that stood at the left, and they said right) */ else if (!this.turnTo || Math.abs(a) < Math.PI - 0.5) this.turnTo = a > 0 ? 'left' : 'right'; return this.turnTo; }
   hold_(P, dt, t) {
     const G = this.game, T = TUNE.school, down = G.input.down('Space') && P.control && P.alive, mine = this.slotOf(P);
     // (while it is on its way in she can hold them close for as long as she likes, from the first word about it on. In between it tires her, and the key has to be let go of)
@@ -275,9 +275,9 @@ export class Gathering extends Chapter {
     if (s) this.school.fear = p.met !== null || t < T.warn ? null : { pos: s.pos, r: lerp(8.5, 2.9, g.tight) };
     // (which way the shells close up: toward it. From its way and not from its body, so it is the same in both windows)
     if (s) { tigerAt(t, p.a, p.s, p.met, _u, p.n === 0); g.face = g.face === undefined || g.tight < 0.02 ? Math.atan2(_u.x, _u.z) : dampAngle(g.face, Math.atan2(_u.x, _u.z), 5, dt); }
-    // is she looking at it?
+    // is she looking at it? (And while the other one holds them she is asked to hold with her: that is worth a pass less. She was told nothing at all, for as long as the other one held)
     const off = (w) => Math.abs(wrapAngle(Math.atan2(s.pos.x - w.pos.x, s.pos.z - w.pos.z) - w.yaw)) * 57.3, far = !!s && off(P) > (this.saidP && /^Turn/.test(this.saidP) ? T.face - 12 : T.face);
-    let say = ''; if (p.met === null && near && t > 0.5 && t < come) say = far ? `Turn ${this.sideTo(P)} to face it` : t < T.warn ? '' : this.holding ? 'Hold on until the ring closes' : holders.length ? '' : this.spent ? 'Let go, then hold Space' : this.early ? 'Too soon. Hold Space until the ring closes' : 'Hold Space until the ring closes'; if (say !== this.saidP) { this.saidP = say; G.ui.prompt(say); }
+    let say = ''; if (p.met === null && near && t > 0.5 && t < come) say = far ? `Turn ${this.sideTo(P)} to face it` : t < T.warn ? '' : this.holding ? 'Hold on until the ring closes' : this.spent ? 'Let go, then hold Space' : holders.some((w) => w !== P) ? `Hold Space with ${holders.find((w) => w !== P).name || 'her'}` : this.early ? 'Too soon. Hold Space until the ring closes' : 'Hold Space until the ring closes'; if (say !== this.saidP) { this.saidP = say; G.ui.prompt(say); }
     if (!lead || !s) return;
     if (p.met === null && t >= come) {
       const ok = g.tight > 0.72 && holders.some((w) => off(w) < T.face + 6);

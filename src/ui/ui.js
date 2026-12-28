@@ -107,6 +107,18 @@ export class UI {
     const fill = (most) => { const L = [[]]; let at = 0; all.forEach((t, i) => { if (at && at + w[i] > most) { L.push([]); at = 0; } L.at(-1).push(t); at += w[i]; }); return L; }; let L = fill(room + 12); const n = L.length; for (let m = room; m > 80; m -= 12) { const q = fill(m); if (q.length > n) break; L = q; }
     e.innerHTML = L.map((l) => `<span style="display:block">${l.map((t) => `<span style="white-space:nowrap">${t}</span>`).join(' \u00b7 ')}</span>`).join('');
   }
+  // Words with dots between them, in as few lines as they need, all about as long, and no line begins or ends with a dot. (Asked again when the place is as wide as it will be: at the title it may still be hidden)
+  rows(e, text) {
+    const all = text.split(' \u00b7 '), lay = () => {
+      const room = e.clientWidth; e.classList.add('rows'); e.innerHTML = ''; const bits = all.map((t) => e.appendChild(Object.assign(document.createElement('span'), { textContent: t }))); if (!room) return;
+      const dot = 11, w = bits.map((b) => b.getBoundingClientRect().width), fill = (most) => { const L = [[]]; let at = 0; w.forEach((v, i) => { if (at && at + dot + v > most) { L.push([]); at = 0; } L.at(-1).push(all[i]); at += v + (at ? dot : 0); }); return L; };
+      let L = fill(room); const n = L.length; for (let m = room; m > 60; m -= 8) { const q = fill(m); if (q.length > n) break; L = q; }
+      e.innerHTML = ''; for (const l of L) e.appendChild(Object.assign(document.createElement('span'), { textContent: l.join(' \u00b7 ') })).className = 'row';
+    };
+    lay(); if (!e.watch && window.ResizeObserver) { let was = 0; e.watch = new ResizeObserver(() => { const v = e.clientWidth; if (v && v !== was) { was = v; e.lay(); } }); e.watch.observe(e); } e.lay = lay;
+  }
+  // at the end of her life: what the other one is doing meanwhile
+  friend(text) { let e = $('resFriend'); if (!e) { if (!text) return; e = document.createElement('p'); e.id = 'resFriend'; e.className = 'results-friend'; $('againBtn').after(e); } if (e.textContent !== text) e.textContent = text; e.classList.toggle('hidden', !text); }
   // what this life hands to the next, and the button that begins it
   legacy(text, button) { const e = $('resLegacy'); e.textContent = text; e.classList.remove('hidden'); if (button) $('againBtn').textContent = button; }
   chip(t, cls = '', suffix = '') {
@@ -159,8 +171,9 @@ export class UI {
     const p = $('hudPrompt');
     if (text === this.promptText) return;
     this.promptText = text;
-    if (text) this.soft(''); // (one thing at a time: "A crab has you" stood in the middle of the line about the moon)
-    if (text) { p.textContent = text; p.classList.add('show'); } else p.classList.remove('show');
+    // (one thing at a time: "A crab has you" stood in the middle of the line about the moon. And the line goes quickly, before the word is there: in the dance the two stand in the same place, and for half a second nobody could read either of them)
+    const soft = $('softLine'), there = !!text && soft.classList.contains('show'); if (text) { this.soft(''); if (there) soft.classList.add('quick'); }
+    p.style.transitionDelay = there ? '0.2s' : ''; if (text) { p.textContent = text; p.classList.add('show'); } else { if (p.classList.contains('show')) this.promptOff = performance.now(); p.classList.remove('show'); }
   }
   hold(progress) {
     const h = $('hudHold');
@@ -229,8 +242,8 @@ export class UI {
   // one quiet line low on the screen: where the story goes on inside a chapter. It never stands in the middle, where she is being steered
   soft(text, ms = 4200) {
     const el = $('softLine'); clearTimeout(this.softT);
-    if (!text) { el.classList.remove('show'); return; }
-    el.classList.remove('quick'); el.textContent = text; el.classList.toggle('low', document.body.classList.contains('passing') || !!(this.between && this.between())); el.classList.add('show');
+    if (!text) { el.style.transitionDelay = ''; el.classList.remove('show'); return; }
+    el.classList.remove('quick'); el.style.transitionDelay = performance.now() - (this.promptOff || -1e4) < 320 ? '0.25s' : ''; el.textContent = text; el.classList.toggle('low', document.body.classList.contains('passing') || !!(this.between && this.between())); el.classList.add('show');
     this.softT = setTimeout(() => el.classList.remove('show'), ms);
   }
   async line(text, ms = 3200) {

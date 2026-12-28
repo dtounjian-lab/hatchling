@@ -36,5 +36,5 @@ export function clearLineage() { try { localStorage.removeItem(KEY); } catch (e)
 export function describe(l, dressed) {
   if (!l) return '';
   const sire = SIRES[l.sire] ? `${SIRES[l.sire].label} like her father` : '';
-  return [`Daughter of ${l.mother}`, `generation ${l.gen + 1}`, `a nest ${SITES[l.site].label}`, sire, dressed && l.shellNote].filter(Boolean).map((t) => t.replace(/ (\S+)$/, '\u00a0$1')).join('\u00a0· '); // (the dot stays with the words before it: no line begins with one)
+  return [`Daughter of ${l.mother}`, `generation ${l.gen + 1}`, `a nest ${SITES[l.site].label}`, sire, dressed && l.shellNote].filter(Boolean).map((t) => t.replace(/ (\S+)$/, '\u00a0$1')).join(' · '); // (in which lines it stands: ui.js, rows)
 }
