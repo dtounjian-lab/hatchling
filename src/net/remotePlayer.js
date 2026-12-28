@@ -97,7 +97,7 @@ export class RemotePlayer extends Player {
       this.amp = lerp(a[11], b[11], k); this.glide = lerp(a[12], b[12], k);
       this.vel.set(b[13], b[14], b[15]);
       const f = b[16];
-      this.visible = !!(f & 1); this.alive = !!(f & 2); this.entangled = f & 4 ? {} : null; this.grabbed = !!(f & 8); this.digging = !!(f & 16); this.eggs = !!(f & 32); this.atSurface = !!(f & 64); this.reach = !!(f & 128);
+      this.visible = !!(f & 1) && !(this.game.chapter && this.game.chapter.past); this.alive = !!(f & 2); this.entangled = f & 4 ? {} : null; this.grabbed = !!(f & 8); this.digging = !!(f & 16); this.eggs = !!(f & 32); this.atSurface = !!(f & 64); this.reach = !!(f & 128);
       this.shy = !!(f & 256); this.ctl = !!(f & 512);
       this.aimYaw = lerpA(a[17], b[17], k); this.aimPitch = lerpA(a[18], b[18], k);
       this.displayScale = b[19] || 1;

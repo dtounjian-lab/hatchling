@@ -36,7 +36,7 @@ export class Passage {
     this.game = game; this.covers = new Covers(); paintFor((k) => this.paintMs(k));
     this.on = false; this.to = null; this.from = null; this.stage = 'off'; this.t = 0; this.s = 0;
     this.sky = null; this.k = 0; this.fov = 62; this.over = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 62, follow: 60, lambda: 0 };
-    this.gates = {}; this.there = {}; this.easeT = 0; this.log = []; game.ui.between = () => this.on; // (what is said on the way stands low on the left, clear of her)
+    this.gates = {}; this.there = {}; this.mateNest = 0; this.easeT = 0; this.log = []; game.ui.between = () => this.on; // (what is said on the way stands low on the left, clear of her)
   }
 
   // the sand before the title is up, for whoever presses Begin at once. The foam and the light come minutes later: not while the sea is loading, and in
@@ -116,9 +116,15 @@ export class Passage {
     const ch = this.mateCh; P.bounds.minZ = this.gate('out', (Q) => ch === 2 && Q.pos.z < -52, ch === 0 ? 'still in the nest' : ch === 1 ? 'still on the sand' : 'still in the waves') ? -120 : -83;
   }
   unGate(name) { const g = this.gates[name]; if (g && g.asked) { g.asked = false; this.game.ui.prompt(''); } }
-  onGate(d) { if (!d || typeof d.n !== 'string' || d.n.length > 20 || typeof d.c !== 'number') return; if (d.n === 'at') { if (this.mateAt !== d.c) this.mateT = performance.now(); this.mateAt = d.c; } else this.there[d.n] = d.c; }
-  // which part of their life the other one is in. (She says so herself: the world only comes from the one who leads it, and then only sometimes)
-  sayWhere() { const G = this.game, c = G.chapterIndex; if (!this.mate) { this.said = null; this.mateAt = undefined; return; } if (this.said === c && G.time - this.saidT < 5 && G.time >= this.saidT) return; this.said = c; this.saidT = G.time; G.net.event('gate', { n: 'at', c }); }
+  onGate(d) { if (!d || typeof d.n !== 'string' || d.n.length > 20 || typeof d.c !== 'number') return; if (d.n === 'at') { if (this.mateAt !== d.c) this.mateT = performance.now(); this.mateAt = d.c; this.mateNest = d.w || 0; this.game.coop.partnerDone = d.w === 3; } else this.there[d.n] = d.c; }
+  // which part of their life the other one is in, and how far she is with her nest (net/world.js, nest). She says so herself: the world only comes from the
+  // one who leads it, and then only sometimes. Also to one who is still at her title screen, or "Join" leads her to wherever the room was last
+  sayWhere(now) {
+    const G = this.game, c = G.chapterIndex, w = G.world.nest; if (!this.mate) { this.mateAt = undefined; this.mateNest = 0; }
+    if (!G.coop.here || c === undefined) { this.said = null; return; }
+    if (!now && this.said === c && this.saidW === w && G.time - this.saidT < 5 && G.time >= this.saidT) return;
+    this.said = c; this.saidW = w; this.saidT = G.time; G.net.event('gate', { n: 'at', c, w });
+  }
   get mateCh() { return this.mateAt ?? this.game.world.peerCh; }
   // is she still in an earlier chapter than this one (one of the four that are shown)? As long as nobody knows, she is not
   get mateBehind() { const c = this.mateCh; return c >= 0 && c < TODAY && actOf(c) < actOf(this.game.chapterIndex); }

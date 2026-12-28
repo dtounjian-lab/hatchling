@@ -137,6 +137,7 @@ export class Coop {
       if (G.today) G.today.onPeers();
       // (and she is told what this turtle carries and has in her book, a moment after she is in)
       this.albumSaid = null; this.wearSaid = undefined; this.albumT = 1.5;
+      if (G.state === 'play' || G.state === 'results') G.passage.sayWhere(true); // (and where this one is: also with the pause panel open)
       this.dressPartner();
       this.refreshPanel();
     };
@@ -275,10 +276,13 @@ export class Coop {
   // the other one, if the two of them are growing up side by side (and not if she is a grown turtle on her way home: whoever came after her was grown
   // herself in seconds, and had nothing left to do there)
   get mate3() { const p = this.here && this.game.chapterIndex === 3 && this.game.passage.mateCh === 3 && this.partner; return p && p.visible ? p : null; }
-  // the chapter the game should start in: the room's, if her partner is already out there
+  // the chapter the game should start in: the one her partner is in, if she is already out there. (She has said which: the room only knows the farthest
+  // that one of them has been, and that may have been this one, in the life she has just ended)
   startChapter(ch) {
-    const s = this.net.shared && this.net.shared.ch;
-    return this.on && this.partner && this.partner.out && s !== undefined && s > ch ? s : ch; // (not a chapter left over from another evening)
+    const N = this.net, room = N.shared && N.shared.ch, out = this.on && this.partner && this.partner.out, s = this.game.passage.mateAt ?? room;
+    const to = out && !this.partnerDone && s !== undefined && s > ch ? s : ch; // (not a chapter left over from another evening)
+    if (out && room > to) N.setShared({ ch: to }); // (or its welcome sends her on to there after all)
+    return to;
   }
 
   // called by the game whenever a chapter begins here
@@ -349,7 +353,11 @@ export class Coop {
     G.skySeed = (N.seed ^ this.ss) >>> 0;
   }
 
-  onFinish() { if (this.net.joined) this.net.event('done', {}); }
+  onFinish() {
+    const N = this.net, c = this.game.passage.mateAt; if (!N.joined) return; N.event('done', {});
+    // (from now on the room is where the other one still plays: nobody is brought to a place where there is no one)
+    if (this.partner && this.partner.out && c < N.shared.ch) N.setShared({ ch: c });
+  }
 
   // ---------------------------------------------------------------- rescue
   // one use per rescue: the chapter's own escape code asks, and frees her if it is true

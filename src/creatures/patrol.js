@@ -65,7 +65,8 @@ export class Watch {
   clear() { this.v.show(false); this.v.eye = null; this.steps = []; this.act = ''; this.chapter = null; this.marks = null; }
   // she comes along the beach from one end of it
   begin(C) { const G = this.game, d = (this.seed = ((C.sites[0].x * 731 + G.worldSeed) >>> 0) || 1) & 1 ? 1 : -1; this.clear(); this.seed = d; this.chapter = C; this.t = 0; this.think = 0; this.told = false; this.wait = true; }
-  leads() { const G = this.game; return !(G.coop && G.coop.on) || G.coop.world.leads; }
+  // (asked in the very moment one of them goes into a last wave of her own as well: so it is worked out on the spot)
+  leads() { const G = this.game; return !(G.coop && G.coop.on) || !G.coop.world.follows; }
   // (a word that both windows act on)
   order(act, d = {}) { const t = this.game.time, p = this.pos; this.chapter.say('vol', { act, t0: +(t + 0.1).toFixed(2), x: +(d.x ?? p.x).toFixed(2), z: +(d.z ?? p.z).toFixed(2), ...d.n }); }
 
