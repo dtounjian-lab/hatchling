@@ -244,7 +244,10 @@ export class Passage {
     this.on = false; this.stage = 'off'; this.closing = false;
     document.body.classList.remove('passing'); G.ui.holdNotes(false);
     if (R.hands !== 'chapter') { G.player.auto = { ...STILL }; G.player.control = this.hands; }
-    this.easeT = this.k > 0.001 ? (R.ease ?? TUNE.pass.ease) : 0; this.easeLong = this.easeT; this.k0 = this.k; if (!this.easeT) this.letLens();
+    this.easeT = this.k > 0.001 ? (R.ease ?? TUNE.pass.ease) : 0; this.easeLong = this.easeT; this.k0 = this.k;
+    // (what the way still has to put right is put right now, whoever has the lens next: behind the pause panel there is no easing back, and the school
+    // went on crossing for good)
+    if (R.after) R.after(this.easeT ? this.s : 99, 0); if (!this.easeT) this.letLens();
     const o = G.travelOpts; G.travelTo = null; G.quality.begin();
     const done = this.over_; this.over_ = null; if (done) done();
     if (again !== null && again !== i) G.goto(again, o); // (somebody asked for another place in the middle of it)
