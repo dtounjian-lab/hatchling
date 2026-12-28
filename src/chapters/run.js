@@ -63,6 +63,7 @@ export class Run extends Chapter {
   update(dt) {
     super.update(dt);
     const G = this.game, P = G.player;
+    const I = G.input; this.away = I.forward || I.back || I.left || I.right || I.actionHeld ? 0 : (this.away || 0) + dt; // (seconds without a key: strand.js)
     this.clutchGoes(dt);
     this.dawn(dt);
     this.wetOrDry(dt);

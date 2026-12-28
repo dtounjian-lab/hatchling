@@ -1,6 +1,6 @@
 // two windows, one room: the same shells in the same places, each with her own finds
 import puppeteer from 'puppeteer-core';
-const base = 'http://localhost:8787', open_ = []; process.on('exit', () => { for (const b of open_) { try { b.process().kill(); } catch (e) {} } });
+const base = process.argv[2] || 'http://localhost:8787', open_ = []; process.on('exit', () => { for (const b of open_) { try { b.process().kill(); } catch (e) {} } });
 const launch = async () => { const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 300000, defaultViewport: { width: 640, height: 400 }, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=640,400', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] }); open_.push(b); return b; };
 const page = async (br, url) => { const p = await br.newPage(), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 200))); await p.goto(url); await p.waitForFunction(() => window.game && game.state === 'title', { timeout: 120000 }); return { p, errs }; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -39,6 +39,8 @@ export class Growing extends Chapter {
     const G = this.game, P = G.player;
     G.setLight('growing');
     G.setSky('day');
+    // (brought along from the egg or the sand while her friend is nowhere to be seen: not left sitting on the beach)
+    if (P.pos.z > 0) { P.placeAt(new THREE.Vector3(0, -4, -100), Math.PI, 'swim'); P.vel.set(0, 0, 0); G.rig.snap(P); }
     P.mode = P.mode === 'air' ? 'air' : 'swim';
     P.control = true;
     P.bounds = { minX: -215, maxX: 215, minZ: -415, maxZ: -40 };

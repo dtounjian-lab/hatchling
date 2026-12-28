@@ -36,6 +36,7 @@ export default {
     drag: 0.9, dragFor: [3.8, 5], // a crab hauls her to its hole at this pace, but it takes between so many seconds
     fall: 9, fallMost: 5, // let go: how she falls
     peace: 8, // seconds afterwards in which nothing bothers her
+    away: 12, // no key for so many seconds: nobody is there to tap her free, so nobody takes her
     gap: 5, // seconds between one hunter giving up on a player and the next one trying
   },
   // The four wheeler of the beach patrol. Seconds, world units, units a second

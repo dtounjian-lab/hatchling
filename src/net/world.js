@@ -20,6 +20,7 @@ import { hiding } from '../creatures/predators.js';
 import { zoneIndexAt, WORLD } from '../world/terrain.js';
 import { clamp, wrapAngle } from '../core/util.js';
 import { TODAY } from '../today/day.js';
+import { TUNE } from '../tuning.js';
 
 const ROUND = 200; // ms between regular rounds
 const QUICK = 50; // the least time between any two messages
@@ -144,7 +145,7 @@ export class World {
     if (kind === 'need') { if (this.role === 'lead') this.all = true; }
     else if (kind === 'grab') {
       // a hunter in the leader's window has this turtle: her own grab handling runs, as if it had happened here
-      const can = G.state === 'play' && place(G.chapterIndex) === 1 && !this.leads && C.grabbed && !C.grab && !C.caughtLock && P.invuln <= 0 && P.mode === 'land';
+      const can = G.state === 'play' && place(G.chapterIndex) === 1 && !this.leads && C.grabbed && !C.grab && !C.caughtLock && P.invuln <= 0 && P.mode === 'land' && !(C.away > TUNE.grab.away);
       if (can) C.grabbed(d && d.by === 'gull' ? 'gull' : 'crab', { pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => true, invuln: () => P.invuln > 0 });
       // (she cannot be taken just now, or is held already: that hunter is told to let go)
       if (!can || !C.grab) this.net.event('w:free', d);

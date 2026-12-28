@@ -215,6 +215,13 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), _c = new THREE.Color();
 export class Food {
   // (again once the reef's rock exists: the reef arrives after the food is laid out)
   settle() { for (const it of this.items) { clearOf(it.home, it.size * 0.4, it.type === 'plastic'); it.pos.copy(it.home); } }
+  // may a meal be drawn that way? Not into a coral (she swam past on the other side of a slab, and a conch went after her into the middle of it)
+  way(p, d) {
+    const S = this.solids; if (!S || !S.ready) return true;
+    const x = p.x + d.x, y = p.y + d.y, z = p.z + d.z, L = S.gather(S.sight, x, y, z, 1, null, false);
+    if (!L.length) return true;
+    const then = S.dist(L, x, y, z); return then > 0.05 || then >= S.dist(L, p.x, p.y, p.z);
+  }
   constructor(scene) {
     this.types = makeTypes();
     this.items = [];
@@ -476,15 +483,17 @@ export class Food {
           if (c > 0) {
             _p.multiplyScalar(a).add(mouth).sub(it.pos); if (it.onFloor) _p.y = 0;
             const l = _p.length(), go = Math.min(l * B.pull, player.size * B.most) * c * smoothstep(0, 0.4, 1 - md / wide) * dt;
-            if (l > 1e-3) { _p.multiplyScalar(go / l); it.home.add(_p); it.pos.add(_p); _m.compose(it.pos, _q, _s.setScalar(it.size)); mesh.setMatrixAt(it.idx, _m); }
+            if (l > 1e-3 && this.way(it.pos, _p.multiplyScalar(go / l))) { it.home.add(_p); it.pos.add(_p); _m.compose(it.pos, _q, _s.setScalar(it.size)); mesh.setMatrixAt(it.idx, _m); }
           }
         }
         if (md < pull && md > 1e-3) {
           const k = Math.min(1, dt * 3.5 * (1 - md / pull) + dt);
           _p.copy(mouth).sub(it.pos).multiplyScalar(k);
-          it.home.add(_p); it.pos.add(_p);
-          _m.compose(it.pos, _q, _s.setScalar(it.size));
-          mesh.setMatrixAt(it.idx, _m);
+          if (this.way(it.pos, _p)) {
+            it.home.add(_p); it.pos.add(_p);
+            _m.compose(it.pos, _q, _s.setScalar(it.size));
+            mesh.setMatrixAt(it.idx, _m);
+          }
         }
       }
       if (!eaten && canEat) {

@@ -216,12 +216,13 @@ export class Player {
     this.landDrift.set(0, 0, 0);
     if (S.on) { S.carry(sp, len > 0.01 && this.landSpeed > 0.2, dt, _t); this.pos.x += _t.x * dt; this.pos.z += _t.z * dt; }
     // obstacles
-    const r = this.size * 0.45;
+    const r = this.size * 0.45, wx = this.pos.x, wz = this.pos.z;
     for (const o of this.game.obstacles) {
       const dx = this.pos.x - o.x, dz = this.pos.z - o.z;
       const d = Math.hypot(dx, dz), m = o.r + r;
       if (d < m && d > 1e-4) { this.pos.x = o.x + (dx / d) * m; this.pos.z = o.z + (dz / d) * m; }
     }
+    this.along(wx, wz, len > 0.01 ? sp : 0, r, dt);
     if (this.bounds) {
       this.pos.x = clamp(this.pos.x, this.bounds.minX, this.bounds.maxX);
       this.pos.z = clamp(this.pos.z, this.bounds.minZ, this.bounds.maxZ);
@@ -245,6 +246,24 @@ export class Player {
     this.glide = damp(this.glide, 0, 4, dt); // (for the part of her that paddles)
     this.yawRate = 0;
     this.atSurface = true;
+  }
+
+  // Head on against a long piece of driftwood she stood still for as long as W was held. After a moment she works her way along it, to the nearer
+  // end, and turns back once if that way is shut
+  along(wx, wz, sp, r, dt) {
+    const p = this.pos, O = this.game.obstacles, fx = Math.sin(this.goYaw), fz = Math.cos(this.goYaw), pressed = sp > 0.2 && (p.x - wx) * fx + (p.z - wz) * fz < -0.6 * sp * dt;
+    const ahead = () => O.some((o) => { const dx = o.x - p.x, dz = o.z - p.z, a = dx * fx + dz * fz; return a > 0 && a < o.r + r + 0.3 && Math.abs(dx * fz - dz * fx) < o.r + r * 0.9; });
+    const held = pressed || (sp > 0.2 && !!this.snagSide && ahead());
+    this.snag = held ? Math.min(0.7, (this.snag || 0) + dt) : Math.max(0, (this.snag || 0) - dt * 2);
+    if (!this.snag) this.snagSide = 0;
+    if (this.snag < 0.45) return;
+    const at = () => p.x * fz - p.z * fx;
+    if (!this.snagSide) {
+      const open = (s) => { for (let k = 0.2; k < 6; k += 0.2) { const x = p.x + fz * s * k + fx * r * 1.6, z = p.z - fx * s * k + fz * r * 1.6; if (!O.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) return k; } return 9; };
+      this.snagSide = open(1) <= open(-1) ? 1 : -1; this.snagT = 0; this.snagAt = at();
+    }
+    this.snagT += dt; if (this.snagT > 0.8) { if (Math.abs(at() - this.snagAt) < sp * 0.15) this.snagSide = -this.snagSide; this.snagT = 0; this.snagAt = at(); }
+    const go = sp * 0.8 * this.snagSide * dt, back = sp * 0.6 * dt; p.x += fz * go - fx * back; p.z -= fx * go + fz * back;
   }
 
   updateSwim(dt, I) {

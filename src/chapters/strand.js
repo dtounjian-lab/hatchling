@@ -59,7 +59,7 @@ export const STRAND = {
     for (const P of G.players) {
       const local = P === G.player;
       // (nobody hunts a shark: play/beachcomb.js)
-      T.push({ pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => this.ready && !this.peace && P.mode === 'land' && (WISE || !comb.sharkOf(P)) && !(local && (this.caughtLock || this.grab)), invuln: () => P.invuln > 0 });
+      T.push({ pos: P.pos, vel: P.vel, isPlayer: true, player: P, alive: () => this.ready && !this.peace && P.mode === 'land' && (WISE || !comb.sharkOf(P)) && !(local && (this.caughtLock || this.grab || this.away > TUNE.grab.away)), invuln: () => P.invuln > 0 });
     }
     for (const a of G.crowd.agents) {
       if (a.active && (a.state === 'run')) T.push({ pos: a.pos, vel: a.vel, agent: a, alive: () => a.active && a.state === 'run' && !a.data.to && !G.caught.me.spares(a) });
