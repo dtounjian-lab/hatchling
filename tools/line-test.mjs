@@ -35,4 +35,13 @@ check('nothing is waiting any more', !a.out.length && !b.out.length, `${a.out.le
 const fa = [...(a.shared.found || [])].sort().join(), fb = [...(b.shared.found || [])].sort().join(); check('both have every find', fa === fb && a.shared.found.length === Math.floor(i / 5) * 2, `${a.shared.found.length} ${b.shared.found.length} of ${Math.floor(i / 5) * 2}`);
 check('both have the same winner', a.shared.pr.res === b.shared.pr.res, `${a.shared.pr.res} ${b.shared.pr.res}`);
 a.close(); await wait(ms + 400); check('a goodbye is a goodbye', b.log[b.log.length - 1] === 'leave 0 bye', b.log.join());
+// The friend goes on talking while she comes back, also in the moment between the line and her hello: what she missed comes first
+{
+  const R = 'back' + Math.random().toString(36).slice(2, 8), raw = (pid, s) => new Promise((ok) => { const w = new WebSocket(`${target.replace(/^http/, 'ws')}/room/${R}/ws?pid=${pid}&s=${s}`); w.words = []; w.on('message', (d) => { const m = d.toString(); if (m[0] === '{') w.words.push(JSON.parse(m)); }); w.on('open', () => ok(w)); w.on('error', () => ok(null)); });
+  const one = await raw('one', 'p1'), two = await raw('two', 'p2'), hi = (w, more = {}) => w.send(JSON.stringify({ t: 'hello', name: 'x', species: 'green', ...more })); hi(one); hi(two); await wait(300);
+  let n = 0; const say = (k) => { for (let q = 0; q < k; q++) one.send(JSON.stringify({ t: 'ev', kind: 'x', data: { i: ++n }, i: n })); }, heard = (w) => w.words.filter((m) => m.t === 'ev' && m.r);
+  say(3); await wait(200); const h = heard(two), last = h[h.length - 1]; two.terminate(); await wait(300); say(4); await wait(200);
+  const back = await raw('two', 'p2'); say(3); await wait(300); hi(back, { e: last.r[0], got: last.r[1] }); say(2); await wait(500); say(1); await wait(200);
+  const got = heard(back).map((m) => m.data.i); check('what she missed comes before what is new', got.join() === '4,5,6,7,8,9,10,11,12,13', got.join()); one.close(1000); back.close(1000);
+}
 line.close(); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);

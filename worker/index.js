@@ -80,7 +80,8 @@ export class Room extends DurableObject {
       if (slot === from || (!there && !this.lines[slot])) continue;
       const L = this.line(slot, there ? there.deserializeAttachment().sid : undefined), o = { ...obj, r: [L.e, ++L.n] };
       if (obj.t !== 'shared') { L.q.push({ at: now, o }); while (L.q.length > KEPT || (L.q.length && now - L.q[0].at > KEEP)) L.q.shift(); } // (what is shared is told whole on coming back)
-      if (there) this.send(there, o);
+      // (a window that is back but has not said hello yet gets nothing out of turn: what she missed comes first, or she would take it for old and drop it)
+      if (there && there.deserializeAttachment().up) this.send(there, o);
     }
   }
   // Whose line has gone quiet? (A laptop that is closed does not hang up)
@@ -243,12 +244,15 @@ export class Room extends DurableObject {
       room.names[slot] = String(msg.name || '').slice(0, 16);
       room.species[slot] = String(msg.species || '').slice(0, 20);
       await this.save();
+      const garden = await this.loadGarden(); await this.loadHome(); // [today] [home]
+      // (from here to the last word she missed nothing else gets a turn)
+      const a = ws.deserializeAttachment(); if (a.slot < 0) return;
+      ws.serializeAttachment({ ...a, up: 1 });
       const peers = this.sockets().filter((w) => w !== ws).map((w) => { const s = this.slotOf(w); return { slot: s, name: room.names[s], species: room.species[s], last: room.last[s] }; });
-      const garden = await this.loadGarden(); // [today]
       this.send(ws, { t: 'welcome', slot, seed: room.seed, now: Date.now(), shared: room.shared, peers, host: this.hostSlot(), garden, in: L.in });
-      await this.loadHome(); this.send(ws, this.homeAll()); // [home]
+      this.send(ws, this.homeAll()); // [home]
       // (what she missed while her line was down)
-      if (msg.e === L.e) { const now = Date.now(); for (const q of L.q) if (q.o.r[1] > msg.got && now - q.at < KEEP) this.send(ws, { ...q.o, late: now - q.at + (q.o.late || 0) }); }
+      { const now = Date.now(), got = msg.e === L.e ? msg.got : 0; for (const q of L.q) if (q.o.r[1] > got && now - q.at < KEEP) this.send(ws, { ...q.o, late: now - q.at + (q.o.late || 0) }); }
       this.others(ws, { t: 'join', slot, name: room.names[slot], species: room.species[slot], host: this.hostSlot() });
     } else if (msg.t === 'shared') {
       // room-wide state (chapter, sky clock, progress): last writer wins per key, kept for rejoins
