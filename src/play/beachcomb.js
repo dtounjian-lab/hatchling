@@ -220,16 +220,19 @@ export class Beachcomb extends Part {
     if (d < 1.2) m.by = (m.by || 0) + dt; if (P.mode === 'land' && P.landSpeed > 0.4) m.t += dt;
     if (m.by > T[0] || m.t > T[1]) { this.skip.add(m.it); this.mark = null; }
   }
-  // where the compass points while she is about it: the nearest thing worth having. (null: she is not about it, or on her way out. The chapter knows the way then)
+  // where the compass points while she is about it: the nearest thing worth having, and that one until she has it or it is gone. (It was looked for
+  // anew every second and a half, and between two that lay about as far off the needle went to and fro.) (null: she is not about it, or on her way out. The chapter knows the way then)
   next() {
     const G = this.game, P = G.player; if (!this.on || (P.mode !== 'land' && Math.cos(P.yaw) < 0 && P.pos.z < -2)) return null;
-    if (!this.mark || this.mark.it.got || this.mark.it.air || G.time > (this.pickT || 0)) {
-      this.pickT = G.time + 1.5; let b = null, bd = TUNE.shore.finds.seen; const W = G.seashells;
+    const W = G.seashells, m = this.mark, at = (it) => (it.land ? it.pos : it), seen = TUNE.shore.finds.seen;
+    const far = m ? Math.hypot(m.x - P.pos.x, m.z - P.pos.z) : 0, lies = m && !m.it.got && !m.it.air && !this.skip.has(m.it) && at(m.it).x === m.x && at(m.it).z === m.z && (!m.shell || W.lies(m.it)) && far < seen * 1.3;
+    if ((m && !lies) || G.time > (this.pickT || 0)) { // (still a good way off, only one right beside her comes first)
+      this.pickT = G.time + 0.5; let b = null, bd = !lies ? seen : far > 9 ? 3 : -9;
       const see = (it, x, z, plus) => { const d = Math.hypot(x - P.pos.x, z - P.pos.z) + plus; if (!it.got && !it.air && d < bd && !this.skip.has(it)) { bd = d; b = it; } };
       for (const s of G.shells.items) if (s.land) see(s, s.pos.x, s.pos.z, s.gift ? -3 : 0);
       if (W) for (const it of W.items) if (it.pos && W.lies(it)) see(it, it.x, it.z, it.gift ? -3 : RANK[it.kind] ? 0 : 2);
       if (G.album && G.album.finds) for (const t of G.album.finds.teeth || []) see(t, t.x, t.z, 1);
-      if (!b) this.mark = null; else { const p = b.land ? b.pos : b; if (!this.mark || this.mark.it !== b || this.mark.x !== p.x) this.mark = { it: b, x: p.x, z: p.z }; }
+      if (b || !lies) this.mark = b ? { it: b, x: at(b).x, z: at(b).z, shell: !!(W && W.items.includes(b)) } : null;
     }
     const say = 'Shells, teeth and sea glass lie along the wash<br>Every big wave leaves more<br>Crawl into the waves to swim out';
     if (!this.mark) return { key: 'comb', after: 30, say }; // (nothing near: the next big wave brings some)
