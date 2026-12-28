@@ -21,6 +21,7 @@ function under(P) {
 }
 // All of that on a turtle, w of it over whatever she was doing. She lies in the sand to the rim of her shell, tilted with it both ways, and her flippers lie
 // on it. (Set down on it with the lowest point of her belly she hung over the slope above the tide line, and one saw through under her.)
+// (The rocking of her crawl goes on while she digs, player.js: lying in the sand she keeps only a little of it, or one flipper was in the air and the other in the ground.)
 // hollow: how deep the bed is that she has made for herself, where the sand really gives way (High)
 const DEEP = 0.042;
 function wear(m, N, w, P, hollow = 0) {
@@ -33,7 +34,7 @@ function wear(m, N, w, P, hollow = 0) {
   }
   for (const [mesh, s] of [[m.ffR, 1], [m.ffL, -1]]) { const o = mesh.rotation; o.x = lerp(o.x, 0.1, w); o.z = lerp(o.z, s * lies(g.ff.p, g.ff.s, s * o.y, s), w); }
   b.position.y = lerp(b.position.y, B.y + (G.y - P.pos.y) / S - low - DEEP - hollow, w); b.position.x = B.side * w; m.headPivot.rotation.x += N.head * w;
-  b.rotation.set(lerp(b.rotation.x, B.pitch + P.pitch - Math.atan(G.along), w), lerp(b.rotation.y, B.yaw, w), lerp(b.rotation.z, B.roll + Math.atan(G.across), w));
+  b.rotation.set(lerp(b.rotation.x, B.pitch + P.pitch - Math.atan(G.along), w), lerp(b.rotation.y, B.yaw, w), lerp(b.rotation.z, B.roll + Math.atan(G.across) - 0.85 * (P.roll || 0), w));
 }
 const bed = (game, k) => (game.tier && game.tier.sandPatch ? 0.022 * smoothstep(0, 1, k) : 0);
 // Four sweeps over the hole, one flipper and then the other: out to the side, down flat, and in with the sand before it. k: how much of it is done

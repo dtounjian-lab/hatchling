@@ -16,7 +16,7 @@ import { Around } from '../play/around.js';
 
 const NEST = WORLD.nest, FILM = ['done', 'finale', 'told'];
 // ============================================================== VIII Nesting
-const _site = new THREE.Vector3(), PALE = [0.62, 0.95, 1];
+const _site = new THREE.Vector3(), PALE = { r: 0.62, g: 0.95, b: 1 };
 export class Nesting extends Chapter {
   static meta = { title: 'Nesting', sub: 'Back to the sand of Casey Key, where it all began', mood: 'nest' };
 
@@ -239,7 +239,7 @@ export class Nesting extends Chapter {
       else { if (!this.waitT) { G.ui.setObjective('Her nest is safe'); G.ui.tips(`Waiting for ${Q.name} to finish hers`); G.ui.prompt(''); G.ui.hold(null); } this.vigil(dt, Q); if (this.waitT < 140 || G.time - this.mateT > 40) this.waitT += dt; }
     }
     if (this.film === 'nights') this.late();
-    const other = this.dug.find((q) => !q.mine); if (other && (!this.film || this.film === 'mark')) this.kit.other(other.x, other.z, this.theirNest(other, dt)); if (G.cast && G.cast.rings) G.cast.rings.update(dt);
+    const other = this.dug.find((q) => !q.mine); if (other && (!this.film || this.film === 'mark')) this.kit.other(other.x, other.z, this.theirNest(other, dt));
     const V = this.watch; this.watcher = V.act === 'settle' && V.v.on && !V.v.go && Math.hypot(V.pos.x - P.pos.x, V.pos.z - P.pos.z) < 34 ? V.pos : null;
     // (her nest is being marked: whoever has seen enough goes on to the night they hatch)
     if (this.film === 'mark' && I.action && this.shot && this.shot.t > 2.5 && !this.hasten) this.say('on');
@@ -257,12 +257,17 @@ export class Nesting extends Chapter {
     if (Q && Q.visible && Q.digging) { sandToo(G, F, Q, q.x, q.z); const e = Q.size * 0.5 * Q.species.shape.shellL + 0.06; (F.from ||= new THREE.Vector3()).set(Q.pos.x - Math.sin(Q.yaw) * e, beachY(q.x, q.z) + 0.16, Q.pos.z - Math.cos(Q.yaw) * e); }
     F.from ||= new THREE.Vector3(q.x, beachY(q.x, q.z) + 0.16, q.z); return F;
   }
+  // a ring of small lights that runs out over the sand round this place, from so far to so far
+  round(c, r0, r1) {
+    const X = this.game.particles.glow, n = 54, h = (x, z) => beachY(x, z) + 0.07;
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU, s = Math.sin(a), k = Math.cos(a), x = c.x + s * r0, z = c.z + k * r0, y = h(x, z), e = r1 * rand(0.97, 1.03), f = 1 / 0.52; X.spawn(x, y, z, s * (e - r0) * f, (h(c.x + s * e, c.z + k * e) - y) * f, k * (e - r0) * f, rand(1.3, 1.7), rand(0.06, 0.1), PALE); }
+  }
   // One of them calls: a chirp and a ring of light round her, and then one round the nest of the other one, who lifts her head. The same in both windows
   sing(mine) {
-    const G = this.game, P = G.player, Q = G.coop && G.coop.partner, R = G.cast && G.cast.rings; if (!Q || !R || G.state !== 'play') return;
-    const who = mine ? P : Q, to = mine ? Q : P, q = this.dug.find((e) => e.mine !== mine), S = who.size, a = new THREE.Vector3(who.pos.x, who.pos.y + S * 0.2, who.pos.z), b = q ? new THREE.Vector3(q.x, beachY(q.x, q.z) + 0.25, q.z) : to.pos.clone();
-    G.audio.chirp(); R.open(a, S * 0.5, S * 1.5, 1.5, PALE, 0.4, { thick: 0.035 });
-    G.later(0.55, () => { if (G.chapter !== this) return; R.open(b, 0.5, S * 1.2, 1.6, PALE, 0.42, { thick: 0.035 }); G.audio.note(4, 0.08); G.audio.note(7, 0.06); if (mine) { if (q && q.at) q.at.heard = G.time; } else if (this.laying) this.laying.heard = G.time; });
+    const G = this.game, P = G.player, Q = G.coop && G.coop.partner; if (!Q || G.state !== 'play') return;
+    const who = mine ? P : Q, to = mine ? Q : P, q = this.dug.find((e) => e.mine !== mine), S = who.size, a = who.pos.clone(), b = q ? new THREE.Vector3(q.x, 0, q.z) : to.pos.clone();
+    G.audio.chirp(); this.round(a, S * 0.6, S * 1.5);
+    G.later(0.55, () => { if (G.chapter !== this) return; this.round(b, 0.5, S * 1.3); G.audio.note(4, 0.08); G.audio.note(7, 0.06); if (mine) { if (q && q.at) q.at.heard = G.time; } else if (this.laying) this.laying.heard = G.time; });
     if (!mine && G.time > (this.sungT || 0)) { this.sungT = G.time + 14; G.ui.toast(`${Q.name} is with you`, 'good', true); }
   }
 
@@ -412,7 +417,7 @@ export class Nesting extends Chapter {
     const G = this.game;
     document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = G.player.bend = null; G.player.digging = false; G.eggs.mesh.material.color.setHex(0xb9ad94);
     this.unwatch(); if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear(); this.pass(false);
-    this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear(); if (G.cast && G.cast.rings) G.cast.rings.rest();
+    this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear();
     if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]); if (G.tracks && G.tracks.layStatics) G.tracks.layStatics(G.worldSeed);
     if (G.landmarks) { G.landmarks.unstake(); G.landmarks.undressNests(G.obstacles); }
   }
