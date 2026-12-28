@@ -13,7 +13,7 @@ export default {
     cube: 6,           // while the sky runs: frames between two whole new skies in the mirrors
     quick: 25,         // and so many times faster do the meter and the colors follow
     nights: 7,         // the sixty nights over her closed nest
-    gate: 4, goes: 45, // at a place where both must go: when the first one there may press E, and when it goes by itself
+    gate: 4, goes: 45, still: 12, // at a place where both must go: when the first one there may press E, and when it goes by itself
     climb: 1.6,        // the other one is out already: she climbs so many times as fast
     shot: { turn: 1.65, side: 1.35, down: 1.9, tilt: 1.13, fov: 62, two: 1.25 }, // the look up at her: how far round her (radians from right behind her), how far to the side and below in her own lengths, how steeply up
   },

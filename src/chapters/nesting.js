@@ -352,7 +352,8 @@ export class Nesting extends Chapter {
     this.leaving = 0; P.auto = { forward: true }; if (P.bounds) P.bounds.minZ = -16; document.body.classList.add('passing'); G.ui.hush = true; // (what lies on the sand is not told of now)
     // she crawls down to the water, and behind her the volunteer comes to the nest and marks it: a stake, a knock, the tape to the next one
     this.joins(); this.film = 'mark'; if (!this.again && this.watch.leads()) this.watch.mark(sx, sz);
-    const own = this.nest && this.own && 'eggs' in this.site, notes = (this.notes = new Notes(own ? Object.assign(Object.create(this), { site: { id: this.own.id }, nth: 1 }) : this)), t0 = G.time;
+    const notes = (this.notes = new Notes(this)), t0 = G.time; // (of the nest in the picture, in both windows: it told one of them of her own nest, beside the other one's turtle and the other one's log)
+    if (this.dug.filter((q) => q.shut).length > 1) G.later(1.2, () => { if (this.film === 'mark') G.ui.line('Both nests are safe. They go back to the sea', 4200); });
     while (G.chapter === this && !this.hasten && !this.again && !this.late() && G.time - t0 < 34 && !(this.watch.act === 'mark' && G.time > this.watch.over)) { notes.tell(G.time - t0); await G.sleep(0.1); }
     if (G.chapter !== this) { notes.end(); return; }
     this.joins(); this.film = 'nights'; G.later(1.6, () => notes.end());

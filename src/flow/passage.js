@@ -112,8 +112,8 @@ export class Passage {
     if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || this.mateBehind || (!own && this.there[name] === G.chapterIndex)) { this.unGate(name); this.byHerself = null; return true; }
     if (!g || g.ch !== G.chapter) { g = this.gates[name] = { ch: G.chapter, from: G.time }; G.ui.toast(`${Q.name} is ${where}. The sea waits for you both`, 'good'); G.net.event('gate', { n: name, c: G.chapterIndex }); }
     if (G.time - (g.at ?? G.time) > 3) { g.from = G.time; if (g.asked) this.unGate(name); } // (she has been away from it: asked anew, and not carried through because the clock ran on)
-    const t = G.time - g.from; g.at = G.time;
-    if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt(`Press E to ${go}`); } if (G.input.tap('KeyE') || (!own && t > P.goes)) { this.unGate(name); g.gone = true; } }
+    const t = G.time - g.from; g.at = G.time; if (Q.vel && Q.vel.length() > 0.15) g.busy = G.time; // (it does not open by itself as long as the other one is on her way: one swam off into the day while her friend came down the moonlit beach)
+    if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt(`Press E to ${go}`); } if (G.input.tap('KeyE') || (!own && t > P.goes && G.time - (g.busy ?? g.from) > P.still)) { this.unGate(name); g.gone = true; G.ui.toast(`${Q.name} comes after you`, 'good'); } }
     this.byHerself = g.gone ? { ch: G.chapter, ready } : null; return !!g.gone;
   }
   // The end of the surf: there the first part of their life is over, and the open sea is for both. (The one who swam out alone waits at the last

@@ -133,11 +133,13 @@ export class SixPack {
     this.wait = [r() < T.chance[0] ? { at: lerp(...T.first, r()), slot: first, ch: [3] } : null, r() < T.chance[1] ? { at: lerp(...T.second, r()), slot: 1 - first, ch: [4, 6] } : null].filter(Boolean);
     if (this.force) this.wait = [{ at: 3, slot: +(new URLSearchParams(location.search).get('ring') || 0) & 1, ch: WHERE }, ...this.wait];
   }
+  // (in the gathering the shark comes in rounds, with a course of its own: nobody can pull at a ring and turn to face it)
+  get hunted() { const G = this.game; return (G.chapter && G.chapterIndex === 4 && G.chapter.phase === 'tiger') || (G.sharks || []).some((s) => (s.state === 'charge' || s.state === 'stalk') && s.pos.distanceTo(G.player.pos) < 55); }
   quiet() { // is this a good moment for something silly?
     const G = this.game, P = G.player, o = this.mate, free = (p) => p.mode === 'swim' && p.alive && !p.grabbed && !p.entangled;
     if (!o || !o.visible || !WHERE.includes(G.chapterIndex) || G.travelTo !== null || G.frozen || (G.play && G.play.on) || (G.today && G.today.inOuting)) return false;
     if (!free(P) || !free(o) || !P.control || !o.ctl || P.breath < 0.3 || P.pos.distanceTo(o.pos) > T.near) return false;
-    if ((G.sharks || []).some((s) => (s.state === 'charge' || s.state === 'stalk') && s.pos.distanceTo(P.pos) < 55)) return false;
+    if (this.hunted) return false;
     return P.pos.y - groundHeight(P.pos.x, P.pos.z) > P.size * 0.6;
   }
 
@@ -223,7 +225,7 @@ export class SixPack {
   }
   // her own turtle back in her own hands
   release() {
-    document.body.classList.remove('ringing');
+    document.body.classList.remove('ringing'); this.el.classList.remove('show');
     const P = this.game.player; if (P.mode === 'locked' && P.lockAnim === 'swim') { P.mode = 'swim'; P.lockAnim = null; P.control = true; P.chomp = 0; }
     P.pitch = Math.atan2(Math.sin(P.pitch), Math.cos(P.pitch)); if (Math.abs(P.pitch) > 1.35) P.pitch = 0; P.aimYaw = P.yaw; P.aimPitch = P.pitch;
     if (this.game.rig.override === this.cam) this.game.rig.override = null; if (this.mate) this.mate.lockAnim = null;
@@ -261,7 +263,7 @@ export class SixPack {
         this.shakeT -= dt; if (this.shakeT < -5) { this.shakeT = 0.9; this.tone('triangle', 520, 380, 0.08, 0.1); }
         if (this.farT > T.farFor || this.t > T.most) this.say({ a: 'slip' });
       } else {
-        const near = d < (P.size + o.size) * 1.25 + 1.5 && P.mode === 'swim' && o.mode === 'swim' && P.control && !o.grabbed && !o.entangled && !P.grabbed && !P.entangled;
+        const near = d < (P.size + o.size) * 1.25 + 1.5 && P.mode === 'swim' && o.mode === 'swim' && P.control && !o.grabbed && !o.entangled && !P.grabbed && !P.entangled && !this.hunted;
         if (near && !this.asked) { G.ui.prompt('Tap Space to bite the ring'); this.asked = true; } else if (!near && this.asked) { G.ui.prompt(''); this.asked = false; }
         if (near && this.t > 0.8 && G.input.action) this.bite();
       }
@@ -269,6 +271,7 @@ export class SixPack {
     }
     if (this.st === 'pull') {
       if (G.input.action || G.input.tap('KeyS', 'ArrowDown')) this.press();
+      if (this.st !== 'pull') return; // (her own pull was the last one: it has just snapped. The button was put away and, a few lines on, brought back for the rest of her life)
       const s = (P.size + o.size) / 2, t = this.now() - this.t0, on = clamp(this.s - T.back * Math.max(0, t - this.sAt), 0, 1), k = this.iWear ? -1 : 1;
       this.lungeV += (-this.lunge * 60 - this.lungeV * 6.5) * dt; this.lunge += this.lungeV * dt;
       const want = s * lerp(0.98, 2.75, Math.pow(on, 0.85)); this.h = this.h === null ? want : damp(this.h, want, 5, dt);
@@ -279,7 +282,7 @@ export class SixPack {
       P.stroke += dt * (0.7 + 1.1 * on + Math.max(0, this.lungeV) * 0.35); P.amp = damp(P.amp, 0.55 + 0.45 * on, 4, dt); P.glide = 0; P.chomp = Math.max(this.iWear ? 0.3 + 0.7 * on : 0.55, (P.chomp || 0) - dt * 4); P.invuln = Math.max(P.invuln, 1.5);
       o.lockAnim = 'swim'; o.chomp = this.iWear ? 0.55 : 0.3 + 0.7 * on;
       this.view(on); this.beat(dt, t, on); this.jointT += dt;
-      if (this.t > 75 && !this.iWear) this.say({ a: 'snap', n: this.pull.n }); else if (this.t > 85) this.say({ a: 'slip' });
+      if ((this.t > 75 || (G.chapterIndex === 4 && G.chapter.phase === 'tiger' && G.time > G.chapter.t0 + 2)) && !this.iWear) this.say({ a: 'snap', n: this.pull.n }); else if (this.t > 85) this.say({ a: 'slip' });
     }
   }
   // the lens: beside them, further off the longer it gets, and closing in when it is about to go

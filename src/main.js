@@ -1081,6 +1081,9 @@ class Game {
     else this.ui.toast(`${name} are not her food`, 'meh');
   }
 
+  // how many teeth or pieces of glass she has found in this life, wherever they came from (play/beachcomb.js, tally)
+  found(kind) { const S = this.shells, s = this.stats; return kind === 'tooth' ? S.teeth + (s.teethToo || 0) : S.glass + (s.glassToo || 0); }
+
   // ------------------------------------------------------------------ results
   finish() {
     try { localStorage.removeItem(AT); } catch (e) { /* storage blocked */ }
@@ -1091,7 +1094,7 @@ class Game {
     this.ui.showHUD(false);
     const s = this.stats;
     const mm = Math.floor(s.playTime / 60), ss = Math.floor(s.playTime % 60);
-    const name = this.turtleName || 'Nokomis', out = s.nested ? s.hatched ?? hatchOf(s.eggs || 100, s.site || 'dunes') : 0; // [life2] (no nest of her own: none of those she saw run are hers)
+    const of = (n, all) => (n > all ? `${n}` : `${n} / ${all}`), name = this.turtleName || 'Nokomis', out = s.nested ? s.hatched ?? hatchOf(s.eggs || 100, s.site || 'dunes') : 0; // [life2] (no nest of her own: none of those she saw run are hers)
     this.ui.results({
       title: `${name}'s life, complete`,
       sub: `${this.species.name}  ·  ${this.species.latin}  ·  Casey Key, Florida`,
@@ -1099,8 +1102,8 @@ class Game {
         ['Time', `${mm}:${String(ss).padStart(2, '0')}`],
         ['Food eaten', s.eaten],
         ['Seashells', s.seashells || 0], // [shells]
-        ['Shark teeth', `${this.shells.teeth} / ${this.shells.totalTeeth}`],
-        ['Sea glass', `${this.shells.glass} / ${this.shells.totalGlass}`],
+        ['Shark teeth', of(this.found('tooth'), this.shells.totalTeeth)],
+        ['Sea glass', of(this.found('glass'), this.shells.totalGlass)],
         ['Eggs laid', s.eggs || 0],
         ['Hatched', out],
         ...(s.wave && s.nested ? [['Reached the sea', `${s.arrived} of ${s.wave}`]] : []),
@@ -1476,8 +1479,7 @@ class Game {
       const s = this.shells.update(time, P);
       if (s) {
         this.audio.pickup();
-        const T = this.shells;
-        this.ui.toast(s.kind === 'tooth' ? `Fossil shark tooth  ·  ${T.teeth} / ${T.totalTeeth}` : `Sea glass  ·  ${T.glass} / ${T.totalGlass}`, 'gold');
+        this.ui.toast(s.kind === 'tooth' ? `Fossil shark tooth  ·  ${this.found('tooth')}` : `Sea glass  ·  ${this.found('glass')}`, 'gold');
         P.health = P.maxHealth;
         this.particles.glow.burst(s.pos, 14, 1.5, 0.8, 0.05 + P.size * 0.02, new THREE.Color(1, 0.9, 0.6));
       }
@@ -1661,7 +1663,7 @@ class Game {
     }
     // (one line, one owner: on the run it is her siblings, and the tally of finds waits until there is something in it. The
     // two used to write over each other several times a second)
-    const teeth = this.shells.teeth, glass = this.shells.glass;
+    const teeth = this.found('tooth'), glass = this.found('glass');
     if (this.chapterIndex !== 1) ui.setShells(this.sys.shells && teeth + glass > 0 ? `Shark teeth ${teeth}  ·  Sea glass ${glass}` : '');
   }
 }

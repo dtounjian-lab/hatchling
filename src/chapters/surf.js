@@ -86,7 +86,7 @@ export class Surf extends Chapter {
         G.particles.glow.spawn(p.x, Math.min(p.y, -0.1), p.z, rand(6, 9), 0, rand(-0.5, 0.5), 0.9, rand(0.04, 0.08), new THREE.Color(0.55, 0.75, 0.8));
       }
     }
-    else if (z > WORLD.ripStart && this.aimText !== OUT) this.aim(OUT); // (she has turned back out of it, home to the beach)
+    else if (z > WORLD.ripStart) { const goal = z > 1.5 && !G.parts.comb.sea ? G.begins.T.goal : OUT; if (this.aimText !== goal) this.aim(goal); } // (she has turned back out of it, home to the beach. Or this part began because the other one swims, and she herself still has the whole beach before her)
     // (the tall stones of the cove stand in the west of it, from the end of this water on: it narrows toward them, and leads her by)
     if (P.bounds) P.bounds.minX = -60 + 18 * smoothstep(-26, -74, z);
     if (z < WORLD.ripStart) {

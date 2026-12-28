@@ -32,7 +32,7 @@ export class Beachcomb extends Part {
     this.show = new FindShow(game);
     this.sharkT = 0; this.peerShark = 0; this.glideT = 0;
     this.live = new Map(); this.gone = new Map(); // what the waves have set down, and what of it somebody has
-    this.on = false; this.told = {}; this.mark = null; this.skip = new Set();
+    this.on = this.sea = false; this.told = {}; this.mark = null; this.skip = new Set();
   }
 
   load() {
@@ -89,8 +89,10 @@ export class Beachcomb extends Part {
   fossil(def, t) {
     const id = `tooth_${def.id}`, D = this.game.treasures && this.game.treasures.def(id), M = t.mesh; if (!M) return;
     this.show.moment({ kind: 'tooth', id, name: def.name, rare: !!(D && D.rare), pos: _v.set(t.x, t.y || 0, t.z), quat: ONE, len: (t.r || 0.08) * 2, put: (m) => { M.setMatrixAt(t.i, m); M.instanceMatrix.needsUpdate = true; }, end: () => { M.setMatrixAt(t.i, new THREE.Matrix4().makeScale(0, 0, 0)); M.instanceMatrix.needsUpdate = true; }, then: () => this.power('tooth', id) });
-    this.keep(id);
+    this.keep(id); this.tally('tooth');
   }
+  // (what a wave brought and the named teeth of the book count like those that lay there: she found four, and her page said one)
+  tally(kind) { const s = this.game.stats, k = kind === 'glass' ? 'glassToo' : 'teethToo'; s[k] = (s[k] || 0) + 1; }
   // (one of a kind in each life goes to the chest, as with the shells)
   keep(id) { const G = this.game; if (G.treasures && G.home && G.treasures.def(id)) G.treasures.give(id, { once: `shore.${this.seed}.${id}`, quiet: true }); }
 
@@ -189,7 +191,7 @@ export class Beachcomb extends Part {
   won(e) {
     const G = this.game; this.live.delete(e.key);
     if (e.kind === 'shell') { G.seashells.take(e.ref); return; }
-    e.ref.got = true; this.landed(e.ref); const B = G.album && G.album.guide; if (B && e.kind === 'tooth') { B.quiet = true; B.earn('t', e.ref.id.slice(6), true); B.quiet = false; }
+    e.ref.got = true; this.landed(e.ref); this.tally(e.kind); const B = G.album && G.album.guide; if (B && e.kind === 'tooth') { B.quiet = true; B.earn('t', e.ref.id.slice(6), true); B.quiet = false; }
   }
 
   // ---------------------------------------------------------------- going back to the beach: the goal, and which way
@@ -199,9 +201,11 @@ export class Beachcomb extends Part {
     const G = this.game, P = G.player, C = G.chapter, ch = G.chapterIndex, land = P.mode === 'land', z = P.pos.z;
     if (ch === 3) { if (G.sys.shells) G.sys.shells = z > -40 ? 'both' : 'sea'; return; }
     if (!C || C.grab || C.caughtLock) return; // (something has her: whatever she was about waits)
+    // (has she herself been in the sea yet? Up on the sand her way is still down to it, whoever swims already)
+    if (P.mode === 'swim') this.sea = true; else if (z > 34 || (ch === 1 && !C.floated)) this.sea = false;
     this.landT = land ? (this.landT || 0) + dt : 0;
     // (washed ashore with her nose to the sea she still means to go out)
-    if (!this.on) { if ((ch === 2 || C.floated || C.peace) && !C.revealing && ((this.landT > 0.8 && (Math.cos(P.yaw) > 0.3 || z > 1.5)) || (P.shore && P.shore.wave && z > -6))) this.arrive(); }
+    if (!this.on) { if ((this.sea || (C.peace && z < 20)) && !C.revealing && ((this.landT > 0.8 && (Math.cos(P.yaw) > 0.3 || z > 1.5)) || (P.shore && P.shore.wave && z > -6))) this.arrive(); }
     else if (z < -12 || C.revealing) this.leave();
     else this.follow(dt);
   }
