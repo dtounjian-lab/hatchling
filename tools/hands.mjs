@@ -37,6 +37,7 @@ for (const id of two ? ['a', 'b'] : ['a']) {
   const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${W},${H}`, '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], defaultViewport: { width: W, height: H }, protocolTimeout: 300000 });
   const p = await b.newPage(), w = { id, b, p, x: 600, y: 375, errs: [] }; wins.push(w);
   p.on('pageerror', (e) => w.errs.push(String(e).slice(0, 200)));
+  p.on('dialog', (d) => d.accept().catch(() => {})); // ("leave this page?": nobody else is there to answer, and `chapter n` waited for good)
   await p.evaluateOnNewDocument(CLOCK);
   if (two) await p.evaluateOnNewDocument(() => { setInterval(() => { if (window.game && game.net && !game.net.oneClock) { game.net.oneClock = 1; game.net.now = () => Date.now(); } }, 5); }); // (also after a reload)
   w.url = `${base}/?mute&q=${quality[id === 'a' ? 0 : quality.length - 1]}${two ? `&room=${room}&pid=${id}` : ''}`;
