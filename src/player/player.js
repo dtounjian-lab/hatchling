@@ -74,6 +74,8 @@ export class Player {
     const airBoost = 1 + 0.15 * smoothstep(0.75, 1, this.breath);
     return lerp(2.8, 7.8, this.growth) * this.species.stats.speed * (this.eggs ? 0.9 : 1) * (this.slowT > 0 ? 0.6 : 1) * airBoost * (this.inCurrent ? 1.55 : 1) * (this.linkBoost || 1) * (this.ride || 1) * (this.mod || 1) * (this.trait ? this.trait.speed : 1);
   }
+  // how high the hop has her at this moment (the lens behind the wheels asks too)
+  hopHigh(size = this.size) { const n = this.hopLen || 0.55; return this.hopT > 0 ? Math.sin((1 - Math.min(1, this.hopT / n)) * Math.PI) * size * 1.5 * Math.min(1, n / 0.5) * lerp(1, 0.05, Math.min(1, this.growth * 1.6)) : 0; }
   get turnRate() { return this.fair ? TUNE.swim.game * (this.turnMod || 1) : lerp(3.0, 1.8, this.growth) * this.species.stats.agility * (this.eggs ? 0.9 : 1) * (this.turnMod || 1); }
   get breathCap() { return lerp(40, 115, this.growth) * this.species.stats.dive * 10; }
   get maxHealth() { return 100 * this.species.stats.health; }
@@ -471,7 +473,9 @@ export class Player {
     m.setMaturity(this.growth);
     const isLand = this.mode === 'land' || (this.mode === 'locked' && this.lockAnim !== 'swim');
     // popping free of something: one happy hop
-    if (this.hopT > 0) { this.hopT = Math.max(0, this.hopT - dt); m.group.position.y += Math.sin((1 - this.hopT / 0.55) * Math.PI) * size * 1.5; }
+    // (a short hop is a small one, and every hop begins on the ground. A mother of two meters heaves herself up a hand's breadth: she was in the air as high as a house)
+    if (this.hopT > 0) { if (this.hopT > (this.hopWas || 0)) this.hopLen = this.hopT; m.group.position.y += this.hopHigh(size); this.hopT = Math.max(0, this.hopT - dt); }
+    this.hopWas = this.hopT;
     // (sea: how much of her crawls and how much paddles. In between she does something of both: nothing about her changes from one frame to the next)
     const sea = this.sea = S && S.on && this.mode !== 'locked' ? S.sea : isLand ? 0 : 1, dry = 1 - sea;
     const bob = Math.abs(Math.sin(this.stroke * TAU)) * 0.035 * this.amp * dry + Math.sin(this.stroke * TAU) * 0.02 * this.amp * sea;

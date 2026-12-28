@@ -227,7 +227,7 @@ export class BeachTraffic extends Part {
   follow(dt) {
     const S = this.shot, G = this.game, P = G.player, V = this.view; if (!S) return;
     if (G.rig.override !== V) { this.shot = null; return; }
-    S.t += dt; S.end = this.flat ? S.t + 0.45 : S.end ?? S.t; const hop = P.hopT > 0 ? Math.sin((1 - P.hopT / 0.55) * Math.PI) * P.size * 1.5 : 0;
+    S.t += dt; S.end = this.flat ? S.t + 0.45 : S.end ?? S.t; const hop = P.hopHigh();
     V.look.x = P.pos.x; V.look.z = P.pos.z; V.look.y = damp(V.look.y, V.y + 0.12 + hop * 0.55, 12, dt);
     if (S.t > S.end || P.mode === 'swim' || (G.chapter && G.chapter.grab)) this.uncut();
   }
