@@ -44,21 +44,21 @@ for (const q of (args.q || 'low,high').split(',')) {
   console.log(`---- ${q}`); await load('moon'); await kit();
 
   const S = await p.evaluate(() => {
-    const G = game, P = G.player, V = G.parts.traffic, T = G.tracks, Q = V.quad.state, R = { at: [], warn: [], seen: [], ahead: -9, ruts: 0, off: 0, lights: 0, lit: 0, dark: 0, skims: 0, bad: 0, lines: [] };
+    const G = game, P = G.player, V = G.parts.traffic, T = G.tracks, Q = V.quad.state, R = { at: [], warn: [], seen: [], glow: [], ahead: -9, ruts: 0, off: 0, lights: 0, lit: 0, dark: 0, skims: 0, bad: 0, lines: [] };
     const lights = () => { let n = 0; G.scene.traverse((o) => { if (o.isLight) n++; }); return n; }; const n0 = lights();
-    const rut = T.rut, drive = V.drive, quad = G.audio.quad; let loud = 0, heard = 0, seen = 0, near = 1e9;
+    const rut = T.rut, drive = V.drive, quad = G.audio.quad; let loud = 0, heard = 0, seen = 0, glow = 0, near = 1e9; const sand = () => G.jellyLamps.reduce((n, l) => { const e = l.position.distanceTo(P.pos); return n + l.intensity * e ** -l.decay * Math.max(0, 1 - (e / l.distance) ** 4) ** 2 * Math.max(0, l.position.y - P.pos.y) / e; }, 0); // (what of its light falls on the sand where she lies)
     T.rut = function (x, z, yaw) { R.ruts++; const W = [Q.wheels[2], Q.wheels[3]], a = (w) => (x - w.x) * Q.dir.x + (z - w.z) * Q.dir.z + 0.86, s = (w) => Math.abs((x - w.x) * -Q.dir.z + (z - w.z) * Q.dir.x), w = s(W[0]) < s(W[1]) ? W[0] : W[1]; R.ahead = Math.max(R.ahead, a(w)); R.off = Math.max(R.off, s(w)); return rut.call(this, x, z, yaw); };
-    G.audio.quad = (v) => { loud = v; }; V.drive = function (d) { R.at.push(G.time); heard = seen = 0; near = 1e9; R.passing = true; R.lines.push(+V.lastLine.bad.toFixed(2)); return drive.call(this, d); };
+    G.audio.quad = (v) => { loud = v; }; V.drive = function (d) { R.at.push(G.time); heard = seen = glow = 0; near = 1e9; R.passing = true; R.lines.push(+V.lastLine.bad.toFixed(2)); return drive.call(this, d); };
     fresh(30, 3); const t0 = G.time; P.control = false;
     while (G.time - t0 < 900) { P.invuln = 9; tick(); const d = Math.hypot(Q.pos.x - P.pos.x, Q.pos.z - P.pos.z);
-      if (Q.active) { if (!heard && loud > 0.2) heard = G.time; const k = G.jellyLamps[0].intensity; if (!seen && k > 1) seen = G.time; R.lit = Math.max(R.lit, k); if (d < near) near = d; else if (near < 1e8 && R.passing) { R.passing = false; R.warn.push(G.time - heard); R.seen.push(G.time - seen); } } else if (G.jellyLamps[0].intensity > 0) R.dark++;
+      if (Q.active) { if (!heard && loud > 0.2) heard = G.time; const k = G.jellyLamps[0].intensity; if (!seen && k > 1) seen = G.time; if (!glow && sand() > 0.1) glow = G.time; R.lit = Math.max(R.lit, k); if (d < near) near = d; else if (near < 1e8 && R.passing) { R.passing = false; R.warn.push(G.time - heard); R.seen.push(G.time - seen); R.glow.push(G.time - glow); } } else if (G.jellyLamps[0].intensity > 0) R.dark++;
       if (V.lane && !(G.skyClock.now.sunEl > -4)) R.skims++; }
     R.first = R.at[0] - t0; R.gaps = R.at.slice(1).map((t, i) => t - R.at[i]); R.lights = lights() - n0; T.rut = rut; V.drive = drive; G.audio.quad = quad; return R;
   });
   const mm = (a) => `${Math.min(...a).toFixed(1)} to ${Math.max(...a).toFixed(1)}`;
   ok(S.first > 7.9 && S.first < 8.2, `the first one sets out ${S.first.toFixed(1)} s after she may move`);
   ok(Math.min(...S.gaps) >= 30 && Math.max(...S.gaps) <= 60.5, `${S.at.length} in 15 minutes, ${mm(S.gaps)} s from one to the next`);
-  ok(Math.min(...S.warn) > 4.5, `heard ${mm(S.warn)} s before it is there`); ok(Math.min(...S.seen) > 2.5, `its light seen ${mm(S.seen)} s before`);
+  ok(Math.min(...S.warn) > 4.5, `heard ${mm(S.warn)} s before it is there`); ok(Math.min(...S.seen) > 2.5, `its lamps lit ${mm(S.seen)} s before`); ok(Math.min(...S.glow) > 4, `and their light on the sand round her ${mm(S.glow)} s before`);
   // is it really to be heard? What comes out of the speakers of a laptop (nothing under 200 Hz) is measured: the machine against the surf, the wind and the music that go on beside it
   const E = await p.evaluate(async (speed, hear) => {
     const RATE = 48000, SEC = 5, T0 = 3; const run = async (what, at) => {
@@ -78,6 +78,13 @@ for (const q of (args.q || 'low,high').split(',')) {
     for (let i = 0; i < 1000; i++) { const at = 14 + Math.random() * 30, px = (Math.random() - 0.5) * 40, side = i % 2 ? 1 : -1, [z0, z1] = V.line(at, px, side, i % 3 ? at + 5 : null); R.n++; R.moved = Math.max(R.moved, Math.abs(V.lastLine.a - at)); if (tall.some((o) => { const k = (o.x + side * T) / (2 * side * T); return Math.abs(o.z - (z0 + (z1 - z0) * k)) < o.r + 2.2; })) R.through++; }
     return R; });
   ok(N.through === 0, `${N.n} lines past ${N.tall} tall things: ${N.through} go through one (a line is moved by ${N.moved.toFixed(1)} at most for it)`);
+
+  const L = await p.evaluate(() => { // the words about it: once in a life, and how long before the wheels are where she is
+    const G = game, P = G.player, V = G.parts.traffic, Q = V.quad.state, toast = G.ui.toast, R = { said: [], text: new Set(), again: 0 }; let at = 0;
+    G.ui.toast = (t) => { if (/way of the wheels/.test(t)) { R.text.add(t); if (at) R.again++; at = G.time; } };
+    for (let i = 0; i < 24; i++) { fresh(20 + i, (i % 5 - 2) * 7); delete G.stats.toldWheels; at = 0; P.aimYaw = Math.PI + (i % 3 - 1); P.invuln = 60; V.nextDrive = 1e9; const dir = i % 2 ? 1 : -1; for (let k = 0; k < 2; k++) { V.say('drive', { n: ++V.n, t0: G.time, dir, z0: 20 + i, z1: 20 + i, seed: 5 }); let was = -1; for (let n = 0; n < 60 * 16; n++) { P.invuln = 60; tick(); const on = (P.pos.x - Q.pos.x) * dir; if (Q.active && was > 0 && on <= 0 && at && !k) R.said.push(G.time - at); was = Q.active ? on : -1; } } }
+    G.ui.toast = toast; return { said: R.said, again: R.again, text: [...R.text] }; });
+  ok(L.said.length === 24 && Math.min(...L.said) > 4 && !L.again, `the words come ${mm(L.said)} s before the wheels, once in a life: ${L.text.join(' / ')}`);
 
   for (const how of ['walk', 'listen']) {
     const R = await p.evaluate((how, runs) => {
