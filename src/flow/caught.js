@@ -333,7 +333,7 @@ export class Caught {
       e.style.opacity = ok ? (me ? 1 : 0.7) : me ? 0 : 0.82; e.classList.toggle('on', me); e.classList.toggle('left', !ok && _w.x < 0); e.classList.toggle('right', !ok && _w.x >= 0); e.style.pointerEvents = me ? 'none' : 'auto';
       e.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`; e.style.setProperty('--r', `${r.toFixed(0)}px`);
       if (e.lastChild.textContent !== n.name) e.lastChild.textContent = n.name;
-      n.sx = ok ? px : null; n.sy = py - r * 0.31;
+      n.px = ok ? px : _w.x < 0 ? -1e3 : W + 1e3; n.sx = ok ? px : null; n.sy = py - r * 0.31;
     });
     // (two names would lie on each other: only that of the chosen one is written)
     if (on) this.near.forEach((n, i) => { const c = this.near[this.who], hit = i !== this.who && this.near.some((m, j) => (m === c || j < i) && m !== n && m.sx !== null && n.sx !== null && Math.abs(m.sx - n.sx) < 74 && Math.abs(m.sy - n.sy) < 40); if (this.mark[i]) this.mark[i].lastChild.style.opacity = hit ? 0 : ''; });
@@ -347,9 +347,16 @@ export class Caught {
     if (this.stage !== 'choose' || e.repeat) { if (HOLDS.includes(k) && this.held) this.held.add(k); return; }
     const d = /^(?:Digit|Numpad)([1-4])$/.exec(k);
     if (d) { this.sel = +d[1] - 1; this.choose(); return; }
-    if (k === 'KeyA' || k === 'ArrowLeft') { this.sel = (this.sel + 3) % 4; this.draw(); } else if (k === 'KeyD' || k === 'ArrowRight') { this.sel = (this.sel + 1) % 4; this.draw(); }
+    // (the arrow keys go where the arrows beside the names point: to the sister on that side. The four tiles have A and D, 1 to 4 and the mouse)
+    const way = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0; if (way && this.near.length > 1) { this.pick(this.beside(way)); return; }
+    if (k === 'KeyA' || way < 0) { this.sel = (this.sel + 3) % 4; this.draw(); } else if (k === 'KeyD' || way > 0) { this.sel = (this.sel + 1) % 4; this.draw(); }
     else if (k === 'KeyW' || k === 'ArrowUp') this.pick(this.who + 1); else if (k === 'KeyS' || k === 'ArrowDown') this.pick(this.who - 1);
     else if (HOLDS.includes(k)) { if ((k === 'Space' && this.t - this.shown < TUNE.caught.guard) || (this.held && this.held.has(k))) return; this.choose(); }
+  }
+  // the next one on that side of the picture, as the names stand there now; past the last of them it goes on from the other side
+  beside(way) {
+    const c = this.near[this.who], x0 = c && c.px !== undefined ? c.px : innerWidth / 2, L = this.near.map((n, i) => ({ i, d: ((n.px ?? 0) - x0) * way })).filter((q) => q.i !== this.who).sort((a, b) => a.d - b.d);
+    return (L.find((q) => q.d > 0) || L[0]).i;
   }
   // the next of the three (W and S, or a click on her ring)
   pick(i) { const n = this.near.length; if (!n || this.stage !== 'choose') return; this.who = (i + n) % n; this.sel = 0; this.forward(this.near[this.who].a); this.draw(); if (this.game.audio.note) this.game.audio.note(1 + this.who, 0.14); }
@@ -435,7 +442,7 @@ export class Caught {
     this.did = 'over'; this.hide(); this.on = false; this.stage = 'off'; document.body.classList.remove('caught');
     G.goto(first, { alone: true, put: () => {
       P.visible = true; P.displayScale = 1; G.rig.override = null; G.crowd.clear();
-      if (id <= 2) { G.stats.siblingsLost = 0; G.stats.siblingsSaved = 0; P.placeAt(new THREE.Vector3(0, 0, 90), Math.PI, 'land'); }
+      if (id <= 2) { G.stats.siblingsLost = 0; G.stats.siblingsSaved = 0; G.stats.siblingsTotal = 0; P.placeAt(new THREE.Vector3(0, 0, 90), Math.PI, 'land'); }
       if (id === 3) { P.growth = 0; P.placeAt(new THREE.Vector3(0, -4, -100), Math.PI, 'swim'); }
     } });
   }

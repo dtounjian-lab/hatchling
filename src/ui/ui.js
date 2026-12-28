@@ -36,6 +36,7 @@ export class UI {
 
   // ---------------------------------------------------------- title
   showTitle(show) {
+    if (!show && this.el.title.classList.contains('show')) { const c = document.body.classList; c.add('leaving'); setTimeout(() => c.remove('leaving'), 900); } // (her name stood over the place line of the title while that was still going)
     this.el.title.classList.toggle('show', show);
     if (show && !this.fitting) {
       this.fitting = true;
@@ -214,6 +215,8 @@ export class UI {
 
   // ---------------------------------------------------------- cards and fades
   async card(num, title, sub, right = false, ms = 3600) {
+    // (one after the other: the quiet line of the way here stood in the same corner, and for a moment they were printed over each other)
+    const n = (this.cardN = (this.cardN || 0) + 1), soft = $('softLine'); if (soft.classList.contains('low') && +getComputedStyle(soft).opacity > 0.02) { this.soft(''); soft.classList.add('quick'); await wait(260); if (n !== this.cardN) return; }
     this.el.card.classList.toggle('right', right);
     $('cardNum').textContent = num;
     $('cardTitle').textContent = title;
@@ -227,7 +230,7 @@ export class UI {
   soft(text, ms = 4200) {
     const el = $('softLine'); clearTimeout(this.softT);
     if (!text) { el.classList.remove('show'); return; }
-    el.textContent = text; el.classList.toggle('low', document.body.classList.contains('passing') || !!(this.between && this.between())); el.classList.add('show');
+    el.classList.remove('quick'); el.textContent = text; el.classList.toggle('low', document.body.classList.contains('passing') || !!(this.between && this.between())); el.classList.add('show');
     this.softT = setTimeout(() => el.classList.remove('show'), ms);
   }
   async line(text, ms = 3200) {

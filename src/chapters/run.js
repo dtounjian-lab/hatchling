@@ -34,6 +34,7 @@ export class Run extends Chapter {
     this.checkpoint = new THREE.Vector3(NEST.x, 0, NEST.z - 2);
     if (G.crowd.activeCount < 4) {
       for (let i = 0, n = G.stats.clutch || 44; i < n; i++) spawnSibling(G.crowd, G.species, new THREE.Vector3(NEST.x + rand(-1.6, 1.6), 0, NEST.z + rand(-2.2, 1.2)), rand(0, 5));
+      G.stats.siblingsTotal = G.crowd.activeCount; // (a new clutch counts from its own number: it said 44 of 39 for a while, 39 being those of the run before)
     }
     G.later(2.5, () => { G.stats.siblingsTotal = Math.max(G.stats.siblingsTotal || 0, G.crowd.activeCount); });
     G.hud({ meters: 'stamina', growth: false, diet: false });
@@ -55,6 +56,7 @@ export class Run extends Chapter {
   next() {
     const P = this.game.player; if (this.grab || this.caughtLock) return null;
     const find = this.game.parts.comb.next(); if (find) return find; // (she is about the shells, and knows her way out)
+    if (P.mode === 'swim') return { key: 'swim', at: { x: P.pos.x, z: Math.min(-20, P.pos.z - 12) }, label: 'Open water', step: 2, after: 14, say: 'Hold <b>W</b> to swim out, <b>Shift</b> dash<br><b>C</b> dive under the waves' }; // (afloat already: nothing about crawling)
     return { key: this.peace ? 'peace' : 'run', at: { x: P.pos.x, z: Math.min(-8, P.pos.z - 8) }, label: 'The sea', step: this.peace ? 1 : 2, after: this.peace ? 50 : 14, say: this.peace ? 'Shells lie along the wash<br>Crawl into the waves to swim out' : 'Hold <b>W</b> to crawl, turn with the <b>mouse</b><br>The compass points to the sea' };
   }
 
@@ -74,7 +76,7 @@ export class Run extends Chapter {
     if (this.countT <= 0) {
       this.countT = 0.5;
       const total = G.stats.siblingsTotal || 0;
-      if (total) G.ui.setShells(`Siblings  ${sistersLeft(G)} of ${total}`);
+      if (total) { const left = sistersLeft(G); G.ui.setShells(`Siblings  ${left} of ${Math.max(total, left)}`); }
     }
     this.updateGrab(dt);
     // porch lights on Casey Key pull hatchlings inland, until neighbors switch them off
@@ -82,7 +84,7 @@ export class Run extends Chapter {
       const offAt = [12, 26];
       if (this.lightsOff < 2 && this.t > offAt[this.lightsOff]) {
         const l = G.beach.lures.find((x) => x.on);
-        if (l) { G.beach.setLure(l, false); if (P.mode === 'land' && P.pos.z > 6) G.ui.toast('A neighbor saw the hatchlings and switched off the porch light', 'good'); }
+        if (l) { G.beach.setLure(l, false); if (P.mode === 'land' && P.pos.z > 6 && !G.stats.toldLamp) { G.stats.toldLamp = true; G.ui.toast('A neighbor saw the hatchlings and switched off the porch light', 'good'); } } // (news once in a life)
         this.lightsOff++;
       }
       for (const l of G.beach.lures) {

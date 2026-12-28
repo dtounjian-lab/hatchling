@@ -349,7 +349,7 @@ body:has(#card.right.show) .tips, body:has(#card.show) .mate-tag.off { opacity: 
 .soft-line.show { opacity: 1; transform: none; }
 /* (while her life goes by she is in the middle of the picture: the words stand low on the left, where the title of the next chapter comes after them) */
 .soft-line.low { left: 30px; right: auto; margin: 0; bottom: clamp(62px, 11vh, 112px); max-width: min(330px, 34vw); padding: 0; text-align: left; text-wrap: balance; }
-body:has(#card.show) .soft-line { opacity: 0; transition-duration: 0.25s; }
+body:has(#card.show) .soft-line, .soft-line.quick { opacity: 0; transition-duration: 0.22s; }
 .line { z-index: 36; }
 .line div { font-family: var(--display); font-size: clamp(30px, 3.4vw, 46px); color: #fff8e6; text-shadow: 0 4px 30px rgba(0,0,0,0.6); text-align: center; text-wrap: balance; max-width: min(900px, 90vw); line-height: 1.3; }
 
@@ -820,6 +820,7 @@ body.designing #title { opacity: 0; pointer-events: none; }
 .ringtag svg { width: 34px; height: 24px; }
 /* (while they pull, only what the pull needs is on the screen) */
 #hud > div { transition: opacity 0.35s; }
+body.leaving #hud > * { opacity: 0 !important; }
 body.ringing #hud > div:not(.toasts), body.ringing .hunt { opacity: 0 !important; }
 
 /* over bright sand the small words of the picture's edge were gone: a dark breath behind each */

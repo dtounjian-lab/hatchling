@@ -519,6 +519,9 @@ class Game {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') { this.audio.init(); this.cycleSpecies(-1); }
         if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.audio.init(); this.cycleSpecies(1); }
         if (e.code === 'Enter') { e.preventDefault(); this.begins.ask(); }
+      } else if (this.state === 'results') {
+        // (the last page has one button, and Enter presses it. Not in its first moment: a key still down from the beach)
+        if (/Enter$/.test(e.code) && !e.repeat && performance.now() - this.endAt > 900 && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); document.getElementById('againBtn').click(); }
       } else if (this.state === 'play' && e.code === 'KeyP' && !e.repeat) {
         // P is the camera: photo mode (Esc pauses)
         // (not in the middle of a game: the other one plays on, and the round takes its own picture)
@@ -1079,7 +1082,7 @@ class Game {
   finish() {
     try { localStorage.removeItem(AT); } catch (e) { /* storage blocked */ }
     this.coop.onFinish();
-    this.state = 'results';
+    this.state = 'results'; this.endAt = performance.now();
     window.onbeforeunload = null;
     this.input.unlock();
     this.ui.showHUD(false);
