@@ -59,7 +59,7 @@ function geometry() {
 }
 
 const VERT = /* glsl */ `
-  attribute vec3 aTight; attribute vec3 aTightN; attribute vec3 aNet; uniform float uTime, uWrap, uTug, uTear; varying vec3 vNet; varying vec3 vAt; varying vec3 vNo;
+  attribute vec3 aTight; attribute vec3 aTightN; attribute vec3 aNet; uniform float uTime, uWrap, uTug, uTear, uIn; uniform vec3 uLens; varying vec3 vNet; varying vec3 vAt; varying vec3 vNo;
   #include <fog_pars_vertex>
   void main(){
     vNet = aNet; float v = aNet.z > 0.5 ? (position.y > 0.2 ? 0.0 : 1.0) : aNet.y, u = aNet.z > 1.5 ? 0.06 + 0.11 * floor(aNet.x) : aNet.x;
@@ -69,6 +69,8 @@ const VERT = /* glsl */ `
     vec3 b = aTight; float end = smoothstep(0.62, 1.7, -b.z); float jerk = uTug * sin(uTime * 34.0 + u * 41.0 + v * 9.0);
     b.xy = (b.xy - vec2(0.0, 0.05)) * (1.0 + 0.05 * jerk + uTear * (0.10 + 0.16 * (0.5 + 0.5 * sin(u * 19.0 + v * 4.0)))) + vec2(0.0, 0.05); b.z += 0.03 * jerk;
     b.x += sin(uTime * 2.1 + b.z * 3.0) * 0.16 * end; b.y += (sin(uTime * 1.7 + b.z * 2.2) * 0.1 + 0.08) * end;
+    // she looks out of it herself: then it is drawn over her face, and she sees the meshes all round the edge of what she sees, with the hole of her neck in the middle
+    if (uIn > 0.0) { float f = uIn * (1.0 - smoothstep(0.02, 0.5, v)); b.xy = mix(b.xy, uLens.xy + (b.xy - vec2(0.0, 0.05)) * vec2(1.25, 1.45), f); b.z = mix(b.z, uLens.z + 0.52 - 1.3 * v, f); }
     float k = clamp(uWrap * 1.7 - 0.7 * (0.55 * abs(u * 2.0 - 1.0) + 0.45 * v), 0.0, 1.0); k = k * k * (3.0 - 2.0 * k);
     vec4 mvPosition = modelViewMatrix * vec4(mix(a, b, k), 1.0); vAt = mvPosition.xyz; vNo = (modelViewMatrix * vec4(mix(normal, aTightN, k), 0.0)).xyz;
     gl_Position = projectionMatrix * mvPosition;
@@ -77,7 +79,7 @@ const VERT = /* glsl */ `
 // A strand is whole or gone, from knot to knot: what is cut by the knot leaves loose crosses hanging in the water. rip: how much of it is torn
 // at p (in knots); a little chance in it, but less than one strand is long, so that what is left always hangs on the rest (tools/night-test.mjs)
 const FRAG = /* glsl */ `
-  uniform float uA, uLit, uTear, uNear; varying vec3 vNet; varying vec3 vAt; varying vec3 vNo;
+  uniform float uA, uLit, uTear, uNear, uIn, uSize; varying vec3 vNet; varying vec3 vAt; varying vec3 vNo;
   #include <fog_pars_fragment>
   float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -114,7 +116,9 @@ const FRAG = /* glsl */ `
       }
     }
     // (once it has let go of her it does not hang in front of the lens)
-    a *= uA * mix(1.0, smoothstep(1.1, 2.3, length(vAt)), uNear); if (a < 0.12) discard;
+    a *= uA * mix(1.0, smoothstep(1.1, 2.3, length(vAt)), uNear);
+    // (nor do its ropes and corks hang before her own eyes, as thick as trees, or a strand that all but touches them)
+    a *= mix(1.0, vNet.z > 0.5 ? 0.0 : smoothstep(0.1, 0.24, length(vAt) / uSize), uIn); if (a < 0.12) discard;
     gl_FragColor = vec4(col * lit * uLit * 1.5, a);
     #include <fog_fragment>
   }`;
@@ -124,12 +128,12 @@ export class GhostNet {
   constructor(scene) {
     this.mat = new THREE.ShaderMaterial({
       transparent: true, side: THREE.DoubleSide, depthWrite: true, fog: true, vertexShader: VERT, fragmentShader: FRAG,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uA: { value: 1 }, uLit: { value: 1 }, uWrap: { value: 0 }, uTug: { value: 0 }, uTear: { value: 0 }, uNear: { value: 0 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uA: { value: 1 }, uLit: { value: 1 }, uWrap: { value: 0 }, uTug: { value: 0 }, uTear: { value: 0 }, uNear: { value: 0 }, uIn: { value: 0 }, uSize: { value: 1 }, uLens: { value: new THREE.Vector3() } }]),
     });
     this.mesh = new THREE.Mesh(geometry(), this.mat); this.mesh.visible = false; this.mesh.renderOrder = 6; this.mesh.frustumCulled = false; this.wrap = 0; this.t = 0; this.way = null;
     scene.add(this.mesh);
   }
-  clear() { this.wrap = 0; this.way = null; const U = this.mat.uniforms; U.uWrap.value = U.uTug.value = U.uTear.value = U.uNear.value = 0; U.uA.value = 1; }
+  clear() { this.wrap = 0; this.way = null; const U = this.mat.uniforms; U.uWrap.value = U.uTug.value = U.uTear.value = U.uNear.value = U.uIn.value = 0; U.uA.value = 1; }
   // it has let go (or missed): off to one side of the lens and down, heavy with what grows on it. She swims on and the lens follows her: whatever
   // stays on that line is in the picture's face a second later
   adrift(dt, G) {
@@ -142,6 +146,7 @@ export class GhostNet {
   pose(dt, { pos = null, size = 1, on = null, tear = 0 }) {
     const U = this.mat.uniforms, m = this.mesh; this.t += dt; U.uTug.value *= Math.exp(-3.4 * dt); U.uTear.value += (tear - U.uTear.value) * Math.min(1, dt * 7);
     this.wrap = clamp(this.wrap + (on ? dt / 0.75 : -dt / 5), 0, 1); U.uWrap.value = this.wrap;
+    const e = on && on.userData.eyes; U.uIn.value = e ? e.k : Math.max(0, U.uIn.value - dt / 1.2); if (e) U.uLens.value.copy(e.at); U.uSize.value = m.scale.x; // (it lets go of her: not back over her eyes on its way)
     if (on) { this.way = null; U.uNear.value = 0; const k = Math.max(1 - Math.exp(-9 * dt), smoothstep(0.5, 1, this.wrap)); m.position.lerp(on.position, k); m.quaternion.slerp(on.quaternion, k); m.scale.setScalar(lerp(m.scale.x, on.scale.z, k)); return; }
     if (pos) m.position.copy(pos); m.scale.setScalar(lerp(m.scale.x, size, 1 - Math.exp(-1.5 * dt)));
     m.quaternion.slerp(_q.setFromEuler(_e.set(Math.sin(this.t * 0.31) * 0.16, this.t * 0.11, Math.sin(this.t * 0.23) * 0.14)), 1 - Math.exp(-0.8 * dt));
