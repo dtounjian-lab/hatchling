@@ -55,6 +55,8 @@ export class Outro {
     if (wave) { to(wave, 5.4); S.push({ do: 'halt', for: 4.2, eye: [r.mid - r.dir * 26, r.zq] }); } to(turn - 2.1, wave ? wave + 4.2 : 5.4); S.push({ do: 'halt', for: 2.3, eye: [this.lure.pos.x, this.lure.pos.z] }, { do: 'guide', for: 3.6, eye: kids }, { do: 'kneel', for: 7, eye: [d.x, d.z - 6] }, { do: 'photo', for: 3.4, eye: [r.mid, 8] }, { do: 'stand', for: 90, eye: [r.mid, -20] });
     if (W && W.v) { W.clear(); W.chapter = this.C; W.act = 'guide'; W.t0 = d.t0; W.nest = { x: d.x, z: d.z }; W.v.place({ x: p.x + s * 4.4, z: p.z + 1.2 }, Math.PI); W.run({ x: p.x + s * 4.4, z: p.z + 1.2 }, S); }
     this.tall = G.obstacles.slice(); for (let j = 0; j < 4; j++) this.tall.push({ ...Landmarks.corner(d.x, d.z, j, 0, TUNE.patrol.stakes), r: 0.1, h: 2 }); // (where the four posts really are: the square is turned a little)
+    // (without a shadow map the posts and the driftwood stood on the sand like cut out paper: a soft dark spot at the foot of each)
+    if (G.blobs && !G.tier.shadow) { G.blobs.stand([...this.tall.slice(-4).map((o) => ({ x: o.x, z: o.z, r: 0.34, a: 0.6 })), ...G.obstacles.filter((o) => o.h > 0.3 && o.r > 0.12 && o.z > 2 && Math.hypot(o.x - d.x, o.z - d.z) < 30).sort((p, q) => Math.hypot(p.x - d.x, p.z - d.z) - Math.hypot(q.x - d.x, q.z - d.z)).map((o) => ({ x: o.x, z: o.z, r: o.r * 1.5 + 0.1, a: 0.42 }))]); G.blobs.wide = 2; }
     if (!this.el) { this.el = document.createElement('div'); this.el.className = 'outro-count'; this.el.innerHTML = '<b></b><span></span>'; document.body.append(this.el); this.ask(); }
     this.lens = G.rig.override; const Lk = this.lens.look; this.eye = { pos: this.lens.pos.clone(), look: Lk.clone() };
   }
@@ -62,7 +64,7 @@ export class Outro {
   size(s) { const Q = this.game.parts.traffic; for (const M of [Q.quad, Q.folk]) M.scale = s; Q.quad.object.scale.setScalar(s); for (const k in Q.folk.cast) Q.folk.cast[k].root.scale.setScalar(s); Q.quad.state.hitRadius = 1.1 * s; for (const w of Q.quad.state.wheels) w.width = 0.25 * s; }
 
   end() {
-    if (!this.on) return; this.on = false; const G = this.game, B = G.beachLife; if (G.reef && G.reef.group) G.reef.group.visible = true;
+    if (!this.on) return; this.on = false; const G = this.game, B = G.beachLife; if (G.blobs) { G.blobs.stand(null); G.blobs.wide = 1; } if (G.reef && G.reef.group) G.reef.group.visible = true;
     if (this.el) { const e = this.el; this.el = null; e.classList.remove('on'); setTimeout(() => e.remove(), 900); }
     if (this.run.o.quad) { const Q = G.parts.traffic; Q.clear(); Q.told1 = this.toldQ; this.size(this.wasScale); }
     if (this.lure) G.beach.setLure(this.lure, false); this.wild((g, i) => { g.state = g.hunter ? 'away' : 'loaf'; void i; }, (c) => { c.state = 'hidden'; c.pos.copy(c.home); c.tired = 0; }); B.lead = this.led; B.setVisible(false); G.crowd.clear();
