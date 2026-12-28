@@ -22,17 +22,26 @@ const TAU = Math.PI * 2, UP = V3(0, 1, 0);
 const looks = [], LAMP = { value: new THREE.Color(1, 1, 1) }; // (what makes a lamp's light warm in the picture, whatever the camera does to the dusk: it came out mint green)
 function coat(o = {}) {
   const c = (h) => ({ value: new THREE.Color(h) });
-  const u = { uCloth: c(o.cloth || 0xffffff), uTrim: c(o.trim || 0xffffff), uSecond: c(o.second || 0x000000), uBrow: c(o.brow || 0x2a1a10), uWear: { value: o.wear || 0 }, uTall: { value: o.tall || 1 }, uFade: { value: 1 }, uLamp: { value: 0 }, uLampCol: LAMP, uBrake: { value: 0 }, uWet: { value: 0 } };
+  const u = { uCloth: c(o.cloth || 0xffffff), uTrim: c(o.trim || 0xffffff), uSecond: c(o.second || 0x000000), uBrow: c(o.brow || 0x2a1a10), uSkin: c(o.skin || 0xc48d6a), uWear: { value: o.wear || 0 }, uTall: { value: o.tall || 1 }, uFade: { value: 1 }, uLamp: { value: 0 }, uLampCol: LAMP, uBrake: { value: 0 }, uWet: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, vertexColors: true, side: o.both ? THREE.DoubleSide : THREE.FrontSide });
   patchMaterial(m, {
     key: 'beachfolk', caustics: 0, rim: 0.03, // (a trace of the sky along their edges: with more they were cut out with a white line)
      uniforms: u, defines: { USE_UV: '' },
-    fragHead: 'uniform vec3 uCloth, uTrim, uSecond, uBrow; uniform vec3 uLampCol; uniform float uWear, uTall, uFade, uLamp, uBrake, uWet; float bfK = 0.0;',
+    fragHead: 'uniform vec3 uCloth, uTrim, uSecond, uBrow, uSkin; uniform vec3 uLampCol; uniform float uWear, uTall, uFade, uLamp, uBrake, uWet; float bfK = 0.0;',
     fragDiffuse: `{
       diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2)); bfK = floor(vUv.y + 0.5);
       if (uFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > uFade) discard;
       if (bfK < 8.0) {
         vec3 q = vObj / uTall; float ax = abs(q.x), y = q.y, sh = 0.35 + 0.65 * smoothstep(0.0, 0.6, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+        // (the shirt is a skin of its own over the body, and where the two went through each other its collar and its hem were torn, worst on Low: both
+        // are a line now. Above the collar all is skin, below it all is shirt, and it ends where the waistband begins)
+        if (uWear > 0.5 && uWear < 2.5 && (bfK == 2.0 || bfK == 0.0) && ax < 0.2 && y > 1.2 && y < 1.56) {
+          bool out_ = length(vec2(q.x, q.z + 0.03)) < 0.086 && y > mix(1.466, 1.494, smoothstep(0.03, -0.07, q.z));
+          if (bfK == 2.0 && out_) { diffuseColor.rgb = uSkin * 0.6; bfK = 0.0; }
+          else
+if (bfK == 0.0 && !out_) diffuseColor.rgb = (ax > 0.150 + 0.22 * clamp(1.40 - y, 0.0, 0.25)) == (uWear > 1.5) ? uCloth : uSecond;
+        }
+        if (bfK == 2.0 && uWear > 1.5 && y < 1.03) discard;
         if (bfK == 1.0 && uWear < 2.5) { // swim shorts: a light stripe down the side, a waistband with its cord, a line round the hem
           float st = smoothstep(0.034, 0.031, abs(q.z + 0.004)) * step(0.1, ax) * step(y, 1.03);
           diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * 0.8, max(st, smoothstep(0.004, 0.003, abs(y - 0.632))));
@@ -320,9 +329,9 @@ function boardMat(o) {
 }
 
 const WHO = {
-  a: { wear: 1, tall: 1, cloth: 0x1d6f8c, trim: 0xf0ede2, second: 0x16323f, brow: 0x3a2412, board: { a: 0xe9e2cf, b: 0x1f7f8f, c: 0xe2694a } },
-  b: { wear: 1, tall: 1.68 / 1.8, cloth: 0xe8e4da, trim: 0xe2694a, second: 0x1c2a44, brow: 0x4a2c14, board: { a: 0xf2c14e, b: 0xd6503a, c: 0xf7f1e3 } },
-  c: { wear: 2, tall: 1.76 / 1.8, cloth: 0xd8572f, trim: 0xf3efe4, second: 0x1d2430, brow: 0x0c0806, board: { a: 0x22384f, b: 0x3fa39a, c: 0xf0e6cf } },
+  a: { wear: 0, tall: 1, cloth: 0x1d6f8c, trim: 0xf0ede2, second: 0x16323f, brow: 0x3a2412, board: { a: 0xe9e2cf, b: 0x1f7f8f, c: 0xe2694a } },
+  b: { wear: 1, skin: 0xd39c79, tall: 1.68 / 1.8, cloth: 0xe8e4da, trim: 0xe2694a, second: 0x1c2a44, brow: 0x4a2c14, board: { a: 0xf2c14e, b: 0xd6503a, c: 0xf7f1e3 } },
+  c: { wear: 2, skin: 0x8a5a3c, tall: 1.76 / 1.8, cloth: 0xd8572f, trim: 0xf3efe4, second: 0x1d2430, brow: 0x0c0806, board: { a: 0x22384f, b: 0x3fa39a, c: 0xf0e6cf } },
 };
 
 export class Skimboarders {
