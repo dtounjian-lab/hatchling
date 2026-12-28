@@ -141,13 +141,13 @@ export class NestKit {
   }
 
   // egg number i (0 the first) falls from there into its place
-  layEgg(i, from) {
+  layEgg(i, from, at = this.pos) {
     const e = this.game.eggs.list[i], p = places()[i]; if (!e || !p) return;
     e.on = e.deep = true; e.r = EGG * (0.95 + 0.09 * ((i * 0.618) % 1)); e.wob = 0; e.crack = 0; e.sq = 0; e.rot.set(((i * 0.37) % 1) - 0.5, i * 2.4, ((i * 0.71) % 1) - 0.5); e.pos.copy(from);
-    this.fall.push({ e, t: 0, a: from.clone(), b: new THREE.Vector3(this.pos.x + p.x, this.pos.y + p.y, this.pos.z + p.z) }); this.n = Math.max(this.n, i + 1);
+    this.fall.push({ e, t: 0, a: from.clone(), b: new THREE.Vector3(at.x + p.x, at.y + p.y, at.z + p.z) }); if (at === this.pos) this.n = Math.max(this.n, i + 1);
   }
   // so many of them, lying still
-  setCount(n) { this.fall.length = 0; places().forEach((p, i) => { const e = this.game.eggs.list[i]; if (!e) return; e.on = e.deep = i < n; if (!e.on) return; e.r = EGG * (0.95 + 0.09 * ((i * 0.618) % 1)); e.sq = 0; e.crack = 0; e.pos.set(this.pos.x + p.x, this.pos.y + p.y, this.pos.z + p.z); }); this.n = n; this.game.eggs.sync(this.game.time); }
+  setCount(n, at = this.pos) { this.fall.length = 0; places().forEach((p, i) => { const e = this.game.eggs.list[i]; if (!e) return; e.on = e.deep = i < n; if (!e.on) return; e.r = EGG * (0.95 + 0.09 * ((i * 0.618) % 1)); e.sq = 0; e.crack = 0; e.pos.set(at.x + p.x, at.y + p.y, at.z + p.z); }); if (at === this.pos) this.n = n; this.game.eggs.sync(this.game.time); }
 
   // The surface of the sand that has run in, c: 0 none of it, 1 level with the beach. It comes down over the rim, so it stands higher at the wall than
   // in the middle; it closes over the eggs from the outside in, and levels out as it rises
@@ -174,17 +174,24 @@ export class NestKit {
   // closed at once, whatever stage it was at
   shutNow() { const h = this.heap; if (h && h.high < 1) { h.high = 1; h.swept = 8; } this.setDig(1); this.setCover(1); }
 
-  // the other one's nest, as it looks from here: the sand she throws up, and the smooth place when it is closed
-  other(x, z, k, closed) {
-    if (!(k > 0.02)) { this.its = null; if (this.lent) { this.lent = false; this.flask.visible = this.fill.visible = false; NEST.value.w = 0; } return; }
-    const t = this.game.time; let h = this.its; if (!h || Math.hypot(h.x - x, h.z - z) > 0.05) h = this.its = { x, z, yaw: 0, swept: 0, high: 0, shut: 0, top: 0, c: 0, t, y: this.ground(x, z) };
-    const dt = clamp(t - h.t, 0, 0.1); h.t = t; if (h.c >= 1) return; this.pile(h, closed ? 1 : k); if (closed) h.c = Math.min(1, h.c + dt / 3);
+  // The other one's nest, as it looks from here: the sand she throws up, the hole, the eggs in it, the sand that runs back in, and the smooth place when it is
+  // closed. q: how far she is with it (chapters/nesting.js, theirNest): k how deep, n how many eggs, c how much of it is covered, from: where they fall from
+  other(x, z, q) {
+    const G = this.game; if (!q || !(q.k > 0.02)) { this.its = null; if (this.lent) { this.lent = false; this.fall.length = 0; G.eggs.clear(); this.flask.visible = this.fill.visible = false; NEST.value.w = 0; } return; }
+    const t = G.time; let h = this.its;
+    if (!h || Math.hypot(h.x - x, h.z - z) > 0.05) { h = this.its = { x, z, yaw: 0, swept: 0, high: 0, shut: 0, top: 0, c: 0, n: 0, t, y: this.ground(x, z) }; this.lent = false; if (q.c >= 1) { h.c = 1; this.level(h, 1); } }
+    const dt = clamp(t - h.t, 0, 0.1); h.t = t; if (h.c >= 1) return; this.pile(h, q.k); h.c = q.c;
     // (whoever is done watches over it from close by: the hole of her own nest is closed and gone, and lends itself to this one. It was a ring round flat sand)
-    const lend = !this.on || this.cover >= 1, M = this.game.tracks && this.game.tracks.map, at = this.at.set(x, h.y, z);
-    if (lend) { this.lent = true; this.flask.visible = true; for (const m of [this.flask, this.fill]) m.position.copy(at); this.flask.scale.set(1, clamp(k, 0.3, 1), 1); NEST.value.set(x, h.y, z, MOUTH * 0.99); this.fill.visible = false; }
+    const lend = !this.on || this.cover >= 1, M = G.tracks && G.tracks.map, at = this.at.set(x, h.y, z);
+    if (lend) {
+      const w = lerp(0.45, 1, smoothstep(0, 0.45, q.k)); if (!this.lent) { this.lent = true; h.n = q.n; this.setCount(q.n, at); }
+      this.flask.visible = true; this.fill.visible = false; for (const m of [this.flask, this.fill]) m.position.copy(at); this.flask.scale.set(w, Math.max(0.02, q.k), w); NEST.value.set(x, h.y, z, MOUTH * w * 0.99);
+      if (h.c < 0.72) while (h.n < q.n) this.layEgg(h.n++, q.from, at); else if (h.n) { h.n = 0; this.fall.length = 0; G.eggs.clear(); }
+      this.update(dt);
+    }
     // (while her own is open there is only a hollow to see there, pressed into the sand)
-    else if (M && !closed && k > (h.pit || 0) + 0.04) { h.pit = k; M.stamp(x, z, 0, MOUTH * 1.05, MOUTH * 1.05, k, 0, 0); }
-    if (closed) { if (lend) { this.setCover(h.c, h, 100, at); if (h.c >= 1) this.lent = false; } else this.level(h, h.c); }
+    else if (M && !h.c && q.k > (h.pit || 0) + 0.04) { h.pit = q.k; M.stamp(x, z, 0, MOUTH * 1.05, MOUTH * 1.05, q.k, 0, 0); }
+    if (h.c > 0) { if (lend) { this.setCover(h.c, h, q.n, at); if (h.c >= 1) this.lent = false; } else this.level(h, h.c); }
   }
 
   update(dt) {
