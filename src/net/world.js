@@ -132,7 +132,7 @@ export class World {
   // ---------------------------------------------------------------- from the room
   onWorld(d) {
     if (!d || typeof d.c !== 'number' || !Array.isArray(d.k)) return;
-    const now = performance.now();
+    const now = performance.now(), k = d.k; if (k.length > 4 && k.every(Number.isFinite)) this.heard = { place: place(d.c, d.v), ms: k[2] * 100, to: k[3] * 100, rate: k[4], at: now };
     this.peerAt = now; this.peerCh = place(d.c); this.peerPlace = place(d.c, d.v);
     d.at = now;
     this.inbox.push(d);
@@ -202,6 +202,24 @@ export class World {
     this.finale(ch);
   }
 
+  // ---------------------------------------------------------------- the sky of the two of them
+  // the hour it is now where the other one is, if that is this part of their life (old: how long ago she may have said it), or null
+  peerSky(ch, old = STALE) {
+    const h = this.heard, now = performance.now(); if (!h || h.place !== place(ch) || now - h.at > old) return null;
+    const ms = h.ms + h.rate * (now - h.at); return h.to ? Math.min(h.to, ms) : h.ms;
+  }
+  // The hour that is told to the other one. The way from one part of her life to the next may turn the sky through whole nights, and if she goes it alone
+  // that is seen by nobody else: the other one is told how the sky she left goes on, or, once this one is beside her, the one she has herself
+  // (she sat in the open sea at noon while it became night, dusk and day again within five seconds)
+  skyOut(S) {
+    const G = this.game, F = G.passage, to = (q) => (q && S.ms < q.ms ? q.ms : 0);
+    if (F && F.on && F.sky && !F.at) {
+      if (G.chapterIndex === F.from) { const w = F.was, ms = w.ms + w.rate * 1000 * (G.time - w.at); return { ms: w.to ? Math.min(w.to, ms) : w.ms, to: w.to, rate: w.rate }; }
+      const ms = this.peerSky(G.chapterIndex, 1e9); if (ms !== null) return { ms, to: this.heard.to, rate: this.heard.rate };
+    }
+    return { ms: S.ms, to: to(S.target), rate: S.target ? S.target.rate : 0 };
+  }
+
   // ---------------------------------------------------------------- the leader's side
   keep(ch) {
     const G = this.game;
@@ -234,8 +252,9 @@ export class World {
     if (!due && !all && (since < QUICK || !((beach && B.changed) || (crowd && this.crowdChanged()) || (sea && this.sharksChanged()) || ss !== this.statsSent))) return;
     if (due) this.round++;
     const tick = this.round;
+    const K = this.skyOut(S);
     // the clock: game time, the room's wall time it was read at, the sky's moment, and where a chapter is running it to
-    const d = { c: ch, k: [r(G.time * 1000), r(N.now()), r(S.ms / 100), S.target && S.ms < S.target.ms ? r(S.target.ms / 100) : 0, S.target ? S.target.rate : 0, S.on ? 1 : 0] };
+    const d = { c: ch, k: [r(G.time * 1000), r(N.now()), r(K.ms / 100), r(K.to / 100), K.rate, S.on ? 1 : 0] };
     if (this.wave) d.v = this.wave;
     if (all) d.f = 1;
     if (all || ss !== this.statsSent || (due && tick % 5 === 0)) { d.st = st; this.statsSent = ss; }
@@ -488,6 +507,7 @@ export class World {
         if (c.tgt && c.rate > 0) { ms = Math.min(ms, c.tgt * 100); run = Math.min(run, Math.max(S.ms, c.tgt * 100)); }
         const off = ms - run;
         S.ms = Math.abs(off) > 30000 ? ms : run + off * Math.min(1, dt * 20);
+        if (Math.abs(off) > 6e5 && !(G.passage && G.passage.sky)) { G.skyfx.cutCube(); G.atmos.grade.cut = 2; } // (quite another hour all at once: the mirrors and the meter were still set for the old one, and the picture looked like a negative)
       }
     }
     // the clutch's tally is the leader's (this window's own chapter counts along, a moment early or late)

@@ -56,7 +56,7 @@ export function two({ at: [annAt, beaAt], room = Math.max(annAt, beaAt), lag = 6
     const G = game(), Q = Object.assign(player(), { remote: true, slot: 1 - slot, out: true, name: names[1 - slot] }); G.players.push(Q); G.turtleName = names[slot]; G.log = []; G.did = [];
     const tell = (k, d) => T.wire.push({ to: 1 - slot, at: T.clock + lag, k, d: JSON.parse(JSON.stringify(d || {})), from: slot });
     G.net = any('net', { slot, active: true, peers: new Map([[1 - slot, {}]]), shared: { ch: room }, now: () => T.clock, event: tell, setShared(p) { Object.assign(G.net.shared, p); tell('shared', p); } });
-    G.world = any('world', { leads: slot === 0, follows: slot !== 0, peerCh: -1, inFinale: false, near: () => false });
+    G.world = any('world', { leads: slot === 0, follows: slot !== 0, peerCh: -1, inFinale: false, near: () => false, peerSky: () => null });
     G.skyClock = any('sky', { ms: Date.UTC(2026, 7, 30, 15), now: { sunEl: 30, moon: new THREE.Vector3(0, 1, 0) }, hold: true }); G.quality = any('q', { judge: () => null, poor: () => false, mode: 'fixed' });
     G.atmos = any('atmos', { grade: {}, noShafts: true }); G.cast = any('cast', { river: any('river', { gates: [], near: () => ({ s: 0, d: 99, t: new THREE.Vector3(0, 0, -1), c: new THREE.Vector3() }) }) });
     const C = (G.coop = Object.create(M.Coop.prototype)); Object.assign(C, { game: G, net: G.net, world: G.world, refreshPanel() {} }); Object.defineProperties(C, { here: { value: true }, on: { value: true }, partner: { get: () => (Q.out ? Q : null) } });

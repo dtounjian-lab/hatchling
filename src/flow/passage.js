@@ -76,6 +76,7 @@ export class Passage {
     const G = this.game;
     this.settleLast();
     G.travelTo = i; G.travelOpts = o;
+    { const S = G.skyClock, q = S.target; this.was = { ms: S.ms, to: q ? q.ms : 0, rate: q ? q.rate : 0, at: G.time }; } // (how the sky was going on: net/world.js, skyOut)
     this.on = true; this.to = i; this.from = from; this.opts = o; this.at = o.at; this.ms = o.ms;
     this.t = o.at ? (G.net.now() - o.at) / 1000 : 0; this.s = 0; this.stage = 'wait';
     this.paired = !!o.at || !!o.follow;
@@ -168,11 +169,13 @@ export class Passage {
   leaveSky(name) { const G = this.game, [ms, rate] = LIGHT[name], S = G.skyClock; if (S.hold || G.world.follows) return; S.runTo(Math.max(ms, S.ms) + 3 * HOUR, rate); }
   // Run the sky from where it is to the light of `name` (or to the moment `goal`), through so many nights
   runSky(name, dur, { nights = 0, from = null, goal = null, segs = null, clock = null, delay = 0, how = null, each = null, night = null, done = null, always = false } = {}) {
-    const G = this.game, now = from ?? G.skyClock.ms; segs ||= course(now, goal ?? LIGHT[name][0], nights, always);
+    const G = this.game, now = from ?? G.skyClock.ms; segs ||= course(now, goal ?? this.hour(name), nights, always);
     if (!segs.length) { if (name) this.leaveSky(name); if (done) done(); return null; }
     this.sky = { name, segs, long: courseLength(segs), dur, t: -delay, clock: clock ? clock + delay * 1000 : null, how: how || (segs.length > 1 ? days : drift), each, night, done };
     return this.sky;
   }
+  // The hour at which the next part of her life begins. If the other one is there already it is the hour it is with her: one sky for both
+  hour(name) { return (this.at ? null : this.game.world.peerSky(this.to)) ?? LIGHT[name][0]; }
   // the hour it will be, t seconds after such a sky has set out
   hourOf(segs, dur, t, how) { const L = courseLength(segs); how ||= segs.length > 1 ? days : drift; return segs.length ? courseAt(segs, how(t / dur) * L) : this.ms; }
   // (a chapter's own setLight, while the sky is on its way there by hand)
@@ -277,7 +280,7 @@ export class Passage {
     if (!this.on || !this.paired || this.busy) return;
     const G = this.game; this.missed = this.mate ? 3 : 0; if (this.stage === 'wait') { this.stage = 'lead'; this.yaw = G.player.yaw; }
     if (this.stage === 'lead') { this.stage = 'under'; this.swap(); if (this.busy) return; }
-    if (this.sky) { const K = this.sky; K.clock = null; K.t = K.dur; this.skyStep(1e-3); } else if (this.script.sky) { const n = this.script.sky; if (!G.world.follows) G.skyClock.set(LIGHT[n][0]); this.leaveSky(n); }
+    if (this.sky) { const K = this.sky; K.clock = null; K.t = K.dur; this.skyStep(1e-3); } else if (this.script.sky) { const n = this.script.sky; if (!G.world.follows) G.skyClock.set(this.hour(n)); this.leaveSky(n); }
     G.skyfx.leaping = null; this.covers.drop(); G.skyfx.release(); this.k = 0; this.lens = 0; this.end(); G.rig.override = null; G.rig.snap(G.player); G.skyfx.cutCube(); G.atmos.grade.cut = 2;
   }
   // She was taken along behind the pause panel or in the middle of a picture. Back at the wheel she is beside the other one, who has swum on meanwhile
@@ -425,7 +428,7 @@ export class Passage {
         swapped: () => G.rig.snap(P) }), // (the lens is there already when the foam opens: it used to come flying in from the beach behind it)
       // ---- the sea opens: under her, looking up, while the morning comes
       reef: () => {
-        const now = this.ms, segs = course(now, LIGHT.growing[0], 0), night = segs.length > 1, run = night ? 5 : 3, at = night ? 2.9 : 2.5, two = !!this.mate;
+        const now = this.ms, segs = course(now, this.hour('growing'), 0), night = segs.length > 1, run = night ? 5 : 3, at = night ? 2.9 : 2.5, two = !!this.mate;
         return { cover: two ? 'glare' : null, peak: 0.5, hold: 0.05, close: 0.3, open: 0.6, at, back: 0.8 + run + 0.3 - at, ease: 2, sky: 'growing',
           start: () => { if (two) this.tint('glare', this.hourOf(segs, run, at - 0.8)); G.skyfx.hold(); this.word('is through the waves', 'The sea opens before her'); this.runSky('growing', run, { from: now, clock: this.at, delay: 0.8 }); },
           lead: (t, dt) => { this.rowOn(0.16); this.sameWay(dt); this.lookUp(ease(t / T.rise)); },
@@ -434,7 +437,7 @@ export class Passage {
       },
       // ---- the years: two nights go over her, and when the third day is here she is grown, and not alone
       years: () => {
-        const from = this.ms, segs = course(from, LIGHT.gathering[0], 2, true), long = courseLength(segs), run = 6.5, deep = P.pos.y < -45, t0 = 1.1;
+        const from = this.ms, segs = course(from, this.hour('gathering'), 2, true), long = courseLength(segs), run = 6.5, deep = P.pos.y < -45, t0 = 1.1;
         // (the first midnight: there the date, the place and the school change, under one soft wave of light. Out of the deep, where no light
         // ever comes, the water itself goes bright round her, and the first night is over when she looks up)
         let u = 0; while (u < 1 && days(u) * long < segs[0][1] - segs[0][0]) u += 0.004;
@@ -450,7 +453,7 @@ export class Passage {
       suitors: () => ({ cover: null, at: 0, back: 0, hush: false, hands: 'chapter' }),
       // ---- out of the dance, and home
       eggs: () => {
-        const segs = course(this.ms, LIGHT.journey[0]);
+        const segs = course(this.ms, this.hour('journey'));
         return { cover: 'glare', peak: T.glare, close: 0.45, hold: 0.14, open: 0.9, at: 3.4, back: 0.9, ease: 2.1, sky: 'journey',
           start: () => { this.tint('glare', this.hourOf(segs, 3, 2.7)); G.skyfx.hold(); this.runSky('journey', 3, { from: this.ms, clock: this.at, delay: 0.7 }); G.ui.soft('She carries the next generation', 3000); },
           lead: (t) => this.lookUp(ease(t / 2.4), 1.15),

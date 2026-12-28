@@ -57,4 +57,33 @@ if (part('taken')) {
     check(`taken along to part ${to}: the slower one is told, once, and the other one not`, T.bea.chapterIndex === to && soft[1].join() === says && !soft[0].some((t) => /together/.test(t)), J(soft)); }
 }
 
+if (part('sky')) {
+  // the real worlds with the real clock of the sky and the real films, and a wire between them
+  const { World } = await load('/src/net/world.js'), { SkyClock, LIGHT, skyAt } = await load('/src/world/ephemeris.js'), now = performance.now.bind(performance); let clock = 0;
+  const skies = (at) => {
+    const T = two({ at }), wire = []; performance.now = () => T.clock;
+    T.sides.forEach((G, i) => {
+      const S = (G.skyClock = new SkyClock()), F = G.passage; for (const k of ['skyStep', 'runSky', 'leaveSky']) delete F[k]; F.turnMoon = () => {}; G.shots = []; G.cuts = 0; G.boats = any('boats', { visible: false, boats: [] }); G.dolphins = { visitT: 0 }; G.whale = any('whale', { fix: null });
+      G.skyfx = any('fx', { skyType: 'dusk', clouds: null, cutCube() { G.cuts++; } }); Object.assign(G.net, { isHost: !i, world: (d) => (wire.push({ to: 1 - i, at: T.clock + 60, d: JSON.parse(J(d)) }), true) });
+      const W = (G.world = new World(G)); W.update = function (dt) { this.decide(T.clock); if (this.leads) { this.inbox.length = 0; if (this.role === 'lead') this.send(T.clock, G.chapterIndex); } else { for (const d of this.inbox) if (d.c === G.chapterIndex) { this.clockIn(d.k); if (d.f) this.gotAll = true; } this.inbox.length = 0; this.ease(dt, T.clock, G.chapterIndex); } };
+      W.packSea = W.packCrowd = () => {}; G.chapter.packLife = null; W.need = () => wire.push({ to: 1 - i, at: T.clock + 60, need: 1 });
+      G.setLight = (n) => { if (F.holdsSky) return; if (!W.follows) { S.set(LIGHT[n][0]); S.runTo(LIGHT[n][0] + 3 * 3600e3, LIGHT[n][1]); } };
+      const change = G.change; G.change = (k, o) => { change(k, o); G.chapter.packLife = null; G.setLight(['hatching', 'run', 'surf', 'growing', 'gathering', 'gathering', 'journey', 'nesting'][k]); }; const [m, q] = LIGHT[['hatching', 'run', 'surf', 'growing', 'gathering', 'gathering', 'journey', 'nesting'][at[i]]]; S.set(m); S.runTo(m + 3 * 3600e3, q);
+    });
+    const run = (sec, each) => T.run(sec, (t, s) => { if (each) each(t, s); for (let i = 0; i < wire.length; i++) if (wire[i].at <= T.clock) { const m = wire.splice(i--, 1)[0], G = T.sides[m.to]; if (m.need) { if (G.world.role === 'lead') G.world.all = true; } else G.world.onWorld(m.d); }
+      for (const G of T.sides) { G.idle = 0; G.skyClock.update(1 / 30); G.world.update(1 / 30); G.passage.skyStep(1 / 30); G.shots.push(G.skyClock.ms); } });
+    return { T, run };
+  };
+  const el = (ms) => +skyAt(ms).sunEl.toFixed(1), most = (L) => { let m = 0; for (let i = 1; i < L.length; i++) m = Math.max(m, Math.abs(L[i] - L[i - 1])); return m / 60e3; };
+  // (what turned the other one's sky: whoever leads the world goes on alone)
+  for (const lead of [0, 1]) for (const [from, to] of [[6, 7], [3, 4]]) {
+    const { T, run } = skies([from, from]), A = T.sides[lead], B = T.sides[1 - lead]; A.idle = B.idle = 0; await run(8); B.shots.length = 0; const before = B.skyClock.ms; A.goto(to, { alone: true }); await run(20);
+    check(`one goes on alone from part ${from} to ${to} (seat ${lead}): the other one's sky goes on as it was`, A.chapterIndex === to && B.chapterIndex === from && most(B.shots) < 0.6 && B.skyClock.ms - before < 20 * 7 * 1000 && B.skyClock.ms > before, J([el(before), el(B.skyClock.ms), 'biggest step in minutes', +most(B.shots).toFixed(2), 'hers', el(A.skyClock.ms)]));
+    A.shots.length = 0; await run(240); A.shots.length = 0; const hers = A.skyClock.ms; B.goto(to, { alone: true }); await run(14); const off = Math.abs(A.skyClock.ms - B.skyClock.ms) / 60e3;
+    check('   and when she comes after, her film ends under the sky the other one has, which does not stir', B.chapterIndex === to && off < 0.6 && most(A.shots) < 0.6 && A.skyClock.ms - hers < 14 * 7 * 1000, J(['minutes between them', +off.toFixed(2), 'biggest step', +most(A.shots).toFixed(2), el(A.skyClock.ms), el(B.skyClock.ms)]));
+  }
+  { const { T, run } = skies([6, 6]); await run(5); T.ann.goto(7); await run(3); const mid = Math.abs(T.ann.skyClock.ms - T.bea.skyClock.ms) / 60e3; await run(9); check('together the one film runs in both, minute for minute', mid < 2 && Math.abs(T.ann.skyClock.ms - T.bea.skyClock.ms) < 40e3 && T.bea.chapterIndex === 7, J([+mid.toFixed(2)])); }
+  performance.now = now;
+}
+
 await vite.close(); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
