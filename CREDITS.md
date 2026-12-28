@@ -65,6 +65,8 @@ Smithsonian items were checked one by one against the Smithsonian Open Access AP
 
 The young people on the beach, their boards and the four wheeler with its rider (`beachfolk.glb`) are built and painted by our own scripts, `tools/blender/beachfolk.py`: nothing in them comes from outside.
 
+The volunteer of the turtle patrol (`volunteer.glb`) is built and painted by our own script as well, `tools/blender/volunteer.py`: no scan, photograph or model of anybody else's is in her.
+
 The ten whole seashells of the tide line (`shore_shells.glb` and their pictures in `public/assets/find/`) are grown and painted by our own scripts, `tools/blender/shorekit.py`: no scan, photograph or model of anybody else's is in them.
 
 The fish and rays (`fish_reef.glb`, `fish_large.glb` and the others) are modeled and painted by our own scripts, `tools/blender/sealife.py`. Photographs on Wikimedia Commons were looked at to get shapes and colors right; none of them is in the game. The deep sea animals and the finds down there are made by the game's own code (`src/creatures/deep*.js`, `src/world/deepFind.js`).

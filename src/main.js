@@ -37,6 +37,7 @@ import { ShellDesigner } from './ui/shelldesign.js';
 import { SixPack } from './play/sixpack.js';
 import { inherit, saveDesign, code as shellCode } from './paint/shellArt.js';
 import { loadLineage, saveLineage, clearLineage, clutchOf, plasticCost, describe, SITES, SIRES } from './lineage.js';
+import { hatchOf } from './play/clutch.js'; // [life2]
 import { RemotePlayer } from './net/remotePlayer.js';
 import { createWater, surfaceHeight, drawnSurface } from './world/water.js';
 import { createSky } from './world/sky.js';
@@ -1041,7 +1042,7 @@ class Game {
       P.slowT = 6;
       if (this.chapterIndex === 3) P.growth = Math.max(0, P.growth - 0.012);
       const cost = plasticCost(this.stats.plastic) - plasticCost(this.stats.plastic - 1);
-      this.ui.toast(cost ? `Plastic. It will cost her ${cost} hatchlings` : 'Plastic. It fills the belly but feeds nothing', 'bad');
+      this.ui.toast(cost ? `Plastic. It will cost her ${cost} eggs` : 'Plastic. It fills the belly but feeds nothing', 'bad');
       return;
     }
     const match = this.species.diet(it.type, P.growth);
@@ -1072,7 +1073,7 @@ class Game {
     this.ui.showHUD(false);
     const s = this.stats;
     const mm = Math.floor(s.playTime / 60), ss = Math.floor(s.playTime % 60);
-    const name = this.turtleName || 'Nokomis';
+    const name = this.turtleName || 'Nokomis', out = s.nested ? s.hatched ?? hatchOf(s.eggs || 100, s.site || 'dunes') : s.hatchlings || 0; // [life2]
     this.ui.results({
       title: `${name}'s life, complete`,
       sub: `${this.species.name}  ·  ${this.species.latin}  ·  Casey Key, Florida`,
@@ -1082,12 +1083,14 @@ class Game {
         ['Seashells', s.seashells || 0], // [shells]
         ['Shark teeth', `${this.shells.teeth} / ${this.shells.totalTeeth}`],
         ['Sea glass', `${this.shells.glass} / ${this.shells.totalGlass}`],
-        ['Eggs laid', s.eggs || 108],
-        ['Hatchlings', s.nested ? clutchOf(s.site || 'dunes', s.plastic) : s.hatchlings || 44],
+        ['Eggs laid', s.eggs || 0],
+        ['Hatched', out],
+        ...(s.wave ? [['Reached the sea', `${s.arrived} of ${s.wave}`]] : []),
         ['Plastic eaten', `${s.plastic} of ${Math.max(this.food.met || 0, s.plastic)}`],
         ['Second chances', s.deaths + s.caught],
       ],
     });
+    this.ui.whyEggs(s.nested && s.why ? s.why : null, s.eggs); // [life2]
     // what she hands on
     if (s.nested) {
       const siteId = s.site || 'dunes', sib = clutchOf(siteId, s.plastic);
@@ -1096,12 +1099,10 @@ class Game {
       const heir = inherit(this.shellshop.design); if (heir.note) { next.shell = shellCode(heir.d); next.shellNote = heir.note; saveDesign(heir.d); }
       saveLineage(next);
       const why = [];
-      why.push(siteId === 'beach' ? 'She nested on the open beach: a short dash for her hatchlings, though the spring tide took part of the clutch' : 'She nested by the dunes: every egg stayed dry, and her hatchlings have a long crawl ahead');
+      why.push(`She nested ${SITES[siteId].label}: ${SITES[siteId].why}`);
       why.push(next.sire === 'strong' ? 'Their father was the big old male: they will be hard to hold' : 'Their father was the swift young male: they will be quick');
       if (heir.note) why.push(`One daughter wears ${heir.note}`);
-      // (the sum has to come out: how many would have come up together, how many the plastic cost, how many are left)
-      const lost = plasticCost(next.plastic), all = clutchOf(siteId, 0);
-      this.ui.legacy(`${why.join('. ')}. ${lost ? `Of ${next.eggs} eggs, ${all} would have hatched in the first wave. The plastic she swallowed cost ${all - sib} of them: ${sib} set out together` : `Of ${next.eggs} eggs, ${sib} hatch in the first wave and set out together`}`, `Begin her daughter's life`);
+      this.ui.legacy(`${why.join('. ')}. Of ${next.eggs} eggs, ${out} hatched${s.wave && out > s.wave ? `: ${s.wave} came up the first night, the others the next` : `, and ${sib} of them set out beside her daughter`}`, `Begin her daughter's life`);
     }
     const total = s.siblingsTotal || 12;
     const saved = Math.min(total, s.siblingsSaved || 0);
@@ -1532,7 +1533,7 @@ class Game {
     { const d = U.uDay.value; this.particles.bubbles.lit.setRGB(0.2 + 0.8 * d, 0.26 + 0.74 * d, 0.34 + 0.66 * d); } // (a bubble has no light of its own: at noon's white they glowed in the night)
     for (const k in this.particles) this.particles[k].update(dt, surfAt);
     // siblings on the beach are dry and sandy, at sea they are wet and glossy
-    TURTLE_WET.value += ((this.chapterIndex <= 1 || this.chapterIndex === 7 ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
+    TURTLE_WET.value += ((this.chapterIndex <= 1 || (this.chapterIndex === 7 && P.mode !== 'swim') ? 0.0 : 1) - TURTLE_WET.value) * Math.min(1, dt * 0.5);
     this.crowd.setWet(TURTLE_WET.value);
     this.crowd.update(camPos, this.caught.me.lensOn || this.player, dt);
     // (a crab or a gull right in front of the lens is only legs or a wall of white: it is not drawn until it is clear)

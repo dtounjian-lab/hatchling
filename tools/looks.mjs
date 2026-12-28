@@ -18,7 +18,7 @@ const SPOTS = {
   4: [['gather-start', { wait: 2 }], ['gather-5', { go: 5 }], ['gather-10', { go: 6 }], ['gather-back', { turn: PI }]],
   5: [['mate', { wait: 3 }]],
   6: [['home-start', { wait: 2 }], ['home-6', { go: 6 }], ['home-top', { at: [0, -0.4, -200], yaw: PI * 1.12, pitch: 0.12 }], ['home-net', { js: 'const n = G.chapter.net || (G.nets && G.nets.list && G.nets.list[0]); if (n && n.pos) { G.player.placeAt(n.pos.clone().add({ x: 6, y: 1, z: 12 }), Math.PI, "swim"); }' }]],
-  7: [['nest-start', { wait: 2 }], ['nest-mid', { at: [2, 0, 24], yaw: 0, pitch: 0.12, min: 3 }], ['nest-sea', { at: [2, 0, 30], yaw: PI, pitch: 0.1, min: 5 }], ['nest-dune', { at: [0.5, 0, 50], yaw: 0.3, pitch: 0.16, min: 9 }], ['nest-moon', { at: [0.5, 0, 50], yaw: 0.3, pitch: 0.16, min: 48 }], ['nest-moonsea', { at: [2, 0, 40], yaw: PI, pitch: 0.1, min: 48 }]],
+  7: [['nest-surf', { wait: 2 }], ['nest-start', { at: [2, 0, 1], yaw: 0, pitch: 0.12, min: 1 }], ['nest-mid', { at: [2, 0, 24], yaw: 0, pitch: 0.12, min: 3 }], ['nest-sea', { at: [2, 0, 30], yaw: PI, pitch: 0.1, min: 5 }], ['nest-dune', { at: [0.5, 0, 50], yaw: 0.3, pitch: 0.16, min: 9 }], ['nest-moon', { at: [0.5, 0, 50], yaw: 0.3, pitch: 0.16, min: 48 }], ['nest-moonsea', { at: [2, 0, 40], yaw: PI, pitch: 0.1, min: 48 }]],
   8: [['today', { wait: 3 }]],
 };
 const chapters = Object.keys(SPOTS).filter((c) => !only || only.some((o) => o === c || SPOTS[c].some(([n]) => n.startsWith(o))));

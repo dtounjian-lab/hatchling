@@ -222,10 +222,10 @@ const STAGES = [
   async (G, P, I, run) => {
     for (let i = 0; i < 40 && !G.chapter.ready; i++) await run(0.25);
     { const n = G.chapter.sites ? G.chapter.sites[0] : { x: 0, z: 58 }; P.pos.set(n.x + 0.5, groundHeight(n.x + 0.5, n.z - 1.4) + 0.05, n.z - 1.4); } await run(0.6);
-    for (let i = 0; i < 16; i++) { I.keys.add('Space'); await run(1); if (G.chapter.stage === 'done') break; }
+    for (let i = 0; i < 90; i++) { I.keys.add('Space'); await run(1); if (G.chapter.stage === 'done') break; }
     I.keys.delete('Space');
   },
-  async (G, P, I, run) => { for (let i = 0; i < 40 && G.state !== 'results'; i++) { await run(3); await real(1000); } },
+  async (G, P, I, run) => { for (let i = 0; i < 60 && G.state !== 'results'; i++) { await run(3); await real(400); } },
 ];
 export async function play(game, budgetMs = 35000) {
   const G = game, P = G.player, I = G.input;

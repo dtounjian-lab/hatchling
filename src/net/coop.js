@@ -74,7 +74,7 @@ export class Coop {
       } else if (kind === 'meal') {
         // what one of them eats feeds both (Growing Up)
         if (data && G.state === 'play' && G.chapterIndex === 3 && data.g > 0 && data.g < 0.2) {
-          G.grow(data.g, [0.3, 0.3, 0.55, 1, 1][data.z] ?? 0.3);
+          G.grow(data.g, [0.3, 0.3, 0.55, 1, 1][data.z] ?? 0.3); G.stats.fed = (G.stats.fed || 0) + 1; // (half a meal of her own: play/clutch.js)
           if (!this.toldMeal) { this.toldMeal = true; G.ui.toast('What one of you eats feeds you both', 'good'); }
         }
       } else if (kind === 'pass') { G.passage.onEvent(data); // she has set out for the next part of their life, and both go at the same moment
