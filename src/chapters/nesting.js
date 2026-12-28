@@ -153,7 +153,8 @@ export class Nesting extends Chapter {
   next() {
     const P = this.game.player, s = this.stage;
     if (s === 'surf' && P.mode === 'land') return { key: 'up', at: { x: P.pos.x, z: 8 }, label: 'The beach', step: 3, after: 20, say: 'Crawl up the beach with <b>W</b>' };
-    if (s === 'surf') return { key: 'in', at: { x: P.pos.x, z: 8 }, label: 'The beach', step: 4, after: 26, say: 'Swim for the beach with <b>W</b><br>A wave from behind carries her in' };
+    // (she has fallen off a wave: at once it says where the beach is, for she may have been rolled round)
+    const fell = this.surf.fell || 0; if (s === 'surf') return { key: 'in' + fell, at: { x: P.pos.x, z: 8 }, label: 'The beach', step: 4, after: fell ? 1.5 : 26, say: 'Swim for the beach with <b>W</b><br>A wave from behind carries her in' };
     if (s === 'crawl') { let to = this.sites.find((q) => !q.by); for (const q of this.sites) if (!q.by && Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < Math.hypot(to.x - P.pos.x, to.z - P.pos.z)) to = q; return { key: 'to' + to.id, at: to, label: SITES[to.id].name, step: 2, after: 20, say: 'Crawl with <b>W</b> to one of the lights<br>She digs where she stops' }; }
     return s === 'dig' || s === 'lay' || s === 'cover' ? { key: s, prog: this.prog, grain: 0.05, after: 14, say: 'Hold the <b>Space</b> bar down<br>until the ring is full' } : null;
   }
