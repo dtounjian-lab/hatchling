@@ -265,6 +265,8 @@ float sandMesoH(vec2 p){
 const STAMP_FRAG = /* glsl */ `
   precision highp float;
   varying vec2 vQ; varying vec4 vS;
+  float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  float lumps(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), u.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), u.x), u.y); }
   void main(){
     vec2 q = vQ; float kind = vS.z;
     float d = 0.0, l = 0.0;
@@ -299,6 +301,25 @@ const STAMP_FRAG = /* glsl */ `
       float band = smoothstep(1.0, 0.76, abs(q.x));
       d = band * (0.45 + 0.55 * lug);
       l = smoothstep(0.86, 0.96, abs(q.x)) * smoothstep(1.0, 0.96, abs(q.x)) * 0.6;
+    } else if (kind > 4.5) {
+      // sand that a turtle has moved, in lumps, and nowhere with an edge. m: how far out, in widths of the mouth of her nest (world/nestKit.js)
+      float m = r * 3.0, a = atan(q.x, q.y), big = lumps(q * 8.0 + vS.w), fine = lumps(q * 21.0 + vS.w * 3.0), grit = lumps(q * 47.0 + vS.w);
+      float run = 2.2 + 0.3 * sin(a * 3.0 + vS.w) + 0.16 * sin(a * 7.0 + 2.0) + 0.9 * (big - 0.5);
+      if (kind < 5.5) {
+        // what she has thrown up round the hole, most of it to her two sides: steep toward the hole, running out into crumbs
+        float fall = max(0.0, 1.0 - max(0.0, m - 1.25) / max(0.3, run - 1.25));
+        l = smoothstep(0.92, 1.3, m) * fall * sqrt(fall) * (0.6 + 0.4 * abs(sin(a))) * (1.0 - 0.7 * smoothstep(0.1, 0.8, cos(a))) * (0.5 + 0.55 * big + 0.3 * fine); // (little of it where her hind flippers lie)
+        l += smoothstep(0.66, 0.9, fine) * (0.5 + 0.5 * grit) * 0.3 * smoothstep(1.0, 1.4, m) * smoothstep(3.0, 1.9, m);
+        d = smoothstep(0.42, 0.72, lumps(q * 5.0 + 9.0) * 0.7 + grit * 0.3) * smoothstep(0.95, 1.15, m) * smoothstep(2.9, 1.5, m);
+      } else if (kind < 6.5) {
+        // the nest when it is closed: level, with a low soft swelling over it
+        float top = max(0.0, 1.0 - m * m / (run * run));
+        l = top * top * (0.74 + 0.4 * big + 0.16 * (fine - 0.5)) + smoothstep(0.7, 0.92, fine) * 0.12 * top;
+        d = smoothstep(0.5, 0.8, lumps(q * 6.0 + 3.0) * 0.7 + grit * 0.3) * top;
+      } else {
+        // where sand has come down over what was there: how much of it is gone (wipe)
+        d = l = smoothstep(run + 0.55, run - 0.75, m);
+      }
     } else {
       // a ghost crab burrow: a clean round hole with a fan of thrown sand on one side
       d = smoothstep(0.34, 0.2, r);
@@ -352,6 +373,9 @@ export class TrackMap {
       blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
     });
+    // (the same stamp the other way round: it takes away what is there, by the share it is told. The same shader, only laid on differently)
+    this.gone = this.mat.clone(); this.gone.uniforms = this.mat.uniforms; this.gone.blendEquation = this.gone.blendEquationAlpha = THREE.AddEquation; this.gone.blendSrc = this.gone.blendSrcAlpha = THREE.ZeroFactor; this.gone.blendDst = THREE.OneMinusSrcColorFactor; this.gone.blendDstAlpha = THREE.OneFactor;
+    this.wiped = [];
     this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.frustumCulled = false;
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -369,6 +393,9 @@ export class TrackMap {
     this.aB.setXYZW(i, halfW, halfL, depth, lip);
     this.aC.setX(i, freq);
   }
+  // Sand comes down over what is pressed in and pushed up there: this share of the depth and of the lip goes. It is done before the stamps of the
+  // same frame. (old: in what yesterday left as well)
+  wipe(x, z, yaw, r, depth, lip, old = false, freq = 1) { this.wiped.push([[x, z, yaw, r, r, depth, lip, 7, freq], old]); }
   addStatic(...a) { this.statics.push(a); this.needStill = true; this.feel(a); }
   // big pits also shape the ground for gameplay (see heightAt)
   feel([x, z, yaw, hw, hl, depth, lip, kind = 0, freq = 1]) {
@@ -416,23 +443,27 @@ export class TrackMap {
     const fade = ss(1.0, 4.5, z);
     return (l * A.y - d * A.x) * fade;
   }
-  clear() { this.needClear = true; this.n = 0; for (const p of this.fresh || []) this.forget(p); this.fresh = []; }
+  clear() { this.needClear = true; this.n = this.wiped.length = 0; for (const p of this.fresh || []) this.forget(p); this.fresh = []; }
   clearStatics() { this.fresh = []; this.statics.length = 0; this.grid.clear(); this.needStill = true; }
 
   flush() {
-    if (!this.n && !this.needClear && !this.needStill) return;
+    if (!this.n && !this.needClear && !this.needStill && !this.wiped.length) return;
     const R = this.renderer;
     const prev = R.getRenderTarget(), ac = R.autoClear;
     R.autoClear = false; R.setClearColor(0x000000, 0);
     const run = (list) => { for (let k = 0; k < list.length; k += this.max) { this.n = 0; for (const s of list.slice(k, k + this.max)) this.stamp(...s); this.draw(); } };
     if (this.needStill) { // (what is waiting to be pressed in keeps its place in the line)
       this.needStill = false;
-      const pend = []; for (let i = 0; i < this.n; i++) pend.push([this.aA.getX(i), this.aA.getY(i), this.aA.getZ(i), this.aB.getX(i), this.aB.getY(i), this.aB.getZ(i), this.aB.getW(i), this.aA.getW(i), this.aC.getX(i)]);
+      const pend = this.queue();
       this.still.texture.generateMipmaps = false; R.setRenderTarget(this.still); R.clear(true, false, false); run(this.statics.slice(0, -1));
       // (the mipmaps are made with the last one)
       this.still.texture.generateMipmaps = true; run(this.statics.slice(-1)); this.n = 0;
       R.setRenderTarget(null); // (three makes them when the target is let go of)
       for (const s of pend) this.stamp(...s);
+    }
+    if (this.wiped.length) {
+      const pend = this.queue(), W = this.wiped.splice(0), take = (list, rt) => { if (!list.length) return; R.setRenderTarget(rt); this.mesh.material = this.gone; for (const w of list) this.stamp(...w[0]); this.draw(); this.mesh.material = this.mat; };
+      if (!this.needClear) take(W, this.rt); take(W.filter((w) => w[1]), this.still); R.setRenderTarget(null); for (const s of pend) this.stamp(...s);
     }
     R.setRenderTarget(this.rt);
     if (this.needClear) { this.needClear = false; R.clear(true, false, false); }
@@ -440,6 +471,8 @@ export class TrackMap {
     R.setRenderTarget(prev);
     R.autoClear = ac;
   }
+  // what is waiting to be pressed in, taken out of the line
+  queue() { const L = []; for (let i = 0; i < this.n; i++) L.push([this.aA.getX(i), this.aA.getY(i), this.aA.getZ(i), this.aB.getX(i), this.aB.getY(i), this.aB.getZ(i), this.aB.getW(i), this.aA.getW(i), this.aC.getX(i)]); this.n = 0; return L; }
   draw() {
     if (!this.n) return;
     this.geo.instanceCount = this.n;

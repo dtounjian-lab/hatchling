@@ -12,6 +12,7 @@ import { Volunteer } from './volunteer.js';
 import { Landmarks } from '../world/debris.js';
 import { clamp, damp, mulberry32, smoothstep } from '../core/util.js';
 import { TUNE } from '../tuning.js';
+import { digsToo } from '../chapters/laying.js';
 
 const _m = new THREE.Matrix4();
 
@@ -182,7 +183,12 @@ body.passing .surf-strength, body.passing .nest-why { opacity: 0; }`;
     document.head.append(css);
   }
   async load(tier) { const G = this.game; this.lights = new Lights(G); this.face = new Face(G); this.kit = new NestKit(G); this.watch = new Watch(G); await this.watch.v.load(tier); }
-  update(dt) { if (this.watch) this.watch.update(dt); }
+  update(dt) { if (this.watch) this.watch.update(dt); this.poses(dt); }
+  // (what their hind flippers do at a nest goes on them last: after both of them have been put where they are)
+  poses(dt) {
+    const G = this.game, C = G.chapter; if (!C || !C.dug) return; if (C.laying) C.laying.pose(dt);
+    const Q = G.coop && G.coop.partner, h = Q && Q.visible && Q.digging && Q.model && !C.film && C.dug.find((q) => !q.mine && !q.shut); if (h && Math.hypot(h.x - Q.pos.x, h.z - Q.pos.z) < Q.size * 1.2) { digsToo(Q.model, G.time - h.t); this.hers = Q.model; } else if (this.hers) { const m = this.hers; this.hers = null; if (m.rig) m.rfR.scale.x = m.rfL.scale.x = m.rig.rf.s; m.body.position.x = 0; }
+  }
   late() { const O = this.game.chapter && this.game.chapter.outro; if (O && O.on) O.warm(); }
   onChapter(i) { if (i !== 7 && this.watch) this.watch.clear(); }
   rest() { if (this.lights) { this.lights.show(0); this.face.lay(null); this.kit.clear(); if (this.watch) this.watch.clear(); } }

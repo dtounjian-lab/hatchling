@@ -11,17 +11,21 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 export const NEST = { value: new THREE.Vector4(0, 0, 0, 0) };
 export const GLSL_NEST = /* glsl */ `
   uniform vec4 uNest; uniform mat4 projectionMatrix;
-  void nestDepth(vec3 p){
+  // (cut: what lies outside of the mouth is not there at all. Not for something of a creature that only reaches in: her hind flippers while she digs)
+  void nestAt(vec3 p, bool cut){
     gl_FragDepth = gl_FragCoord.z;
     if (uNest.w <= 0.0 || cameraPosition.y <= uNest.y || p.y >= cameraPosition.y || distance(p.xz, uNest.xz) > 1.2) return;
     vec3 d = p - cameraPosition; float s = (cameraPosition.y - uNest.y) / max(cameraPosition.y - p.y, 1e-4), L = length(d), over = L * (s - 1.0);
     vec3 q = cameraPosition + d * s;
-    if (distance(q.xz, uNest.xz) > uNest.w) { if (p.y > uNest.y) return; discard; }
+    // (nobody cuts a hole in sand with a compass)
+    if (distance(q.xz, uNest.xz) > uNest.w - 0.055 * vnoise(q.xz * 4.6 + 3.0) - 0.018 * vnoise(mat2(0.8, 0.6, -0.6, 0.8) * q.xz * 12.7) - 0.006 * vnoise(q.zx * 83.0)) { if (!cut || p.y > uNest.y) return; discard; }
     // (what stands a finger's breadth out of the hole keeps its place before what lies in it: with its own depth it was behind it, and the
     // sand that closes the nest had the dark of the hole and the eggs all over it, wherever it rose past the rim)
-    q -= d / L * (over > 0.0 ? max(over, 0.05 + 0.01 * over) : 0.05 + 0.02 * max(-1.0, over * 0.5));
+    // (and no nearer than that: standing a hand above the sand, the sand that runs back in threw a ring of dark spots round itself, core/ao.js)
+    q -= d / L * (over > 0.0 ? max(over, 0.026 + 0.01 * over) : 0.026 + 0.016 * max(-1.0, over * 0.5));
     vec4 c = projectionMatrix * viewMatrix * vec4(q, 1.0); gl_FragDepth = c.z / c.w * 0.5 + 0.5;
-  }`;
+  }
+  void nestDepth(vec3 p){ nestAt(p, true); }`;
 
 // ------------------------------------------------------------------ eggs
 export class Eggs {
