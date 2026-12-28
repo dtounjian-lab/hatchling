@@ -235,7 +235,7 @@ export class Nesting extends Chapter {
       // (back from a reload in a room: a moment to hear who is there and how far they are, before she takes herself for alone)
       if (!Q && this.again && G.net.active && !this.running && !this.plan && (this.hold = (this.hold || 0) + dt) < 3) { /* listening */ }
       else if (!Q) { if (this.running || this.plan) this.wave = 0; this.stage = 'done'; G.ui.tips(''); if (G.coop) G.coop.world.finale(7); this.finale(); } // (the wave runs already: it is that one, for both)
-      else { if (!this.waitT) { G.ui.setObjective('Her nest is safe'); G.ui.tips(`Waiting for ${Q.name} to finish hers`); } if (this.waitT < 140 || G.time - this.mateT > 40) this.waitT += dt; }
+      else { if (!this.waitT) { G.ui.setObjective('Her nest is safe'); G.ui.tips(`Waiting for ${Q.name} to finish hers`); G.ui.prompt(''); G.ui.hold(null); } this.vigil(dt, Q); if (this.waitT < 140 || G.time - this.mateT > 40) this.waitT += dt; }
     }
     if (this.film === 'nights') this.late();
     const other = this.dug.find((q) => !q.mine); if (other && !this.film) this.kit.other(other.x, other.z, clamp((G.time - other.t) / 12, 0, 1), !!other.shut);
@@ -292,11 +292,26 @@ export class Nesting extends Chapter {
     if (near !== this.lit || this.litOn !== on) { this.lit = near; this.litOn = on; for (const c of this.cards) c.d.classList.toggle('near', c.s === near); this.row.classList.toggle('on', !!on); }
   }
 
+  // She is done, and her friend is not. The lens goes over to the other nest and stands by at a kind distance; as long as her friend is still in the water
+  // it stays with her, over her nest and out to the sea. The mouse turns it, up to the sky as well
+  vigil(dt, Q) {
+    const G = this.game, P = G.player, V = (this.eye ||= { t: 0, of: null, on: false, lens: { pos: G.rig.pos.clone(), look: G.rig.look.clone(), fov: 52, follow: 60, lambda: 40 }, to: new THREE.Vector3(), at: new THREE.Vector3() }); if ((V.t += dt) < 2.4) return;
+    const on = Q.mode === 'land' && !Q.away && Q.visible && Q.pos.z > (V.on ? 1 : 7), w = on ? Q : P, S = P.size, far = S * 3.1, cut = V.of !== w; if (Number.isFinite(this.faces)) P.yaw = this.faces;
+    if (cut) {
+      V.of = w; V.on = on; G.lookFree = true; document.body.classList.add('vigil'); const a = on ? w.yaw + 0.8 : Math.PI, o = this.outro.stand(w.pos.x - Math.sin(a) * far, w.pos.z - Math.cos(a) * far, w.pos.x, w.pos.z, G.obstacles); P.aimYaw = Math.atan2(w.pos.x - o.x, w.pos.z - o.z); P.aimPitch = 0;
+      G.ui.tips(on ? `Watching over ${Q.name} until her nest is safe too` : `${Q.name} is still on her way \u00b7 look around with the mouse`);
+    }
+    const a = P.aimYaw, up = P.aimPitch, x = w.pos.x - Math.sin(a) * far, z = w.pos.z - Math.cos(a) * far; let low = 0.5; for (const o of G.obstacles) if (o.h > 0.12) low = Math.max(low, smoothstep(o.r + 0.7, o.r + 0.2, Math.hypot(o.x - x, o.z - z)) * (Math.min(o.h, 2) + 0.35));
+    V.to.set(x, Math.max(groundHeight(x, z) + low, w.pos.y + S * (0.95 - up * 1.5)), z); V.at.set(w.pos.x, w.pos.y + S * (0.2 + Math.max(0, up) * 3.4), w.pos.z);
+    const L = V.lens, k = cut ? 1 : 1 - Math.exp(-6 * dt); L.pos.lerp(V.to, k); L.look.lerp(V.at, k); G.rig.override = L; G.rig.blend = 1; if (cut) { G.rig.pos.copy(L.pos); G.rig.look.copy(L.look); }
+  }
+  unwatch() { if (this.eye) { this.eye = null; this.game.lookFree = false; document.body.classList.remove('vigil'); } }
+
   // Her nest is closed. She turns round and goes back to the sea, and sixty nights go by over the smooth sand in one picture: the moon goes
   // down, a day passes, and before the next dawn the sand stirs. (There are stakes round the nest when that first night is over)
   async finale() {
     const G = this.game, P = G.player;
-    if (this.surf.on) this.surf.end(); if (this.laying) this.laying.end(); this.unname();
+    this.unwatch(); if (this.surf.on) this.surf.end(); if (this.laying) this.laying.end(); this.unname();
     P.control = false; P.digging = false; P.mode = 'land';
     G.stats.nested = true;
     G.ui.tips(''); G.ui.setObjective(''); G.ui.prompt(''); G.ui.hold(null);
@@ -374,7 +389,7 @@ export class Nesting extends Chapter {
   exit() {
     const G = this.game;
     document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = G.player.bend = null; G.player.digging = false; G.eggs.mesh.material.color.setHex(0xb9ad94);
-    if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear(); this.pass(false);
+    this.unwatch(); if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear(); this.pass(false);
     this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear();
     if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]);
     if (G.landmarks) { G.landmarks.unstake(); G.landmarks.undressNests(G.obstacles); }
