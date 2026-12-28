@@ -121,7 +121,7 @@ export class Surf extends Chapter {
     P.control = false;
     P.auto = { forward: true, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
     P.aimPitch = -0.12;
-    this.aim('');
+    this.aim('Through the waves. The open sea lies before her'); // (four seconds with no word at all looked as if the keys had died)
     G.ui.tips(''); G.parts.way.drop('out');
     G.audio.swell();
     G.dawn = null;

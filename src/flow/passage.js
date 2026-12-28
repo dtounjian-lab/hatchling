@@ -96,6 +96,9 @@ export class Passage {
     this.go(d.i, { at: d.at, ms: d.ms, ...this.whereOf(d), second: true });
   }
 
+  // on the way: to the one who is taken along, who has set out and that they go together
+  word(done, alone = '') { const Q = this.opts.second && this.mate, w = Q ? `${Q.name} ${done}. You go on together` : alone; if (w) this.game.ui.soft(w, 4200); }
+
   whereOf(d) { return { place: Array.isArray(d.p) && d.p.length === 3 && d.p.every(Number.isFinite) ? new THREE.Vector3(...d.p) : null, yaw: Math.abs(d.y) < 7 ? d.y : undefined }; }
 
   // ---------------------------------------------------------------- places where both must go on together
@@ -424,7 +427,7 @@ export class Passage {
       reef: () => {
         const now = this.ms, segs = course(now, LIGHT.growing[0], 0), night = segs.length > 1, run = night ? 5 : 3, at = night ? 2.9 : 2.5, two = !!this.mate;
         return { cover: two ? 'glare' : null, peak: 0.5, hold: 0.05, close: 0.3, open: 0.6, at, back: 0.8 + run + 0.3 - at, ease: 2, sky: 'growing',
-          start: () => { if (two) this.tint('glare', this.hourOf(segs, run, at - 0.8)); G.skyfx.hold(); this.runSky('growing', run, { from: now, clock: this.at, delay: 0.8 }); },
+          start: () => { if (two) this.tint('glare', this.hourOf(segs, run, at - 0.8)); G.skyfx.hold(); this.word('is through the waves', 'The sea opens before her'); this.runSky('growing', run, { from: now, clock: this.at, delay: 0.8 }); },
           lead: (t, dt) => { this.rowOn(0.16); this.sameWay(dt); this.lookUp(ease(t / T.rise)); },
           swapped: () => { this.sideBySide(); P.vel.set(Math.sin(P.yaw), 0.1, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.5); this.lookUp(1); },
           after: () => { if (this.on) this.rowOn(0.1); this.lookUp(1); } };
@@ -460,7 +463,7 @@ export class Passage {
         const low = () => { _f.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)); _p.copy(P.pos).addScaledVector(_f, -S * 2.3); _p.x += S * 0.9; _p.y = Math.max(groundHeight(_p.x, _p.z), surfaceHeight(_p.x, _p.z, G.time)) + S * 0.36; _l.copy(P.pos).addScaledVector(_f, S * 5); _l.y += S * 1.15; this.aim(_p, _l, 56, 1); };
         return { cover: 'foam', at: 1.5, close: T.close, open: 1.1, back: 3.7, ease: 1.6, sky: 'nesting', then: blue,
           // (the sun goes down while she comes in. The gray half hour after it, when it is darkest, passes under the foam)
-          start: () => { this.tint('foam', Math.min(this.ms, red)); if (G.audio.wave) G.audio.wave(0.7); if (this.ms < red - 3 * MIN) this.runSky(null, 1.4, { from: this.ms, goal: red, clock: this.at }); },
+          start: () => { this.tint('foam', Math.min(this.ms, red)); if (G.audio.wave) G.audio.wave(0.7); this.word('has reached the beach'); if (this.ms < red - 3 * MIN) this.runSky(null, 1.4, { from: this.ms, goal: red, clock: this.at }); },
           lead: (t, dt) => { this.rowOn(0.12); P.vel.z += dt * 6 * ease(t / 1.2); if (t > 0.7 && !waved) { waved = true; if (G.audio.wave) G.audio.wave(1); } },
           closes: () => { this.covers.turn(this.tone('foam', red), 0.4); if (G.audio.splash) G.audio.splash(0.8); },
           swapped: () => {

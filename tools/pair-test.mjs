@@ -51,4 +51,10 @@ if (part('home')) {
   const U = two({ at: [6, 6], full: [6] }), C = U.ann; U.sides.forEach((G) => { hang(G); G.chapter.rescue.state = 'gone'; }); C.player.pos.set(0, -4, -95); U.bea.player.pos.set(0, -4, -400); await U.run(12, (t, s) => { see(U); if (s > 6) C.input.pressed.add('KeyE'); }); check('E: she goes, and the other one keeps her way home', C.chapterIndex === 7 && U.bea.chapterIndex === 6, J([U.ann.log, U.bea.log]));
 }
 
+if (part('taken')) {
+  for (const [from, to, says] of [[2, 3, 'Ann is through the waves. You go on together'], [6, 7, 'Ann has reached the beach. You go on together']]) {
+    const T = two({ at: [from, from] }), soft = [[], []]; T.sides.forEach((G, i) => { G.ui.soft = (t) => { if (t) soft[i].push(t); }; G.input.keys.add('KeyW'); }); T.ann.goto(to); await T.run(9);
+    check(`taken along to part ${to}: the slower one is told, once, and the other one not`, T.bea.chapterIndex === to && soft[1].join() === says && !soft[0].some((t) => /together/.test(t)), J(soft)); }
+}
+
 await vite.close(); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
