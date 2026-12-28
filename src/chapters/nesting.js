@@ -12,6 +12,7 @@ import { Laying } from './laying.js';
 import { Notes } from './notes.js';
 import { Outro } from './outro.js';
 import { waveOf } from '../play/outroPlan.js';
+import { Around } from '../play/around.js';
 
 const NEST = WORLD.nest, FILM = ['done', 'finale', 'told'];
 // ============================================================== VIII Nesting
@@ -39,6 +40,7 @@ export class Nesting extends Chapter {
     const [x0, y] = TUNE.surfIn.at, x = x0 + (G.net.active ? (G.net.slot ? 3.4 : -3.4) : 0);
     P.placeAt(new THREE.Vector3(x, y, startZ(x, G.time)), 0, 'swim');
     P.vel.set(0, 0, 3); P.bounds = { minX: -45, maxX: 45, minZ: -94, maxZ: 66 };
+    const A = new Around(() => G.obstacles); P.bend = (want, dt) => A.turn(want, P.pos.x, P.pos.z, P.size * 0.45, dt); // (no stone holds her on this night, up the beach and down again)
     this.surf = new SurfIn(this); if (!shut) this.surf.begin();
     P.health = P.maxHealth;
     G.rig.override = null;
@@ -169,7 +171,7 @@ export class Nesting extends Chapter {
       // she turns and crawls down to the water, and when the nights begin to fly she is as quick as they are
       this.pass(true); this.leaving += dt; P.aimYaw = dampAngle(P.aimYaw, this.wayOut(), 2.4, dt); P.aimPitch = 0;
       if (this.hurry) { const v = dt * 9 * this.hurry; P.pos.x += Math.sin(P.aimYaw) * v; P.pos.z += Math.cos(P.aimYaw) * v; P.pos.y = groundHeight(P.pos.x, P.pos.z); }
-      if (P.pos.z < 1) this.gone();
+      if (P.pos.z < -13) this.gone(); // (when the sea has closed over her: she is watched all the way)
     }
     if (this.shot) {
       const Q = this.shot, o = this.lens; Q.t += dt; const k = smoothstep(0, 2.6, Q.t);
@@ -294,7 +296,7 @@ export class Nesting extends Chapter {
     this.lens = G.rig.override = { pos: G.rig.pos.clone(), look: G.rig.look.clone(), fov: 54, follow: 60, lambda: 40 }; G.rig.blend = 1;
     const far = this.outro.stand(c.x + S * 1.7, c.z + S * 3.9, c.x - S * 0.3, c.z - S * 2.5, G.obstacles); // (where nothing stands before it)
     this.shot = { t: 0, a: { pos: G.rig.pos.clone(), look: G.rig.look.clone(), fov: G.rig.fov }, far: { pos: new THREE.Vector3(far.x, c.y + S * 0.95, far.z), look: c.clone().add(new THREE.Vector3(-S * 0.3, S * 0.35, -S * 2.5)) }, near: { pos: c.clone().add(new THREE.Vector3(2.2, 1.3, 2.8)), look: c.clone().add(new THREE.Vector3(0, 0.2, -1.5)) }, k: 0 };
-    this.leaving = 0; P.auto = { forward: true }; document.body.classList.add('passing'); G.ui.hush = true; // (what lies on the sand is not told of now)
+    this.leaving = 0; P.auto = { forward: true }; if (P.bounds) P.bounds.minZ = -16; document.body.classList.add('passing'); G.ui.hush = true; // (what lies on the sand is not told of now)
     // she crawls down to the water, and behind her the volunteer comes to the nest and marks it: a stake, a knock, the tape to the next one
     this.film = 'mark'; if (!this.again && this.watch.leads()) this.watch.mark(sx, sz);
     const notes = (this.notes = new Notes(this)), t0 = G.time;
@@ -356,7 +358,7 @@ export class Nesting extends Chapter {
 
   exit() {
     const G = this.game;
-    document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.player.digging = false; G.eggs.mesh.material.color.setHex(0xb9ad94);
+    document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = G.player.bend = null; G.player.digging = false; G.eggs.mesh.material.color.setHex(0xb9ad94);
     if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear(); this.pass(false);
     this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear();
     if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]);
