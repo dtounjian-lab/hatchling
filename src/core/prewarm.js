@@ -13,7 +13,8 @@ function texturesOf(root) {
   root.traverse((o) => {
     for (const m of [].concat(o.material || [])) {
       for (const k in m) add(m[k]);
-      const u = m.uniforms; if (u) for (const k in u) { const v = u[k] && u[k].value; if (Array.isArray(v)) v.forEach(add); else add(v); }
+      // (and what we have put into a material ourselves: the pictures of the shells were only sent by the first draw)
+      for (const u of [m.uniforms, m.userData && m.userData.uniforms]) if (u) for (const k in u) { const v = u[k] && u[k].value; if (Array.isArray(v)) v.forEach(add); else add(v); }
     }
   });
   return set;
@@ -72,9 +73,38 @@ function compileThese(G, list) {
   R.setRenderTarget(prev); G.camera.layers.mask = mask;
   return Promise.resolve(p).catch(() => {});
 }
-export function buildNew(G) {
-  const list = []; G.scene.traverse((o) => { if (drawn(o) && !asked.has(o)) { asked.add(o); list.push(o); } });
-  return compileThese(G, list);
+export function buildNew(G, all = false) {
+  const list = [], every = []; G.scene.traverse((o) => { if (!drawn(o)) return; every.push(o); if (!asked.has(o)) { asked.add(o); list.push(o); } });
+  const built = compileThese(G, all ? every : list), held = []; // (all: since the first picture the light or the quality may have changed, and their shaders with it)
+  // (nobody draws them before that: the picture of the title came upon one whose shader was the last in the row, and stood still for a second)
+  for (const o of list) if (o.layers.mask) { held.push([o, o.layers.mask]); o.layers.mask = 0; }
+  return Promise.race([built, new Promise((r) => setTimeout(r, 15000))]).then(() => {
+    for (const [o, m] of held) if (!o.layers.mask) o.layers.mask = m;
+    try { drawOnce(G, list); } catch (e) { /* the first full picture does it */ }
+  });
+}
+
+// A shader that is built is still finished by the graphics card when something is drawn with it for the first time, and the pictures and shapes go
+// over then too. All of it at once, in the first full picture behind the cover, was five to seven seconds of standing still, after a time in which
+// the card had little to do while the sea arrived. So every part is drawn once as soon as it is there: into the buffer the next frame clears,
+// never onto the screen. (By a layer of its own, so nothing else is drawn with it; the lights are in every layer)
+const ONCE = 30;
+function drawOnce(G, list) {
+  const R = G.renderer, S = G.scene, C = G.camera; if (!list.length || G.warmed) return;
+  const put = [], on = (o) => { if (!o.visible) { put.push(() => { o.visible = false; }); o.visible = true; } };
+  for (const o of list) {
+    let p = o; while (p && p !== S) { on(p); if (p.isLOD && p.autoUpdate) { const q = p; q.autoUpdate = false; put.push(() => { q.autoUpdate = true; }); } p = p.parent; }
+    if (p !== S) continue; // (it has gone again)
+    const c = o.frustumCulled, n = o.isInstancedMesh ? o.count : -1; o.frustumCulled = false; if (n === 0) o.count = 1; o.layers.enable(ONCE);
+    put.push(() => { o.frustumCulled = c; if (n === 0) o.count = 0; o.layers.disable(ONCE); });
+  }
+  S.traverse((o) => { if (o.isLight) o.layers.enable(ONCE); });
+  const mask = C.layers.mask, bg = S.background, prev = R.getRenderTarget(), shadow = R.shadowMap.needsUpdate;
+  C.layers.set(ONCE); S.background = null; R.shadowMap.needsUpdate = false; R.setRenderTarget(G.post.composer.inputBuffer);
+  try { R.render(S, C); } finally {
+    R.setRenderTarget(prev); C.layers.mask = mask; S.background = bg; R.shadowMap.needsUpdate = shadow;
+    for (let i = put.length - 1; i >= 0; i--) put[i]();
+  }
 }
 export async function firstLook(G) {
   const cam = G.camera, R = G.renderer, list = [], jobs = [], F = new THREE.Frustum();

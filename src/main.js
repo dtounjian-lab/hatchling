@@ -620,6 +620,7 @@ class Game {
   // an emptier sea remain) rather than stopping the game.
   async loadSea() {
     const T = this.quality.tier, S = this.scene, R = this.renderer;
+    this.cast.paint(); // (in a thread of its own, while the rest arrives)
     const steps = [
       ['reef', async () => {
         await this.reef.load(T, this.worldSeed, { terrain: this.terrain, camera: this.camera, players: this.players, renderer: R }); // [reef]
@@ -644,16 +645,19 @@ class Game {
       ['parts', () => this.parts.load(T)], // (core/parts.js)
       ['worlds', () => this.play && this.play.buildWorlds()], // [play] what the games leave in the sea for good
     ];
+    // (sorted into their layers first: that changes the shader of everything one sees through, which was built twice, the second time one by one)
+    const build1 = (all) => { classifyLayers(S, this.water.mesh); this.sunShadow.classify(S); return buildNew(this, all); };
+    const drawn = [build1(true)]; // (what is on the beach already, but was not in the first picture)
     for (const [name, fn] of steps) {
       try { await fn(); } catch (e) { console.warn(`the sea: ${name} did not load`, e); }
-      buildNew(this); // (its shaders are built while the next part is on its way)
+      drawn.push(build1()); // (its shaders are built, and it is drawn once out of sight, while the next part is on its way)
       await nextFrame();
     }
     classifyLayers(S, this.water.mesh);
     this.sunShadow.classify(S);
     this.seaLoaded = true;
     // (while the title is up: the long part of getting ready, so pressing Begin is a short wait even the first time)
-    try { await sendTextures(this); await build(this); } catch (e) { /* the cover does it */ }
+    try { await Promise.all(drawn); await sendTextures(this); await build(this); } catch (e) { /* the cover does it */ }
   }
 
   // the line under the name field: whose daughter this is, if anyone's
