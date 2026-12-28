@@ -7,6 +7,7 @@ import { groundHeight, beachY } from '../world/terrain.js';
 import { clamp, damp, lerp, rand, smoothstep } from '../core/util.js';
 import { BASE } from '../play/clutch.js';
 import { MOUTH } from '../world/nestKit.js';
+import { SAND } from '../world/sand.js';
 import { digPose, newDig, TOSS } from '../player/digPose.js';
 import { TUNE } from '../tuning.js';
 
@@ -23,16 +24,32 @@ function under(P) {
 // on it. (Set down on it with the lowest point of her belly she hung over the slope above the tide line, and one saw through under her.)
 // (The rocking of her crawl goes on while she digs, player.js: lying in the sand she keeps only a little of it, or one flipper was in the air and the other in the ground.)
 // hollow: how deep the bed is that she has made for herself, where the sand really gives way (High)
-const DEEP = 0.042;
-function wear(m, N, w, P, hollow = 0) {
+const DEEP = 0.042, LIE = { bend: 0 };
+// How much higher or lower than the beach the sand lies there, where it really gives way (High): the soft wall round her hollow, what she has thrown up at
+// both sides of the hole, and the swelling when it is closed. The numbers are those of the stamps (world/sand.js, STAMP_FRAG) with their lumps at the
+// upper end. k: how deep the hole is, c: how much of it is covered. (Laid on the plain beach her flippers were torn to pieces by all of it.)
+export function risen(P, k, c, x, z) {
+  const S = P.size, A = SAND.uTrackAmp.value, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), d = Math.hypot(x - P.pos.x - sn * 0.25, z - P.pos.z - cs * 0.25) / (S * 0.62), b = Math.min(1, k * 2);
+  let l = 0.3 * smoothstep(0.55, 0.82, d) * smoothstep(1, 0.85, d) * b; const far = S * 0.5 * P.species.shape.shellL + MOUTH * T.under, X = x - P.pos.x + sn * far, Z = z - P.pos.z + cs * far, m = Math.hypot(X, Z) / MOUTH, on = (X * sn + Z * cs) / (m * MOUTH || 1);
+  l = Math.max(l, k * smoothstep(0.92, 1.3, m) * Math.max(0, 1 - Math.max(0, m - 1.25) / 1.3) ** 1.5 * (0.6 + 0.4 * Math.sqrt(Math.max(0, 1 - on * on))) * (1 - 0.9 * smoothstep(-0.1, 0.7, on)) * 1.1 * (1 - smoothstep(0.3, 0.74, c)), 0.7 * smoothstep(0.66, 1, c) * Math.max(0, 1 - m * m / 5) ** 2);
+  return l * A.y - 0.36 * b * smoothstep(1, 0.25, d) * A.x;
+}
+function wear(m, N, w, P, hollow = 0, k = 0, c = 0) {
   const b = m.body, B = N.body, g = m.rig, r = g.rf.s, G = under(P), S = P.size, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), low = g.shell.p[1] - 0.35 * g.shell.s[1], top = low + DEEP + hollow;
   // (the angle at which a flipper lies on the sand: its root at p, so long, swept back by y, s: 1 her right one, -1 her left)
-  const lies = (p, L, y, s) => { const q = 0.75 * L, X = s * (p[0] + q * Math.cos(y)), Z = p[2] - q * Math.sin(y), at = beachY(P.pos.x + S * (X * cs + Z * sn), P.pos.z + S * (Z * cs - X * sn)), off = (at - G.y) / S - X * G.across - Z * G.along; return Math.asin(clamp((top + off + 0.006 - p[1]) / q, -0.6, 0.6)); };
+  // (LIE: that angle, and on High how it bends over what lies under it, so that it goes over the wall of her hollow and its tip still comes down on the sand.
+  // Her body rocks while she works, and the flippers stay where they lie)
+  const to = (p, y, s, q, e) => { const X = s * (p[0] + q * Math.cos(y) + e * Math.sin(y)), Z = p[2] - q * Math.sin(y) + e * Math.cos(y), x = P.pos.x + S * (X * cs + Z * sn), z = P.pos.z + S * (Z * cs - X * sn); return (top + (beachY(x, z) + (hollow ? risen(P, k, c, x, z) + 0.01 : 0) - G.y) / S - X * (G.across + B.roll) - Z * (G.along - B.pitch) - B.y + 0.006 - p[1]) / q; };
+  const lies = (p, L, y, s) => {
+    let a = to(p, y, s, 0.75 * L, 0); LIE.bend = 0;
+    if (hollow) { const [u, v, n] = [0.45, 0.65, 0.92].map((q) => Math.max(to(p, y, s, q * L, -0.14 * L), to(p, y, s, q * L, 0.14 * L))), f = clamp((n - u) / 0.47, -0.5, 0); a = Math.max(u - 0.45 * f, v - 0.65 * f, n - 0.92 * f); LIE.bend = f / 0.34; }
+    return Math.asin(clamp(a, -0.6, 0.8));
+  };
   for (const [mesh, mat, a, s] of [[m.rfR, m.mats.rfR, N.R, 1], [m.rfL, m.mats.rfL, N.L, -1]]) {
     const o = mesh.rotation, L = r * a.long, z = lerp(a.z + (0.028 + top) / L, a.on > 0 ? lies(g.rf.p, L, a.y, s) + a.z : 0, a.on);
-    o.set(lerp(o.x, a.x, w), lerp(o.y, s * a.y, w), lerp(o.z, s * z, w)); mesh.scale.x = r * lerp(1, a.long, w); const u = mat.userData.uniforms.uBend; u.value = lerp(u.value, a.bend, w);
+    o.set(lerp(o.x, a.x, w), lerp(o.y, s * a.y, w), lerp(o.z, s * z, w)); mesh.scale.x = r * lerp(1, a.long, w); const u = mat.userData.uniforms.uBend; u.value = lerp(u.value, a.bend + (a.on > 0 ? LIE.bend * a.on : 0), w);
   }
-  for (const [mesh, s] of [[m.ffR, 1], [m.ffL, -1]]) { const o = mesh.rotation; o.x = lerp(o.x, 0.1, w); o.z = lerp(o.z, s * lies(g.ff.p, g.ff.s, s * o.y, s), w); }
+  for (const [mesh, s] of [[m.ffR, 1], [m.ffL, -1]]) { const o = mesh.rotation, u = mesh.material.userData.uniforms.uBend; o.x = lerp(o.x, 0.1, w); o.z = lerp(o.z, s * lies(g.ff.p, g.ff.s, s * o.y, s), w); if (hollow) u.value = lerp(u.value, LIE.bend, w); }
   b.position.y = lerp(b.position.y, B.y + (G.y - P.pos.y) / S - low - DEEP - hollow, w); b.position.x = B.side * w; m.headPivot.rotation.x += N.head * w;
   b.rotation.set(lerp(b.rotation.x, B.pitch + P.pitch - Math.atan(G.along), w), lerp(b.rotation.y, B.yaw, w), lerp(b.rotation.z, B.roll + Math.atan(G.across) - 0.85 * (P.roll || 0), w));
 }
@@ -54,7 +71,7 @@ const SWAY = { roll: 0, yaw: 0 }, PAT = [-1, -1];
 // a flipper full of sand, thrown out from there. d: which way (one long), f: which way she faces
 const throwSand = (G, at, d, f, k) => { const X = G.particles.sand; for (let i = 0; i < 26 * k; i++) X.spawn(at.x + rand(-0.12, 0.12), at.y + rand(-0.05, 0.1), at.z + rand(-0.12, 0.12), d.x * rand(0.8, 3.4) - f.x * rand(-0.2, 1.2), rand(1.1, 3), d.z * rand(0.8, 3.4) - f.z * rand(-0.2, 1.2), rand(0.5, 1), rand(0.05, 0.12)); };
 // The hollow she lies in, a little deeper with each of her first five scoops. (In both windows: it is in the sand she lies on)
-const hollow = (G, P, n) => { if (G.tracks && G.tracks.pit && n < 5) G.tracks.pit(P.pos.x + Math.sin(P.yaw) * 0.25, P.pos.z + Math.cos(P.yaw) * 0.25, P.size * 0.62, 0.16 + 0.05 * n, 0.5); };
+const hollow = (G, P, n) => { if (G.tracks && G.tracks.pit && n < 5) G.tracks.pit(P.pos.x + Math.sin(P.yaw) * 0.25, P.pos.z + Math.cos(P.yaw) * 0.25, P.size * 0.62, 0.16 + 0.05 * n, 0.3); };
 // what flies while the other one digs: her sand, when her flipper throws it (q and Q as below, x and z the middle of her hole)
 export function sandToo(G, q, Q, x, z) {
   const n = Math.floor(q.go / T.scoop); if (q.st || q.go / T.scoop - n < TOSS - 0.02 || q.thrown === n) return;
@@ -71,7 +88,7 @@ export function digsToo(m, q, w, Q, game) {
   else { const c = q.st === 1 ? Math.max(0, Math.sin((game.time / (T.push + T.rest)) * Math.PI * 2)) : 0; for (const h of [1, -1]) put0(h, -0.14 * c, 1.32 - 0.2 * c, 0.18 * c, 0.4 * c); Object.assign(B, { y: -0.006 * c, side: 0, pitch: -0.05 * c, yaw: 0, roll: 0 }); }
   // (she has heard her friend call: her head comes up)
   if (q.heard) Q0.head = -0.3 * Math.sin(Math.PI * clamp((game.time - q.heard) / 2.2, 0, 1));
-  wear(m, Q0, w, Q, bed(game, q.st ? 1 : q.k * 2));
+  wear(m, Q0, w, Q, bed(game, q.st ? 1 : q.k * 2), q.st ? 1 : q.k, q.st === 3 ? 1 : q.st === 2 ? q.c : 0);
 }
 
 export class Laying {
@@ -116,7 +133,7 @@ export class Laying {
     // (and she stays lying there while she watches over the other one's nest)
     const P = this.game.player, m = P.model, stay = this.on || this.C.stage === 'closed'; if (!m.rig || !this.set || (!stay && this.lie < 0.002)) return;
     this.lie = damp(this.lie, stay ? 1 : 0, stay ? 3 : 4, dt); const w = this.lie, N = this.now, S = this.set, q = 1 - Math.exp(-15 * dt);
-    for (const k of ['R', 'L', 'body']) for (const j in N[k]) N[k][j] += (S[k][j] - N[k][j]) * q; N.head += (S.head - (this.heard ? 0.3 * Math.sin(Math.PI * clamp((this.game.time - this.heard) / 2.2, 0, 1)) : 0) - N.head) * q; wear(m, N, w, P, bed(this.game, (this.scoop || 0) / 5));
+    for (const k of ['R', 'L', 'body']) for (const j in N[k]) N[k][j] += (S[k][j] - N[k][j]) * q; N.head += (S.head - (this.heard ? 0.3 * Math.sin(Math.PI * clamp((this.game.time - this.heard) / 2.2, 0, 1)) : 0) - N.head) * q; wear(m, N, w, P, bed(this.game, (this.scoop || 0) / 5), this.kit.dug, this.kit.cover);
   }
 
   update(dt, held, tap) {

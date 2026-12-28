@@ -19,7 +19,7 @@ export function digPose(q, k, o) {
   o.bend = -0.9 * hold * (1 - toss) + 0.5 * out;
   o.long = 1 + 0.34 * over * (1 - back) * mix(0.75, 1, k);
   // the other one is pressed flat into the sand beside the hole and carries her
-  const lean = over * (1 - back); o.rest.x = 0; o.rest.y = 1.25 - 0.3 * lean; o.rest.z = -0.06 * lean;
+  const lean = over * (1 - back); o.rest.x = 0; o.rest.y = 1.25 - 0.3 * lean; o.rest.z = -0.02 * lean;
   const B = o.body, sink = inn * mix(0.5, 1, k); B.y = -0.012 * sink; B.side = -0.05 * lean; B.pitch = -0.055 * k * lean - 0.05 * sink; B.yaw = 0.11 * lean; B.roll = -0.075 * inn + 0.05 * up * (1 - back);
   return o;
 }
