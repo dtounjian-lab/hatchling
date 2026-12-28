@@ -138,7 +138,9 @@ export class NestKit {
   }
 
   // the other one's nest, as it looks from here: the sand she throws up, and the smooth heap when it is closed
-  other(x, z, k, closed) { const on = k > 0.02; this.rim2.visible = on && !closed; this.lid2.visible = on && closed; const y = this.ground(x, z); this.rim2.position.set(x, y, z); this.rim2.scale.set(1, clamp(k, 0.15, 1), 1); this.lid2.position.set(x, y - 0.01, z); this.lid2.scale.set(MOUTH * 2.5, 0.9, MOUTH * 2.5); }
+  other(x, z, k, closed) { const on = k > 0.02; this.rim2.visible = on && !closed; this.lid2.visible = on && closed; const y = this.ground(x, z); this.rim2.position.set(x, y, z); this.rim2.scale.set(1, clamp(k, 0.15, 1), 1); this.lid2.position.set(x, y - 0.01, z); this.lid2.scale.set(MOUTH * 2.5, 0.9, MOUTH * 2.5);
+    // (whoever is done watches over it from close by: the hole of her own nest is closed and gone, and lends itself to this one. It was a ring round flat sand)
+    const lend = on && !closed && this.on && this.cover >= 1; if (lend) { this.flask.visible = true; this.flask.position.set(x, y, z); this.flask.scale.set(1, clamp(k, 0.3, 1), 1); NEST.value.set(x, y, z, MOUTH * 0.99); } else if (this.lent) { this.flask.visible = false; NEST.value.w = 0; } this.lent = lend; }
 
   throwSand(side, strength) { if (this.onThrow) this.onThrow(side, strength); }
 
@@ -152,5 +154,5 @@ export class NestKit {
     this.soft = soft; this.game.eggs.sync(this.game.time);
   }
 
-  clear() { this.on = false; this.fall.length = 0; this.soft = false; this.n = 0; this.dug = this.cover = 0; NEST.value.w = 0; for (const m of [this.flask, this.rim, this.lid, this.rim2, this.lid2, this.tear]) m.visible = false; this.rim.scale.y = 1; }
+  clear() { this.on = this.lent = false; this.fall.length = 0; this.soft = false; this.n = 0; this.dug = this.cover = 0; NEST.value.w = 0; for (const m of [this.flask, this.rim, this.lid, this.rim2, this.lid2, this.tear]) m.visible = false; this.rim.scale.y = 1; }
 }
