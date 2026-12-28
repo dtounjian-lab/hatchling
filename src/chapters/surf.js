@@ -99,12 +99,12 @@ export class Surf extends Chapter {
   // Straight out, or as near to that as there is open water for as long as the film and the way into the next part of her life take; and up over what
   // lies low before her, if that is the shorter way round. Says how steeply (her heading is this.course)
   openWay() {
-    const P = this.game.player, S = this.game.solids; let rise = -0.1, most = -1e9; this.course = Math.PI; if (!S || !S.ready) return rise;
+    const P = this.game.player, S = this.game.solids; let rise = 0.35, most = 3; this.course = Math.PI; if (!S || !S.ready) return -0.1; // (rock on every side: up)
     for (let i = 0; i <= 18; i++) for (const up of [-0.1, 0.35]) {
       const a = (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 0.17, yaw = Math.PI + a; let d = 0;
       for (; d < 28; d += 1.4) {
         const x = P.pos.x + Math.sin(yaw) * (d + 1), z = P.pos.z + Math.cos(yaw) * (d + 1), y = Math.min(-1, Math.max(P.pos.y + (d + 1) * up, bedY(x, z) + 1.2));
-        if (S.room(S.gather(S.sight, x, y, z, 2.5), x, y, z) < Math.min(1.4, 0.4 + d * 0.3)) break; // (right beside a rock already: as long as it leads away)
+        if (S.room(S.gather(S.sight, x, y, z, 2.5), x, y, z) < Math.min(1.4, d * 0.3)) break; // (right beside a rock already: as long as it leads away)
       }
       const good = d - Math.abs(a) * 4 - (up > 0 ? 2 : 0); if (good > most) { most = good; this.course = yaw; rise = up; }
     }
