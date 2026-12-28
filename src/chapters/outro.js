@@ -52,7 +52,7 @@ export class Outro {
     if (wave) { to(wave, 5.4); S.push({ do: 'halt', for: 4.2, eye: [r.mid - r.dir * 26, r.zq] }); } to(turn - 2.1, wave ? wave + 4.2 : 5.4); S.push({ do: 'halt', for: 2.3, eye: [this.lure.pos.x, this.lure.pos.z] }, { do: 'guide', for: 3.6, eye: kids }, { do: 'kneel', for: 7, eye: [d.x, d.z - 6] }, { do: 'photo', for: 3.4, eye: [r.mid, 8] }, { do: 'stand', for: 90, eye: [r.mid, -20] });
     if (W && W.v) { W.clear(); W.chapter = this.C; W.act = 'guide'; W.t0 = d.t0; W.nest = { x: d.x, z: d.z }; W.v.place({ x: p.x + s * 4.4, z: p.z + 1.2 }, Math.PI); W.run({ x: p.x + s * 4.4, z: p.z + 1.2 }, S); }
     this.tall = G.obstacles.slice(); for (const a of [-1.8, 1.8]) for (const b of [-1.8, 1.8]) this.tall.push({ x: d.x + a, z: d.z + b, r: 0.1, h: 2 });
-    if (!this.el) { this.el = document.createElement('div'); this.el.className = 'outro-count'; this.el.innerHTML = '<b></b><span></span>'; document.body.append(this.el); this.el.lastChild.textContent = 'Call them to the sea \u00b7 Space'; }
+    if (!this.el) { this.el = document.createElement('div'); this.el.className = 'outro-count'; this.el.innerHTML = '<b></b><span></span>'; document.body.append(this.el); this.ask(); }
     this.lens = G.rig.override; const Lk = this.lens.look; this.eye = { pos: this.lens.pos.clone(), look: Lk.clone() };
   }
   wild(gull, crab) { const B = this.game.beachLife; B.gulls.forEach((g, i) => { g.target = g.carry = null; g.tid = 0; g.cue = undefined; g.late = 0; g.fix.set(0, 0, 0); gull(g, i); g.seen = g.state; }); B.crabs.forEach((c, i) => { c.target = c.carry = null; c.tid = 0; c.cue = undefined; c.fix.set(0, 0, 0); crab(c, i); c.seen = c.state; }); }
@@ -72,7 +72,7 @@ export class Outro {
   voice() { const G = this.game, L = this.eye.look, t = this.t; if (t < 2.4 || this.run.done || G.time - (this.spoke || -9) < 0.4) return; this.spoke = G.time; this.C.say('call', { at: this.run.k + (G.net.active ? 14 : 2), x: near2(L.x), z: near2(L.z), by: G.net.slot || 0, g: this.d.g || 0 }); }
   hear(d, old) {
     const G = this.game; if (this.said.some((c) => c.at === d.at && c.by === d.by && c.x === d.x && (c.g || 0) === (d.g || 0))) return false; this.said.push(d); if (!this.on || old || (d.g || 0) !== (this.d.g || 0)) return true; this.calls++; this.run.call(d.at, d.x, d.z, d.by); G.audio.note(3 + (this.calls % 3) * 2, 0.16); G.later(0.22, () => G.audio.chirp());
-    this.run.kids.forEach((k, i) => { if ((k.st === 'run' || k.st === 'duck') && Math.hypot(k.x - d.x, k.z - d.z) < 12) this.perk[i] = 1 + ((k.w * 3) % 0.4); }); return true;
+    let n = 0; this.run.kids.forEach((k, i) => { if ((k.st === 'run' || k.st === 'duck') && Math.hypot(k.x - d.x, k.z - d.z) < 12) { n++; this.perk[i] = 1 + ((k.w * 3) % 0.4); G.particles.sand.burst(_v.set(k.x, beachY(k.x, k.z) + 0.03, k.z), 3, 0.9, 0.5, 0.035, null, 1); } }); if (n) this.ask(n); return true;
   }
 
   update(dt) {
@@ -81,6 +81,9 @@ export class Outro {
     for (let i = 0; r.t < t && i < 400; i++) { K.forEach((k, j) => { const a = this.at[j]; a.x = k.x; a.z = k.z; a.yaw = k.yaw; }); const q = r.swerve, b = r.skid; r.step(); if (r.swerve !== q || r.skid !== b) this.steer(); }
     this.steer(); this.hatch(dt, t); this.hunt(dt, t); this.porch(t); this.film(dt, t); this.count(t, dt);
   }
+
+  // what is asked for, and what a call has done: so many of them heard it and run quicker
+  ask(n = 0) { const e = this.el && this.el.lastChild; if (!e) return; e.textContent = n ? (n > 1 ? `${n} of them heard it and run faster` : 'One of them heard it and runs faster') : 'Call them to the sea'; if (!n) { const u = document.createElement('u'); u.textContent = 'Space'; e.append(u); } this.saidT = n ? this.t : -9; }
 
   // the machine and the board go to the side when the plan says so
   steer() {
@@ -108,7 +111,7 @@ export class Outro {
       }
       // (on the sand, and lifted by the wash where it reaches them: updateRunner in base.js does the same with chance)
       const wet = z < 9 ? surfaceHeight(x, z, G.time) : -9, e = S * 0.5, hop = (this.perk[i] = Math.max(0, this.perk[i] - dt * 2.2)), lift = k.st === 'out' ? smoothstep(0, 0.4, k.t) : 1;
-      a.mode = 'land'; a.state = k.st === 'duck' || (q && Math.abs(z - q.z) < 6 && Math.abs(x - q.x) < 16) ? 'wait' : 'run'; a.pos.y = damp(a.pos.y, Math.max(g + S * (0.1 - 0.4 * (1 - lift)), wet - S * 0.13) + (hop < 1 ? S * 0.35 * Math.sin(hop * Math.PI) : 0), wet > g + 0.02 ? 10 : 30, dt);
+      a.mode = 'land'; a.state = k.st === 'duck' || (q && Math.abs(z - q.z) < 6 && Math.abs(x - q.x) < 16) ? 'wait' : 'run'; a.pos.y = damp(a.pos.y, Math.max(g + S * (0.1 - 0.4 * (1 - lift)), wet - S * 0.13) + (hop < 1 ? S * 0.6 * Math.sin(hop * Math.PI) : 0), wet > g + 0.02 ? 10 : 30, dt);
       a.pitch = damp(a.pitch || 0, clamp(Math.atan2(beachY(x + Math.sin(a.yaw) * e, z + Math.cos(a.yaw) * e) - beachY(x - Math.sin(a.yaw) * e, z - Math.cos(a.yaw) * e), 2 * e), -0.6, 0.6) + (k.st === 'out' ? 0.5 * (1 - lift) : 0), 10, dt); a.amp = k.amp; a.phase += dt * (k.sp / S + (k.sp < 0.1 ? 0 : 0.2)); a.roll = Math.sin(a.phase * TAU * 2) * 0.1 * k.amp * clamp(k.sp, 0, 1);
     });
   }
@@ -187,6 +190,6 @@ export class Outro {
   count(t, dt) {
     const G = this.game, r = this.run, e = this.el; if (this.shot === 'last' && r.last.st !== 'sea' && (this.beat = (this.beat || 0) - dt) <= 0) { this.beat = lerp(0.62, 1.15, clamp(r.last.z / 45, 0, 1)); G.audio.heartbeat(0.5); }
     if (r.reached !== this.told) { this.told = r.reached; if (this.hers) G.stats.arrived = r.reached; e.firstChild.textContent = `${r.reached} of ${r.P.n} reached the sea`; if (r.reached && r.reached % 5 === 0) G.audio.note(Math.min(9, r.reached / 5), 0.08); }
-    e.classList.toggle('on', this.C.stage === 'finale' && t > 4.5); e.classList.toggle('sea', r.reached > 0); e.classList.toggle('call', this.calls < 3 && t > 5.5 && !r.done);
+    if (this.saidT > 0 && t - this.saidT > 2.4) this.ask(); e.classList.toggle('on', this.C.stage === 'finale' && t > 2.6); e.classList.toggle('sea', r.reached > 0); e.classList.toggle('call', !r.done && t > 2.6 && (this.calls < 4 || (this.saidT > 0 && t - this.saidT < 2)));
   }
 }
