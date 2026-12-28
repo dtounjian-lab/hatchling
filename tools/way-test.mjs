@@ -174,7 +174,7 @@ if (on('shut')) {
 if (on('river')) {
   // the river of jellyfish runs down in the trench: from above she is told to dive for it
   const r = await p.evaluate(async () => {
-    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = {}, obj = () => T.goal; const go = (y) => { T.put(-20, y, -578, 0.4); T.fresh(); C.waters = 2; C.trenchSeen = true; C.t = 60; for (let k = 0; k < 200; k++) { P.growth = 0.4; P.breath = 1; P.vel.set(0, 0, 0); T.step(); } return { id: W.now && W.now.id, l: T.see().l, up: T.see().up, goal: obj() }; };
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = {}, obj = () => T.goal; const go = (y) => { T.put(-20, y, -578, 0.4); T.fresh(); C.waters = 2; C.trenchSeen = true; C.t = 60; C.inRiver = false; for (let k = 0; k < 200; k++) { P.growth = 0.4; P.breath = 1; P.vel.set(0, 0, 0); T.step(); } return { id: W.now && W.now.id, l: T.see().l, up: T.see().up, goal: obj() }; };
     o.high = go(-7); o.low = go(T.ground(-20, -578) + 4); return o;
   });
   check('from above the river the needle says below, and the line says dive', r.high.id === 'river' && /below/.test(r.high.l) && r.high.up < 0 && /^Dive/.test(r.high.goal), JSON.stringify(r.high));
