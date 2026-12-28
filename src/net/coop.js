@@ -269,8 +269,9 @@ export class Coop {
   }
 
   // ---------------------------------------------------------------- chapters together
-  // the other one, if the two of them are growing up side by side
-  get mate3() { const p = this.here && this.game.chapterIndex === 3 && this.partner; return p && p.visible ? p : null; }
+  // the other one, if the two of them are growing up side by side (and not if she is a grown turtle on her way home: whoever came after her was grown
+  // herself in seconds, and had nothing left to do there)
+  get mate3() { const p = this.here && this.game.chapterIndex === 3 && this.game.passage.mateCh === 3 && this.partner; return p && p.visible ? p : null; }
   // the chapter the game should start in: the room's, if her partner is already out there
   startChapter(ch) {
     const s = this.net.shared && this.net.shared.ch;
@@ -482,7 +483,7 @@ export class Coop {
     this.helpT = Math.max(0, (this.helpT || 0) - dt); if (!caught && this.partnerCaught && this.helpT > 0) { this.helpT = 0; G.ui.toast(`You set ${who.name} free`, 'good'); }
     this.partnerCaught = caught;
     // (nobody is left behind: the smaller one makes up what is missing)
-    if (G.chapterIndex === 3 && who.growth > P.growth + 0.004) P.growth = Math.min(who.growth, P.growth + dt * TUNE.pair.catchUp);
+    if (this.mate3 && who.growth > P.growth + 0.004) P.growth = Math.min(who.growth, P.growth + dt * TUNE.pair.catchUp);
     if (caught) {
       const close = d < (P.size + who.size) * 1.2 + 1.6;
       this.askT -= dt;
