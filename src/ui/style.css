@@ -867,7 +867,10 @@ body.playing .net-line { top: auto; bottom: 28px; right: auto; left: 30px; max-w
 /* small words on foam, on orange sand and on the path of the moon, and the large ones of the last film: one soft shade behind all of them */
 .tips:not(:empty)::before, .mate-tag::before, .shell-name::before, .surf-strength::before, .outro-count::before, .nest-why::before, .line div:not(:empty)::before {
   content: ''; position: absolute; z-index: -1; pointer-events: none; inset: 8px 12px; border-radius: 10px; background: var(--shade); box-shadow: 0 0 34px 34px var(--shade); } /* (as far out as it is soft: with less one saw the edge of the box on a bright sky) */
-.tips { --shade: rgba(3, 22, 34, 0.5); } .outro-count, .line { --shade: rgba(3, 22, 34, 0.25); } /* (thin small words need more of it than large ones) */
+/* (the tips lie on bright water for minutes: there the soft box still was a box. Round, like the shades in the corners) */
+.tips:not(:empty)::before { inset: -64px -96px -64px -92px; border-radius: 0; box-shadow: none; background: radial-gradient(ellipse closest-side at 52% 50%, rgba(3,22,34,0.5), rgba(3,22,34,0.45) 32%, rgba(3,22,34,0.27) 58%, rgba(3,22,34,0.09) 80%, rgba(3,22,34,0.02) 93%, transparent); }
+.tips { text-shadow: 0 0 5px rgba(2,16,34,0.85), 0 0 14px rgba(2,16,34,0.55); } .tips.sea { font-size: 15.5px; color: #fbffff; } .tips.sea b { font-size: 13px; } /* (.sea: on the path of the moon, as she comes in through the waves) */
+.outro-count, .line { --shade: rgba(3, 22, 34, 0.25); } /* (thin small words need more of it than large ones) */
 .playing :is(.hud-tl, .hud-tr, .hud-compass, .hud-meters)::before { content: none; }
 .mate-tag::before { inset: 4px 6px; box-shadow: 0 0 16px 16px var(--shade); }
 .outro-count:not(.sea)::before { top: calc(50% + 6px); } /* (only the lower line is there yet) */ .line div { position: relative; }
