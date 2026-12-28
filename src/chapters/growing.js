@@ -203,7 +203,7 @@ export class Growing extends Chapter {
     if (below !== this.under) { this.under = below; G.hud({ diet: !below, growth: !below }); G.ui.tips(below ? 'Nothing down here will hurt her<br>Swim up whenever you like' : ''); if (below) G.later(9, () => { if (this.under) G.ui.tips(''); }); }
     if (below) { // (down there nothing is asked of her. The way up is shown for as long as she is there: the first time only once she has had a moment to look, for then it is the dark that counts)
       this.underT = (this.underT || 0) + dt; if (D.enough) this.sawDeep = true;
-      if (this.underT > TUNE.way.dark) { obj = D.enough ? 'Swim up to the light when she has seen enough' : 'Look around, and swim up whenever you like'; way.offer('up', { rank: 3, up: true, label: 'The way up', words: `The way up  ·  ${Math.max(1, Math.round((-90 - P.pos.y) * 0.9))} m above her`, patience: 1e9 }); } else { obj = ''; way.rest(); }
+      if (this.underT > TUNE.way.dark) { obj = D.enough ? 'Swim up to the light when she has seen enough' : 'Look around, and swim up whenever you like'; way.offer('up', { rank: 3, up: true, label: 'The way up', words: `The way up  ·  ${Math.max(1, Math.round((-90 - P.pos.y) * 0.9))} m`, patience: 1e9 }); } else { obj = ''; way.rest(); }
     } else way.drop('up');
     if (below);
     else if (goal === 'drop') { // (over the edge and well down: on the brink itself the compass read nought, and nobody said dive)
