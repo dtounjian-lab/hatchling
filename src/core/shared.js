@@ -170,7 +170,7 @@ vec3 causticsAt(vec3 wp, vec3 n){
   // sunlight loses red first, then green, on its way down
   // (and only below the swash line, so dry sand at the water's edge stays clean)
   // (light only focuses with some water above it: nothing at the waterline, full strength a meter and a half down)
-  vec3 k = smoothstep(-0.25, 0.8, n.y) * smoothstep(-0.06, -1.5, wp.y) * exp(-vec3(0.09, 0.035, 0.03) * depth) * uCaustic;
+  vec3 k = smoothstep(-0.25, 0.8, n.y) * smoothstep(-0.06, -1.5, wp.y) * exp(-vec3(0.09, 0.035, 0.03) * depth) * uCaustic * mix(vec3(1.0), vec3(0.5, 0.8, 1.45), uMoonK); // (by the moon it is blue grey: the sand's own yellow does not show)
   if (uCausticMode > 1.5) {
     // (Low: one small still picture of the net, laid over itself twice and drifting two ways. Where both have a line the light flashes,
     // so it dances like the real thing for the price of two lookups)

@@ -17,7 +17,7 @@ const X0 = -212, X1 = 212, Z0 = -716, Z1 = -424; // the Sargassum Line
 // height, steepness). If those change, change these, or the weed will float off the water.
 const SWELL = [[0.2, 1.0, 23, 0.15, 0.55], [-0.38, 1.0, 13.5, 0.085, 0.5], [0.62, 0.8, 7.2, 0.045, 0.45], [-0.8, 0.6, 4.3, 0.022, 0.4]];
 const f4 = (n) => n.toFixed(4);
-const GLSL_SWELL = /* glsl */ `
+export const GLSL_SWELL = /* glsl */ `
 vec3 sargSwell(vec2 p, float t){
   vec3 d = vec3(0.0);
   ${SWELL.map(([x, z, L, A, Q]) => {
@@ -51,7 +51,7 @@ function weedMaterial(src, k, alphaTest = 0.5) {
         transformed.x += sin(uTime * 7.0 + sd * 60.0 + position.z * 40.0) * sr * uSg.y;
         vSg = vec2(sr, sd);
       }`,
-    fragHead: 'varying vec2 vSg;',
+    fragHead: 'varying vec2 vSg; float vRim = 0.0;',
     fragDiffuse: /* glsl */ `
       // (never bury the lens in leaves)
       { float cdn = length(cameraPosition - vWPos); if (cdn < 1.3 && hash12(floor(gl_FragCoord.xy)) > (cdn - 0.35) / 0.95) discard; }
@@ -70,13 +70,24 @@ function weedMaterial(src, k, alphaTest = 0.5) {
         vec3 sV = normalize(cameraPosition - vWPos), sL = normalize(uSunDir);
         float under = smoothstep(0.0, 0.45, -sV.y);
         float toSun = pow(max(dot(sV, -sL), 0.0), 3.0);
-        float thin = smoothstep(0.2, 0.85, vSg.x);
         vec3 sAbs = exp(-vec3(0.09, 0.035, 0.03) * max(0.0, -vWPos.y));
         float sunK = smoothstep(-0.05, 0.1, sL.y) * (0.12 + 0.88 * uDay) * csT;
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.9, 1.3, 0.55) * uSunColor * sAbs * sunK * (under * (0.3 + 0.7 * toSun) * (0.22 + 2.2 * thin * thin) + 0.03);
+        // (A leaf is a yellow glass: what comes through has the leaf's own color, gold in one clump and olive in the next. Only its rim, thin as
+        // skin, lights up)
+        float free = smoothstep(0.2, 0.85, vSg.x), aim = under * (0.3 + 0.7 * toSun), gold = clamp(0.1 + 0.8 * vSg.y + 0.25 * free, 0.0, 1.0);
+        vRim = 1.0 - smoothstep(0.5, 0.95, diffuseColor.a);
+        vec3 come = mix(vec3(0.92, 0.84, 0.16), vec3(1.75, 0.98, 0.15), gold) * (0.22 + 1.0 * free * free) + vec3(2.6, 1.7, 0.4) * vRim * (0.25 + 0.9 * free);
+        totalEmissiveRadiance += diffuseColor.rgb * (come * aim + vec3(0.057, 0.039, 0.0165)) * uSunColor * sAbs * sunK;
       }`,
     // the underside takes only what the sea throws back up: nearly a silhouette
-    fragAO: 'float sUp = smoothstep(-0.2, 0.5, normalize(vWNrm).y); reflectedLight.indirectDiffuse *= 0.3 + 0.7 * sUp; reflectedLight.directDiffuse *= 0.4 + 0.6 * sUp;',
+    fragAO: 'float sUp = smoothstep(-0.2, 0.5, normalize(vWNrm).y); reflectedLight.indirectDiffuse *= 0.3 + 0.7 * sUp; reflectedLight.directDiffuse *= 0.4 + 0.6 * sUp;' + /* glsl */ `
+      // Seen from under water a leaf is not brighter than the bright water it hangs in front of, its rim a little. All that shone on it and
+      // through it together burned the free ends out to white paper. What is darker than that stays as it is
+      { vec3 all = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;
+        const vec3 lw = vec3(0.2126, 0.7152, 0.0722); float L = dot(all, lw), top = (0.02 + dot(uFogUp, lw)) * (1.25 + 2.0 * vRim), low = 0.28 * top, sea = smoothstep(0.0, -0.4, cameraPosition.y) * step(vWPos.y, 0.3);
+        float k = mix(1.0, L > low ? (low + (top - low) * (1.0 - exp((low - L) / (top - low)))) / L : 1.0, sea);
+        totalEmissiveRadiance = max(mix(vec3(dot(totalEmissiveRadiance, lw)), totalEmissiveRadiance, mix(1.0, 1.4, sea)), 0.0);
+        reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= k; reflectedLight.indirectSpecular *= k; totalEmissiveRadiance *= k; }`,
   });
   mat.vertexColors = false;
   return mat;
