@@ -98,7 +98,7 @@ const LINES = {
 };
 function tell(F, kind) {
   const G = F.game;
-  if (!G || !G.ui || !G.stats || G.state !== 'play') return;
+  if (!G || !G.ui || !G.stats || G.state !== 'play' || G.ui.calm) return; // (she rides the last waves, or leads them: then not a word about fish. It comes when she next sees one)
   const named = G.stats.named || (G.stats.named = {}); // (kept with the life, so a life picked up again does not repeat itself)
   if (named[kind]) return;
   named[kind] = 1;

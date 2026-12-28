@@ -31,8 +31,8 @@ export class SurfIn {
     this.lend(P);
     if (P.shore.wave) P.shore.wave = null;
     const W = G.parts.comb && G.parts.comb.waves; if (W) { this.waves = W; W.reset(); W.update = () => {}; } // (what a hatchling does among the waves, a grown one does here)
-    P.mod = T.top / 8;
-    this.meter(true);
+    P.mod = T.top / 8; G.ui.calm = true; // (what lives here is told of when she is through the waves)
+    document.getElementById('tips').classList.add('sea'); this.meter(true);
   }
   // her shore, and the other one's in this window
   lend(P) {
@@ -47,7 +47,7 @@ export class SurfIn {
     if (!this.on) return; this.on = false; const P = this.game.player;
     for (const S of this.lentTo || []) { delete S.zone; delete S.before; delete S.ride1; delete S.lent; S.wave = null; S.pull = 0; } this.lentTo = [];
     if (this.waves) { delete this.waves.update; this.waves.reset(); this.waves = null; }
-    P.mod = 1; this.strip(null); this.meter(false); this.game.stats.energy = +this.energy.toFixed(3);
+    P.mod = 1; this.word(''); this.game.ui.calm = false; document.getElementById('tips').classList.remove('sea'); this.strip(null); this.meter(false); this.game.stats.energy = +this.energy.toFixed(3);
   }
 
   // the thin line that says what the waves are good for
@@ -69,11 +69,12 @@ export class SurfIn {
     const G = this.game, P = G.player, S = P.shore, I = G.input, t = G.time, { x, z } = P.pos, C = G.coop, Q = C && C.on ? C.partner : null;
     if (Q && !Q.away) this.lend(Q);
     this.tell(P.mode === 'swim' && z < -6 && !G.ui.hush); G.stats.energy = +this.energy.toFixed(3);
+    if (this.said && (!S.wave || S.wave.t > 5.5)) this.word('');
     if (this.w && S.wave !== this.w) { const w = this.w; this.w = this.curl = null; this.strip(null); this.best(w, true); } // (it laid her down on the sand)
     if (P.mode !== 'swim' || z > -3) { this.drop(); this.strip(null); S.pull = 0; return; }
     const { n, u } = surfWave(x, z, t), env = surfEnvelope(z), sunk = (S.level.y - P.pos.y) / P.size, W = S.wave;
-    // the big one of each set is called out while there is time to turn round for it
-    if (isBig(n) && !W && z < -20 && z > -74 && this.toldBig !== n && u > 0.25 && u < 0.7) { this.toldBig = n; G.ui.toast('The big one is coming', 'gold'); this.hiss(1); }
+    // the big one of each set is called out while there is time to turn round for it, and when it really comes: in four seconds it is at her. (A share of the way was ten seconds for somebody who swam from it)
+    const eta = (u * WAVE.L) / Math.max(0.8, WAVE.c - P.vel.z); if (isBig(n) && !W && z < -20 && z > -74 && this.toldBig !== n && eta < 4 && eta > 1) { this.toldBig = n; G.ui.toast('The big one is coming', 'gold'); this.hiss(1); }
     if (W) { this.riding(dt, W, env, Q); return; }
     this.strip(null);
     // it takes her if she swims for the beach as it comes; and the water before it draws her toward it a little first
@@ -104,8 +105,11 @@ export class SurfIn {
     this.C.say('curl', this.curl); this.noteT = 0.4; this.step = 0; this.farT = 0;
     G.audio.swell(); G.audio.splash(0.6); G.particles.splash.burst(P.pos, 40, 2.6, 0.9, 0.09, null, 2.2);
     const way = this.curl.d > 0 ? 'A' : 'D';
-    if (this.count <= 2) G.ui.toast(`She is on it! Hold ${way} and stay ahead of the foam`, 'good');
+    if (this.count <= 2) { G.ui.toast('She is on it!', 'good'); this.word(`Hold ${way} and stay ahead of the foam`); }
   }
+
+  // The one line that matters stands large where every other thing to do is said, for as long as it takes to read and do it. (It was a small note among the small notes, gone in two seconds)
+  word(text) { const U = this.game.ui; if (text) { this.said = text; U.prompt(text); } else if (this.said) { if (U.promptText === this.said) U.prompt(''); this.said = null; } }
 
   // how it carries her (in place of the hatchling's ride1, called by the player as she moves): a little way down the face, at its own pace, and
   // along it as she steers. Her view steers as well, and swings back

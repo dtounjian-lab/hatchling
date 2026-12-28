@@ -48,7 +48,7 @@ export class BeachTraffic extends Part {
   }
 
   clear() {
-    if (this.quad) this.quad.stop(); if (this.folk) this.folk.stop(); this.pass = this.lane = null; this.ruts = [null, null]; this.lamps(0); this.game.audio.quad(0); this.game.audio.hiss(0); this.unflat(); this.asked = null; this.uncut();
+    if (this.quad) this.quad.stop(); if (this.folk) this.folk.stop(); this.pass = this.lane = null; this.ruts = [null, null]; this.lamps(0); this.game.audio.quad(0); this.game.audio.hiss(0); this.unflat(); this.asked = null; this.uncut(); this.hushWords();
   }
   onChapter(i, soft) {
     const G = this.game; if (G.rig.override && G.rig.override.air) G.rig.override = null; this.ring(false); if (G.beachLife) G.beachLife.calm = false;
@@ -81,6 +81,7 @@ export class BeachTraffic extends Part {
     this.me();
     if (C && C.grab && C.heldPose) C.heldPose(dt);
     this.help();
+    if (this.cry && G.time > this.cry.off) this.hushWords(); // (long enough to read it and look round: as a note in the corner it was gone after two seconds)
     if (!this.quad) return;
     this.plan(dt);
     this.quad.update(dt, G.time, G.camera); this.folk.update(dt, G.time, G.camera);
@@ -153,8 +154,9 @@ export class BeachTraffic extends Part {
     _v.set(Q.pos.x - G.camera.position.x, 0, Q.pos.z - G.camera.position.z).normalize(); _r.set(1, 0, 0).applyQuaternion(G.camera.quaternion);
     const come = d > 0.1 ? ((P.pos.x - Q.pos.x) * dx + (P.pos.z - Q.pos.z) * dz) / d : 0;
     A.quad(v, 1 + 0.11 * come * smoothstep(1, 8, d), clamp(_v.dot(_r), -1, 1) * 0.85 * smoothstep(1, 7, d), near, land ? 1 : 0.4);
-    const dark = Math.max(1 - U.uDay.value, U.uRain.value * 0.35); this.lamps(dark, Q, dx, dz);
-    if (land && !this.told1 && v > 0.22 && come > 0) { this.told1 = true; G.ui.toast('Something is coming. Listen where', 'meh'); }
+    const dark = Math.max(1 - U.uDay.value, U.uRain.value * 0.35); this.lamps(dark, Q, dx, dz, come * d);
+    // (said once in a life, while there is time, and from which side. "Listen where" was no help to anybody who plays without the sound)
+    if (land && !G.stats.toldWheels && P.control && come * d > 26 && d < T.glow - 12) { G.stats.toldWheels = 1; const s = _v.dot(_r); const text = `${dark > 0.7 ? 'Headlights' : 'A four wheeler'} ${s > 0.4 ? 'on the right' : s < -0.4 ? 'on the left' : 'on the sand'}. Out of the way of the wheels`; if (!G.ui.promptText) { this.cry = { text, off: G.time + 4 }; G.ui.prompt(text); } else G.ui.toast(text, 'bad'); }
     // the sand hops, the gulls that rest on it leave, the clutch scatters out of its way
     if (land && d < T.feel) {
       const k = 1 - d / T.feel; if (Math.random() < dt * 60 * k) { const a = rand(0, 6.28), r = rand(0.2, 1.7), x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r; G.particles.sand.spawn(x, beachY(x, z) + 0.01, z, 0, rand(0.35, 0.9) * (0.4 + k), 0, 0.28, rand(0.015, 0.04), null); }
@@ -231,6 +233,7 @@ export class BeachTraffic extends Part {
     V.look.x = P.pos.x; V.look.z = P.pos.z; V.look.y = damp(V.look.y, V.y + 0.12 + hop * 0.55, 12, dt);
     if (S.t > S.end || P.mode === 'swim' || (G.chapter && G.chapter.grab)) this.uncut();
   }
+  hushWords() { const w = this.cry; this.cry = null; if (w && this.game.ui.promptText === w.text) this.game.ui.prompt(''); }
   uncut() { this.shot = null; if (this.view && this.game.rig.override === this.view) this.game.rig.override = null; }
 
   // The lens is no taller than she is, and it too stands in the way: a hand's width before a tire, a leg or a board gets to it, it slips aside,
@@ -250,11 +253,13 @@ export class BeachTraffic extends Part {
   }
 
   // The two lamps that belong to the glowing jellies stand still on the beach: they are lent to the machine while it is here
-  lamps(k, Q, dx, dz) {
+  // (one of them stands before the machine. The other one is its beam: while it is still far off its foot lies on the sand a little way before her, and draws in as it comes. With both
+  // of them at its bumper there was a second and a half from the first glimmer to the wheels)
+  lamps(k, Q, dx, dz, way = 0) {
     const L = this.game.jellyLamps; if (!L) return;
     if (!Q) { if (this.lit) { this.lit = false; for (const l of L) { l.intensity = 0; l.distance = 16; l.decay = 1.5; } } return; }
-    this.lit = true; const T = TUNE.traffic, d = Math.hypot(Q.pos.x - this.game.player.pos.x, Q.pos.z - this.game.player.pos.z), on = k * smoothstep(T.hear, T.see, d);
-    L.forEach((l, i) => { const s = i ? -1 : 1, f = 7.2 + i * 0.6, x = Q.pos.x + dx * f + dz * s * 1.5, z = Q.pos.z + dz * f - dx * s * 1.5; l.position.set(x, groundHeight(x, z) + 2.1, z); l.color.setRGB(1, 0.86, 0.62); l.distance = 24; l.decay = 1.3; l.intensity = 17 * on; });
+    this.lit = true; const T = TUNE.traffic, d = Math.hypot(Q.pos.x - this.game.player.pos.x, Q.pos.z - this.game.player.pos.z), on = k * smoothstep(T.glow, T.see, d);
+    L.forEach((l, i) => { const s = i ? -1 : 1, f = i ? clamp(way - T.foot[0] - (T.foot[1] - T.foot[0]) * smoothstep(20, 58, way), 7.8, T.beam) : 7.2, far = smoothstep(9, 30, f), w = s * 1.5 * (1 - far), x = Q.pos.x + dx * f + dz * w, z = Q.pos.z + dz * f - dx * w; l.position.set(x, groundHeight(x, z) + 2.1 + 2.4 * far, z); l.color.setRGB(1, 0.86, 0.62); l.distance = 24 + 22 * far; l.decay = 1.3; l.intensity = 17 * on; });
   }
 
   // ------------------------------------------------------------------ the skimboarders, from where she is

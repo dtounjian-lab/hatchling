@@ -519,6 +519,9 @@ class Game {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') { this.audio.init(); this.cycleSpecies(-1); }
         if (e.code === 'ArrowRight' || e.code === 'KeyD') { this.audio.init(); this.cycleSpecies(1); }
         if (e.code === 'Enter') { e.preventDefault(); this.begins.ask(); }
+      } else if (this.state === 'results') {
+        // (the last page has one button, and Enter presses it. Not in its first moment: a key still down from the beach)
+        if (/Enter$/.test(e.code) && !e.repeat && performance.now() - this.endAt > 900 && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); document.getElementById('againBtn').click(); }
       } else if (this.state === 'play' && e.code === 'KeyP' && !e.repeat) {
         // P is the camera: photo mode (Esc pauses)
         // (not in the middle of a game: the other one plays on, and the round takes its own picture)
@@ -1079,7 +1082,7 @@ class Game {
   finish() {
     try { localStorage.removeItem(AT); } catch (e) { /* storage blocked */ }
     this.coop.onFinish();
-    this.state = 'results';
+    this.state = 'results'; this.endAt = performance.now();
     window.onbeforeunload = null;
     this.input.unlock();
     this.ui.showHUD(false);
@@ -1642,7 +1645,7 @@ class Game {
     // the shark that is after her: a fin where it comes from, while it is out of the picture
     { const s = this.state === 'play' && !(this.play && this.play.on) && P.alive ? this.sharkEye : null; let E = this.finTag;
       if (s && !E) { E = this.finTag = document.createElement('div'); E.className = 'fin-tag'; E.innerHTML = '<svg viewBox="0 0 34 26" aria-hidden="true"><path d="M4 23C13 22 17 9 27 3c-2 8 0 15 5 20z" fill="currentColor"/></svg>'; document.body.appendChild(E); }
-      if (E) { E.classList.toggle('on', !!s); if (s) { const at = edgePlace(this.camera, s.pos, s.T.len * 0.18, (this.finAt ||= {})); E.classList.toggle('rush', s.state === 'charge'); E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`; } } }
+      if (E) { E.classList.toggle('on', !!s); if (s) { const at = edgePlace(this.camera, s.pos, s.T.len * 0.18, (this.finAt ||= {})); E.classList.toggle('rush', s.state === 'charge' || (!!s.script && s.fury >= 0.7)); E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`; } } }
     ui.growth(P.growth, stageName(P.growth), F.growth, this.chapter && this.chapter.ring);
     ui.diet(this.species, P.growth, F.diet);
     ui.lowAir(swim && P.breath < 0.3 ? (0.3 - P.breath) * 2.5 : 0);
