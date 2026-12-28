@@ -100,6 +100,12 @@ if (part('meet')) {
   const C = A.chapter, g = C.meet.g; C.goal = 'meet'; C.meet.wait = ''; g.x = A.player.pos.x + 12; g.y = -6; g.z = A.player.pos.z; const near = C.next().say; g.x += 200; const far = C.next().say; check('the five are named only where she can see them', /^Five/.test(near) && !/Five/.test(far), J([near, far]));
   C.meet.mateAt = 1; const deep = C.meet.line; C.meet.mateAt = 0; const own = C.meet.line; check('while the other one is on her way into the deep the line says so', /^Bea is on her way into the deep\. The gathering waits/.test(deep) && !/deep/.test(own), J([deep, own])); }
 
+if (part('river')) {
+  const { RiverRun } = await load('/src/creatures/riverRun.js'), T = two({ at: [4, 4], full: [4] }), [A, B] = T.sides; T.sides.forEach((G) => { G.chapter.river = new RiverRun(new THREE.Group()); G.parts.way = { q: null, offers: 0, offer(id, o) { if (id === 'gate') { if (!this.q || this.q.key !== o.key) this.offers++; this.q = o; } }, drop(id) { if (id === 'gate') this.q = null; }, rest() {} }; });
+  await T.run(3, () => see(T)); T.ann.chapter.say('phase', { p: 1, t: T.ann.time }); const R = A.chapter.river, end = R.at(R.len - 6); await T.run(3, () => { see(T); A.player.pos.copy(R.gates[0].pos); B.player.pos.copy(R.gates[0].pos); }); const before = [A.ui.objective, A.parts.way.q && A.parts.way.q.label];
+  await T.run(4, () => { see(T); A.player.pos.copy(end); B.player.pos.copy(R.gates[1].pos); }); check('through the river before the other one: she is told so, and the needle goes back to her', /Lead them through$/.test(before[0]) && A.ui.objective === 'She is through. Wait here for Bea' && A.parts.way.q && A.parts.way.q.label === 'Bea' && /Lead them/.test(B.ui.objective) && A.chapter.phase === 'river', J([before, A.ui.objective, A.parts.way.q && A.parts.way.q.label, B.ui.objective, A.chapter.phase]));
+  await T.run(4, () => { see(T); A.player.pos.copy(end); B.player.pos.copy(end); }); check('   and once both are through it goes on', A.chapter.phase === 'tiger' && B.chapter.phase === 'tiger' && !A.parts.way.q, J([A.chapter.phase, B.chapter.phase])); }
+
 if (part('mate')) {
   // a lens that follows as the game's own does, her own gliding, and the keys
   const setup = async () => { const T = two({ at: [5, 5], full: [5] }); T.sides.forEach((G) => { G.species = { stats: { size: 1 } }; G.school = null; G.change(5); T.wire.length = 0;
