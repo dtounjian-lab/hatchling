@@ -6,6 +6,7 @@
 // frame, before the world pass. Underwater the shadows soften and fade with depth.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../core/util.js';
+import { groundHeight } from './terrain.js';
 
 const NO_CAST = /^(terrain|f_|fish|kelp|dunegrass|seagrassDecor|seagrape|tooth|seaglass|amb_je|worm|netfloat)/;
 // detailed branching coral and soft corals: High only (over a million triangles near the reef)
@@ -102,7 +103,10 @@ export class SunShadow {
     cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
     cam.updateProjectionMatrix();
     // water scatters the light: softer, fainter shadows the deeper she goes
-    s.intensity = under ? lerp(0.85, 0.25, smoothstep(2, 30, depth)) : 1;
+    // (and in the end there are none: from thirty meters over the bottom, or from sixty meters down, no turtle throws one. They lay down there as gray
+    // wedges, cut off in a straight line where the box around her ends)
+    const high = depth > 25 ? focus.y - groundHeight(focus.x, focus.z) : 0;
+    s.intensity = under ? lerp(0.85, 0.25, smoothstep(2, 30, depth)) * (1 - Math.max(smoothstep(42, 62, depth), smoothstep(25, 42, depth) * smoothstep(12, 30, high))) : 1;
     s.radius = under ? lerp(3.5, 7, smoothstep(2, 20, depth)) : 2.5;
     // render it this frame, right before the world pass (see ScenePass.beforeWorld)
     // (also with the light on the horizon: a map left unrendered there was still read by every material, and the

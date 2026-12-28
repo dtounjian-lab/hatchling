@@ -27,11 +27,14 @@ export const ZONES = [
   { id: 'deep', name: 'The Florida Escarpment', z0: -1050, z1: -1e9 },
 ];
 
+// (the bottom of the open Gulf lies at 85 to 105 all the way out. One depth for all of it, and the place had another name with every stroke along
+// that bottom: before the drop it is only the deep the nearer she is to its edge)
+export const inDeep = (z, y) => y < -95 - Math.max(0, z + 1050) * 0.42;
 export function zoneIndexAt(z, y = 0) {
   if (z > -80) return 0;
   if (z > -420) return 1;
   if (z > -720) return 2;
-  if (z > -1050) return y < -95 ? 4 : 3;
+  if (z > -1050) return inDeep(z, y) ? 4 : 3;
   return 4;
 }
 
@@ -352,6 +355,9 @@ const FRAG_DIFFUSE = /* glsl */ `
   vec3 deepC = mix(vec3(0.16, 0.16, 0.2), vec3(0.08, 0.08, 0.11), rockMask);
   c = mix(c, deepC, deep);
   c *= mix(1.0, 0.86, smoothstep(-0.5, -3.0, wp.y));
+  // (the floor of the open Gulf, ninety meters down, is dull silt: pale as it was, it threw the soft lamp at the lens back and lay there brighter than the
+  // water thirty meters higher. The sands nearer to the light keep their color)
+  c *= mix(vec3(1.0), vec3(0.4, 0.43, 0.47), smoothstep(-56.0, -90.0, wp.y) * (1.0 - deep));
   // the floor of a sea is not swept: long low swells with dark crumbs of grass in their troughs, a golden film where it is quiet,
   // grit, and the little heaps of whoever lives in it
   if (wp.y < -0.7 && camD < 48.0) {
