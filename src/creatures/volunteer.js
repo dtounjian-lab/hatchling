@@ -145,8 +145,8 @@ const POSES = {
   pat(p, t) { POSES.kneel(p, 0); const k = 0.5 - 0.5 * Math.cos(clamp(t / 2.2, 0, 1) * TAU); p[1] -= 0.05 * k; p[2] += 0.05 * k; p[4] = 0.04 + 0.44 * k; p[6] = 0.14 + 0.66 * k; p[10] = 0.32 - 0.2 * k; put(p, 27, -0.05, lerp(0.42, 0.10, k), lerp(0.30, 0.60, k), -0.8, 0.3, -0.3); put(p, 21, 0.17, 0.52, 0.30, 0.8, 0.1, -0.4); return put(p, 33, 0, 0, 1.2, 0.6); },
   // bent low, the lamp before them close over the sand: this way, little ones
   guide(p, t) { POSES.stand(p, t); put(p, 0, 0, 0.86, -0.09, 0, 0.20, 0, 0.46, 0, 0, 0.1 * Math.sin(t * 0.8), 0.02, 0.12, 0, 0.17, 0, 0.12, -0.11, 0, -0.12, 0.25, -0.12); put(p, 21, 0.24, 0.62, 0.42, 0.7, 0.1, -0.5); put(p, 27, -0.16 + 0.07 * Math.sin(t * 1.4), 0.50, 0.56, -0.7, 0.2, -0.4); return put(p, 33, 0, 0, 0.75, 0); },
-  // the lamp high, swung from side to side: stop
-  halt(p, t) { POSES.stand(p, t * 2); p[6] = -0.08; p[10] = -0.05; put(p, 21, 0.38, 1.38, 0.26, 0.5, -0.8, 0); put(p, 27, -0.18 + 0.20 * Math.sin(t * 7), 1.88, 0.16, -1, -0.1, -0.2); return put(p, 33, 0, 0, 0.1, 0); },
+  // the lamp high, swung from side to side: stop. (Round her shoulder and beside her head: straight across, the hand went through her hair)
+  halt(p, t) { const w = 0.46 + 0.28 * Math.sin(t * 7); POSES.stand(p, t * 2); p[6] = -0.08; p[10] = -0.05; put(p, 21, 0.38, 1.38, 0.26, 0.5, -0.8, 0); put(p, 27, -0.17 - 0.51 * Math.sin(w), 1.42 + 0.49 * Math.cos(w), 0.16, -1, -0.1, -0.2); return put(p, 33, 0, 0, 0.1, 0); },
 };
 export const DOES = Object.keys(POSES);
 

@@ -488,7 +488,7 @@ class Game {
     if (this.quality.gpu.soft) this.ui.note('This browser is drawing without the graphics chip, so everything will be slow. In Chrome: Settings, System, turn on "Use graphics acceleration when available", then relaunch');
     // (the name first: going into the room tells it to the other one)
     const nameEl = document.getElementById('turtleName');
-    const suggestions = ['Nokomis', 'Casey', 'Luna', 'Shelly', 'Marina', 'Pearl', 'Coral', 'Sandy', 'Venice', 'Myakka'];
+    const suggestions = ['Nokomis', 'Casey', 'Luna', 'Shelly', 'Marina', 'Pearl', 'Coral', 'Venice', 'Myakka'].filter((n) => !this.lineage || n !== this.lineage.mother); // (none of the names her siblings have, and not her mother's)
     let saved = '';
     try { saved = localStorage.getItem('hatchling.name') || ''; } catch (e) { /* storage unavailable */ }
     nameEl.value = saved || suggestions[Math.floor(Math.random() * suggestions.length)];
@@ -1114,12 +1114,12 @@ class Game {
       why.push(`She nested ${SITES[siteId].label}: ${SITES[siteId].why}${s.shallow ? '. She was tired from the way up, and dug it less deep' : ''}`);
       if (SIRES[next.sire]) why.push(SIRES[next.sire].told);
       if (heir.note) why.push(`One daughter wears ${heir.note}`);
-      this.ui.legacy(`${why.join('. ')}. Of ${next.eggs} eggs, ${out} hatched${s.wave && out > s.wave ? `: ${s.wave} came up the first night, the others the next` : `, and ${sib} of them set out beside her daughter`}`, `Begin her daughter's life`);
+      this.ui.legacy(`${why.join('. ')}. Of ${next.eggs} eggs, ${out} hatched${s.wave && out > s.wave ? `: ${s.wave} came up the first night, the others the next` : `, and ${sib} of them set out beside her daughter`}`, 'Meet her daughter');
     }
-    const total = s.siblingsTotal || 12;
+    const total = s.siblingsTotal || 0; // (none: she never ran that first beach, she joined later or began further on)
     const saved = Math.min(total, s.siblingsSaved || 0);
-    let lineage = `${saved} of her ${total} siblings reached the sea with her. The rest were taken by gulls and ghost crabs${this.stats.lamps === false ? '' : ', or lured inland by porch lights'}`;
-    if (s.rescued) lineage += ". On the way home she freed a young Kemp's Ridley from a ghost net";
+    let lineage = !total ? '' : `${saved} of her ${total} siblings reached the sea with her. The rest were taken by gulls and ghost crabs${this.stats.lamps === false ? '' : ', or lured inland by porch lights'}`;
+    if (s.rescued) lineage += `${lineage ? '. ' : ''}On the way home she freed a young Kemp's Ridley from a ghost net`;
     this.ui.lineage(lineage);
     this.ui.fade(0, 1200);
   }

@@ -114,7 +114,11 @@ export class SurfIn {
     W.v = damp(W.v, clamp(WAVE.c - (off - T.face) * WAVE.L * 1.7, 2.5, 8.5), 6, dt);
     const key = (I.left ? 1 : 0) - (I.right ? 1 : 0), look = (P.lookedT ?? 9) < 0.5 ? clamp(wrapAngle(P.aimYaw) / 0.5, -1, 1) : 0;
     W.side = damp(W.side, key || look, 4.2, dt);
-    const vx = W.side * T.slide; P.pos.z += (W.v - P.vel.z) * dt; P.pos.x += (vx - P.vel.x) * dt; P.vel.z = W.v; P.vel.x = vx;
+    let vx = W.side * T.slide;
+    // (ahead of the foam the wave takes her along, and the farther out on its shoulder the less: whoever holds the key she was told stays in the
+    // best of it. At her full pace she had run away from the wave two seconds after "hold A")
+    const c = this.curl; if (c && vx * c.d > 0) { const t = this.game.time, pace = (curlX(c, t + 0.1) - curlX(c, t)) * 10 * c.d, d = c.d * (P.pos.x - curlX(c, t)); vx = c.d * Math.min(vx * c.d, Math.max(0, pace + (T.best - d) * 1.8)); }
+    P.pos.z += (W.v - P.vel.z) * dt; P.pos.x += (vx - P.vel.x) * dt; P.vel.z = W.v; P.vel.x = vx;
     const k = 1 - Math.exp(-3.4 * dt), to = W.side * 0.62; P.yaw += wrapAngle(to - P.yaw) * k; if (!look) P.aimYaw += wrapAngle(to * 0.6 - P.aimYaw) * k; P.yawRate *= 1 - k;
     P.roll = damp(P.roll, -W.side * 0.34, 4, dt);
     W.idle = I.forward || key || this.idle > 9 ? 0 : (W.idle || 0) + dt;
@@ -139,7 +143,7 @@ export class SurfIn {
       this.farT = 0; W.good += dt; this.sum += dt; const k = (isBig(c.n) ? 2 : 1) * (by ? 2 : 1); this.energy = Math.min(1, this.energy + T.gain * k * dt);
       if ((this.noteT -= dt) <= 0) { this.noteT = 1; G.audio.note(Math.min(9, this.step++), 0.2); }
       if (this.curl && Math.random() < dt * 14) X.glow.spawn(P.pos.x + rand(-0.8, 0.8), P.pos.y + 0.1, P.pos.z - rand(0, 1), 0, 0.5, 2, 0.8, rand(0.05, 0.1), { r: 0.5, g: 1, b: 0.9 });
-    } else if (d > T.lost) { this.farT += dt; if (this.farT > 1.3) { G.ui.toast('She ran away from it, and it let her go', 'meh'); this.drop(true); } } else this.farT = 0;
+    } else if (d > T.lost && W.t > 5) { this.farT += dt; if (this.farT > 1.3) { G.ui.toast('She ran away from it, and it let her go', 'meh'); this.drop(true); } } else this.farT = 0;
   }
 
   // the lip comes over: round and round, and never hurt
@@ -147,10 +151,10 @@ export class SurfIn {
     const G = this.game, P = G.player, S = P.shore; const W = S.wave; S.wave = this.w = null; this.strip(null);
     S.tumble(this.curl.d > 0 ? -1 : 1); this.tumbles = (this.tumbles || 0) + 1; if (this.tumbles > 1) this.energy = Math.max(0, this.energy - T.lose);
     G.audio.splash(0.8); G.rig.shake(0.05); G.particles.bubbles.burst(P.pos, 50, 3, 1.2, 0.09); G.particles.splash.burst(P.pos, 60, 3.4, 1, 0.1, null, 2.6);
-    G.ui.toast('The wave has her', 'meh'); this.best(W); this.curl = null;
+    G.ui.toast('The wave has her', 'meh'); this.best(W); this.curl = null; this.fell = (this.fell || 0) + 1;
   }
   // off it, by herself
-  drop(said) { const S = this.game.player.shore, W = S.wave; if (!W) return; S.wave = this.w = null; this.strip(null); if (said) this.best(W, true); this.curl = null; }
+  drop(said) { const S = this.game.player.shore, W = S.wave; if (!W) return; if (this.game.player.pos.z < -16) this.fell = (this.fell || 0) + 1; S.wave = this.w = null; this.strip(null); if (said) this.best(W, true); this.curl = null; }
   best(W, said) {
     const G = this.game, s = Math.round(W.good), far = Math.round(Math.hypot(G.player.pos.z - W.z0, G.player.pos.x - W.x0) / G.player.size); G.stats.surfed = Math.max(G.stats.surfed || 0, s);
     if (said && far > 3) { G.ui.toast(s >= 6 ? `What a ride · ${far} lengths` : `Rode it in · ${far} lengths`, s >= 3 ? 'gold' : 'good'); G.audio.note(2, 0.24); G.later(0.1, () => G.audio.note(4, 0.24)); }

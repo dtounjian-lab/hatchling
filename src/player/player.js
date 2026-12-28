@@ -186,7 +186,7 @@ export class Player {
     if (this.digging) { this.landSpeed = damp(this.landSpeed, 0, 10, dt); }
     else if (len > 0.01) {
       mx /= len; mz /= len;
-      const want = Math.atan2(mx, mz);
+      const way = Math.atan2(mx, mz), want = this.bend ? this.bend(way, dt) : way; // (round the stones: play/around.js)
       const diff = wrapAngle(want - this.yaw);
       const tr = lerp(5.0, 2.4, this.growth);
       this.yaw += clamp(diff, -tr * dt, tr * dt);

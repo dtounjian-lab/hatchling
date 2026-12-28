@@ -50,6 +50,8 @@ const DIFFUSE = /* glsl */ `{
   vec2 rel = vWPos.xz - uNest.xz, sp = vWPos.xz;
   if (vK > 0.5) sp = uNest.xz + vec2(atan(rel.y, rel.x) * 0.45, vWPos.y * 1.2);
   SandS sd = sandEval(sp, 1.0, dFdx(sp), dFdy(sp));
+  // (the wall is wrapped round, the floor is laid flat: wrapped, its grain ran together in the middle like the rays of a paper cup)
+  if (vK > 0.5) { vec2 fp = vWPos.xz, fx = dFdx(fp), fy = dFdy(fp); float fl = smoothstep(0.3, 0.7, abs(normalize((vec4(vNormal, 0.0) * viewMatrix).xyz).y)); if (fl > 0.0) { SandS fs = sandEval(fp, 1.0, fx, fy); sd.col = mix(sd.col, fs.col, fl); sd.ao = mix(sd.ao, fs.ao, fl); sp = mix(sp, fp, step(0.5, fl)); } }
   vec3 c = sd.col * (0.93 + 0.14 * fbm2(sp * 0.08)) * (0.82 + 0.36 * vnoise(sp * 46.0)); gN2 = sd.n; gA2 = sd.ao;
   // (what comes from below is damp and darker, and dries in patches: the most of it at the hole, and at its edge it lies in single grains and
   // crumbs on the sand that was there. Once it is closed it is nearly dry)
@@ -92,7 +94,7 @@ export class NestKit {
     this.rim = add(ring); this.rim2 = add(ring);
     // the sand that comes back over them: a soft round top, one wide
     const top = [], ti = [], C = 40, E = 9;
-    for (let i = 0; i <= C; i++) for (let j = 0; j <= E; j++) { const a = (i / C) * TAU, s = j / E; top.push(Math.cos(a) * s, 0.075 * (1 - s * s) + 0.012 * Math.sin(a * 4 + s * 7) * s * (1 - s) * 4 - 0.02 * s, Math.sin(a) * s); if (i < C && j < E) { const p = i * (E + 1) + j; ti.push(p, p + 1, p + E + 1, p + 1, p + E + 2, p + E + 1); } }
+    for (let i = 0; i <= C; i++) for (let j = 0; j <= E; j++) { const a = (i / C) * TAU, s = j / E; top.push(Math.cos(a) * s, 0.075 * (1 - s * s) + 0.012 * (0.6 * Math.sin(a * 3 + s * 2 + 1) + 0.4 * Math.sin(a * 5 - s * 3)) * s * (1 - s) * 4 - 0.02 * s, Math.sin(a) * s); if (i < C && j < E) { const p = i * (E + 1) + j; ti.push(p, p + 1, p + E + 1, p + 1, p + E + 2, p + E + 1); } }
     const lid = edges(mk(top, ti), E, 2); { const n = lid.attributes.normal; if (n.getY(3) < 0) for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
     this.lid = add(lid); this.lid2 = add(lid);
     // a tear, for the salt
@@ -136,7 +138,9 @@ export class NestKit {
   }
 
   // the other one's nest, as it looks from here: the sand she throws up, and the smooth heap when it is closed
-  other(x, z, k, closed) { const on = k > 0.02; this.rim2.visible = on && !closed; this.lid2.visible = on && closed; const y = this.ground(x, z); this.rim2.position.set(x, y, z); this.rim2.scale.set(1, clamp(k, 0.15, 1), 1); this.lid2.position.set(x, y - 0.01, z); this.lid2.scale.set(MOUTH * 2.5, 0.9, MOUTH * 2.5); }
+  other(x, z, k, closed) { const on = k > 0.02; this.rim2.visible = on && !closed; this.lid2.visible = on && closed; const y = this.ground(x, z); this.rim2.position.set(x, y, z); this.rim2.scale.set(1, clamp(k, 0.15, 1), 1); this.lid2.position.set(x, y - 0.01, z); this.lid2.scale.set(MOUTH * 2.5, 0.9, MOUTH * 2.5);
+    // (whoever is done watches over it from close by: the hole of her own nest is closed and gone, and lends itself to this one. It was a ring round flat sand)
+    const lend = on && !closed && this.on && this.cover >= 1; if (lend) { this.flask.visible = true; this.flask.position.set(x, y, z); this.flask.scale.set(1, clamp(k, 0.3, 1), 1); NEST.value.set(x, y, z, MOUTH * 0.99); } else if (this.lent) { this.flask.visible = false; NEST.value.w = 0; } this.lent = lend; }
 
   throwSand(side, strength) { if (this.onThrow) this.onThrow(side, strength); }
 
@@ -150,5 +154,5 @@ export class NestKit {
     this.soft = soft; this.game.eggs.sync(this.game.time);
   }
 
-  clear() { this.on = false; this.fall.length = 0; this.soft = false; this.n = 0; this.dug = this.cover = 0; NEST.value.w = 0; for (const m of [this.flask, this.rim, this.lid, this.rim2, this.lid2, this.tear]) m.visible = false; this.rim.scale.y = 1; }
+  clear() { this.on = this.lent = false; this.fall.length = 0; this.soft = false; this.n = 0; this.dug = this.cover = 0; NEST.value.w = 0; for (const m of [this.flask, this.rim, this.lid, this.rim2, this.lid2, this.tear]) m.visible = false; this.rim.scale.y = 1; }
 }

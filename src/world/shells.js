@@ -91,6 +91,9 @@ function shoreMaterial(src) {
   return MAT;
 }
 
+// What fills a third of the picture for a hatchling is a small thing to her when she comes back. (Held as large as then, a shell stood taller than the volunteer)
+export const grownUp = (P) => lerp(1, 0.5, smoothstep(0.5, 1.8, P.size));
+
 export class Seashells {
   constructor(game) {
     this.game = game; game.seashells = this;
@@ -308,6 +311,7 @@ export class Seashells {
   take(it) {
     const G = this.game, S = G.stats, s = BY[it.kind];
     it.got = true;
+    if (!this.held.length) this.arrived = S.seashells || 0; // (the small ones count at once: without this the number went back by one while a shell was in the air)
     S.seashells = (S.seashells || 0) + 1;
     if (!S.shore || S.shore.seed !== this.seed) S.shore = { seed: this.seed, got: [] };
     if (!it.gift) S.shore.got.push(it.i);
@@ -331,6 +335,7 @@ export class Seashells {
   tell(name, rare, sec) { if (this.showing) return; this.say({ name, shore: rare ? 'rare' : 'common' }); this.metT = sec; }
   // the smaller shells that lie about everywhere (finds.js): the first of each kind says its name, and counts
   met(s, counts) {
+    if (this.game.player.size > 1.2) return false; // (she is grown, and home for one thing: a name with nothing to be seen beside it only stood in the way)
     if (this.held.length || this.metT > 0 || (this.busy && this.busy()) || !this.mesh || !this.mesh.visible) return false; // (one name at a time: the next of its kind will do)
     if (counts) this.game.stats.seashells = (this.game.stats.seashells || 0) + 1;
     this.say({ name: s.name, shore: 'common' }); this.metT = 1.7; this.sound(SHORE[Math.abs(s.name.length) % SHORE.length], 0.6); this.tickSound(); return true;
@@ -347,7 +352,7 @@ export class Seashells {
     const tan = Math.tan((cam.fov * Math.PI) / 360), D = clamp(cam.position.distanceTo(P.pos) * 0.5, 0.35, 3);
     // a place on the screen (-1..1 both ways), as far from the lens as they are held
     const at = (x, y, out) => out.set(x * tan * cam.aspect * D, y * tan * D, -D).applyQuaternion(cam.quaternion).add(cam.position);
-    const big = 2 * tan * D; // (the height of the screen, out there)
+    const big = 2 * tan * D * grownUp(P); // (the height of the screen, out there)
     for (let k = H.length - 1; k >= 0; k--) {
       const h = H[k], it = h.it, rare = BY[it.kind].shore === 'rare';
       h.t += dt * (h.phase === 'show' && waiting ? 1.45 : 1);
@@ -355,8 +360,8 @@ export class Seashells {
         // it goes along over her back until the one before it is on its way
         const u = smoothstep(0, 0.3, h.t);
         it.pos.copy(h.from); it.pos.y += u * P.size * 1.1 + Math.sin(h.t * 4) * 0.01; _b.copy(P.pos).y += P.size * 1.3; it.pos.lerp(_b, smoothstep(0.25, 0.9, h.t));
-        it.quat.copy(h.q).premultiply(_q.setFromAxisAngle(UP, h.t * 2.2)); it.len = h.len;
-        if (!showing && !(this.busy && this.busy())) { h.from.copy(it.pos); h.q.copy(it.quat); this.hold(h); }
+        it.quat.copy(h.q).premultiply(_q.setFromAxisAngle(UP, h.t * 2.2)); it.len = lerp(h.len, Math.min(h.len, P.size * 0.5), smoothstep(0.1, 0.6, h.t)); // (small up there: as large as it lay it hung before the lens and the words)
+        if (!showing && !(this.busy && this.busy())) { h.from.copy(it.pos); h.q.copy(it.quat); h.len = it.len; this.hold(h); }
       } else if (h.phase === 'show') {
         const up = 0.38, stay = rare ? 1.9 : 1.2, end = up + stay, off = 0.42;
         const u = smoothstep(0, up, h.t), v = smoothstep(end, end + off, h.t), size = big * (rare ? 0.34 : 0.28);

@@ -13,6 +13,7 @@ import { surfaceHeight } from '../world/water.js';
 import { clamp, damp, lerp, smoothstep, TAU } from '../core/util.js';
 import { HELD } from '../world/beachfinds.js';
 import { TUNE } from '../tuning.js';
+import { grownUp } from '../world/shells.js';
 
 const LIFT = 'vec4 mv = modelViewMatrix * vec4(position, 1.0); mv.xyz *= 1.0 - min(0.1, 0.07 / max(0.4, -mv.z)); gl_Position = projectionMatrix * mv;'; // (a hand nearer to the lens than it lies: no ripple of the sand cuts a hole in it)
 const ground = (x, z) => Math.max(beachY(x, z), groundHeight(x, z));
@@ -138,7 +139,7 @@ export class FindShow {
     const h = this.held, G = this.game; this.rest = Math.max(0, this.rest - dt); this.queue.forEach((f, i) => this.wait(f, i, dt));
     if (!h) { if (this.halo.scale.x > 1e-4) this.halo.scale.setScalar(1e-5); if (this.queue.length && !this.busy && !(G.seashells && G.seashells.showing)) this.moment(this.queue.shift()); return; }
     const cam = G.camera, P = G.player, F = TUNE.shore.finds; h.t += dt * (this.queue.length ? 1.5 : 1);
-    const tan = Math.tan((cam.fov * Math.PI) / 360), D = clamp(cam.position.distanceTo(P.pos) * 0.5, 0.35, 3), big = 2 * tan * D;
+    const tan = Math.tan((cam.fov * Math.PI) / 360), D = clamp(cam.position.distanceTo(P.pos) * 0.5, 0.35, 3), big = 2 * tan * D * (P.mode === 'land' ? grownUp(P) : 1);
     _a.set(HOLD[0] * tan * cam.aspect * D, HOLD[1] * tan * D, -D).applyQuaternion(cam.quaternion).add(cam.position);
     const up = F.lift, end = up + (h.rare ? F.stay * 1.5 : F.stay), off = 0.3, u = smoothstep(0, up, h.t), v = clamp((h.t - end) / off, 0, 1), size = big * (h.rare ? 0.3 : 0.24);
     _p.lerpVectors(h.from, _a, u); _p.y += Math.sin(u * Math.PI) * 0.06 * D;

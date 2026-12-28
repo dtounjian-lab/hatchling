@@ -123,7 +123,7 @@ export function createBeach(scene) {
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main(){
         float x = abs(vUv.x - 0.5) * 2.0, y = vUv.y, up = exp(-y * 5.5) * (1.0 - smoothstep(0.55, 0.9, y)), wide = exp(-x * x * (4.0 + 5.0 * y));
-        float glow = wide * up * (0.86 + 0.14 * sin(uTime * 0.9 + vUv.x * 5.0 + y * 7.0)) * smoothstep(1.0, 0.75, x);
+        float glow = wide * up * smoothstep(0.0, 0.07, y) * (0.86 + 0.14 * sin(uTime * 0.9 + vUv.x * 5.0 + y * 7.0)) * smoothstep(1.0, 0.75, x);
         vec2 g = vec2(vUv.x * 9.0 + 0.35 * sin(uTime * 0.7 + y * 9.0), y * 30.0); float cl = h(vec2(floor(g.x), 4.0)); g.y = g.y * (0.8 + 0.5 * cl) + cl * 17.0 - uTime * (0.6 + 0.7 * cl);
         vec2 c = floor(g), f = fract(g) - 0.5;
         float r = h(c), spark = step(0.72, r) * smoothstep(0.2, 0.0, length(f + 0.6 * (vec2(h(c + 3.1), h(c + 7.7)) - 0.5))) * (0.5 + 0.5 * sin(uTime * (2.0 + 4.0 * r) + r * 40.0));

@@ -132,7 +132,7 @@ export class UI {
     };
     set('mHealth', health, showHealth);
     set('mAir', air, showAir);
-    set('mDash', dash, showDash);
+    set('mDash', dash, showDash); $('hudMeters').style.display = showHealth || showAir || showDash ? '' : 'none'; // (no shade behind nothing)
     put(document.querySelector('#mDash span'), showHealth ? 'Dash' : 'Scramble');
   }
   growth(g, stage, show, words) {

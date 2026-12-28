@@ -25,6 +25,9 @@ export function edgePlace(cam, pos, lift = 0, out = {}) {
   // (what she eats stands at the lower left, how large she is at the lower right)
   if (py > H - 270 && px < 330) { if (inside) px = 330; else py = H - 270; }
   if (py > H - 170 && px > W - 170) { if (inside) px = W - 170; else py = H - 170; }
+  // (what is to be done stands at the upper left, on two lines and with what she has found under it; what the keys do at the lower right)
+  if (py < 236 && px < 470 && H > 560) { if (inside && px > 300) px = 470; else py = 236; }
+  if (!inside && py > H - 236 && px > W - 330) py = H - 236;
   out.x = px; out.y = py; out.inside = inside;
   return out;
 }
