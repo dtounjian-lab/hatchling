@@ -209,7 +209,10 @@ export class DeepPlace {
       const s = lerp(1, DROP.run - 4, j / 13), z = brinkZ(x) - s, y = groundHeight(x, z), e = 1.5;
       const hz = (groundHeight(x, z + e) - groundHeight(x, z - e)) / (2 * e), hx = (groundHeight(x + e, z) - groundHeight(x - e, z)) / (2 * e), l = Math.hypot(hx, 1, hz);
       if (l < 1.7) continue; // (the terrace is ground like any other)
-      const r = 11; addCollider(x + (hx / l) * (r - 2.6), y - (1 / l) * (r - 2.6), z + (hz / l) * (r - 2.6), r);
+      const r = 11, cx = x + (hx / l) * (r - 2.6), cz = z + (hz / l) * (r - 2.6); let cy = y - (1 / l) * (r - 2.6);
+      // (at the brink such a ball stood out of the flat floor behind it, three to five high and seen by nobody: whoever came low over the sand, on her way down, was held up by it)
+      for (let i = -10; i <= 10; i += 2.5) for (let k = brinkZ(cx + i) + 1; k < cz + r; k++) { const q = r * r - i * i - (k - cz) * (k - cz); if (q > 0) cy = Math.min(cy, groundHeight(cx + i, k) + 0.2 - Math.sqrt(q)); }
+      addCollider(cx, cy, cz, r);
     }
     // the spires, in two rows, one behind the other, thicker and lower toward her
     const R = mulberry32(4711), list = [];
