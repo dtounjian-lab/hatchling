@@ -388,7 +388,10 @@ class Game {
       rp.name = info.name || 'Your partner';
       rp.visible = false; // until her first snapshot arrives
       this.players.push(rp);
-      this.ui.toast(`${rp.name} is here`, 'good', true);
+      // (she was here a moment ago: her page was loaded anew, or she has gone from the end of her life to the title for the next one. "Swam off" and a second later "is here" was neither)
+      const back = this.left && this.left.slot === slot; clearTimeout(this.left && this.left.t); this.left = null;
+      if (back) setTimeout(() => { if (!this.players.includes(rp)) return; if (!rp.out && this.coop.partnerDone) this.coop.next = true; this.ui.toast(rp.out ? `${rp.name} is back` : this.coop.partnerDone ? `${rp.name} is getting ready for her next life` : `${rp.name} is at her title page`, 'good', true); }, 1500);
+      else this.ui.toast(`${rp.name} is here`, 'good', true);
       this.audio.chirp();
     };
     // (lost: a line went down, hers or this one. She is kept in her place for a while: most drops last a few seconds. See coop.js)
@@ -397,7 +400,7 @@ class Game {
       if (!rp) return;
       if (lost) { rp.away = rp.away || performance.now(); return; }
       this.drop(rp);
-      this.ui.toast(`${rp.name} swam off. Her seat is kept`, 'meh', true);
+      clearTimeout(this.left && this.left.t); this.left = { slot, t: setTimeout(() => { this.left = null; this.ui.toast(`${rp.name} swam off. Her seat is kept`, 'meh', true); }, 9000) }; // (a page that is loaded anew takes a few seconds)
     };
     N.on.state = (slot, st) => { const p = this.players.find((q) => q.remote && q.slot === slot); if (p) p.push(st); };
     N.on.status = (st) => {
@@ -671,7 +674,7 @@ class Game {
     if (!el) return;
     const mine = l && l.species === this.species.id;
     el.classList.toggle('hidden', !l);
-    document.getElementById('lineageText').textContent = mine ? describe(l, this.shellshop && l.shell === shellCode(this.shellshop.design)) : l ? `${SPECIES.find((x) => x.id === l.species)?.name || 'Another'} line of ${l.mother} · choosing this species starts a new line` : '';
+    const text = document.getElementById('lineageText'); if (mine) { this.ui.rows(text, describe(l, this.shellshop && l.shell === shellCode(this.shellshop.design))); return; } text.textContent = l ? `${SPECIES.find((x) => x.id === l.species)?.name || 'Another'} line of ${l.mother} · choosing this species starts a new line` : '';
   }
 
   pause() {

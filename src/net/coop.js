@@ -160,6 +160,10 @@ export class Coop {
   // anything. Not for a stumble of a second. Asked once a second (net.js), also on the title screen and while the game is paused.
   lineWord() {
     if (this.game.state === 'title') this.titleWord();
+    { // (her life is told, and she has begun the next one while this one still reads what became of her own)
+      const p = this.partner, out = !!p && p.out; if (this.partnerDone) this.told = true; if (out && this.wasOut === false && this.told) { this.anew = p.name; this.told = this.next = false; } this.wasOut = out;
+      if (this.game.state === 'results') this.game.ui.friend(this.anew && out ? `${this.anew} has begun her next life. You can join her` : this.next && p ? `${p.name} is getting ready for her next life` : '');
+    }
     { // (the other one is further on: this one is brought after her as soon as the rule says so, see Chapter.stays. Also when both lines were down at once and nobody was told)
       const G = this.game, N = this.net, ch = N.shared && N.shared.ch;
       if (G.state === 'play' && !G.frozen && G.travelTo === null && G.chapterIndex < TODAY && this.here && this.partner.out && ch < TODAY && !this.alone(ch)) { if ((this.behind = (this.behind || 0) + 1) > 2) { this.behind = 0; this.follow(ch); } } else this.behind = 0;
@@ -439,15 +443,23 @@ export class Coop {
   pointer(dt) {
     const G = this.game, P = G.player, who = this.partner, ring = G.sixpack && G.sixpack.st && G.sixpack.st !== 'off';
     const d = who && who.visible ? P.pos.distanceTo(who.pos) : 0, far = G.chapterIndex && P.mode === 'land' && P.size < 1 ? TUNE.pair.sand : TUNE.pair.mark + P.size * 4;
-    const on = this.here && who.visible && G.state === 'play' && !G.paused && !(G.play && G.play.on) && !ring && !(G.photo && G.photo.on) && !G.rig.noClip && (this.partnerCaught ? d > 5 : d > (this.markOn ? far * 0.75 : far));
-    this.markOn = !!on;
+    const may = this.here && who.visible && G.state === 'play' && !G.paused && !(G.play && G.play.on) && !ring && !(G.photo && G.photo.on) && !G.rig.noClip, away = may && (this.partnerCaught ? d > 5 : d > (this.markOn ? far * 0.75 : far));
+    // (near her, and not in the picture: behind her, or just beside it. Then the arrow and her name, a little quieter, and no meters. It took fifteen meters before anything said where she was)
+    const at = may ? edgePlace(G.camera, who.pos, who.size * 0.9, (this.markAt ||= {})) : null; this.hidT = at && !at.inside ? Math.min(0.7, (this.hidT || 0) + dt) : Math.max(0, Math.min(0.25, this.hidT || 0) - dt);
+    const close = may && !away && G.chapterIndex !== 0 && (this.markNear ? this.hidT > 0 : this.hidT > 0.6), on = away || close; this.markOn = !!away; this.markNear = !!close;
     if (!this.mark) { if (!on) return; const e = (this.mark = document.createElement('div')); e.className = 'mate-tag'; e.innerHTML = '<i></i><b></b><span></span>'; document.body.appendChild(e); }
     const E = this.mark; E.classList.toggle('on', !!on); if (!on) return;
-    E.classList.toggle('help', this.partnerCaught);
-    const at = edgePlace(G.camera, who.pos, who.size * 0.9, (this.markAt ||= {}));
+    E.classList.toggle('help', this.partnerCaught); E.classList.toggle('near', !!close); this.beside(at);
     E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
     E.classList.toggle('off', !at.inside); E.firstChild.style.transform = at.inside ? '' : `rotate(${(at.angle * 57.2958 + 90).toFixed(1)}deg)`;
-    const m = `${Math.round(d * 0.9)} m`; if (this.markSays !== who.name + m) { this.markSays = who.name + m; E.children[1].textContent = who.name; E.children[2].textContent = m; }
+    const m = close ? '' : `${Math.round(d * 0.9)} m`; if (this.markSays !== who.name + m) { this.markSays = who.name + m; E.children[1].textContent = who.name; E.children[2].textContent = m; }
+  }
+
+  // Her mark keeps clear of what else has a mark: the fin of the shark, and the names of the nest places. (They lay on each other, and neither could be read)
+  beside(at) {
+    const G = this.game, F = G.finTag && G.finTag.classList.contains('on') ? G.finAt : null, low = innerHeight - 132;
+    if (F && Math.abs(F.x - at.x) < 64 && Math.abs(F.y - at.y) < 66) { this.markUp ||= at.y < F.y ? -1 : 1; let y = F.y + this.markUp * 66; if (y > low || y < 90) y = F.y - this.markUp * 66; at.y = y; } else this.markUp = 0;
+    const T = G.chapter && G.chapter.tags; if (T && T.length) for (const t of T) { if (!(+t.style.opacity > 0)) continue; const r = t.getBoundingClientRect(); if (Math.abs((r.left + r.right) / 2 - at.x) < r.width / 2 + 36 && at.y > r.top - 6 && at.y - 52 < r.bottom + 4) at.y = Math.max(60, r.top - 8); }
   }
 
   // on the sand as well: after a rescue the two of them sat half inside each other's shells

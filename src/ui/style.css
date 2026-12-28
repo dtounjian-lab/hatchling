@@ -420,7 +420,8 @@ body:has(#card.show) .soft-line, .soft-line.quick { opacity: 0; transition-durat
 
 /* ---- lineage: whose daughter she is (title), and what she hands on (results) */
 .lineage { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12.5px; line-height: 1.4; color: #f4e6bd; }
-.lineage span { flex: 1; min-width: 0; text-wrap: balance; }
+.lineage > span { flex: 1; min-width: 0; text-wrap: balance; } .lineage .rows > span { white-space: nowrap; } .lineage .rows > .row { display: block; white-space: normal; }
+.results-friend { margin: 12px auto 0; font-size: 14px; color: var(--moon); }
 .lineage button { flex: none; font-family: var(--ui); font-size: 11px; letter-spacing: 0.06em; color: var(--ink-dim); background: none; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
 .lineage button:hover { color: var(--ink); border-color: var(--accent); }
 .results-legacy { margin: 14px auto 0; max-width: 520px; font-size: 14px; line-height: 1.6; color: #f4e6bd; }
@@ -837,6 +838,7 @@ body.ringing #hud > div:not(.toasts), body.ringing .hunt { opacity: 0 !important
 .mate-tag i { width: 9px; height: 9px; margin-bottom: 3px; border-radius: 50%; background: #f4e6bd; box-shadow: 0 0 0 2px rgba(0,16,26,0.45); }
 .mate-tag.off i { width: 14px; height: 20px; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 1px 2px rgba(0,16,26,0.7)); }
 .mate-tag.off i::before { content: ''; display: block; width: 100%; height: 100%; background: #f4e6bd; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); } /* (a dart: with three equal sides nobody could tell which way it pointed) */
+.mate-tag.near.on { opacity: 0.68; } .mate-tag.near.off i { width: 12px; height: 17px; } .mate-tag.near span { display: none; }
 .mate-tag.help { color: #ffd9c4; } .mate-tag.help i { background: #ff9d73; } .mate-tag.help.off i { background: none; } .mate-tag.help.off i::before { background: #ff9d73; }
 .fin-tag { position: fixed; left: 0; top: 0; z-index: 19; opacity: 0; pointer-events: none; transition: opacity 0.3s; color: #ffb08a; filter: drop-shadow(0 1px 3px rgba(0,16,26,0.8)); }
 .fin-tag svg { display: block; width: 32px; height: 25px; } .fin-tag.on { opacity: 0.9; } .fin-tag.rush { color: #ff7a5c; }
