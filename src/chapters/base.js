@@ -28,11 +28,14 @@ export class Chapter {
   wakes() { const on = this.game.idle < 60; if (on && this.keyed) this.woke = true; return on || !!this.woke; }
 }
 
-// How many of the clutch are left: the one number for the corner of the screen and for the moment after she was caught (they used to count apart, 37 and 41)
+// How many of the clutch are left: the one number for the corner of the screen and for the moment after she was caught (they used to count apart, 37 and 41).
+// Everybody who is alive: still in the nest, on the sand, astray after a porch light, or in the sea, however far out. It only falls when one is taken, or has
+// gone inland for good. (Those who had swum out of sight fell out of it, and those who only looked the wrong way: 39 became 19 in twelve seconds, and nobody saw why)
 export function sistersLeft(G) {
-  let go = 0, there = 0; for (const a of G.crowd.agents) { if (a.active && !(a.data && a.data.guest) && (a.state === 'run' || a.state === 'emerge' || a.state === 'swim')) go++; if (a.data && a.data.reached) there++; }
-  return Math.max(go, there);
+  let n = 0; for (const a of G.crowd.agents) { const d = a.data || {}; if (d.reached || (a.active && !d.guest && (a.state === 'run' || a.state === 'emerge' || a.state === 'lured' || a.state === 'swim'))) n++; }
+  return n;
 }
+export function sistersOut(G) { let n = 0; for (const a of G.crowd.agents) if (a.data && a.data.reached) n++; return n; } // (and of these, how many the sea has)
 
 // A sibling hatchling scrambling toward the moonlit sea, then swimming away.
 export function updateRunner(a, dt, time, obstacles) {
