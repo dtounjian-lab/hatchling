@@ -438,7 +438,7 @@ export class Coop {
   // where the other one is: a small mark over her, or at the edge of the picture, once she is out of easy sight
   pointer(dt) {
     const G = this.game, P = G.player, who = this.partner, ring = G.sixpack && G.sixpack.st && G.sixpack.st !== 'off';
-    const d = who && who.visible ? P.pos.distanceTo(who.pos) : 0, far = TUNE.pair.mark + P.size * 4;
+    const d = who && who.visible ? P.pos.distanceTo(who.pos) : 0, far = G.chapterIndex && P.mode === 'land' && P.size < 1 ? TUNE.pair.sand : TUNE.pair.mark + P.size * 4;
     const on = this.here && who.visible && G.state === 'play' && !G.paused && !(G.play && G.play.on) && !ring && !(G.photo && G.photo.on) && !G.rig.noClip && (this.partnerCaught ? d > 5 : d > (this.markOn ? far * 0.75 : far));
     this.markOn = !!on;
     if (!this.mark) { if (!on) return; const e = (this.mark = document.createElement('div')); e.className = 'mate-tag'; e.innerHTML = '<i></i><b></b><span></span>'; document.body.appendChild(e); }
@@ -448,6 +448,12 @@ export class Coop {
     E.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
     E.classList.toggle('off', !at.inside); E.firstChild.style.transform = at.inside ? '' : `rotate(${(at.angle * 57.2958 + 90).toFixed(1)}deg)`;
     const m = `${Math.round(d * 0.9)} m`; if (this.markSays !== who.name + m) { this.markSays = who.name + m; E.children[1].textContent = who.name; E.children[2].textContent = m; }
+  }
+
+  // on the sand as well: after a rescue the two of them sat half inside each other's shells
+  asunder(P, who) {
+    if (!P.control || P.lockAnim || P.grabbed || who.grabbed) return; const r = (P.size + who.size) * 0.42, x = P.pos.x - who.pos.x, z = P.pos.z - who.pos.z, l = Math.hypot(x, z), v = 3 * (r - l);
+    if (v > 0) { P.landDrift.x += (l > 1e-3 ? x / l : this.net.slot ? 1 : -1) * v; if (l > 1e-3) P.landDrift.z += (z / l) * v; }
   }
 
   update(dt) {
@@ -483,6 +489,7 @@ export class Coop {
     // a game says so: `bodies`)
     const room = (P.size + who.size) * 0.34, L = G.play;
     if (d < room && (!L || !L.on || (L.cur && L.cur.bodies)) && P.control && P.mode === 'swim' && who.mode === 'swim' && !P.lockAnim) { _v.copy(P.pos).sub(who.pos); if (_v.lengthSq() < 1e-3) _v.set(this.net.slot ? 1 : -1, 0, 0.2); _v.normalize(); _v.y *= 0.5; P.ext.addScaledVector(_v, (1 - d / room) * 12); }
+    if (P.mode === 'land' && who.mode === 'land') this.asunder(P, who);
     const linked = P.reach && who.reach && d < reachD && P.mode === 'swim' && who.mode === 'swim';
     const was = this.linkK > 0.5;
     this.linkK = Math.max(0, Math.min(1, this.linkK + (linked ? dt * 2.5 : -dt * 3)));

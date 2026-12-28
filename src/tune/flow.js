@@ -13,10 +13,13 @@ export default {
     cube: 6,           // while the sky runs: frames between two whole new skies in the mirrors
     quick: 25,         // and so many times faster do the meter and the colors follow
     nights: 7,         // the sixty nights over her closed nest
-    gate: 12, goes: 45, // at a place where both must go: when the first one there may press E, and when it goes by itself
+    gate: 4, goes: 45, // at a place where both must go: when the first one there may press E, and when it goes by itself
     climb: 1.6,        // the other one is out already: she climbs so many times as fast
     shot: { turn: 1.65, side: 1.35, down: 1.9, tilt: 1.13, fov: 62, two: 1.25 }, // the look up at her: how far round her (radians from right behind her), how far to the side and below in her own lengths, how steeply up
   },
+  // The standing nets on the way home: from how far off the needle leads past one, how far below its foot, how near one of its ends must be for the way round
+  // it, and how far she must be from the one that has let her go before it can take her again
+  nets: { see: 60, deep: 2.4, round: 14, clear: 8 },
   caught: {
     grace: 0,          // so many times she is let go again without the choice (0: the choice comes every time)
     taken: 1.2,        // the picture stays with what took her

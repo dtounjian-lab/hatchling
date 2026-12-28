@@ -183,7 +183,6 @@ export class Gathering extends Chapter {
   get nextGate() { if (this.phase !== 'river') return -1; const s = this.river.near(this.game.player.pos).s, q = this.river.gates.find((g) => g.s > s + 1 && !(this.gates & (1 << g.i))); return q ? q.i : -1; }
   running(dt, lead, P) {
     const G = this.game, T = TUNE.school, way = G.parts.way, R = this.river, n = R.near(P.pos), S = this.school, inside = smoothstep(T.reach + 5, T.reach - 3, n.d) * smoothstep(-0.5, 6, n.s) * smoothstep(R.len + 8, R.len - 8, n.s);
-    G.ui.setObjective('The river runs toward the light. Lead them through');
     // it carries her, and a little faster if she swims along with it; and it turns her nose the way it goes, unless she has a mind of her own
     const was = this.runS ?? n.s, I = G.input; this.runS = n.s; this.inRiver = damp(this.inRiver || 0, inside, 2.2, dt);
     const along = Math.sin(P.yaw) * n.t.x + Math.cos(P.yaw) * n.t.z; P.mod = 1 + 0.85 * this.inRiver * smoothstep(-0.1, 0.7, along); G.rig.wide = 8 * this.inRiver;
@@ -198,10 +197,13 @@ export class Gathering extends Chapter {
     }
     // the needle: to the next one, and at first to the place where it begins
     const g = this.nextGate, end = n.s > R.len - 16 && n.d < 40, gate = R.gates[g];
-    if (gate) way.offer('gate', { key: g, pos: gate.pos, label: g === 0 ? 'The river' : 'The light', rank: 2.5, patience: 1e9 }); else way.drop('gate');
+    if (gate) way.offer('gate', { key: g, pos: gate.pos, label: g === 0 ? 'The river' : 'The light', rank: 2.5, patience: 1e9 });
     // (nobody is left standing beside it: after a while it reaches for her, sooner if she does nothing. And once the other one is through, it takes her
     // along with all its strength)
     const all = this.folk, thru = (p) => { const q = p === P ? n : R.near(p.pos, (this._q ||= { s: 0, d: 0, t: new THREE.Vector3(), c: new THREE.Vector3() })); return q.s > R.len - 16 && q.d < 60; }, there = all.filter(thru), late = there.length > 0 && !there.includes(P);
+    // (she is through and the other one is not: said, and the needle goes back to her. It stayed "Lead them through", with nothing left to swim to)
+    const slow = there.includes(P) && all.find((p) => p !== P && !there.includes(p)); if (!gate) { if (slow) way.offer('gate', { key: 'her', pos: slow.pos, label: slow.name, rank: 2.5, patience: 1e9 }); else way.drop('gate'); }
+    G.ui.setObjective(slow ? `She is through. Wait here for ${slow.name}` : 'The river runs toward the light. Lead them through');
     this.outT = !inside && lazy > 0.5 && n.s < R.len - 20 ? this.outT + dt : 0; this.fetchK = damp(this.fetchK, late ? 1 : 0, 1.5, dt);
     if (!inside && n.s < R.len - 20) { const k = Math.max(smoothstep(24, 34, this.since) * 8, smoothstep(5, 9, this.outT) * 16, this.fetchK * 34); if (k > 0.1) { _v.copy(n.s < 20 ? R.gates[0].pos : n.c).sub(P.pos); const l = _v.length(); if (l > 3) P.ext.addScaledVector(_v, k / l); } }
     if (this.fetchK > 0.02) { P.ext.addScaledVector(n.t, 22 * this.fetchK * this.inRiver); P.mod = Math.max(P.mod, 1 + this.fetchK); }

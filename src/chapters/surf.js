@@ -11,7 +11,7 @@ import { STRAND, PLACE, OUT } from './strand.js';
 
 // (past the last breaker the words change and the compass comes up: she was five deep in still water and was told to swim out past the waves.
 // It leads round the tall stones of the cove, which stand right off the end of the moon's path)
-const ON = 'Swim on, out to the reef', EAST = -32;
+const ON = 'Swim on, out to the reef', BOTH = 'The open sea waits for you both', EAST = -32;
 const _w = new THREE.Vector3();
 
 // ============================================================== III Breaking the Surf
@@ -90,8 +90,9 @@ export class Surf extends Chapter {
     // (the tall stones of the cove stand in the west of it, from the end of this water on: it narrows toward them, and leads her by)
     if (P.bounds) P.bounds.minX = -60 + 18 * smoothstep(-26, -74, z);
     if (z < WORLD.ripStart) {
-      if (!this.ripWarned && this.aimText !== ON) this.aim(ON);
-      G.parts.way.offer('out', { pos: _w.set(Math.max(P.pos.x, EAST), P.pos.y, -92), label: 'Open water', rank: 0.6, patience: 1e9 });
+      const Q = G.passage.holds('out'); // (the open sea is for both: the needle goes back to the other one, and does not point on through the end of these waters)
+      if (Q ? this.aimText !== BOTH : this.aimText === BOTH || (!this.ripWarned && this.aimText !== ON)) this.aim(Q ? BOTH : ON);
+      G.parts.way.offer('out', { key: Q ? 1 : 0, pos: Q ? Q.pos : _w.set(Math.max(P.pos.x, EAST), P.pos.y, -92), label: Q ? Q.name : 'Open water', rank: 0.6, patience: 1e9 });
     } else if (z > WORLD.ripStart + 6) G.parts.way.drop('out');
     if (z < -84 && !this.revealing) this.startReveal();
   }
@@ -120,7 +121,7 @@ export class Surf extends Chapter {
     P.control = false;
     P.auto = { forward: true, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
     P.aimPitch = -0.12;
-    this.aim('');
+    this.aim('Through the waves. The open sea lies before her'); // (four seconds with no word at all looked as if the keys had died)
     G.ui.tips(''); G.parts.way.drop('out');
     G.audio.swell();
     G.dawn = null;

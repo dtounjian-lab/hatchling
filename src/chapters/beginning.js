@@ -96,7 +96,7 @@ export class Beginning {
     this.el.querySelector('.bg-view').dataset.w = c.w;
     for (const b of this.el.querySelectorAll('.bg-tile')) { const on = b.dataset.t === c.t || b.dataset.w === c.w; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.disabled = !!theirs; }
     document.getElementById('bgGo').textContent = far ? `Join ${far}` : 'Begin';
-    this.el.querySelector('.bg-line').textContent = far ? `${far} is already on her way under this sky` : theirs ? `${who ? who.name : 'The one who opened the room'} chose the sky` : TIMES[c.t].small;
+    this.el.querySelector('.bg-line').textContent = far ? `${far} is already on her way under this sky` : theirs ? (who ? `Both of you hatch under ${who.name}'s sky` : 'Both of you hatch under one sky') : TIMES[c.t].small;
   }
   // the title's keys while it is up. Left and right the hour, up and down the weather
   key(e) {

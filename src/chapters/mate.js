@@ -45,7 +45,7 @@ export class Mate extends Chapter {
     this.card = document.createElement('div'); this.card.className = 'suitor-card glass'; document.body.appendChild(this.card); this.cardOf = null;
     G.audio.intensity = 0.7;
     // (beside one of them Space is for him; everywhere else it takes her up)
-    const me = this; Object.defineProperty(G.input, 'rise', { configurable: true, get() { return me.near || me.stage !== 'choose' ? false : this.down('Space'); } });
+    const me = this; Object.defineProperty(G.input, 'rise', { configurable: true, get() { const on = this.down('Space'); if (!on) me.forHim = false; return me.near || me.forHim || me.stage !== 'choose' ? false : on; } }); // (forHim: a key that was meant for him takes her nowhere if he goes, until she lets go of it)
   }
 
   slotOf(p) { return p.remote ? p.slot : this.game.net.slot || 0; }
@@ -79,6 +79,11 @@ export class Mate extends Chapter {
   // the two of them are looked at from that side: across the line between them
   across(m, p, out) { const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, h = Math.max(0.5, Math.hypot(dx, dz)), s = this.sun; out.set(dz / h, 0, -dx / h); if (m.view === undefined || !m.with) m.view = out.x * s.x + out.z * s.z >= 0 ? 1 : -1; return out.multiplyScalar(m.view); }
   sideOf(m) { this.across(m, m.with, _c); return _c.x * Math.cos(m.yaw) - _c.z * Math.sin(m.yaw) > 0 ? -1 : 1; }
+  // Is he in the picture, and not behind her? Only then is anything said of him. (He was announced while the lens was still on its way: one read of the swift one and saw blue)
+  shown(m) {
+    const c = this.game.camera; _a.copy(m.pos).project(c); _b.copy(this.game.player.pos).project(c);
+    return _a.z < 1 && Math.abs(_a.x) < 0.92 && Math.abs(_a.y) < 0.86 && Math.hypot((_a.x - _b.x) * (c.aspect || 1.6), _a.y - _b.y) > 0.34;
+  }
   // near one of them: both in one picture, from the side the light comes from. She swims as before, and as soon as she goes on the lens is behind her again
   both(m, P) {
     const G = this.game, S = this.S; if (!m || this.mine) { if (this.pair && G.rig.override === this.pair) G.rig.override = null; this.pair = null; return; }
@@ -86,6 +91,8 @@ export class Mate extends Chapter {
     this.across(m, P, _c); _a.copy(m.pos).add(P.pos).multiplyScalar(0.5);
     // (as far off as it takes to have both of them whole in the picture, above his card)
     const flat = Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z), d = Math.max(2.6 * S + 0.42 * m.pos.distanceTo(P.pos), (0.5 * Math.abs(m.pos.y - P.pos.y) + 0.45 * S) / 0.28, (0.5 * flat + 0.6 * S) / (0.37 * (G.camera.aspect || 1.6))); o.look.copy(_a); o.look.y -= 0.14 * d; o.pos.copy(_a).addScaledVector(_c, d); o.pos.y = Math.min(o.pos.y + 1.05 * S, -0.8); _b.copy(P.pos).sub(m.pos).setY(0).normalize(); o.pos.addScaledVector(_b, 0.5 * S);
+    // (the lens comes after them by a share of a second: she glided out of the picture, and he with her)
+    _b.copy(P.vel).add(m.vel).multiplyScalar(0.5 / o.follow); o.pos.add(_b); o.look.add(_b); o.pos.y = Math.min(o.pos.y, -0.8);
   }
 
   // ================================================================ she meets them
@@ -98,6 +105,8 @@ export class Mate extends Chapter {
     for (const m of this.six) {
       const was = m.with; m.with = false; if (m.owner >= 0) continue;
       if (m.comes >= 0) { if (was) m.comeT += dt; if (m.comeT > 13 || this.owner[m.comes]) { m.comes = -1; m.comeT = 0; m.cool = G.time + 12; } }
+      // (she holds the key for him: he stays with her until the ring is full, in both windows)
+      if (m.held >= 0) { const p = F.find((q) => this.slotOf(q) === m.held); m.heldT += dt; if (p && !this.owner[m.held] && m.heldT < 6) { m.with = p; continue; } m.held = -1; }
       if (G.time < m.cool) continue;
       for (const p of F) { if (this.owner[this.slotOf(p)]) continue; const d = m.pos.distanceTo(p.pos), off = Math.abs(wrapAngle(Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z) - p.yaw)); if (d < (was === p ? T.leave * S : T.near * S) && (was === p || off < 1.35) && !(m.with && m.with.pos.distanceTo(m.pos) < d)) m.with = p; }
       if (m.with && !was && m.dipT > 4) { m.bow(); if (m.with === P) G.audio.chirp(); }
@@ -111,9 +120,10 @@ export class Mate extends Chapter {
     // (standing still between two of them, or with the key down already, it stays the one she stopped for: they move all the time, and it was another one a second later)
     if (this.near && this.near.with === P && !this.mine && (this.holdT > 0 || P.vel.length() < 1.2)) near = this.near;
     if (near !== this.near) { this.near = near; this.nearT = 0; this.holdT = 0; this.fresh = false; G.ui.hold(null); if (near) G.ui.soft(''); if (near && !near.met) { near.met = true; G.audio.note(this.six.filter((m) => m.met).length - 1, 0.16); } if (!near) G.ui.prompt(''); }
-    this.showCard(near); this.both(near, P);
+    this.both(near, P);
     // (first she sees him: until the lens has both of them, no key means anything. And a key that was down before she came to him is not for him)
-    this.nearT += dt; const seen = near && this.nearT > 0.7 && (G.rig.override !== this.pair || G.rig.blend > 0.8), down = G.input.down('Space'); if (near && G.input.tap('Space')) this.fresh = true; if (!down) this.fresh = false;
+    this.nearT += dt; this.lostT = near && this.shown(near) ? 0 : (this.lostT || 0) + dt; const seen = (this.saw = !!near && this.nearT > 0.7 && (this.nearT > 4 || ((G.rig.override !== this.pair || G.rig.blend > 0.8) && (this.lostT === 0 || (this.saw && this.lostT < 1))))), down = G.input.down('Space'); if (near && G.input.tap('Space')) this.fresh = this.forHim = true; if (!down) this.fresh = false;
+    this.showCard(seen ? near : null);
     if (near) G.ui.prompt(!seen ? '' : down && !this.fresh ? 'Let go, then hold Space to choose him' : 'Hold Space to choose him');
     // (a quiet ring of his own color round each of them: these six, and not the school)
     if (!this.mine) for (const m of this.six) if (m.owner < 0 && m !== near) { const d = m.pos.distanceTo(P.pos); this.rings.put(m.pos, m.size * 0.86, m.d.glow, (m.met ? 0.2 : 0.42) * (0.8 + 0.2 * Math.sin(G.time * 1.6 + m.i)) * smoothstep(3, 7, d) * smoothstep(60, 24, d), { thick: 0.035, fill: 0.1 }); }
@@ -121,10 +131,12 @@ export class Mate extends Chapter {
     const met = this.six.filter((m) => m.met).length; G.ui.setObjective(this.t < 3 ? '' : met ? `Six males have come  ·  met ${met} of 6` : 'Six males have come. Meet them');
     // Space, held for a second: him
     if (seen && down && this.fresh && P.control && this.t > 1.5 && !this.asked) this.holdT += dt; else this.holdT = Math.max(0, this.holdT - dt * 3);
+    if (this.holdT > 0) P.vel.multiplyScalar(Math.exp(-2.2 * dt)); const hold = near && this.holdT > 0 && down ? near : null; if (hold !== (this.holds || null)) { if (this.holds) this.say('hold', { id: this.holds.id, s: -1 }); this.holds = hold; if (hold) this.say('hold', { id: hold.id, s: this.me }); }
     G.ui.hold(near && this.holdT > 0.02 ? Math.min(1, this.holdT / T.hold) : null);
     if (near && this.holdT >= T.hold) { this.holdT = 0; this.fresh = false; G.ui.hold(null); this.asked = near.id; this.askT = G.time; this.say('ask', { id: near.id, s: this.me, at: Math.round(this.mate ? G.net.now() : G.time * 1000) }); }
-    // the needle: to one she has not met
-    if (near) way.rest(); else { let to = null, bd = 1e9; for (const m of this.six) { if (m.owner >= 0 || (m.met && met < 6)) continue; const d = m.pos.distanceTo(P.pos) - (m === this.to ? 7 : 0); if (d < bd) { bd = d; to = m; } } this.to = to; if (to && met < 6) way.offer('suitor', { key: to.id, pos: to.pos, label: 'One of the six', rank: 2, patience: 1e9 }); else way.drop('suitor'); }
+    // The needle: to one she has not met, and it stays with him until she has, or has turned to another one. (It went to whoever was nearest, and they swim all round her)
+    if (near) way.rest(); else { const off = (m) => Math.abs(wrapAngle(Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z) - P.yaw)); let to = null, bd = 1e9; for (const m of this.six) { if (m.owner >= 0 || (m.met && met < 6)) continue; const d = m.pos.distanceTo(P.pos) + 14 * off(m); if (d < bd) { bd = d; to = m; } }
+      const was = this.to, keep = was && was.owner < 0 && !was.met; this.turnT = keep && to !== was && off(was) > 1.2 && off(to) < 0.5 ? (this.turnT || 0) + dt : 0; if (keep && this.turnT < 0.9) to = was; else this.turnT = 0; this.to = to; if (to && met < 6) way.offer('suitor', { key: to.id, pos: to.pos, label: 'One of the six', rank: 2, patience: 1e9 }); else way.drop('suitor'); }
   }
   // (what he has to give stands always in the same place, under the two of them)
   showCard(m) {
@@ -150,6 +162,7 @@ export class Mate extends Chapter {
     const G = this.game;
     if (k === 'ask') { if (G.world.leads && this.of(d.id)) this.asks.push({ id: d.id, s: d.s, at: d.at, t: G.time + (this.mate ? 0.18 : 0) }); }
     else if (k === 'his') this.give(d.id, d.s);
+    else if (k === 'hold') { const m = this.of(d.id); if (m) { m.held = d.s; m.heldT = 0; } }
     else if (k === 'come') { const m = this.of(d.id); if (m && m.owner < 0) { m.comes = d.s; m.comeT = 0; } }
     else if (k === 'dance') { for (const s of [0, 1]) if (d.m & (1 << s) && !this.t0[s] && Number.isFinite(d.t)) this.t0[s] = d.t; }
     else if (k === 'hit' && from !== null) {
@@ -237,17 +250,22 @@ export class Mate extends Chapter {
   // Which key, and when: said once, and shown in the water
   keys(t, P, mid) {
     const G = this.game, D = this.dance, [A, B] = song.parts; let say = '';
-    if (t < A.from + 3 * TUNE.mate.beat || (D.score === 0 && t < A.to)) say = 'Press Space when the rings meet'; else if (t > A.to && t < B.from + 4 * TUNE.mate.beat) say = 'Tap, tap, and hold'; if (say !== this.said) { this.said = say; G.ui.prompt(say); }
+    if (t < A.from + 3 * TUNE.mate.beat || (D.score === 0 && t < A.to)) say = 'Press Space when the rings meet'; else if (t > A.to && t < B.from + 4 * TUNE.mate.beat) say = 'Tap, tap, and hold'; if (G.time < this.askewT) say = this.askew; if (say !== this.said) { this.said = say; G.ui.prompt(say); }
     if (G.input.tap('Space')) this.press(t, P);
     if (D.held && !G.input.down('Space')) D.release(t); const h = D.held; D.step(t); if (h && !D.held && D.done === h) { D.done = null; this.flare(this.me, GOLD, 0.7); G.particles.bubbles.burst(mid, 14, 1.6, 1.4, 0.08); }
   }
   press(t, P) {
-    const G = this.game, r = this.dance.press(t), A = G.audio; if (!r) { if (t > song.start) this.close[this.me] = Math.max(0, this.close[this.me] - 0.02); else { G.particles.bubbles.burst(P.mouth, 4, 0.8, 0.9, 0.05); if (A.ready) A.pluck(A.now, mtof(62), 0.03); } return; }
+    const G = this.game, r = this.dance.press(t), A = G.audio;
+    // (beside the beat: how, in kind words and for a moment. A key that just missed had no answer at all, and one learned nothing from it)
+    const d = r ? (r.q === 'near' ? r.d : 0) : this.beside(t); if (d) { this.askew = `${r ? 'Nearly. A little' : 'A little too'} ${d < 0 ? 'early' : 'late'}`; this.askewT = G.time + 0.95; } else this.askewT = 0;
+    if (!r) { if (d || t <= song.start) G.particles.bubbles.burst(P.mouth, 4, 0.8, 0.9, 0.05); if (t > song.start) this.close[this.me] = Math.max(0, this.close[this.me] - 0.02); else { if (A.ready) A.pluck(A.now, mtof(62), 0.03); } return; }
     const good = r.q === 'together', n = r.note; this.hits[n.n] = good; this.close[this.me] = Math.min(1, this.close[this.me] + (good ? 0.075 : 0.03)); this.say('hit', { n: n.n, q: good ? 1 : 0 });
     // (a press a little before the beat sounds on the beat)
     if (A.ready) { const at = A.now + clamp(n.t - t, 0, 0.17), v = good ? 0.15 : 0.08; A.pluck(at, mtof(n.f), v); A.pluck(at + 0.004, mtof(n.f + 12), v * 0.45); if (good) A.pluck(at + 0.012, mtof(n.f - 12), v * 0.5); if (n.end) A.tone(at, 'triangle', mtof(n.f - 12), mtof(n.f - 12) * 1.002, (n.end - n.t) * 1.15, 0.05, A.musicBus); }
     this.flare(this.me, good ? GOLD : PALE, good ? 1 : 0.45); if (this.theirs === n.n) this.together(n.n); if (good) this.trail(P, this.mine);
   }
+  // how far beside the nearest ring that is still hers a key was: before it less than nought, after it more. (Nought: none is near enough to speak of)
+  beside(t) { let b = 0, bd = 0.62; for (const n of song.notes) { if (this.dance.got[n.n] > 0) continue; const d = t - n.t; if (Math.abs(d) < bd) { bd = Math.abs(d); b = d; } } return b; }
   flare(slot, color, k) { if (slot === this.me) this.glow = Math.max(this.glow || 0, k); else this.glow2 = Math.max(this.glow2 || 0, k); if (k < 0.4) return; this.figure(this.clock(slot), slot, this.close[slot], _her, _him, _q); const r0 = 1.72 * this.S; this.rings.open(_q, r0, r0 * (1.2 + 0.25 * k), 0.55, color, 0.45 * k, { thick: 0.03 }); }
   together(n) { if (this.lastBoth === n) return; this.lastBoth = n; const G = this.game, A = G.audio, f = song.notes[n].f; if (A.ready) for (const q of [0, 4, 7]) A.pluck(A.now + 0.02 * q / 4, mtof(f + q), 0.07); const p = this.me; for (const s of [p, 1 - p]) if (this.owner[s] && this.t0[s]) { this.figure(this.clock(s), s, this.close[s], _her, _him, _q); this.rings.open(_q, 1.8 * this.S, 7.5 * this.S, 1.5, ROSE, 0.6, { thick: 0.025 }); } }
   // a line of light off the tips of their front flippers
@@ -288,9 +306,9 @@ export class Mate extends Chapter {
 
   // ================================================================ and they drift
   drift(t) {
-    const G = this.game, w = t - DRIFT, D = TUNE.mate.drift; if (!this.drifts) { this.drifts = true; G.ui.soft('They drift together until the light goes', 4400); }
+    const G = this.game, w = t - DRIFT, D = TUNE.mate.drift; if (!this.drifts) { this.drifts = true; G.ui.soft('They drift together, breath by breath', 4400); }
     // twice they come up for air a little, and she may take the breath with him
-    const at = w > 5.4 && w < 8.2 ? 1 : w > 9.4 && w < 12.2 ? 2 : 0; if (at !== this.airs) { this.airs = at; if (this.took !== at || !at) G.ui.prompt(at ? 'Breathe together' : ''); }
+    const at = w > 5.4 && w < 8.2 ? 1 : w > 9.4 && w < 12.2 ? 2 : 0; if (at !== this.airs) { this.airs = at; if (this.took !== at || !at) G.ui.prompt(at ? 'Press Space to breathe together' : ''); }
     if (at && this.took !== at && G.input.tap('Space')) { this.took = at; G.ui.prompt(''); this.breathe(this.mine, this.me); this.say('breath', {}); }
     // (for two: whoever has danced first drifts on until the other one has too, or sets out for home alone, by a key. The other one is not fetched out
     // of her choosing or her dance by anything: she comes when she is done)

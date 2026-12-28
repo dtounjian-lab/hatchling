@@ -207,7 +207,7 @@ export class Growing extends Chapter {
     } else way.drop('up');
     if (below);
     else if (goal === 'drop') { // (over the edge and well down: on the brink itself the compass read nought, and nobody said dive)
-      obj = this.meet.stayT > 2.2 ? 'The others are here. Stay with them, or follow the glow' : dropAt < 30 ? 'The sea floor ends here. Dive with C, if you dare' : P.pos.z < -1015 ? 'Follow the lights down, if you dare' : 'Something is glowing far below. Follow the compass, if you dare';
+      obj = this.meet.stayT > 2.2 ? 'The others are here. Stay with them, or follow the glow' : dropAt < 30 ? 'The sea floor ends here. Dive with C, if you dare' : P.pos.z < -1015 ? 'Follow the lights down, if you dare' : this.grown && this.meet.on ? 'Something glows far below. Go and see, the gathering waits' : 'Something is glowing far below. Follow the compass, if you dare'; // (grown, she was just told of the gathering: this is a side trip, and nothing is missed by it)
     }
     else if (goal === 'rise') { obj = 'Up into the light'; way.rest(); }
     else if (goal === 'grown') { const off = G.coop.mate3; obj = !this.doneFlag && off && G.deep && G.deep.mateDown ? `Fully grown. Waiting for ${off.name || 'her'} to come up from the deep` : 'Fully grown'; if (!this.grown) way.rest(); } // (until it has been said. Then the drop or the meeting place may be shown)
@@ -249,7 +249,7 @@ export class Growing extends Chapter {
   next() {
     const G = this.game, P = G.player, g = this.goal;
     if (this.meet.gone || this.meet.wait || P.entangled || this.under || g === 'grown' || g === 'rise' || g === 'ship') return null; // (down there the deep has words of its own, and the ship a list)
-    const say = { eat: 'Swim to what the compass shows<br>She eats what she touches', on: 'Keep the needle pointing up<br>and swim on with <b>W</b>', drop: 'Go and see, or swim on and eat<br>Nothing down there will hurt her', meet: 'Five turtles have come for her<br>Swim after them with <b>W</b>' }[g] || 'Keep the needle pointing up<br>Or leave it be and swim on';
+    const say = { eat: 'Swim to what the compass shows<br>She eats what she touches', on: 'Keep the needle pointing up<br>and swim on with <b>W</b>', drop: 'Go and see, or swim on and eat<br>Nothing down there will hurt her', meet: this.meet.seen ? 'Five turtles have come for her<br>Swim after them with <b>W</b>' : 'The others are gathering there<br>Swim on with <b>W</b>' }[g] || 'Keep the needle pointing up<br>Or leave it be and swim on';
     return { key: g, at: this.to, prog: P.growth, grain: 0.004, after: 45, say };
   }
 

@@ -44,10 +44,11 @@ export class Meeting {
     if (!this.chapter.grown || this.gone) return;
     // ---- she is there
     const there = free && toMeet(P.pos) < T.here && P.pos.y > -60 && P.mode !== 'locked' && !P.entangled && !G.passage.on;
-    if (!there) { if (this.wait) { this.wait = ''; G.passage.unGate('meet'); } return; }
+    if (!there) { this.hereT = 0; if (this.wait) { this.wait = ''; G.passage.unGate('meet'); } return; }
     const busy = this.mateBusy, Q = this.mate, near = !!Q && G.passage.mateCh === 3 && !busy && toMeet(Q.pos) < T.here + 25 && Q.pos.y > -60;
-    if (!G.passage.gate('meet', () => near, busy || 'still on her way', true)) {
-      if (!this.wait) this.chapter.say('waits'); this.wait = busy ? `${Q.name} is ${busy}. The gathering waits for you both` : 'The gathering waits for you both'; return;
+    if (!G.passage.gate('meet', () => near, busy || 'still on her way', true, 'join the gathering alone')) {
+      // (it is said of her only once she stays: whoever just touched the edge of it and swam on was not waiting for anybody)
+      const h = this.hereT || 0; this.hereT = h + dt; if (h < TUNE.meet.waits && this.hereT >= TUNE.meet.waits) this.chapter.say('waits'); this.wait = busy ? `${Q.name} is ${busy}. The gathering waits for you both` : 'The gathering waits for you both'; return;
     }
     // (by her own key, and the other one not here: she goes alone, and nobody is fetched off the reef or out of the deep)
     const alone = !!Q && G.passage.mateCh === 3 && !near; if (alone) this.chapter.say('went'); this.gone = true; this.wait = ''; G.goto(4, alone ? { alone: true } : {});
@@ -81,10 +82,13 @@ export class Meeting {
   pack() { if (!this.on) return null; const a = [1]; this.g.pack(a); return a; }
   apply(a, age) { if (!a || !a[0] || a.length < 1 + Group.N) return; if (!this.on) { this.on = true; this.g.x = 1e5; this.g.apply(a, 1, age); this.make(); } this.heard = true; this.g.apply(a, 1, age); }
 
+  // are the five near enough to be seen by her?
+  get seen() { const g = this.g, p = this.game.player.pos; return this.on && Math.hypot(g.x - p.x, g.y - p.y, g.z - p.z) < 30; }
   // where the others are, for the compass, and the line that goes with it
   offer() { this.game.parts.way.offer('meet', { pos: MEET, label: 'The gathering', rank: 2, patience: 1e9 }); }
   get line() {
-    if (this.wait) return this.wait; const Q = this.mate, ch = this.game.passage.mateCh; if (Q && toMeet(this.game.player.pos) < TUNE.meet.here) return '';
+    if (this.wait) return this.wait; const Q = this.mate, ch = this.game.passage.mateCh; if (Q && ch === 3 && this.mateAt in { 1: 1, 2: 1, 5: 1 }) return `${Q.name} is ${BUSY[this.mateAt]}. The gathering waits for you both`; // (the two of them have different goals for a while)
+    if (Q && toMeet(this.game.player.pos) < TUNE.meet.here) return '';
     return Q && (ch > 3 || (ch === 3 && toMeet(Q.pos) < TUNE.meet.here && Q.pos.y > -60)) ? `${Q.name} is with the others. Follow them when you are ready` : 'Turtles are gathering. Follow them when you are ready';
   }
 

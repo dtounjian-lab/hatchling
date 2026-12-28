@@ -1,48 +1,139 @@
-// Two of them growing up, in two real windows: what one eats feeds both, a mark shows where the other one is, whoever is at the ship
-// alone has the chart and the list, a shark is told of before it comes, and there is a way back to the title.
-//   node tools/pair-test.mjs http://localhost:8787
-import puppeteer from 'puppeteer-core';
-import fs from 'node:fs';
-const base = process.argv[2] || 'http://localhost:8787', out = '.shots/pair', open_ = []; fs.mkdirSync(out, { recursive: true });
-process.on('exit', () => { for (const b of open_) { try { b.process().kill(); } catch (e) { /* closed already */ } } });
-const launch = async () => { const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 300000, defaultViewport: { width: 960, height: 600 }, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=960,600', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] }); open_.push(b); return b; };
-const page = async (br, url) => { const p = await br.newPage(), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 260))); await p.goto(url); await p.waitForFunction(() => window.game && game.state === 'title', { timeout: 120000 }); return { p, errs }; };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let failed = 0; const check = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info !== '' ? `  (${info})` : ''}`); };
-const until = (q, f, ms = 40000, ...a) => q.p.waitForFunction(f, { timeout: ms }, ...a).then(() => true, () => false);
-let n = 0; const shot = async (name) => { const i = String(n++).padStart(2, '0'); await Promise.all([A, B].map((q, k) => q.p.screenshot({ path: `${out}/${i}-${name}-${k ? 'b' : 'a'}.jpg`, type: 'jpeg', quality: 86 }))); };
-const put = (q, x, y, z, g) => q.p.evaluate((x, y, z, g) => { const P = game.player; if (g !== null) P.growth = g; P.invuln = 0; P.breath = 1; P.health = P.maxHealth; P.placeAt(P.pos.clone().set(x, y, z), Math.PI, 'swim'); P.vel.set(0, 0, 0); game.rig.snap(P); }, x, y, z, g ?? null);
-const G = (q) => q.p.evaluate(() => game.player.growth), text = (q, sel) => q.p.evaluate((s) => { const e = document.querySelector(s); return e ? e.textContent : ''; }, sel);
-const toasts = (q) => q.p.evaluate(() => { if (!window.__t) { window.__t = []; const u = game.ui, o = u.toast.bind(u); u.toast = (m, k) => { window.__t.push(m); return o(m, k); }; } return window.__t.splice(0); });
+// What two of them have in common: one trapped turtle, one sky, one word about where the other one is. The real classes in node, seconds.
+//   node tools/pair-test.mjs [--part ridley,nets,...]
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; }, J = JSON.stringify; let failed = 0;
+const only = arg('part', ''), part = (n) => !only || only.split(',').includes(n);
+const check = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info ? `  (${info})` : ''}`); };
+const { load, two, game, any, player, vite } = await import('./stub-game.mjs'), THREE = await import('three');
+const tap = (G) => Object.defineProperty(G.input, 'action', { configurable: true, get: () => { const on = G.tapped; G.tapped = false; return !!on; } });
+const see = (T) => T.sides.forEach((G, i) => { const Q = T.sides[1 - i].player, q = G.players[1]; q.pos.copy(Q.pos); q.entangled = Q.entangled ? {} : null; });
 
-const A = await page(await launch(), `${base}/?nolock&mute&q=medium&pid=prA&begin=midday,clear&shell=hibiscus.4.0.natural`); await A.p.click('#togetherBtn'); await until(A, () => game.net.status === 'open');
-const link = await A.p.evaluate(() => document.getElementById('coopLink').value), B = await page(await launch(), `${link}&nolock&mute&q=medium&pid=prB&shell=quilt.8.2.natural`); await until(B, () => game.net.status === 'open' && !!game.coop.partner);
-// B has the small screen open while A sets out
-await B.p.evaluate(() => { game.begins.given = null; document.getElementById('beginBtn').click(); }); await wait(700);
-await A.p.evaluate(() => document.getElementById('beginBtn').click()); await until(A, () => game.state === 'play' && game.chapter && !game.frozen, 120000); await wait(800);
-const join = [await text(B, '#bgGo'), await text(B, '.bg-line')]; check('the screen says that the other one has begun', /^Join /.test(join[0]), join.join(' / ')); await shot('join');
-await B.p.evaluate(() => document.getElementById('bgGo').click()); await until(B, () => game.state === 'play' && game.chapter && !game.frozen, 120000);
-await B.p.evaluate(() => { game.idle = 60; }); // (nobody is fetched out of her egg before a whole minute without a key: Chapter.stays)
-await A.p.evaluate(() => game.goto(3)); await until(A, () => game.chapterIndex === 3 && !game.frozen); await until(B, () => game.chapterIndex === 3 && !game.frozen); await wait(1500);
-for (const q of [A, B]) { await toasts(q); await q.p.evaluate(() => { game.sys.sharks = false; }); }
-await put(A, 0, -4, -120, 0.1); await put(B, 5, -4, -120, 0.1); await wait(900);
-const eat = (q) => q.p.evaluate(() => game.handleEat({ type: 'crab', zone: 'reef', pos: game.player.pos.clone(), idx: 0 }));
-await eat(A); await wait(500); let a = await G(A), b = await G(B); check('a meal of one feeds both', a > 0.12 && Math.abs(a - b) < 0.004, `${a.toFixed(3)} ${b.toFixed(3)}`); check('and she is told once', (await toasts(B)).some((t) => /feeds you both/.test(t)));
-await B.p.evaluate(() => { game.player.growth = 0.06; }); await wait(3200); a = await G(A); b = await G(B); check('nobody is left behind', Math.abs(a - b) < 0.01, `${a.toFixed(3)} ${b.toFixed(3)}`);
-const mark = (q) => q.p.evaluate(() => { const e = document.querySelector('.mate-tag'); return e && e.classList.contains('on') ? e.textContent : ''; });
-check('close together there is no mark', !(await mark(A)) && !(await mark(B)));
-await put(B, 60, -5, -170); await wait(900); let m = [await mark(A), await mark(B)]; check('far apart there is one in both windows', m.every((t) => /\d+ m$/.test(t)), m.join(' / ')); await shot('mark');
-await A.p.evaluate(() => { const P = game.player; P.placeAt(P.pos, 0, 'swim'); game.rig.snap(P); }); await wait(700); await shot('mark-behind');
-// the ship
-const W = await A.p.evaluate(() => { const w = game.wreck.rooms[0].center; const s = game.hunt; return [s.wreck.group ? 0 : 0, w.x, w.y, w.z]; });
-await A.p.evaluate(() => { game.player.growth = 0.3; }); await put(A, W[1] + 14, -14, W[3] + 6, 0.3); await wait(1800);
-const roles = (q) => q.p.evaluate(() => [game.hunt.state, game.hunt.hasChart, game.hunt.hasList].join()); let r = [await roles(A)]; check('alone at the ship she has the chart and the list', r[0] === 'hunt,true,true', r[0]); await shot('ship-alone');
-await put(B, W[1] + 18, -14, W[3] + 6, 0.3); await wait(1800); r = [await roles(A), await roles(B)]; check('both there: one each', r[0] !== r[1] && r.every((x) => /true/.test(x) && /false/.test(x)), r.join(' / ')); await shot('ship-both');
-// a shark
-await put(A, 0, -4, -200, 0.2); await put(B, 10, -4, -200, 0.2); await wait(700); for (const q of [A, B]) { await toasts(q); await q.p.evaluate(() => { game.sys.sharks = true; }); }
-for (const q of [A, B]) await q.p.evaluate(() => { const s = game.sharks.find((x) => x.T.dmg === 28); s.pos.set(-4, -4, -186); s.home && s.home.set(-4, -4, -186); s.cool = 0; s.state = 'patrol'; s.stateT = 0; window.__log = []; const f = () => { const e = document.querySelector('.fin-tag'); window.__log.push([performance.now(), s.state, s.prey, !!(e && e.classList.contains('on')), +s.pos.distanceTo(game.player.pos).toFixed(1)]); if (window.__log.length < 900) requestAnimationFrame(f); }; f(); });
-await wait(1500); await shot('shark'); await wait(4500); const ta = await toasts(A), tb = await toasts(B), all = ta.concat(tb).join(' | '); check('a shark is told of in both windows', /has seen her/.test(all) && /is after/.test(all), all);
-const log = await A.p.evaluate(() => window.__log), first = log.find((l) => l[1] === 'stalk'), rush = log.find((l) => l[1] === 'charge'); check('and seconds before it comes', first && (!rush || rush[0] - first[0] > 1700), first ? `${rush ? ((rush[0] - first[0]) / 1000).toFixed(1) : 'no rush'} s` : 'never'); check('with a fin to show from where', log.some((l) => l[3]) || (await B.p.evaluate(() => !!document.querySelector('.fin-tag'))));
-// the way back to the title
-await B.p.evaluate(() => { game.pause(); }); await wait(300); await shot('pause'); await B.p.evaluate(() => { const b = document.getElementById('titleBtn'); b.click(); }); check('it asks once more', /again/.test(await text(B, '#titleBtn')));
-await Promise.all([B.p.waitForNavigation({ timeout: 20000 }), B.p.evaluate(() => { document.getElementById('titleBtn').click(); })]); check('and then she is at the title, in the same room', await until(B, () => window.game && game.state === 'title' && game.net.status === 'open', 60000), await B.p.evaluate(() => location.search));
-const errs = A.errs.concat(B.errs); check('no page errors', !errs.length, errs.slice(0, 3).join(' | ')); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
+const { Nets } = await load('/src/creatures/standingNets.js'), { NETS } = await load('/src/chapters/journey.js'), { TUNE } = await load('/src/tuning.js');
+// (the standing nets as they catch, without what is drawn of them)
+const hang = (G) => { const N = Object.assign(Object.create(Nets.prototype), { visible: true, group: {}, time: {}, lit: {}, nets: NETS.map((n) => ({ ...n, one: {} })) }); G.nets = N; G.boats = any('boats', { boats: [], update: () => ({ drone: 0, pitch: 0, damage: 0 }) }); G.parts.way = { offer(id, o) { this.q = o; }, drop() { this.q = null; }, rest() {} }; return G; };
+
+if (part('ridley')) {
+  const at = (G, y = -10) => { const R = G.chapter.rescue; G.player.pos.set(R.pos.x + 3, y, R.pos.z - 2); G.player.vel.set(0, 0, 0); };
+  const start = async () => { const T = two({ at: [6, 6], full: [6] }); T.sides.forEach((G) => tap(hang(G))); await T.run(1); return T; }, st = (T) => T.sides.map((G) => [G.chapter.rescue.state, G.chapter.rescue.taps]);
+  { const T = await start(); let n = 0; await T.run(6, (t, s) => { at(T.ann); T.bea.player.pos.set(60, -10, -600); if (Math.floor(s * 2) > n && n < 8) { n++; T.ann.tapped = true; } });
+    check('one tears her free, and she is free for both', J(st(T)) === '[["free",8],["free",8]]' && T.ann.stats.rescued === true && T.bea.stats.rescued !== true, J([st(T), T.ann.ui.toasts, T.bea.ui.toasts]));
+    check('   and both know who it was', T.ann.ui.toasts.some((t) => /^You freed/.test(t)) && T.bea.ui.toasts.some((t) => /^Ann freed/.test(t)) && !/Free/.test(T.bea.ui.objective)); }
+  { const T = await start(); let n = 0, t0 = 0; await T.run(6, (t, s) => { T.sides.forEach((G) => at(G)); if (Math.floor(s * 2) > n) { n++; T.ann.tapped = T.bea.tapped = true; } if (!t0 && T.ann.chapter.rescue.state === 'free') t0 = s; });
+    check('both pull: half the time', t0 > 1.4 && t0 < 2.4 && st(T).every((q) => q[0] === 'free') && T.sides.every((G) => G.ui.toasts.some((t) => /^Together/.test(t)) && G.stats.rescued === true), J([+t0.toFixed(1), T.ann.ui.toasts, T.bea.ui.toasts])); }
+  { const T = await start(); let n = 0; await T.run(3, () => { at(T.bea); T.ann.player.pos.set(60, -10, -600); if (n < 3) { n++; T.bea.tapped = true; } }); const three = J(st(T)); await T.run(20, () => { at(T.bea); if (n < 8) { n++; T.bea.tapped = true; } }); const gone = J(st(T));
+    T.bea.change(6); await T.run(1); const again = J(st(T)); check('begun by one it stands so for both, and whoever loads the game again finds her gone as she left her', /3.*3/.test(three) && /gone.*gone/.test(gone) && again === gone, J([three, gone, again])); }
+  { // (the line was down: this one has done more than the one who tells of the world knows)
+    const T = await start(); T.bea.chapter.rescue.taps = 5; await T.run(1); const five = J(st(T)); T.bea.chapter.loose(); await T.run(1); check('what was done while the line was down counts too', /5.*5/.test(five) && st(T).every((q) => q[0] === 'free'), J([five, st(T)])); }
+}
+
+if (part('nets')) {
+  // she goes where the needle points and as deep as the words say, eight units a second, and otherwise four deep
+  const follow = (G, dt, v = 8) => { const P = G.player, q = G.parts.way.q; if (!q || P.entangled) return; const dx = q.pos.x - P.pos.x, dz = q.pos.z - P.pos.z, l = Math.hypot(dx, dz) || 1, y = q.pos.y ?? -4; P.yaw = Math.atan2(dx, dz); P.pos.x += (dx / l) * v * dt; P.pos.z += (dz / l) * v * dt; P.pos.y += Math.max(-4 * dt, Math.min(4 * dt, y - P.pos.y)); };
+  for (const x of [0, -70, 60, 95]) { const T = two({ at: [6, 6], full: [6] }), G = hang(T.ann), said = new Set(); hang(T.bea); G.player.pos.set(x, -4, -680); G.chapter.rescue.state = 'gone'; G.stats.nets = 0; let far = -999;
+    await T.run(75, () => { follow(G, 1 / 30); far = Math.max(far, G.player.pos.z); if (G.parts.way.q) said.add(G.parts.way.q.label); }); check(`from ${x} to the side, straight after the needle: past all three nets, and none has her`, G.stats.nets === 0 && far > -110, J([G.stats.nets, G.player.pos.toArray().map(Math.round), [...said]])); }
+  { const T = two({ at: [6, 6], full: [6] }), G = hang(T.ann); hang(T.bea); tap(G); G.player.pos.set(0, -5, -540); G.chapter.rescue.state = 'gone'; G.stats.nets = 0; let n = 0, out = 0;
+    await T.run(14, (t, s) => { const P = G.player; P.invuln = Math.max(0, P.invuln - 1 / 30); if (P.entangled && s > 2 && n < 8) { n++; G.tapped = true; } else if (!P.entangled) P.pos.z += (n ? 5 : 8) / 30; if (n >= 8 && !P.entangled) out += 1 / 30; });
+    check('free again she swims on through the hole, and the same net does not take her twice', G.stats.nets === 1 && G.player.pos.z > -500, J([G.stats.nets, G.player.pos.z.toFixed(0)]));
+    G.player.pos.set(0, -5, -537); G.player.invuln = 0; await T.run(2, () => { G.player.pos.z += 2 / 30; }); check('   but it does when she comes back to it', G.stats.nets === 2); }
+  { const T = two({ at: [6, 6], full: [6] }); T.sides.forEach((G) => { tap(hang(G)); G.chapter.rescue.state = 'gone'; G.stats.nets = 0; }); const [A, B] = T.sides; A.player.pos.set(0, -5, -537); B.player.pos.set(3, -5, -560);
+    await T.run(12, (t, s) => { see(T); T.sides.forEach((G) => { G.player.invuln = Math.max(0, G.player.invuln - 1 / 30); }); if (s < 1) A.player.pos.z += 3 / 30; if (!B.player.entangled && B.player.pos.z < -535) B.player.pos.z += 8 / 30; });
+    check('whoever swims into the net to free the other one is not caught by it', !!A.player.entangled && !B.player.entangled && B.stats.nets === 0 && A.stats.nets === 1, J([A.stats.nets, B.stats.nets]));
+    A.coop.takeRescue = () => true; await T.run(1 / 30, () => see(T)); A.coop.takeRescue = () => false; await T.run(8, () => { see(T); T.sides.forEach((G) => { G.player.invuln = Math.max(0, G.player.invuln - 1 / 30); }); }); check('   nor either of them once they are out, hands off the keys', T.sides.every((G) => !G.player.entangled) && A.stats.nets === 1 && B.stats.nets === 0, J([A.stats.nets, B.stats.nets])); }
+}
+
+if (part('home')) {
+  const T = two({ at: [6, 6], full: [6] }), [A, B] = T.sides; T.sides.forEach((G) => { hang(G); G.chapter.rescue.state = 'gone'; G.player.bounds = { minX: -200, maxX: 200, minZ: -740, maxZ: 8 }; }); A.player.pos.set(0, -4, -100); B.player.pos.set(0, -4, -320);
+  const wall = (G, v) => { const P = G.player, z = P.pos.z + v / 30; P.pos.z = P.bounds ? Math.min(z, P.bounds.maxZ + 3) : z; }, prompt = [], line = []; let asked = 0;
+  await T.run(8, (t, s) => { see(T); wall(A, 8); if (/^Press/.test(A.ui.promptText) && !asked) asked = s; }); const q = A.parts.way.q; prompt.push(A.ui.promptText); line.push(A.ui.objective);
+  check('at the beach alone: at once a word for the goal, soon what E does, the needle back to the other one', /^The beach waits for you both.*Bea$/.test(line[0]) && prompt[0] === 'Press E to go ashore alone' && asked < 6 && q.label === 'Bea' && A.chapterIndex === 6, J([line, prompt, +asked.toFixed(1), q.label, A.player.pos.z]));
+  check('   and she is held where the name of the place does not change', A.player.pos.z < -80 && A.player.pos.z > -96, J(A.player.pos.z));
+  await T.run(14, () => { see(T); if (A.chapter.held) A.player.pos.z -= 0.6; }); check('swum back to her the way home is the way home again', A.parts.way.q.label === 'Home' && /^Swim home/.test(A.ui.objective) && !A.ui.promptText, J([A.parts.way.q.label, A.ui.objective, A.ui.promptText]));
+  B.player.pos.z = -120; A.player.pos.z = -118; await T.run(9, () => { see(T); wall(A, 8); wall(B, 8); }); check('and at the beach together nobody waits', A.chapterIndex === 7 && B.chapterIndex === 7, J([A.log, B.log]));
+  const U = two({ at: [6, 6], full: [6] }), C = U.ann; U.sides.forEach((G) => { hang(G); G.chapter.rescue.state = 'gone'; }); C.player.pos.set(0, -4, -95); U.bea.player.pos.set(0, -4, -400); await U.run(12, (t, s) => { see(U); if (s > 6) C.input.pressed.add('KeyE'); }); check('E: she goes, and the other one keeps her way home', C.chapterIndex === 7 && U.bea.chapterIndex === 6, J([U.ann.log, U.bea.log]));
+}
+
+if (part('taken')) {
+  for (const [from, to, says] of [[2, 3, 'Ann is through the waves. You go on together'], [6, 7, 'Ann has reached the beach. You go on together']]) {
+    const T = two({ at: [from, from] }), soft = [[], []]; T.sides.forEach((G, i) => { G.ui.soft = (t) => { if (t) soft[i].push(t); }; G.input.keys.add('KeyW'); }); T.ann.goto(to); await T.run(9);
+    check(`taken along to part ${to}: the slower one is told, once, and the other one not`, T.bea.chapterIndex === to && soft[1].join() === says && !soft[0].some((t) => /together/.test(t)), J(soft)); }
+}
+
+if (part('sky')) {
+  // the real worlds with the real clock of the sky and the real films, and a wire between them
+  const { World } = await load('/src/net/world.js'), { SkyClock, LIGHT, skyAt } = await load('/src/world/ephemeris.js'), now = performance.now.bind(performance); let clock = 0;
+  const skies = (at) => {
+    const T = two({ at }), wire = []; performance.now = () => T.clock;
+    T.sides.forEach((G, i) => {
+      const S = (G.skyClock = new SkyClock()), F = G.passage; for (const k of ['skyStep', 'runSky', 'leaveSky']) delete F[k]; F.turnMoon = () => {}; G.shots = []; G.cuts = 0; G.boats = any('boats', { visible: false, boats: [] }); G.dolphins = { visitT: 0 }; G.whale = any('whale', { fix: null });
+      G.skyfx = any('fx', { skyType: 'dusk', clouds: null, cutCube() { G.cuts++; } }); Object.assign(G.net, { isHost: !i, world: (d) => (wire.push({ to: 1 - i, at: T.clock + 60, d: JSON.parse(J(d)) }), true) });
+      const W = (G.world = new World(G)); W.update = function (dt) { this.decide(T.clock); if (this.leads) { this.inbox.length = 0; if (this.role === 'lead') this.send(T.clock, G.chapterIndex); } else { for (const d of this.inbox) if (d.c === G.chapterIndex) { this.clockIn(d.k); if (d.f) this.gotAll = true; } this.inbox.length = 0; this.ease(dt, T.clock, G.chapterIndex); } };
+      W.packSea = W.packCrowd = () => {}; G.chapter.packLife = null; W.need = () => wire.push({ to: 1 - i, at: T.clock + 60, need: 1 });
+      G.setLight = (n) => { if (F.holdsSky) return; if (!W.follows) { S.set(LIGHT[n][0]); S.runTo(LIGHT[n][0] + 3 * 3600e3, LIGHT[n][1]); } };
+      const change = G.change; G.change = (k, o) => { change(k, o); G.chapter.packLife = null; G.setLight(['hatching', 'run', 'surf', 'growing', 'gathering', 'gathering', 'journey', 'nesting'][k]); }; const [m, q] = LIGHT[['hatching', 'run', 'surf', 'growing', 'gathering', 'gathering', 'journey', 'nesting'][at[i]]]; S.set(m); S.runTo(m + 3 * 3600e3, q);
+    });
+    const run = (sec, each) => T.run(sec, (t, s) => { if (each) each(t, s); for (let i = 0; i < wire.length; i++) if (wire[i].at <= T.clock) { const m = wire.splice(i--, 1)[0], G = T.sides[m.to]; if (m.need) { if (G.world.role === 'lead') G.world.all = true; } else G.world.onWorld(m.d); }
+      for (const G of T.sides) { G.idle = 0; G.skyClock.update(1 / 30); G.world.update(1 / 30); G.passage.skyStep(1 / 30); G.shots.push(G.skyClock.ms); } });
+    return { T, run };
+  };
+  const el = (ms) => +skyAt(ms).sunEl.toFixed(1), most = (L) => { let m = 0; for (let i = 1; i < L.length; i++) m = Math.max(m, Math.abs(L[i] - L[i - 1])); return m / 60e3; };
+  // (what turned the other one's sky: whoever leads the world goes on alone)
+  for (const lead of [0, 1]) for (const [from, to] of [[6, 7], [3, 4]]) {
+    const { T, run } = skies([from, from]), A = T.sides[lead], B = T.sides[1 - lead]; A.idle = B.idle = 0; await run(8); B.shots.length = 0; const before = B.skyClock.ms; A.goto(to, { alone: true }); await run(20);
+    check(`one goes on alone from part ${from} to ${to} (seat ${lead}): the other one's sky goes on as it was`, A.chapterIndex === to && B.chapterIndex === from && most(B.shots) < 0.6 && B.skyClock.ms - before < 20 * 7 * 1000 && B.skyClock.ms > before, J([el(before), el(B.skyClock.ms), 'biggest step in minutes', +most(B.shots).toFixed(2), 'hers', el(A.skyClock.ms)]));
+    A.shots.length = 0; await run(240); A.shots.length = 0; const hers = A.skyClock.ms; B.goto(to, { alone: true }); await run(14); const off = Math.abs(A.skyClock.ms - B.skyClock.ms) / 60e3;
+    check('   and when she comes after, her film ends under the sky the other one has, which does not stir', B.chapterIndex === to && off < 0.6 && most(A.shots) < 0.6 && A.skyClock.ms - hers < 14 * 7 * 1000, J(['minutes between them', +off.toFixed(2), 'biggest step', +most(A.shots).toFixed(2), el(A.skyClock.ms), el(B.skyClock.ms)]));
+  }
+  { const { T, run } = skies([6, 6]); await run(5); T.ann.goto(7); await run(3); const mid = Math.abs(T.ann.skyClock.ms - T.bea.skyClock.ms) / 60e3; await run(9); check('together the one film runs in both, minute for minute', mid < 2 && Math.abs(T.ann.skyClock.ms - T.bea.skyClock.ms) < 40e3 && T.bea.chapterIndex === 7, J([+mid.toFixed(2)])); }
+  performance.now = now;
+}
+
+if (part('rip')) {
+  const { Currents } = await load('/src/world/currents.js'), C = new Currents(any('scene')), at = (x, z) => new THREE.Vector3(x, -6, z), of = (x, z, i) => { const r = C.ripFor(at(x, z), i); return r ? Math.round(r.z) : null; };
+  check('a rip the other one has named is no goal any more once it lies behind her, 34 m short of the weed line', [[-60, 3], [40, 4], [70, 5]].every(([x, i]) => of(x, -386, i) === null), J([of(-60, -386, 3), of(40, -386, 4)]));
+  check('   and still is while it runs beside her', [[-100, 3], [70, 4], [130, 5]].every(([x, i]) => of(x, -300, i) !== null) && of(70, -360, 4) !== null, J([of(-100, -300, 3), of(70, -360, 4)]));
+}
+
+if (part('meet')) {
+  const { MEET, Meeting } = await load('/src/chapters/meeting.js'), T = two({ at: [3, 3] }), [A, B] = T.sides, said = []; T.sides.forEach((G) => { const C = G.chapter, m = (C.meet = new Meeting(C)), say = C.say; C.grown = true; m.on = true; m.school = { update() {}, clear() {} }; m.drive = () => {}; C.stays = () => false; C.hear = function (k) { if (k === 'waits') m.word(k); }; if (G === A) C.say = function (k, d) { if (k === 'waits') said.push(k); say.call(this, k, d); }; });
+  const step = async (s, x) => T.run(s, () => { see(T); B.player.pos.set(300, -4, -500); A.player.pos.set(MEET.x + x, -6, MEET.z); A.chapter.meet.update(1 / 30); });
+  await step(1.5, 36); await step(3, 48); const edge = said.length; await step(1.5, 36); await step(1, 48); check('who only touches the edge of the gathering and swims on is not said to wait there', edge === 0 && !said.length, J(said));
+  await step(5, 30); check('   and who stays is, once', said.length === 1 && B.ui.toasts.filter((t) => t === 'Ann is waiting at the gathering').length === 1, J([said, B.ui.toasts]));
+  const C = A.chapter, g = C.meet.g; C.goal = 'meet'; C.meet.wait = ''; g.x = A.player.pos.x + 12; g.y = -6; g.z = A.player.pos.z; const near = C.next().say; g.x += 200; const far = C.next().say; check('the five are named only where she can see them', /^Five/.test(near) && !/Five/.test(far), J([near, far]));
+  C.meet.mateAt = 1; const deep = C.meet.line; C.meet.mateAt = 0; const own = C.meet.line; check('while the other one is on her way into the deep the line says so', /^Bea is on her way into the deep\. The gathering waits/.test(deep) && !/deep/.test(own), J([deep, own])); }
+
+if (part('river')) {
+  const { RiverRun } = await load('/src/creatures/riverRun.js'), T = two({ at: [4, 4], full: [4] }), [A, B] = T.sides; T.sides.forEach((G) => { G.chapter.river = new RiverRun(new THREE.Group()); G.parts.way = { q: null, offers: 0, offer(id, o) { if (id === 'gate') { if (!this.q || this.q.key !== o.key) this.offers++; this.q = o; } }, drop(id) { if (id === 'gate') this.q = null; }, rest() {} }; });
+  await T.run(3, () => see(T)); T.ann.chapter.say('phase', { p: 1, t: T.ann.time }); const R = A.chapter.river, end = R.at(R.len - 6); await T.run(3, () => { see(T); A.player.pos.copy(R.gates[0].pos); B.player.pos.copy(R.gates[0].pos); }); const before = [A.ui.objective, A.parts.way.q && A.parts.way.q.label];
+  await T.run(4, () => { see(T); A.player.pos.copy(end); B.player.pos.copy(R.gates[1].pos); }); check('through the river before the other one: she is told so, and the needle goes back to her', /Lead them through$/.test(before[0]) && A.ui.objective === 'She is through. Wait here for Bea' && A.parts.way.q && A.parts.way.q.label === 'Bea' && /Lead them/.test(B.ui.objective) && A.chapter.phase === 'river', J([before, A.ui.objective, A.parts.way.q && A.parts.way.q.label, B.ui.objective, A.chapter.phase]));
+  await T.run(4, () => { see(T); A.player.pos.copy(end); B.player.pos.copy(end); }); check('   and once both are through it goes on', A.chapter.phase === 'tiger' && B.chapter.phase === 'tiger' && !A.parts.way.q, J([A.chapter.phase, B.chapter.phase])); }
+
+if (part('dance')) {
+  const { Dance, song } = await load('/src/play/rhythm.js'), { Mate } = await load('/src/chapters/mate.js'), said = [], G = any('G', { time: 0, net: { slot: 0 }, input: { keys: new Set(), tap: () => G.now, down: () => false }, ui: any('ui', { prompt: (s) => said.push(s) }), audio: any('audio', { ready: false }), particles: { bubbles: { burst: () => { G.bubbles = (G.bubbles || 0) + 1; } } } });
+  const C = Object.assign(Object.create(Mate.prototype), { game: G, dance: new Dance(), close: [0.5, 0.5], hits: {}, say() {}, flare() {}, trail() {}, rings: any('rings') }), P = { mouth: new THREE.Vector3() }, word = (off, n) => { let last = '', t0 = song.notes[n].t; for (let t = t0 - 0.6; t < t0 + 0.6; t += 1 / 60) { G.time = t; G.now = Math.abs(t - t0 - off) < 0.0084; C.keys(t, P, null); if (G.time < C.askewT) last = C.askew; } C.askewT = 0; C.askew = ''; return last; };
+  const got = [word(-0.4, 6), word(-0.25, 7), word(0, 8), word(0.25, 9), word(0.4, 12)]; check('a key beside the beat is told which way, one on it is not', J(got) === J(['A little too early', 'Nearly. A little early', '', 'Nearly. A little late', 'A little too late']) && G.bubbles >= 2, J([got, G.bubbles])); }
+
+if (part('sand')) {
+  const T = two({ at: [1, 1] }), [A, B] = T.sides, d = () => Math.hypot(A.player.pos.x - B.player.pos.x, A.player.pos.z - B.player.pos.z); T.sides.forEach((G) => { const P = G.player; P.mode = 'land'; P.size = 0.3; P.control = true; P.lockAnim = null; P.grabbed = null; P.landDrift = new THREE.Vector3(); G.players[1].size = 0.3; G.players[1].grabbed = null; });
+  A.player.pos.set(0, 1, 0); B.player.pos.set(0.05, 1, 0.02); await T.run(3, () => { see(T); T.sides.forEach((G) => { G.players[1].mode = 'land'; const P = G.player; G.coop.asunder(P, G.players[1]); P.pos.addScaledVector(P.landDrift, 1 / 30); P.landDrift.set(0, 0, 0); }); }); check('two on the sand slide out of each other', d() > 0.22 && d() < 0.3, J(+d().toFixed(2))); }
+
+if (part('mate')) {
+  // a lens that follows as the game's own does, her own gliding, and the keys
+  const setup = async () => { const T = two({ at: [5, 5], full: [5] }); T.sides.forEach((G) => { G.species = { stats: { size: 1 } }; G.school = null; G.change(5); T.wire.length = 0;
+      const c = new THREE.PerspectiveCamera(60, 1000 / 600, 0.1, 900); G.camera = c; G.rig.override = null; G.rig.blend = 0; G.keys = new Set(); G.input.down = (k) => G.keys.has(k); G.toHim = []; G.said = [];
+      G.parts.way = { offer(id, o) { this.q = o; }, drop() { this.q = null; }, rest() { this.q = null; } }; const say = G.chapter.say; G.chapter.say = function (k, d) { G.said.push(k); say.call(this, k, d); }; }); await T.run(12, () => drive(T)); return T; };
+  const ease = (a, b, k) => a.lerp(b, k), look = new WeakMap(), drive = (T) => { see(T); T.sides.forEach((G, i) => { T.sides[1 - i].players[1].yaw = G.player.yaw; T.sides[1 - i].players[1].vel.copy(G.player.vel); const P = G.player, r = G.rig, o = r.override, dt = 1 / 30, c = G.camera; P.pos.addScaledVector(P.vel, dt);
+    const p = P.pos.clone().sub(P.forward().multiplyScalar(6)).add(new THREE.Vector3(0, 1.6, 0)), l = P.pos.clone(); let f = 6, fov = 60; if (o) { r.blend += (1 - r.blend) * (1 - Math.exp(-(o.lambda ?? 2) * dt)); p.lerp(o.pos, r.blend); l.lerp(o.look, r.blend); f = o.follow; fov = o.fov; } else r.blend = 0;
+    const L = look.get(G) || l.clone(); look.set(G, L); ease(c.position, p, 1 - Math.exp(-f * dt)); ease(L, l, 1 - Math.exp(-f * dt)); c.fov = fov; c.lookAt(L); c.updateMatrixWorld(); c.updateProjectionMatrix(); }); };
+  const inPic = (G, m) => { const v = m.pos.clone().project(G.camera); return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1; };
+  // she swims up to him at speed, presses as soon as the words are there, and glides on
+  for (const id of ['swift', 'golden', 'rover', 'strong']) for (const seat of [0, 1]) {
+    const T = await setup(), G = T.sides[seat], O = T.sides[1 - seat], C = G.chapter, P = G.player, m = C.of(id), v = new THREE.Vector3(); O.player.pos.set(C.c.x + 60, -14, C.c.z); let unseen = 0, words = 0, held = false, lost = false, away = 0;
+    await T.run(40, (t, s) => { if (C.mine) return; v.copy(m.pos).sub(P.pos); const d = v.length(); if (!C.near) { P.yaw = Math.atan2(v.x, v.z); P.vel.copy(v).multiplyScalar(8.5 / d); } else P.vel.lerp(P.forward().multiplyScalar(6.5), 1 - Math.exp(-2 / 30)); // (and swims on past him, as one who came with W does)
+      drive(T); if (C.near && /^Hold/.test(G.ui.promptText || '')) { words++; if (!inPic(G, C.near)) unseen++; if (!G.keys.has('Space')) { G.keys.add('Space'); G.input.pressed.add('Space'); held = true; } } if (held && !C.near && !C.mine) { lost = true; G.keys.delete('Space'); held = false; } if (held) away = Math.max(away, m.pos.distanceTo(O.chapter.of(id).pos)); if (G.keys.has('Space') && G.input.rise) lost = 'up'; });
+    check(`${id}, seat ${seat}: the words only with him in the picture, and held to the end he is hers`, C.mine && !lost && unseen === 0 && words > 0 && C.mine && O.chapter.of(C.mine.id).owner === seat && away < 3, J([C.mine && C.mine.id, 'lost', lost, 'unseen', unseen, 'of', words, 'apart', +away.toFixed(1)])); }
+  { // the needle: swimming straight on, and turning
+    const T = await setup(), G = T.ann, C = G.chapter, P = G.player; let n = 0, last = null; T.bea.player.pos.set(C.c.x + 60, -14, C.c.z); P.vel.set(0, 0, 0); await T.run(20, () => { drive(T); P.pos.set(C.c.x, C.c.y + 9, C.c.z); const q = G.parts.way.q; if (q && q.key !== last) { n++; last = q.key; } }); const first = last;
+    const to = C.six.filter((m) => !m.met && m.id !== first); await T.run(6, () => { drive(T); P.pos.set(C.c.x, C.c.y + 9, C.c.z); const m = to[0]; P.yaw = Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z); last = G.parts.way.q && G.parts.way.q.key; });
+    check('the needle stays with one of them for as long as she likes, and goes over to the one she turns to', n === 1 && last !== null, J([n, first, 'turned to', to[0].id, last])); }
+}
+
+await vite.close(); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
