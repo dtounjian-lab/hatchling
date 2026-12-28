@@ -92,7 +92,7 @@ function shoreMaterial(src) {
 }
 
 // What fills a third of the picture for a hatchling is a small thing to her when she comes back. (Held as large as then, a shell stood taller than the volunteer)
-export const grownUp = (P) => lerp(1, 0.5, smoothstep(0.5, 1.8, P.size));
+export const grownUp = (P) => lerp(1, 0.28, smoothstep(0.5, 1.8, P.size)); // (at half the size a tooth still stood as high as the houses behind the dunes: the lens is wide on her way up the beach)
 
 export class Seashells {
   constructor(game) {

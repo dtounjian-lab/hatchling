@@ -5,7 +5,7 @@
 // obstacles. Everything is scaled to the turtle on the sand: a 4 cm pebble is a
 // boulder to a hatchling and gravel to a nesting adult.
 import * as THREE from 'three';
-import { std } from '../core/shared.js';
+import { std, U } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { beachY, groundNormal } from './terrain.js';
 import { shellMask, wrackMask, dampMask } from './sand.js';
@@ -58,6 +58,26 @@ const SOLID = {
   driftwood_b: [[-0.44, 0.07, 0.05], [-0.34, 0, 0.095], [-0.24, -0.03, 0.09], [-0.14, -0.04, 0.055], [-0.02, -0.045, 0.05], [0.11, -0.03, 0.05], [0.24, -0.012, 0.05], [0.37, -0.01, 0.05], [0.47, -0.005, 0.04]],
   driftwood_c: [[-0.41, -0.16, 0.1], [-0.41, 0, 0.1], [-0.41, 0.16, 0.1], [-0.28, 0, 0.2], [-0.12, -0.02, 0.15], [0.05, -0.02, 0.14], [0.22, -0.02, 0.14], [0.37, -0.02, 0.15], [0.43, -0.03, 0.1]],
 };
+// Sea oats as they are seen from across the beach, with about a third of their triangles. Thinned out all together, the first thing to go were the
+// stalks, thinner than anything else on them, and the seed heads hung in the night sky by themselves. So each part is thinned out in its own way: the stalks
+// keep half of their rings, are drawn half as thick again, and turned a little from the moon (lit from all round they shone like wire). The heads stay on them, and the blades give up the most
+function oatsFar(g) {
+  const P = g.attributes.position, U = g.attributes.uv, I = g.index.array, n = P.count, at = new Map(), up = new Int32Array(n), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < n; i++) { const k = `${P.getX(i).toFixed(4)},${P.getY(i).toFixed(4)},${P.getZ(i).toFixed(4)}`; if (!at.has(k)) at.set(k, i); up[i] = at.get(k); }
+  for (let i = 0; i < I.length; i += 3) { const a = root(I[i]), b = root(I[i + 1]), c = root(I[i + 2]); up[b] = a; up[root(c)] = root(a); }
+  const parts = new Map(); for (let i = 0; i < I.length; i += 3) { const r = root(I[i]); (parts.get(r) || parts.set(r, []).get(r)).push(I[i], I[i + 1], I[i + 2]); }
+  const out = [], green = [], NR = g.attributes.normal, pos = Float32Array.from({ length: n * 3 }, (_, i) => P.getComponent((i / 3) | 0, i % 3)), nor = Float32Array.from({ length: n * 3 }, (_, i) => NR.getComponent((i / 3) | 0, i % 3));
+  for (const T of parts.values()) {
+    if (T.length === 162) { // a stalk: ten rings of four corners (u: how far up, v: how far round)
+      const V = [...new Set(T)], key = (v) => Math.round(U.getX(v) * 1000), ks = [...new Set(V.map(key))].sort((a, b) => a - b); if (ks.length !== 10) { out.push(...T); continue; }
+      const rings = ks.map((k) => V.filter((v) => key(v) === k).sort((a, b) => U.getY(a) - U.getY(b)));
+      for (const R of rings) { const m = [0, 1, 2].map((j) => R.reduce((q, v) => q + pos[v * 3 + j], 0) / R.length); for (const v of R) for (let j = 0; j < 3; j++) pos[v * 3 + j] = m[j] + (pos[v * 3 + j] - m[j]) * 1.6; for (const v of R) { const a = NR.getX(v) * 0.5, b = NR.getY(v) * 0.5 - 0.8, c = NR.getZ(v) * 0.5, l = Math.hypot(a, b, c) || 1; nor[v * 3] = a / l; nor[v * 3 + 1] = b / l; nor[v * 3 + 2] = c / l; } }
+      for (const [q, w] of [[0, 3], [3, 5], [5, 7], [7, 9]]) { const A = rings[q], B = rings[w]; for (let j = 0; j + 1 < Math.min(A.length, B.length); j++) out.push(A[j], A[j + 1], B[j], A[j + 1], B[j + 1], B[j]); }
+    } else if (T.length === 12) out.push(...T); else green.push(...T);
+  }
+  const blades = g.clone(); blades.setIndex(new THREE.BufferAttribute(Uint32Array.from(green), 1)); out.push(...simplified(blades, 0.26, 0.08).index.array);
+  const f = g.clone(); f.setAttribute('position', new THREE.BufferAttribute(pos, 3)); f.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); f.setIndex(new THREE.BufferAttribute(Uint32Array.from(out), 1)); return f;
+}
 function underside(g, long, half, ly) {
   const a = g.attributes.position, N = 12, lo = new Array(N).fill(1e9); for (let i = 0; i < a.count; i++) { const k = Math.min(N - 1, Math.max(0, Math.floor(((long ? a.getX(i) : a.getZ(i)) / half + 1) * 0.5 * N))); lo[k] = Math.min(lo[k], a.getY(i)); }
   const L = lo.map((y, k) => ({ u: ((k + 0.5) / N * 2 - 1) * half, y })).filter((q) => q.y < ly * 0.4), n = L.length, mu = L.reduce((q, v) => q + v.u, 0) / n, my = L.reduce((q, v) => q + v.y, 0) / n;
@@ -78,9 +98,9 @@ function propMaterial(src, key, opts = {}) {
     key: 'prop_' + key, caustics: 0.6,
     // (a log ten times her length fills the frame: its scan needs fine relief of its own at that distance)
     detail: opts.detail || undefined,
-    uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 }, uTint: { value: new THREE.Color(opts.tint ?? 0xffffff) }, uSoften: { value: opts.soften ?? 0 } },
+    uniforms: { uDust: { value: opts.dust ?? 0.35 }, uH: { value: opts.h ?? 0.03 }, uTint: { value: new THREE.Color(opts.tint ?? 0xffffff) }, uSoften: { value: opts.soften ?? 0 }, ...(opts.gives ? { uEyes: U.uEyes } : {}) },
     vertexHead: opts.raise ? RAISE.vertexHead : undefined, vertexTransform: opts.raise ? RAISE.vertexTransform : undefined,
-    fragHead: 'uniform float uDust; uniform float uH; uniform vec3 uTint; uniform float uSoften;' + (opts.raise ? RAISE.fragHead : ''),
+    fragHead: (opts.gives ? 'uniform float uEyes; ' : '') + 'uniform float uDust; uniform float uH; uniform vec3 uTint; uniform float uSoften;' + (opts.raise ? RAISE.fragHead : ''),
     fragRoughness: 'roughnessFactor = max(roughnessFactor, 0.72);',
     fragDiffuse: (opts.raise ? RAISE.fragDiffuse : '') + /* glsl */ `
       {
@@ -100,7 +120,9 @@ function propMaterial(src, key, opts = {}) {
         // (by moonlight and before sunrise pale wood was brighter than the sand it lies in, like blocks of ice)
         diffuseColor.rgb *= 1.0 - 0.42 * max(uMoonK, 1.0 - uDay) * step(0.01, uSoften);
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, uH, vObj.y);
-      }`,
+      }${opts.gives ? `
+      // (it gives way before a lens that is right up against it, as the weed and the big animals do: she crawls in under its beams, and the lens after her)
+      { float dl = length(cameraPosition - vWPos), rch = mix(${opts.gives.toFixed(2)}, 0.2, uEyes); if (dl < rch && hash12(floor(gl_FragCoord.xy)) > smoothstep(0.35 * rch, rch, dl)) discard; }` : ''}`,
   });
 }
 
@@ -347,6 +369,7 @@ export class Landmarks {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.items = []; // { x, z, r, h, cover }
+    this.stands = []; // (what she walks through and a picture does not see through: sea oats, the fence. { x, z, r, h }: flow/caught.js)
   }
 
   // The nearest point to (x, z) that is clear of landmarks by `pad` (for spawns, respawns and test shots).
@@ -370,10 +393,10 @@ export class Landmarks {
       const src = kit[name];
       if (!src || !list.length) return null;
       // (things only ever seen from across the beach carry a fraction of their triangles)
-      const geo = opts.keep ? simplified(src.geometry, opts.keep, 0.08) : src.geometry.clone();
+      const geo = opts.far ? opts.far(src.geometry) : src.geometry.clone();
       geo.computeBoundingBox();
       const bb = geo.boundingBox, ly = bb.max.y - bb.min.y, len = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
-      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3, tint: opts.tint, raise: opts.raise }), list.length);
+      const mesh = new THREE.InstancedMesh(geo, propMaterial(src.material, 'kit_' + name, { alpha: opts.alpha, dust: opts.dust ?? 0.2, h: ly * 0.3, tint: opts.tint, raise: opts.raise, gives: opts.gives }), list.length);
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = opts.cast !== false; mesh.receiveShadow = true;
       list.forEach(([x, z, sc, yaw], i) => {
@@ -383,7 +406,7 @@ export class Landmarks {
         mesh.setMatrixAt(i, _m);
         const rad = len * sc * 0.5;
         if (opts.cover) cover.push({ x, z, r: rad * opts.cover });
-        if (opts.solid) obstacles.push({ x, z, r: rad * opts.solid, h: ly * sc });
+        if (opts.solid) obstacles.push({ x, z, r: rad * opts.solid, h: ly * sc }); if (opts.tall) this.stands.push({ x, z, r: opts.tall * sc, h: ly * sc });
         this.items.push({ x, z, r: rad * 0.6, h: ly * sc, file: name });
       });
       mesh.instanceMatrix.needsUpdate = true;
@@ -397,15 +420,15 @@ export class Landmarks {
     place('seagrass_wrack', wrack(22, 3.0, 5.5), { alpha: true, sink: 0.02, dust: 0.3, cast: false, tint: 0x9a917c });
     // the dunes: sea oats in drifts, thinning toward the open beach
     const oats = (n) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const x = r(-150, 150), z = r(74, 150); const dens = clamp((z - 74) / 14, 0.15, 1) * (0.55 + 0.45 * Math.sin(x * 0.09 + z * 0.05)); if (rnd() < dens) out.push([x, z, r(2.2, 3.8)]); } return out; };
-    this.oats = [place('sea_oats_a', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0, keep: 0.3 }), place('sea_oats_b', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0, keep: 0.3 })];
+    this.oats = [place('sea_oats_a', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0, far: oatsFar, sink: 0.03, tall: 0.13 }), place('sea_oats_b', oats(this.oatCount || 260), { alpha: true, cast: false, dust: 0, far: oatsFar, sink: 0.03, tall: 0.13 })];
     place('beach_morning_glory', Array.from({ length: 26 }, () => [r(-60, 60), r(70, 84), r(3, 5)]), { alpha: true, cast: false, dust: 0 });
     place('sea_grape_leaf_litter', Array.from({ length: 30 }, () => [r(-60, 60), r(58, 90), r(3, 5)]), { alpha: true, cast: false, dust: 0.3 });
     // a slatted sand fence along the dune toe, with gaps
     const fence = [];
     for (let x = -66; x < 66; x += 7.1) if (Math.sin(x * 0.31) > -0.55) fence.push([x, 77 + Math.sin(x * 0.07) * 2.5, 3, Math.PI / 2 + Math.sin(x * 0.4) * 0.12]);
-    place('sand_fence_section', fence, { solid: 0.0, cover: 0, dust: 0.2 });
+    place('sand_fence_section', fence, { solid: 0.0, cover: 0, dust: 0.2, tall: 0.3 });
     // what people left behind
-    const n0 = obstacles.length; this.chairs = place('beach_chair', [[-15.5, 44, 4.2, 2.4], [19, 51, 4.2, 3.6]], { solid: 0.42, cover: 0.9, here: true }); this.chairsAt = obstacles.slice(n0); // (they are taken in for the night she nests: dressNests)
+    const n0 = obstacles.length; this.chairs = place('beach_chair', [[-15.5, 44, 4.2, 2.4], [19, 51, 4.2, 3.6]], { solid: 0.42, cover: 0.9, here: true, gives: 1.25 }); this.chairsAt = obstacles.slice(n0); // (they are taken in for the night she nests: dressNests)
     place('driftwood_small_a', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
     place('driftwood_small_b', wrack(10, 3.5, 5), { solid: 0, tilt: 0.1, sink: 0.15 });
     // the marked nest: stakes and tape around the spot (hidden until volunteers have found a nest)

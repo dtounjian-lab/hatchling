@@ -6,6 +6,7 @@ import { Assets } from '../core/assets.js';
 import { speciesColors } from '../species.js';
 import { lerp, smoothstep, TAU } from '../core/util.js';
 import { NATURAL, artTexture, noArt, paints, code } from '../paint/shellArt.js';
+import { NEST, GLSL_NEST } from '../world/eggs.js';
 
 // ---------------------------------------------------------------- assets
 // Parts sculpted and baked in Blender (tools/blender/turtle_parts.py): each sits in the unit
@@ -385,7 +386,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
   const tx = slot(part);
   const u = instanced
     ? { uMsk: tx.mskU, uWet: wet }
-    : { uMsk: tx.mskU, uSkinA: { value: new THREE.Color() }, uSkinB: { value: new THREE.Color() }, uSkinPat: { value: new THREE.Vector2() }, uWet: wet, ...(bend ? { uEyes: U.uEyes, uUnderColor: U.uUnderColor } : {}), ...extra };
+    : { uMsk: tx.mskU, uSkinA: { value: new THREE.Color() }, uSkinB: { value: new THREE.Color() }, uSkinPat: { value: new THREE.Vector2() }, uWet: wet, ...(bend ? { uEyes: U.uEyes, uUnderColor: U.uUnderColor, uNest: NEST } : {}), ...extra };
   const vHead = instanced ? 'attribute vec3 aSkinA; attribute vec3 aSkinB; attribute vec2 aSkinPat;' : 'uniform vec3 uSkinA; uniform vec3 uSkinB; uniform vec2 uSkinPat;';
   const vAssign = instanced ? 'vSkinA = aSkinA; vSkinB = aSkinB; vSkinPat = aSkinPat;' : 'vSkinA = uSkinA; vSkinB = uSkinB; vSkinPat = uSkinPat;';
   return tx.mats[tx.mats.push(std(
@@ -400,10 +401,11 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
       vertexHead: vHead + UV_VERT_HEAD + (bend ? 'uniform float uBend;' : '') + 'varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat;',
       vertexTransform: vAssign + UV_VERT + (bend ? `
         { float t = clamp(abs(position.x), 0.0, 1.0); float k = t * t; transformed.y += uBend * k * 0.34; transformed.z -= abs(uBend) * k * 0.05; }` : ''),
-      fragHead: (bend ? 'uniform float uEyes; uniform vec3 uUnderColor; ' : '') + 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0; float gSandy = 0.0;' + GLSL_SANDY,
+      // (her hind flippers reach down into the nest she digs: what of them is below the sand is seen through the mouth of the hole, world/eggs.js)
+      fragHead: (bend ? 'uniform float uEyes; uniform vec3 uUnderColor; ' + GLSL_NEST : '') + 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0; float gSandy = 0.0;' + GLSL_SANDY,
       // (a hatchling's wet skin is satin, not glass: at her size a mirror finish turns every scale edge into a bright wire)
       fragRoughness: 'roughnessFactor = min(mix(mix(0.68, 0.78, smoothstep(0.08, 0.55, vSkinPat.y)), mix(0.56, 0.46, smoothstep(0.08, 0.55, vSkinPat.y)), uWet * smoothstep(-0.3, 0.0, vWPos.y)) + gSeam * 0.1 + gSandy * 0.3, 1.0);',
-      fragDiffuse: skinDiffuse(kind, part),
+      fragDiffuse: (bend ? 'nestAt(vWPos, false);' : '') + skinDiffuse(kind, part),
       fragAO: 'reflectedLight.indirectDiffuse *= mix(1.0, gTurtleAO, 0.6); reflectedLight.indirectSpecular *= gTurtleAO * gTurtleAO; { float dryK = mix(0.8, 1.0, uWet) * (1.0 - gSandy) * mix(0.35, 1.0, smoothstep(-0.3, 0.0, vWPos.y)); reflectedLight.directSpecular *= dryK; reflectedLight.indirectSpecular *= dryK; }',
       fragEmissive: `
         ${RIM_BACK}
@@ -509,7 +511,12 @@ export function makeTurtleMaterials(instanced) {
 
 // ---------------------------------------------------------------- rig
 // Local transforms for each part at maturity m (0 hatchling .. 1 adult).
+// Where the hind flippers grow out of the body, and how long they are from there: the root lies inside the shell in every pose of every stroke.
+// (It lay just outside it, and clear water stood between a flipper and the body. Most of all on a leatherback, whose shell runs out to a point:
+// hers begin nearer to the middle. low: a flat shell has its rim higher.) The far crowd (creatures/crowdFar.js) takes the same numbers
+export const HIND = { low: 0.045, own: { x: 0.165, y: 0.02, z: -0.335, s: 0.236 }, leather: { x: 0.12, y: 0.024, z: -0.35, s: 0.262 } };
 export function computeRig(m, shape) {
+  const H = shape.flipper > 1.3 ? HIND.leather : HIND.own; // (only a leatherback has flippers that long)
   const hs = lerp(1.42, 1.0, m) * shape.head;
   const es = lerp(1.8, 1.0, m);
   const fl = lerp(1.1, 1.0, m) * shape.flipper;
@@ -526,7 +533,7 @@ export function computeRig(m, shape) {
     hi: { p: [headR * 0.5 * (shape.headW ?? 1) + eyeR * 0.42, headR * 0.3 + eyeR * 0.5, headR * 0.46 + eyeR * 0.68], r: eyeR * 0.17 },
     // (thick: a hatchling's flippers are soft, fleshy paddles, an adult's are thin blades)
     ff: { p: [0.31 * sw, -0.005, 0.25 * sl], s: 0.52 * fl, thick: lerp(1.15, 1.0, smoothstep(0.0, 0.5, m)) },
-    rf: { p: [0.21 * sw, -0.015, -0.37 * sl], s: 0.2 * lerp(1.1, 1.0, m), thick: lerp(1.2, 1.0, smoothstep(0.0, 0.5, m)) },
+    rf: { p: [H.x * sw, H.y + HIND.low * (1 - (shape.shellH ?? 1)), H.z * sl], s: H.s * lerp(1.1, 1.0, m), thick: lerp(1.2, 1.0, smoothstep(0.0, 0.5, m)) },
     tail: { p: [0, -0.012, -0.44 * sl], s: [lerp(0.02, 0.035, m), lerp(0.016, 0.028, m), lerp(0.05, 0.11, m)] },
   };
   return r;

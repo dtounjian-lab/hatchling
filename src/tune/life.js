@@ -15,7 +15,7 @@ export default {
   },
   // the nest
   laying: {
-    behind: 0.68, // where the hole is, in lengths of hers behind her middle
+    under: 0.65, // how far the middle of the hole lies behind the end of her shell, in widths of its mouth (she lays from under her tail)
     dig: 12, roots: 1.5, scoop: 1.5, // seconds with Space held, times this among the roots of the sea oats, and for one flipper's turn
     pushes: 12, push: 1.7, rest: 1, timed: 1.3, // how often she pushes, how long, the breath between, and how many more fall when Space is pressed just as she begins
     face: 4, far: 8, // after which push the lens goes to her face, and to whoever watches her

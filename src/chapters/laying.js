@@ -6,10 +6,30 @@ import * as THREE from 'three';
 import { groundHeight } from '../world/terrain.js';
 import { clamp, damp, lerp, rand, smoothstep } from '../core/util.js';
 import { BASE } from '../play/clutch.js';
+import { MOUTH } from '../world/nestKit.js';
+import { digPose, newDig, TOSS } from '../player/digPose.js';
 import { TUNE } from '../tuning.js';
 
-const T = TUNE.laying, _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const T = TUNE.laying, D = newDig(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const sign = (n) => (n > 0 ? `+${n}` : `\u2212${-n}`);
+
+// All of that on a turtle, w of it over whatever she was doing
+function wear(m, N, w) {
+  const b = m.body, B = N.body, r = m.rig.rf.s;
+  for (const [mesh, mat, a, s] of [[m.rfR, m.mats.rfR, N.R, 1], [m.rfL, m.mats.rfL, N.L, -1]]) {
+    const o = mesh.rotation; o.set(lerp(o.x, a.x, w), lerp(o.y, s * a.y, w), lerp(o.z, s * a.z, w)); mesh.scale.x = r * lerp(1, a.long, w); const u = mat.userData.uniforms.uBend; u.value = lerp(u.value, a.bend, w);
+  }
+  // (she lies on the sand, in the hollow she has made, and not over it)
+  b.position.y = lerp(b.position.y, B.y - 0.034, w); b.position.x = B.side * w; b.rotation.set(lerp(b.rotation.x, B.pitch, w), lerp(b.rotation.y, B.yaw, w), lerp(b.rotation.z, B.roll, w)); m.headPivot.rotation.x += N.head * w;
+}
+// The other one at her nest, as this window sees her: she digs for as long as it takes, and then she lies there and breathes. (t: seconds since she began)
+const Q0 = { R: {}, L: {}, body: {}, head: 0 };
+export function digsToo(m, t) {
+  if (!m.rig) return; const u = t / T.scoop, n = Math.floor(u), s = n & 1 ? 1 : -1, k = Math.min(1, t / T.dig), a = s > 0 ? Q0.R : Q0.L, b = s > 0 ? Q0.L : Q0.R, B = Q0.body, w = smoothstep(0, 1, t);
+  if (k < 1) { digPose(u - n, k, D); for (const j of ['x', 'y', 'z', 'bend', 'long']) a[j] = D[j]; Object.assign(b, D.rest, { bend: 0, long: 1 }); Object.assign(B, D.body); B.side *= s; B.yaw *= s; B.roll *= s; }
+  else { const c = Math.max(0, Math.sin((t / (T.push + T.rest)) * Math.PI * 2)); for (const h of [a, b]) Object.assign(h, { x: -0.14 * c, y: 1.32 - 0.2 * c, z: 0.03 + 0.18 * c, bend: 0.4 * c, long: 1 }); Object.assign(B, { y: -0.006 * c, side: 0, pitch: -0.05 * c, yaw: 0, roll: 0 }); }
+  wear(m, Q0, w);
+}
 
 export class Laying {
   constructor(chapter) { this.C = chapter; this.game = chapter.game; this.kit = this.game.parts.patrol.kit; this.on = false; }
@@ -18,14 +38,14 @@ export class Laying {
   begin(f, side) {
     const G = this.game, P = G.player, S = P.size; this.on = true; document.body.classList.add('laying');
     this.f = f.clone(); this.side = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side); this.s = side;
-    this.hole = P.pos.clone().addScaledVector(f, -S * T.behind); this.hole.y = groundHeight(this.hole.x, this.hole.z);
+    this.end0 = S * 0.5 * P.species.shape.shellL; this.hole = P.pos.clone().addScaledVector(f, -this.end0 - MOUTH * T.under); this.hole.y = groundHeight(this.hole.x, this.hole.z);
     this.kit.place({ pos: this.hole, yaw: Math.atan2(f.x, f.z) }); G.eggs.clear();
     this.C.say('hole', { x: +this.hole.x.toFixed(2), z: +this.hole.z.toFixed(2) });
     this.slow = this.C.site && this.C.site.id === 'oats' ? T.roots : 1;
-    this.t = 0; this.scoop = 0; this.scooped = -1; this.beat = 0; this.push = 0; this.breath = 0; this.told = 0; this.near = 0; this.wasHeld = false; this.dropT = 0; this.shotT = 0; this.shot = 'hole'; this.shotWas = ''; this.pat = -1;
+    this.t = 0; this.scoop = 0; this.scooped = -1; this.beat = 0; this.push = 0; this.breath = 0; this.told = 0; this.near = 0; this.wasHeld = false; this.dropT = 0; this.shotT = 0; this.shot = 'hole'; this.shotWas = ''; this.pat = [-1, -1]; this.lie = 0; this.set = { R: { x: 0, y: 1.25, z: -0.1, bend: 0, long: 1 }, L: { x: 0, y: 1.25, z: -0.1, bend: 0, long: 1 }, body: { y: 0, side: 0, pitch: 0, yaw: 0, roll: 0 }, head: 0 }; this.now = JSON.parse(JSON.stringify(this.set));
     G.rig.override = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 48, follow: 1.6, lambda: 1.3 }; this.frame(0, true);
   }
-  end() { if (!this.on) return; this.on = false; document.body.classList.remove('laying'); if (this.el) { const e = this.el; this.el = null; e.classList.remove('on'); setTimeout(() => e.remove(), 900); } this.kit.tear.visible = false; }
+  end() { const m = this.game.player.model, r = m.rig && m.rig.rf.s; if (r) { m.rfR.scale.x = m.rfL.scale.x = r; m.body.position.x = 0; } if (!this.on) return; this.on = false; document.body.classList.remove('laying'); if (this.el) { const e = this.el; this.el = null; e.classList.remove('on'); setTimeout(() => e.remove(), 900); } this.kit.tear.visible = false; }
 
   // ---- pictures: down into the hole from over her tail, and two more that come by themselves while she lays
   frame(dt, at) {
@@ -43,8 +63,16 @@ export class Laying {
     if (this.shotWas && this.shotWas !== this.shot) { G.rig.pos.copy(o.pos); G.rig.look.copy(o.look); G.rig.fov = o.fov; } this.shotWas = this.shot;
   }
 
-  // ---- her hind flippers: s (1 right, -1 left), down (into the hole), out (thrown to the side), curl
-  hind(side, down, out, curl = 0) { const m = this.game.player.model, r = side > 0 ? m.rfR.rotation : m.rfL.rotation; r.set(curl, side * lerp(1.42, 0.45, out), side * lerp(0.05, down >= 0 ? -1.0 : 0.6, Math.abs(down))); }
+  // ---- how she lies there, and what her hind flippers do. It is worked out with the hole (update), and put on her after the crawl has had its say
+  // (creatures/patrol.js calls pose). Written before that, all of it was gone again by the time she was drawn, and she lay still while the hole grew.
+  // side: 1 her right, -1 her left. a: the angles of flipperPose for the right one, and bend (the blade curls) and long (she stretches it)
+  hind(side, x, y, z, bend = 0, long = 1) { const a = side > 0 ? this.set.R : this.set.L; a.x = x; a.y = y; a.z = z; a.bend = bend; a.long = long; }
+  sway(y, side, pitch, yaw, roll) { const b = this.set.body; b.y = y; b.side = side; b.pitch = pitch; b.yaw = yaw; b.roll = roll; }
+  pose(dt) {
+    const m = this.game.player.model; if (!m.rig || (!this.on && this.lie < 0.002)) return;
+    this.lie = this.on ? damp(this.lie, 1, 3, dt) : damp(this.lie, 0, 4, dt); const w = this.lie, N = this.now, S = this.set, q = 1 - Math.exp(-15 * dt);
+    for (const k of ['R', 'L', 'body']) for (const j in N[k]) N[k][j] += (S[k][j] - N[k][j]) * q; N.head += (S.head - N.head) * q; wear(m, N, w);
+  }
 
   update(dt, held, tap) {
     if (!this.on) return; const G = this.game, C = this.C, P = G.player, K = this.kit; this.t += dt;
@@ -60,12 +88,10 @@ export class Laying {
     this.near = Math.max(0, this.near - dt * 1.1); const go = held || this.near > 0 ? 1 + this.near : 0;
     C.prog = Math.min(1, C.prog + (dt * go) / (T.dig * this.slow));
     this.scoop += (dt * go) / T.scoop; const n = Math.floor(this.scoop), q = this.scoop - n, s = n & 1 ? 1 : -1;
-    // (down 0 to .4, a cup of it .4 to .55, up and out .55 to .8, and back)
-    const down = smoothstep(0, 0.36, q) * (1 - smoothstep(0.52, 0.68, q)), out = smoothstep(0.56, 0.74, q) * (1 - smoothstep(0.84, 1, q)), up = smoothstep(0.55, 0.7, q) * (1 - smoothstep(0.8, 1, q));
-    this.hind(s, down - up * 0.8, out, 0.7 * smoothstep(0.3, 0.5, q) * (1 - smoothstep(0.7, 0.85, q))); this.hind(-s, -0.05, 0.12);
-    P.model.body.rotation.z += s * 0.05 * down; P.model.body.position.y -= 0.02 * down;
-    if (q > 0.62 && this.scooped !== n) {
-      this.scooped = n; const k = C.prog, lip = _v.copy(this.hole).addScaledVector(this.side, s * this.s * 0.3); lip.y = this.kit.pos.y + 0.12;
+    digPose(q, this.kit.dug, D); this.hind(s, D.x, D.y, D.z, D.bend, D.long); this.hind(-s, D.rest.x, D.rest.y, D.rest.z); const B = D.body; this.sway(B.y, B.side * s, B.pitch, B.yaw * s, B.roll * s); this.set.head = -0.05 * B.roll / 0.075;
+    if (q > TOSS - 0.02 && this.scooped !== n) {
+      // (off the end of the flipper that has just come up, to its own side)
+      this.scooped = n; const k = C.prog, lip = _v.copy(this.hole).addScaledVector(this.side, s * this.s * MOUTH * 0.8).addScaledVector(this.f, MOUTH * 0.55); lip.y = this.kit.pos.y + 0.2;
       G.audio.dig(); this.throwSand(lip, s * this.s, 1);
       // her own hollow first: she lies in it, and the hole is behind it
       if (G.tracks && G.tracks.pit && n < 5) G.tracks.pit(P.pos.x + this.f.x * 0.25, P.pos.z + this.f.z * 0.25, P.size * 0.62, 0.16 + 0.05 * n, 0.5);
@@ -88,15 +114,16 @@ export class Laying {
     if (on && held && this.quota > 0 && C.eggCount < C.count) {
       this.dropT -= dt; const gap = (T.push - 0.25) / Math.max(1, Math.ceil(C.count / T.pushes) * T.timed);
       while (this.dropT <= 0 && this.quota > 0 && C.eggCount < C.count) {
-        this.dropT += gap; this.quota--; _v.copy(P.pos).addScaledVector(this.f, -P.size * 0.53); _v.y = this.kit.pos.y + 0.2; _v.x += rand(-0.025, 0.025); _v.z += rand(-0.025, 0.025);
+        this.dropT += gap; this.quota--; _v.copy(P.pos).addScaledVector(this.f, -this.end0 - 0.06); _v.y = this.kit.pos.y + 0.16; _v.x += rand(-0.025, 0.025); _v.z += rand(-0.025, 0.025);
         this.kit.layEgg(C.eggCount, _v); C.eggCount++; if (C.eggCount % 3 === 0) G.audio.egg();
       }
     } else this.dropT = 0;
     const late = rest && !(q >= per && (held || this.near > 0)); // (not in the frame in which the next push begins: that was one single picture of her face)
     if (q >= per) { if (held || this.near > 0) { this.breath = 0; this.push++; this.quota = Math.ceil(C.count / T.pushes); } else this.breath = T.push + 0.2; if (held) this.sigh(); }
     // her hind flippers curl up at the sides as she pushes, and sink again; her whole back rises and falls with it
-    this.curl = damp(this.curl || 0, k, 6, dt); this.hind(1, -0.12 - 0.42 * this.curl, 0.32 + 0.2 * this.curl, -0.35 * this.curl); this.hind(-1, -0.12 - 0.42 * this.curl, 0.32 + 0.2 * this.curl, -0.35 * this.curl);
-    const b = P.model.body, calm = on ? 0 : Math.sin(clamp((q - T.push) / T.rest, 0, 1) * Math.PI); b.position.y += 0.012 * this.curl + 0.01 * calm - (this.shot === 'face' ? 0.04 : 0); b.rotation.x += 0.035 * this.curl; /* (seen from so low down she has to lie on the sand, not over it) */ P.model.headPivot.rotation.x += 0.1 * calm - 0.12 * this.curl;
+    const c = (this.curl = damp(this.curl || 0, k, 6, dt)), calm = on ? 0 : Math.sin(clamp((q - T.push) / T.rest, 0, 1) * Math.PI), rock = c * Math.sin(this.push * 2.4 + clamp(q / T.push, 0, 1) * Math.PI * 2);
+    for (const s of [1, -1]) this.hind(s, -0.14 * c, 1.32 - 0.2 * c, 0.03 + 0.18 * c + 0.03 * s * rock, 0.4 * c, 1.08);
+    this.sway(0.008 * calm - 0.006 * c, 0, -0.05 * c + 0.012 * calm, 0.02 * rock, 0.03 * rock); this.set.head = 0.1 * calm - 0.12 * c;
     // two pictures by themselves: her face, and whoever watches from far behind her
     const look = late && this.push === T.face ? 'face' : this.push === T.face + 1 ? 'face' : (this.push === T.far || (late && this.push === T.far - 1)) && C.watcher ? 'watch' : 'hole';
     if (look !== this.shot) this.shot = look; this.shotT = look === 'hole' ? 0 : this.shotT + dt; this.weep(look === 'face' ? this.shotT : -1);
@@ -117,14 +144,23 @@ export class Laying {
     const G = this.game, C = this.C, P = G.player;
     if (tap && this.t - this.beat > 0.22) { this.near = Math.min(1, this.near + 0.5); this.beat = this.t; } this.near = Math.max(0, this.near - dt * 1.1);
     const go = held || this.near > 0 ? 1 + this.near : 0; C.prog = Math.min(1, C.prog + (dt * go) / T.cover);
-    const w = C.prog * 4, n = Math.floor(w), q = w - n, inn = smoothstep(0.1, 0.6, q) * (1 - smoothstep(0.75, 1, q));
-    this.hind(1, 0.25 * inn - 0.1, 0.75 - 0.75 * inn); this.hind(-1, 0.25 * inn - 0.1, 0.75 - 0.75 * inn); P.model.body.rotation.z += 0.05 * Math.sin(w * Math.PI) * go * 0.5;
-    if (go && q > 0.35 && this.pat !== n) { this.pat = n; G.audio.dig(); for (const s of [1, -1]) { _v.copy(this.hole).addScaledVector(this.side, s * 0.75); _v.y = this.kit.pos.y + 0.1; this.throwSand(_v, -s, 0.7); } }
+    // (one flipper and then the other: out to the side, down flat, and in over the hole with the sand before it)
+    let roll = 0, yaw = 0;
+    for (const s of [1, -1]) {
+      const w = Math.min(3.999, C.prog * 4 + (s > 0 ? 0 : -0.45)), n = Math.floor(w), q = w - n; if (w < 0) { this.hind(s, 0, 1.25, 0.03); continue; }
+      const out = smoothstep(0, 0.28, q), inn = smoothstep(0.34, 0.74, q), back = smoothstep(0.84, 1, q);
+      // (down into the hole as long as there is one, and once it is full flat over the sand: pressed on into it there was only a black splinter left of it to see)
+      const lies = smoothstep(0.22, 0.5, C.prog), in1 = inn * (1 - back);
+      this.hind(s, lerp(0.35, 0.06, lies) * in1, lerp(lerp(lerp(1.25, 0.5, out), 1.92, inn), 1.25, back), 0.03 + 0.17 * Math.sin(out * Math.PI) + lerp(-0.23, 0.14, lies) * in1 + 0.14 * Math.sin(back * Math.PI), lerp(-0.35, -0.06, lies) * in1 + 0.3 * out * (1 - inn), 1 + 0.22 * out * (1 - back));
+      roll += s * 0.045 * (out - inn); yaw += s * 0.06 * inn * (1 - back);
+      const i = s > 0 ? 0 : 1; if (go && q > 0.46 && this.pat[i] !== n) { this.pat[i] = n; G.audio.dig(); _v.copy(this.hole).addScaledVector(this.side, s * this.s * 0.72); _v.y = this.kit.pos.y + 0.08; this.throwSand(_v, -s * this.s, 0.6); if (G.tracks && G.tracks.map && C.prog > 0.4) G.tracks.map.stamp(this.hole.x + this.side.x * s * this.s * MOUTH * 2.1, this.hole.z + this.side.z * s * this.s * MOUTH * 2.1, Math.atan2(this.f.x, this.f.z) - s * 1.1, 0.13, 0.34, 0.1, 0.3, 1); }
+    }
+    this.sway(-0.004, 0, -0.02, yaw, roll); this.set.head = 0;
     this.kit.setCover(C.prog); if (C.prog > 0.72) G.eggs.clear(); this.asks();
     if (C.prog >= 1) this.finish();
   }
   // it is closed, and she is done with it. (Also when somebody else could not wait: chapters/nesting.js, ownNest)
-  finish() { const G = this.game; this.kit.setDig(1); this.kit.setCover(1); this.kit.flask.visible = false; G.eggs.clear(); this.weep(-1); this.end(); this.C.shut(); G.ui.prompt(''); G.ui.hold(null); G.player.digging = false; }
+  finish() { const G = this.game; this.kit.shutNow(); G.eggs.clear(); this.weep(-1); this.end(); this.C.shut(); G.ui.prompt(''); G.ui.hold(null); G.player.digging = false; }
   asks() { const s = this.C.stage, w = s === 'dig' ? 'Hold Space to dig' : s === 'lay' ? 'Hold Space to lay your eggs' : 'Hold Space to cover the nest'; if (w !== this.word) { this.word = w; this.game.ui.prompt(w); } }
 
   // ---- why there are so many: beside the hole, while they fall
