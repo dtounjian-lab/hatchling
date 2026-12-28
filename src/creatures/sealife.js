@@ -228,7 +228,7 @@ flat varying float vMark; varying vec4 vLook;
   uniform vec4 uBody;
 #endif
 uniform vec4 uShine; // mirror flash, sun ripples, flash tightness, how vivid
-uniform vec3 uGlow; uniform vec3 uEye;
+uniform vec3 uGlow; uniform vec3 uEye; uniform float uEyes;
 `;
 
 const FRAG_NORMAL = /* glsl */ `
@@ -348,7 +348,7 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
     ...bodyUniforms(sp),
     uShine: { value: new THREE.Vector4(sp.flash, sp.caus, 9, sp.vivid || 0) },
     uGlow: { value: new THREE.Color(...(sp.glow || [0, 0, 0])) },
-    uEye: { value: new THREE.Color(...(sp.eye || [0, 0, 0])) },
+    uEye: { value: new THREE.Color(...(sp.eye || [0, 0, 0])) }, uEyes: U.uEyes,
   };
   if (!instanced) { uniforms.uSwim = { value: new THREE.Vector4(0, 1, 0, 0) }; uniforms.uLook = { value: new THREE.Vector4(0.5, 1, 1, 0) }; }
   const defines = { SWIM_MODE: sp.mode };
@@ -373,7 +373,8 @@ export function swimMaterial(kit, sp, { instanced = true } = {}) {
     // (vivid: the water takes the red and the yellow out of everything, and a reef fish seen through ten meters of it should still sing)
     fragDiffuse: `float nearL = distance(vWPos, cameraPosition);
       // (whatever swims at the lens itself comes apart like mist: a silver side a hand's breadth away was one white screen)
-      ${mist ? `if (nearL < ${mistD1} && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(${mistD0}, ${mistD1}, nearL)) discard;` : ''}
+      // (and in her own eyes a ray that glides by two meters off stays a ray)
+      ${mist ? `{ float mL = nearL${isFish ? '' : ' * (1.0 + 2.2 * uEyes)'}; if (mL < ${mistD1} && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(${mistD0}, ${mistD1}, mL)) discard; }` : ''}
       diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 1.0 + uShine.w * (0.35 + 0.65 * smoothstep(5.0, 26.0, distance(vWPos, cameraPosition)))), 0.0);
       ${isFish ? 'if (vMark < 0.25) { float fMemD = clamp(max(vFish.y * 1.15, smoothstep(0.85, 0.96, vFish.x) * 0.75), 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, uRimColor * 0.65 + diffuseColor.rgb * 0.55, 0.34), fMemD); }' : ''}
       // (a pale fish right at the lens, with no water in between, would burn out)

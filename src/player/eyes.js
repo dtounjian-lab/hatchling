@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { Part } from '../core/part.js';
 import { clamp, lerp, damp, smoothstep, wrapAngle, noise2, TAU } from '../core/util.js';
+import { U } from '../core/shared.js';
 import { drawnSurface } from '../world/water.js';
 import { clearLine } from '../world/colliders.js';
 import { bedY, groundHeight, beachY } from '../world/terrain.js';
@@ -25,6 +26,7 @@ export class Eyes extends Part {
     this.pos = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.off = new THREE.Vector3(); this.out = new THREE.Vector3(); this.slip = new THREE.Vector3(); this.slipQ = new THREE.Quaternion(); this.slipK = 0; this.held = { last: new THREE.Quaternion(), p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 60 }; this.from = false;
     this.skin = drawnSurface; this.bed = bedY; // (what the test asks: tools/eyes-test.mjs)
     this.fresh = true; this.byYaw = this.byPitch = 0; this.hid = [];
+    this.told = M.group.userData.eyes = { k: 0, at: new THREE.Vector3() }; // (for what is wound round her, a net: how much she looks out of it, and from where on her)
     // her front flippers once more, for this window only: the ones the others see are beside her shell, behind her eyes
     const arm = (o) => { const m = new THREE.Mesh(o.geometry, o.material); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.userData.layerDone = m.userData.shadowDone = m.receiveShadow = true; m.name = 'her own flipper'; const x = new THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position); m.userData.tip = x.max.x > -x.min.x ? x.max.x : x.min.x; M.group.add(m); return m; };
     this.arms = [arm(M.ffR), arm(M.ffL)];
@@ -44,7 +46,7 @@ export class Eyes extends Part {
     const G = this.game, R = G.rig, T = TUNE.eyes, cam = R.cam, mine = this.mine, was = this.last || (this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), eyes: false });
     if (mine) { R.view = 'third'; try { update(dt, P, time); } finally { R.view = 'first'; } } else update(dt, P, time);
     if (!mine && (R.view === 'first' || this.lin <= 0)) { // (behind her, or in the egg)
-      this.byYaw = this.byPitch = 0; this.lin = this.k = 0; this.fresh = true; this.now = this.held.turn = this.held.behind = false; if (this.on) this.leave();
+      this.byYaw = this.byPitch = 0; this.lin = this.k = 0; this.fresh = true; this.now = this.held.turn = this.held.behind = false; U.uEyes.value = this.told.k = 0; this.page(false); if (this.on) this.leave();
       was.eyes = R.view === 'first'; if (was.eyes) { was.p.copy(cam.position).sub(P.pos); was.q.copy(cam.quaternion); } return;
     }
     this.on = true;
@@ -159,7 +161,7 @@ export class Eyes extends Part {
   dress(P) {
     const G = this.game, M = P.model, cam = G.camera, T = TUNE.eyes, s = P.size * (P.displayScale || 1); let k = this.k;
     if (G.photo && G.photo.on) k *= 1 - smoothstep(0.12, 0.5, cam.position.distanceTo(this.pos) / s); // (the camera in her hands: out of her head it sees her)
-    M.group.updateMatrixWorld(); _a.copy(cam.position); M.group.worldToLocal(_a);
+    U.uEyes.value = this.told.k = k; this.page(k > 0.5); M.group.updateMatrixWorld(); M.group.worldToLocal(this.told.at.copy(this.pos)); _a.copy(cam.position); M.group.worldToLocal(_a);
     // (her shell and her head, as one egg: 1 is its skin)
     const d = Math.hypot(_a.x / 0.5, (_a.y - 0.03) / 0.3, (_a.z - 0.08) / 0.78), there = k <= 0 ? 1 : smoothstep(1.05, 1.9, d) * smoothstep(1, 0.85, k), body = there > 0.012;
     this.there = there; const own = !body, sea = this.sea ?? 1;
@@ -195,6 +197,9 @@ export class Eyes extends Part {
       m.matrix.compose(_a, _q2, _s).premultiply(_m2); m.matrixWorldNeedsUpdate = true; m.updateMatrixWorld(true);
     });
   }
+
+  // (what lies on the picture makes room for her flippers)
+  page(on) { if (this.paged !== on) { this.paged = on; document.body.classList.toggle('her-eyes', on); } }
 
   // the lens is behind her again (or in the egg): everything as player.js has it
   leave() {

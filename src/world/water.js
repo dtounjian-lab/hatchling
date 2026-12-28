@@ -223,7 +223,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGlintDir0; uniform vec3 uGlintCol0; uniform vec3 uGlintDir1; uniform vec3 uGlintCol1; uniform vec2 uMoonPath;
   ${GLSL_CLOUD_SHADOW}
   varying vec3 vW; varying vec3 vN; varying float vEnv; varying vec2 vBase; varying float vCrest; varying float vSheet; varying float vSurf;
-  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uClear; uniform float uSunEnter;
+  uniform sampler2D uFoam; uniform vec2 uCenter; uniform float uStripOn; uniform vec4 uBody; uniform float uSee; uniform float uClear; uniform float uSunEnter; uniform float uEyes;
   #include <fog_pars_fragment>
   ${GLSL_WAVES}
   ${GLSL_SWASH}
@@ -494,6 +494,9 @@ const FRAG = /* glsl */ `
       float web = max((1.0 - smoothstep(w3 * 0.25, w3 + 0.1, f3.g)), (1.0 - smoothstep(w4 * 0.2, w4 + 0.14, f4.g)) * 0.8);
       float lace = clamp(web * smoothstep(0.0, 0.4, d) + smoothstep(0.62, 1.0, d) * 0.85, 0.0, 1.0);
       foamShade = mix(1.0, 0.82 + 0.18 * web, nearF);
+      // (right under her own eyes a wall between two bubbles is as wide as a hand, and the lace a white wire fence: there it is a film of the finest froth)
+      float film = uEyes * smoothstep(1.5, 0.45, dist);
+      if (film > 0.0) { lace = mix(lace, smoothstep(0.05, 0.9, d) * (0.2 + 0.5 * vnoise(q * 47.0 + fw * 3.0) + 0.3 * vnoise(q * 118.0 - fw * 5.0)), film); foamShade = mix(foamShade, 0.92, film); }
       foam = mix(foam, lace, nearF);
     }
     // (a turtle paddling just under a sheet of foam parts it: without that she is lost under it. The white water of a breaking wave she hardly dents)
@@ -806,7 +809,7 @@ export function createWater(scene) {
     uSssCol: { value: new THREE.Color(0.16, 0.52, 0.44) }, uBio: { value: 0 }, uStir: { value: stir }, uStirAt: { value: new THREE.Vector3(0, 0, 0.05) }, uWB: { value: new THREE.Vector3(1, 1, 1) },
     uGlintDir0: { value: new THREE.Vector3(0, 1, 0) }, uGlintCol0: { value: new THREE.Color() },
     uGlintDir1: { value: MOON_DIR.clone() }, uMoonPath: { value: new THREE.Vector2(1, 0.012) }, uGlintCol1: { value: new THREE.Color() },
-    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 }, uClear: { value: 0 },
+    uFoam: { value: foamTexture() }, uStripOn: { value: 1 }, uEyes: U.uEyes, uBody: { value: new THREE.Vector4(0, 0, 1, 0) }, uSee: { value: 0 }, uClear: { value: 0 },
   });
   for (const k of ['uTime', 'uDay', 'uRain', 'uSunDir', 'uSunColor', 'uUnderColor', 'uWarm', 'uInvViewProj', 'uInvRes', 'uSunEnter', ...FOG_UNIFORMS]) uniforms[k] = U[k];
   Object.assign(uniforms, CS);

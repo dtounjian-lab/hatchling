@@ -250,6 +250,7 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .hud-diet .row:last-child { margin-bottom: 0; }
 .hud-diet .chip { font-size: 11px; padding: 3px 8px 3px 4px; }
 .hud-diet .chip svg { width: 16px; height: 16px; }
+body.her-eyes .hud-diet { bottom: 36%; } /* (looking out of her own eyes her left flipper rows where it usually lies) */
 
 .hud-meters { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; gap: 22px; }
 .meter { width: clamp(100px, 11.7vw, 150px); } /* (clear of her diet on the left) */
