@@ -859,10 +859,11 @@ body.playing .net-line { top: auto; bottom: 28px; right: auto; left: 30px; max-w
 /* words on a bright sky, on foam, on orange sand and on the path of the moon: one soft shade behind all of them, the same everywhere and with no edge
    to be seen. (Over dark water nobody finds it) */
 .hud-tl::before, .hud-tr::before, .hud-compass::before, .hud-meters::before, .tips:not(:empty)::before, .mate-tag::before, .shell-name::before, .surf-strength::before, .outro-count::before, .nest-why::before, .line div:not(:empty)::before {
-  content: ''; position: absolute; z-index: -1; pointer-events: none; inset: 0; border-radius: 22px; background: var(--shade); box-shadow: 0 0 44px 22px var(--shade); }
+  content: ''; position: absolute; z-index: -1; pointer-events: none; inset: 8px 12px; border-radius: 10px; background: var(--shade); box-shadow: 0 0 34px 34px var(--shade); } /* (as far out as it is soft: with less one saw the edge of the box on a bright sky) */
 .tips { --shade: rgba(3, 22, 34, 0.5); } .outro-count, .line { --shade: rgba(3, 22, 34, 0.25); } /* (thin small words need more of it than large ones) */
 .playing :is(.hud-tl, .hud-tr, .hud-compass, .hud-meters)::before { content: none; }
-.mate-tag::before { box-shadow: 0 0 18px 12px var(--shade); } .line div { position: relative; }
+.mate-tag::before { inset: 4px 6px; box-shadow: 0 0 16px 16px var(--shade); }
+.outro-count:not(.sea)::before { top: calc(50% + 6px); } /* (only the lower line is there yet) */ .line div { position: relative; }
 .hud-chapter { color: #cdf8ec; } .tips { color: rgba(244,250,250,0.94); } .tips b { background: rgba(3,18,25,0.42); border-color: rgba(255,255,255,0.2); }
 /* (and the small words themselves a little larger and brighter, spaced less: no wider than they were) */
 .compass-label { font-size: 12.5px; letter-spacing: 0.12em; font-weight: 500; color: #fdf3d6; }

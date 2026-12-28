@@ -84,7 +84,7 @@ export class Laying {
     // (pressed as she begins to push: a few more this time)
     if (tap && q > -0.25 && q < 0.35 && this.quota) { this.quota = Math.ceil((C.count / T.pushes) * T.timed); G.audio.note(Math.min(9, this.push % 5), 0.12); }
     this.wasHeld = held;
-    const on = q >= 0 && q < T.push, k = on ? Math.sin((q / T.push) * Math.PI) : 0;
+    const rest = q >= T.push, on = q >= 0 && !rest, k = on ? Math.sin((q / T.push) * Math.PI) : 0;
     if (on && held && this.quota > 0 && C.eggCount < C.count) {
       this.dropT -= dt; const gap = (T.push - 0.25) / Math.max(1, Math.ceil(C.count / T.pushes) * T.timed);
       while (this.dropT <= 0 && this.quota > 0 && C.eggCount < C.count) {
@@ -92,12 +92,13 @@ export class Laying {
         this.kit.layEgg(C.eggCount, _v); C.eggCount++; if (C.eggCount % 3 === 0) G.audio.egg();
       }
     } else this.dropT = 0;
+    const late = rest && !(q >= per && (held || this.near > 0)); // (not in the frame in which the next push begins: that was one single picture of her face)
     if (q >= per) { if (held || this.near > 0) { this.breath = 0; this.push++; this.quota = Math.ceil(C.count / T.pushes); } else this.breath = T.push + 0.2; if (held) this.sigh(); }
     // her hind flippers curl up at the sides as she pushes, and sink again; her whole back rises and falls with it
     this.curl = damp(this.curl || 0, k, 6, dt); this.hind(1, -0.12 - 0.42 * this.curl, 0.32 + 0.2 * this.curl, -0.35 * this.curl); this.hind(-1, -0.12 - 0.42 * this.curl, 0.32 + 0.2 * this.curl, -0.35 * this.curl);
-    const b = P.model.body, calm = on ? 0 : Math.sin(clamp((q - T.push) / T.rest, 0, 1) * Math.PI); b.position.y += 0.012 * this.curl + 0.01 * calm; b.rotation.x += 0.035 * this.curl; P.model.headPivot.rotation.x += 0.1 * calm - 0.12 * this.curl;
+    const b = P.model.body, calm = on ? 0 : Math.sin(clamp((q - T.push) / T.rest, 0, 1) * Math.PI); b.position.y += 0.012 * this.curl + 0.01 * calm - (this.shot === 'face' ? 0.04 : 0); b.rotation.x += 0.035 * this.curl; /* (seen from so low down she has to lie on the sand, not over it) */ P.model.headPivot.rotation.x += 0.1 * calm - 0.12 * this.curl;
     // two pictures by themselves: her face, and whoever watches from far behind her
-    const look = this.push === T.face && !on ? 'face' : this.push === T.face + 1 ? 'face' : (this.push === T.far || (this.push === T.far - 1 && !on)) && C.watcher ? 'watch' : 'hole';
+    const look = late && this.push === T.face ? 'face' : this.push === T.face + 1 ? 'face' : (this.push === T.far || (late && this.push === T.far - 1)) && C.watcher ? 'watch' : 'hole';
     if (look !== this.shot) this.shot = look; this.shotT = look === 'hole' ? 0 : this.shotT + dt; this.weep(look === 'face' ? this.shotT : -1);
     C.prog = C.eggCount / C.count; this.asks();
     if (C.eggCount >= C.count && !this.kit.fall.length) { this.done = (this.done || 0) + dt; this.shot = 'hole'; if (this.done > 1.6) { this.done = 0; this.weep(-1); C.prog = 0; C.stage = 'cover'; C.laid(); G.ui.setObjective('Cover and hide the nest'); this.asks(); } }
