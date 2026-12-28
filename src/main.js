@@ -1602,7 +1602,7 @@ class Game {
     }
     for (const q of this.players) if (q.visible) B.add(q.pos.x, q.pos.y, q.pos.z, q.size * 0.95, q.size * 1.25, q.yaw, 0.55);
     for (const a of this.crowd.agents) if (a.active && a.pos.distanceToSquared(camPos) < 90 * 90) B.add(a.pos.x, a.pos.y, a.pos.z, a.size * 0.95, a.size * 1.25, a.yaw, 0.5);
-    for (const e of this.eggs.list) if (e.on) B.add(e.pos.x, e.pos.y - e.r, e.pos.z, e.r * 2.6, e.r * 2.6, 0, 0.45);
+    for (const e of this.eggs.list) if (e.on && !e.deep) B.add(e.pos.x, e.pos.y - e.r, e.pos.z, e.r * 2.6, e.r * 2.6, 0, 0.45);
     B.end();
   }
 
