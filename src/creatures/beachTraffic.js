@@ -48,7 +48,7 @@ export class BeachTraffic extends Part {
   }
 
   clear() {
-    if (this.quad) this.quad.stop(); if (this.folk) this.folk.stop(); this.pass = this.lane = null; this.ruts = [null, null]; this.lamps(0); this.game.audio.quad(0); this.game.audio.hiss(0); this.unflat(); this.asked = null; this.uncut();
+    if (this.quad) this.quad.stop(); if (this.folk) this.folk.stop(); this.pass = this.lane = null; this.ruts = [null, null]; this.lamps(0); this.game.audio.quad(0); this.game.audio.hiss(0); this.unflat(); this.asked = null; this.uncut(); this.hushWords();
   }
   onChapter(i, soft) {
     const G = this.game; if (G.rig.override && G.rig.override.air) G.rig.override = null; this.ring(false); if (G.beachLife) G.beachLife.calm = false;
@@ -81,6 +81,7 @@ export class BeachTraffic extends Part {
     this.me();
     if (C && C.grab && C.heldPose) C.heldPose(dt);
     this.help();
+    if (this.cry && G.time > this.cry.off) this.hushWords(); // (long enough to read it and look round: as a note in the corner it was gone after two seconds)
     if (!this.quad) return;
     this.plan(dt);
     this.quad.update(dt, G.time, G.camera); this.folk.update(dt, G.time, G.camera);
@@ -155,7 +156,7 @@ export class BeachTraffic extends Part {
     A.quad(v, 1 + 0.11 * come * smoothstep(1, 8, d), clamp(_v.dot(_r), -1, 1) * 0.85 * smoothstep(1, 7, d), near, land ? 1 : 0.4);
     const dark = Math.max(1 - U.uDay.value, U.uRain.value * 0.35); this.lamps(dark, Q, dx, dz, come * d);
     // (said once in a life, while there is time, and from which side. "Listen where" was no help to anybody who plays without the sound)
-    if (land && !G.stats.toldWheels && P.control && come * d > 26 && d < T.glow - 12) { G.stats.toldWheels = 1; const s = _v.dot(_r); G.ui.toast(`${dark > 0.5 ? 'Headlights' : 'A four wheeler'} ${s > 0.4 ? 'on the right' : s < -0.4 ? 'on the left' : 'on the sand'}. Out of the way of the wheels`, 'bad'); }
+    if (land && !G.stats.toldWheels && P.control && come * d > 26 && d < T.glow - 12) { G.stats.toldWheels = 1; const s = _v.dot(_r); const text = `${dark > 0.5 ? 'Headlights' : 'A four wheeler'} ${s > 0.4 ? 'on the right' : s < -0.4 ? 'on the left' : 'on the sand'}. Out of the way of the wheels`; if (!G.ui.promptText) { this.cry = { text, off: G.time + 4 }; G.ui.prompt(text); } else G.ui.toast(text, 'bad'); }
     // the sand hops, the gulls that rest on it leave, the clutch scatters out of its way
     if (land && d < T.feel) {
       const k = 1 - d / T.feel; if (Math.random() < dt * 60 * k) { const a = rand(0, 6.28), r = rand(0.2, 1.7), x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r; G.particles.sand.spawn(x, beachY(x, z) + 0.01, z, 0, rand(0.35, 0.9) * (0.4 + k), 0, 0.28, rand(0.015, 0.04), null); }
@@ -232,6 +233,7 @@ export class BeachTraffic extends Part {
     V.look.x = P.pos.x; V.look.z = P.pos.z; V.look.y = damp(V.look.y, V.y + 0.12 + hop * 0.55, 12, dt);
     if (S.t > S.end || P.mode === 'swim' || (G.chapter && G.chapter.grab)) this.uncut();
   }
+  hushWords() { const w = this.cry; this.cry = null; if (w && this.game.ui.promptText === w.text) this.game.ui.prompt(''); }
   uncut() { this.shot = null; if (this.view && this.game.rig.override === this.view) this.game.rig.override = null; }
 
   // The lens is no taller than she is, and it too stands in the way: a hand's width before a tire, a leg or a board gets to it, it slips aside,

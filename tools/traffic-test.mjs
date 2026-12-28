@@ -81,9 +81,9 @@ for (const q of (args.q || 'low,high').split(',')) {
 
   const L = await p.evaluate(() => { // the words about it: once in a life, and how long before the wheels are where she is
     const G = game, P = G.player, V = G.parts.traffic, Q = V.quad.state, toast = G.ui.toast, R = { said: [], text: new Set(), again: 0 }; let at = 0;
-    G.ui.toast = (t) => { if (/way of the wheels/.test(t)) { R.text.add(t); if (at) R.again++; at = G.time; } };
+    const prompt = G.ui.prompt; G.ui.prompt = G.ui.toast = (t) => { if (/way of the wheels/.test(t)) { R.text.add(t); if (at) R.again++; at = G.time; } };
     for (let i = 0; i < 24; i++) { fresh(20 + i, (i % 5 - 2) * 7); delete G.stats.toldWheels; at = 0; P.aimYaw = Math.PI + (i % 3 - 1); P.invuln = 60; V.nextDrive = 1e9; const dir = i % 2 ? 1 : -1; for (let k = 0; k < 2; k++) { V.say('drive', { n: ++V.n, t0: G.time, dir, z0: 20 + i, z1: 20 + i, seed: 5 }); let was = -1; for (let n = 0; n < 60 * 16; n++) { P.invuln = 60; tick(); const on = (P.pos.x - Q.pos.x) * dir; if (Q.active && was > 0 && on <= 0 && at && !k) R.said.push(G.time - at); was = Q.active ? on : -1; } } }
-    G.ui.toast = toast; return { said: R.said, again: R.again, text: [...R.text] }; });
+    G.ui.toast = toast; G.ui.prompt = prompt; return { said: R.said, again: R.again, text: [...R.text] }; });
   ok(L.said.length === 24 && Math.min(...L.said) > 4 && !L.again, `the words come ${mm(L.said)} s before the wheels, once in a life: ${L.text.join(' / ')}`);
 
   for (const how of ['walk', 'listen']) {
