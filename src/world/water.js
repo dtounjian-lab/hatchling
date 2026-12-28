@@ -511,7 +511,8 @@ const FRAG = /* glsl */ `
       float lace = clamp(web * smoothstep(0.0, 0.4, d) + smoothstep(0.62, 1.0, d) * 0.85, 0.0, 1.0);
       foamShade = mix(1.0, 0.82 + 0.18 * web, nearF);
       // (right under her own eyes a wall between two bubbles is as wide as a hand, and the lace a white wire fence: there it is a film of the finest froth)
-      float film = uEyes * smoothstep(1.5, 0.45, dist);
+      // (and out at sea under any lens that lies that low on the water, where a torn cap drifts by right in front of it)
+      float film = max(uEyes * smoothstep(1.5, 0.45, dist), smoothstep(3.4, 1.5, dist) * smoothstep(-80.0, -90.0, q.y));
       if (film > 0.0) { lace = mix(lace, smoothstep(0.05, 0.9, d) * (0.2 + 0.5 * vnoise(q * 47.0 + fw * 3.0) + 0.3 * vnoise(q * 118.0 - fw * 5.0)), film); foamShade = mix(foamShade, 0.92, film); }
       foam = mix(foam, lace, nearF);
     }
