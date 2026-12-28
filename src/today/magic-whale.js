@@ -80,7 +80,7 @@ export class Whale {
     // the best second: she looks, and is looked at
     this.near = Math.min(this.near, near); this.far = near; _b.copy(_a).project(G.camera); const inside = G.camera.position.y < -0.5 && _b.z < 1 && Math.abs(_b.x) < 0.7 && Math.abs(_b.y) < 0.8 && near < 58; this.seenT += inside ? dt : 0;
     // (or she was near and in plain sight, and is about to slide out of the picture: that was it, then)
-    const x = Math.abs(_b.x), last = near < 40 && this.seenT > 1.2 && x > 0.54 && x > this.xWas; this.xWas = x;
+    const x = Math.abs(_b.x), last = near < 46 && this.seenT > 1.2 && x > 0.5 && x > this.xWas; this.xWas = x;
     if (!this.M.told && inside && (last || looks > 0.75 && this.seenT > 1.5 || (this.seenT > 5 && (this.gone > 1.2 || u * d > 12)))) this.M.met('whale');
   }
   // from here on her way is fixed: it leads past where they are now
