@@ -299,8 +299,9 @@ export class Nesting extends Chapter {
     const seen = [];
     this.sites.map((s, i) => ({ s, i, d: Math.hypot(s.x - P.pos.x, s.z - P.pos.z) })).sort((a, b) => a.d - b.d).forEach(({ s, i, d }) => {
       const v = _site.set(s.x, groundHeight(s.x, s.z) + 2.1, s.z), t = this.tags[i]; v.project(G.camera);
-      const x = ((v.x + 1) / 2) * innerWidth, y = Math.max(118, ((1 - v.y) / 2) * innerHeight), show = on && d < 45 && v.z < 1 && Math.abs(v.x) < 0.94 && !seen.some((o) => Math.abs(o.x - x) < 176 && Math.abs(o.y - y) < 40);
-      if (show) seen.push({ x, y }); t.style.opacity = show ? '1' : '0'; // (behind her: none)
+      // (a name at the edge of the picture is moved in until it can be read whole, and two of them never lie on each other)
+      const h = (t.half ||= t.offsetWidth / 2) + 12, x = Math.max(h, Math.min(innerWidth - h, ((v.x + 1) / 2) * innerWidth)), y = Math.max(118, ((1 - v.y) / 2) * innerHeight), show = on && d < 45 && v.z < 1 && Math.abs(v.x) < 0.94 && !seen.some((o) => Math.abs(o.x - x) < h + o.h - 8 && Math.abs(o.y - y) < 40);
+      if (show) seen.push({ x, y, h }); t.style.opacity = show ? '1' : '0'; // (behind her: none)
       t.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     });
   }

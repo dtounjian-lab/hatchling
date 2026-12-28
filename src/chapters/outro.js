@@ -86,7 +86,7 @@ export class Outro {
   }
 
   // what is asked for, and what a call has done: so many of them heard it and run quicker
-  ask(n = 0) { const e = this.el && this.el.lastChild; if (!e) return; e.textContent = n ? (n > 1 ? `${n} of them heard it and run faster` : 'One of them heard it and runs faster') : 'Call them to the sea'; if (!n) { const u = document.createElement('u'); u.textContent = 'Space'; e.append(u); } this.saidT = n ? this.t : -9; }
+  ask(n = 0) { const e = this.el && this.el.lastChild; if (!e) return; e.textContent = n ? (n > 1 ? `${n} of them hear it and run faster` : 'One of them hears it and runs faster') : 'Call them to the sea'; if (!n) { const u = document.createElement('u'); u.textContent = 'Space'; e.append(u); } this.saidT = n ? this.t : -9; }
 
   // the machine and the board go to the side when the plan says so
   steer() {
