@@ -22,7 +22,7 @@ export class Laying {
     this.kit.place({ pos: this.hole, yaw: Math.atan2(f.x, f.z) }); G.eggs.clear();
     this.C.say('hole', { x: +this.hole.x.toFixed(2), z: +this.hole.z.toFixed(2) });
     this.slow = this.C.site && this.C.site.id === 'oats' ? T.roots : 1;
-    this.t = 0; this.scoop = 0; this.scooped = -1; this.beat = 0; this.push = 0; this.breath = 0; this.told = 0; this.near = 0; this.wasHeld = false; this.dropT = 0; this.shotT = 0; this.shot = 'hole'; this.pat = -1;
+    this.t = 0; this.scoop = 0; this.scooped = -1; this.beat = 0; this.push = 0; this.breath = 0; this.told = 0; this.near = 0; this.wasHeld = false; this.dropT = 0; this.shotT = 0; this.shot = 'hole'; this.shotWas = ''; this.pat = -1;
     G.rig.override = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 48, follow: 1.6, lambda: 1.3 }; this.frame(0, true);
   }
   end() { if (!this.on) return; this.on = false; document.body.classList.remove('laying'); if (this.el) { const e = this.el; this.el = null; e.classList.remove('on'); setTimeout(() => e.remove(), 900); } this.kit.tear.visible = false; }
@@ -39,6 +39,8 @@ export class Laying {
       o.pos.copy(H).addScaledVector(f, -far).addScaledVector(s, 0.62); o.pos.y = y + up; o.look.copy(H).addScaledVector(f, 0.42); o.look.y = y - 0.02; o.fov = 50; o.follow = 1.8;
     }
     if (at) { /* (the rig glides there from wherever it is) */ }
+    // (to her face and back it is a cut: on its way there the lens went so close over her back that a whole picture was nothing but shell)
+    if (this.shotWas && this.shotWas !== this.shot) { G.rig.pos.copy(o.pos); G.rig.look.copy(o.look); G.rig.fov = o.fov; } this.shotWas = this.shot;
   }
 
   // ---- her hind flippers: s (1 right, -1 left), down (into the hole), out (thrown to the side), curl
