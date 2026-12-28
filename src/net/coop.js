@@ -438,7 +438,7 @@ export class Coop {
   // where the other one is: a small mark over her, or at the edge of the picture, once she is out of easy sight
   pointer(dt) {
     const G = this.game, P = G.player, who = this.partner, ring = G.sixpack && G.sixpack.st && G.sixpack.st !== 'off';
-    const d = who && who.visible ? P.pos.distanceTo(who.pos) : 0, far = TUNE.pair.mark + P.size * 4;
+    const d = who && who.visible ? P.pos.distanceTo(who.pos) : 0, far = G.chapterIndex && P.mode === 'land' && P.size < 1 ? TUNE.pair.sand : TUNE.pair.mark + P.size * 4;
     const on = this.here && who.visible && G.state === 'play' && !G.paused && !(G.play && G.play.on) && !ring && !(G.photo && G.photo.on) && !G.rig.noClip && (this.partnerCaught ? d > 5 : d > (this.markOn ? far * 0.75 : far));
     this.markOn = !!on;
     if (!this.mark) { if (!on) return; const e = (this.mark = document.createElement('div')); e.className = 'mate-tag'; e.innerHTML = '<i></i><b></b><span></span>'; document.body.appendChild(e); }
