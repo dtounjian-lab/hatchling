@@ -18,6 +18,7 @@ import { groundHeight, WORLD } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { LIGHT, MOMENT, skyAt } from '../world/ephemeris.js';
 import { TODAY } from '../today/day.js';
+import { actOf } from '../chapters/acts.js';
 import { Covers, paintFor } from './covers.js';
 import { course, courseAt, courseLength } from './sky-course.js';
 
@@ -59,8 +60,9 @@ export class Passage {
 
   go(i, opts = {}) {
     const G = this.game, from = G.chapterIndex, Q = this.mate;
-    // from chapter to chapter they go together. Inside a chapter each goes when she is there (4 to 5 and 6 to 7 are for both)
-    const both = !!Q && !opts.follow && !opts.alone && i >= 3 && from !== undefined && i > from;
+    // from chapter to chapter they go together. Inside a chapter each goes when she is there (4 to 5 and 6 to 7 are for both). And whoever has gone
+    // through a gate without the other one goes on without her: she comes when she is there (Chapter.stays)
+    const L = this.byHerself, lone = !!L && L.ch === G.chapter && !(Q && L.ready && L.ready(Q)), both = !!Q && !lone && !opts.follow && !opts.alone && i >= 3 && from !== undefined && i > from;
     let at = opts.at || null; const ms = opts.ms || G.skyClock.ms;
     if (both && !at) {
       at = G.net.now() + TUNE.pass.word * 1000; const p = G.player.pos;
@@ -88,23 +90,23 @@ export class Passage {
     if (!d || typeof d.i !== 'number' || !(d.i > 0 && d.i < TODAY) || G.state !== 'play' || ch === undefined || ch >= TODAY) return;
     if (this.on && this.to === d.i) { if (this.at && d.at < this.at && this.stage !== 'open') { this.at = d.at; this.ms = d.ms; } return; } // (both set out in the same moment: the earlier word counts)
     if (d.i <= ch || G.travelTo !== null) return;
-    if (G.chapter.stays && G.chapter.stays(d.from)) return; // (what she is doing is hers alone: she comes when she is done with it)
+    if (G.chapter.stays(d.from)) return; // (what she is doing is hers alone: she comes when she is done with it)
     const away = G.paused || (G.photo && G.photo.on) || (G.album && G.album.isOpen), late = (N.now() - d.at) / 1000 > TUNE.pass.late;
-    if (ch !== d.from || away || late || (G.caught.on && !G.caught.me.along())) { G.coop.follow(d.i); return; }
+    if (ch !== d.from || away || late || (G.caught.on && !G.caught.me.along())) { G.coop.follow(d.i, d.from); return; }
     this.go(d.i, { at: d.at, ms: d.ms, place: Array.isArray(d.p) && d.p.length === 3 && d.p.every(Number.isFinite) ? new THREE.Vector3(...d.p) : null, second: true });
   }
 
   // ---------------------------------------------------------------- places where both must go on together
   // Asked every frame by whoever has got there. True: go. name: which place; ready: is the other one there too (she says so herself, or it can
-  // be seen); where: what to say of her. own: whoever goes from here without the other one goes alone. Then no clock opens it, only her own key
+  // be seen); where: what to say of her. own: no clock opens it, only her own key. Nobody waits here for one who is still in an earlier chapter
   gate(name, ready, where, own = false) {
     const G = this.game, Q = this.mate, P = TUNE.pass;
     let g = this.gates[name];
-    if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || (!own && this.there[name] === G.chapterIndex)) { this.unGate(name); return true; }
+    if (!Q || (ready && ready(Q)) || this.mateCh > G.chapterIndex || this.mateBehind || (!own && this.there[name] === G.chapterIndex)) { this.unGate(name); this.byHerself = null; return true; }
     if (!g || g.ch !== G.chapter) { g = this.gates[name] = { ch: G.chapter, from: G.time }; G.ui.toast(`${Q.name} is ${where}. The sea waits for you both`, 'good'); G.net.event('gate', { n: name, c: G.chapterIndex }); }
     const t = G.time - g.from;
     if (t > P.gate) { if (!g.asked) { g.asked = true; G.ui.prompt('Press E to go now'); } if (G.input.tap('KeyE') || (!own && t > P.goes)) { this.unGate(name); g.gone = true; } }
-    return !!g.gone;
+    this.byHerself = g.gone ? { ch: G.chapter, ready } : null; return !!g.gone;
   }
   // The end of the surf: there the first part of their life is over, and the open sea is for both. (The one who swam out alone waits at the last
   // wave, so surf.js needs to know nothing of it: its own end begins at 84)
@@ -118,6 +120,8 @@ export class Passage {
   // which part of their life the other one is in. (She says so herself: the world only comes from the one who leads it, and then only sometimes)
   sayWhere() { const G = this.game, c = G.chapterIndex; if (!this.mate) { this.said = null; this.mateAt = undefined; return; } if (this.said === c && G.time - this.saidT < 5 && G.time >= this.saidT) return; this.said = c; this.saidT = G.time; G.net.event('gate', { n: 'at', c }); }
   get mateCh() { return this.mateAt ?? this.game.world.peerCh; }
+  // is she still in an earlier chapter than this one (one of the four that are shown)? As long as nobody knows, she is not
+  get mateBehind() { const c = this.mateCh; return c >= 0 && c < TODAY && actOf(c) < actOf(this.game.chapterIndex); }
   // (and long enough that her turtle here is there as well: it is drawn a moment late)
   mateIs(ch) { return this.mateCh === ch && performance.now() - (this.mateT || 0) > 700; }
 
@@ -244,7 +248,10 @@ export class Passage {
     this.on = false; this.stage = 'off'; this.closing = false;
     document.body.classList.remove('passing'); G.ui.holdNotes(false);
     if (R.hands !== 'chapter') { G.player.auto = { ...STILL }; G.player.control = this.hands; }
-    this.easeT = this.k > 0.001 ? (R.ease ?? TUNE.pass.ease) : 0; this.easeLong = this.easeT; this.k0 = this.k; if (!this.easeT) this.letLens();
+    this.easeT = this.k > 0.001 ? (R.ease ?? TUNE.pass.ease) : 0; this.easeLong = this.easeT; this.k0 = this.k;
+    // (what the way still has to put right is put right now, whoever has the lens next: behind the pause panel there is no easing back, and the school
+    // went on crossing for good)
+    if (R.after) R.after(this.easeT ? this.s : 99, 0); if (!this.easeT) this.letLens();
     const o = G.travelOpts; G.travelTo = null; G.quality.begin();
     const done = this.over_; this.over_ = null; if (done) done();
     if (again !== null && again !== i) G.goto(again, o); // (somebody asked for another place in the middle of it)

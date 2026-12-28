@@ -125,8 +125,8 @@ async function two() {
   await b.p.evaluate(() => { game.goto(1); }); await wait(6000); [s, t] = await both(); check('the second one comes up on her own beach', s.ch === 2 && t.ch === 1 && t.ctl, J([s.ch, t.ch, t.ctl]));
   await wait(6000); [s, t] = await both(); check('and is not pulled into the sea', t.ch === 1, J([s.ch, t.ch]));
   await b.p.evaluate(() => { game.player.invuln = 999; game.goto(2); }); await wait(5000);
-  // Together from here on: the same moment, the same sky
-  for (const [i, secs, prep] of [[3, 9, null], [4, 12, () => { game.player.growth = 0.95; }], [5, 6, null], [6, 9, null], [7, 10, () => { game.player.placeAt(new game.player.pos.constructor(0, -1.4, -30), 0, 'swim'); }]]) {
+  // Together from here on: the same moment, the same sky. (To 7 from before the place where the last way ashore begins by itself: journey.js, 96 off the beach)
+  for (const [i, secs, prep] of [[3, 9, null], [4, 12, () => { game.player.growth = 0.95; }], [5, 6, null], [6, 9, null], [7, 10, () => { game.player.placeAt(new game.player.pos.constructor(game.net.slot ? 2 : -2, -4, -125), 0, 'swim'); }]]) {
     if (prep) { await a.p.evaluate(prep); await b.p.evaluate(prep); await wait(1200); }
     const arm = (x) => x.p.evaluate(() => { game.passage.began = 0; });
     await arm(a); await arm(b); const who = i % 2 ? a : b; await who.p.evaluate((n) => { game.player.invuln = 999; game.goto(n); }, i); await wait(secs * 1000);

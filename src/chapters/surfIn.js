@@ -62,7 +62,7 @@ export class SurfIn {
     const w = Math.round(this.energy * 100); if (w !== this.told) { this.told = w; this.bar.style.width = `${w}%`; }
   }
 
-  hear(k, d, from) { if (k === 'curl' && from && Number.isFinite(d.x0 + d.t0 + d.v + d.n)) this.theirs = { n: d.n, x0: d.x0, d: d.d < 0 ? -1 : 1, t0: d.t0, v: clamp(d.v, 0.5, 5), at: this.game.time }; }
+  hear(k, d, from) { if (k === 'curl' && from !== null && Number.isFinite(d.x0 + d.t0 + d.v + d.n)) this.theirs = { n: d.n, x0: d.x0, d: d.d < 0 ? -1 : 1, t0: d.t0, v: clamp(d.v, 0.5, 5), at: this.game.time }; }
 
   update(dt) {
     if (!this.on) return;

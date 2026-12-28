@@ -68,7 +68,7 @@ export class Nesting extends Chapter {
 
   // Where the five places are tonight. Alone by a number of this life, for two by the room's, and whose cradle lies in the middle the leader says
   settle(natal) {
-    const G = this.game, seed = G.net.active ? G.skySeed ?? G.worldSeed : new URLSearchParams(location.search).has('ch') ? G.worldSeed : (G.stats.shore ??= 1 + Math.floor(Math.random() * 1e9));
+    const G = this.game, seed = G.net.active ? G.skySeed ?? G.worldSeed : new URLSearchParams(location.search).has('ch') ? G.worldSeed : (G.stats.nestSeed ??= 1 + Math.floor(Math.random() * 1e9));
     this.middle = natal; this.sites = places(seed, natal); if (this.lights) this.lights.set(this.sites); if (G.landmarks) G.landmarks.dressNests(this.sites, G.obstacles);
     this.unname(); this.tags = null;
   }
@@ -80,14 +80,15 @@ export class Nesting extends Chapter {
 
   // a word from the other window, and from this one (base.js)
   hear(k, d, from) {
+    const mine = from === null; // (the other one may well sit in seat 0)
     if (k === 'curl') this.surf.hear(k, d, from);
     if (k === 'vol') this.watch.hear(d);
     // (where the hole is that somebody digs, and that it is closed: the volunteer comes to the first one, and hers is seen from the other's)
-    if (k === 'hole') { this.dug.push({ x: d.x, z: d.z, mine: !from, t: this.game.time }); if (from) this.mate = 'dig'; }
-    if (k === 'shut') { for (const q of this.dug) if (q.mine === !from) q.shut = true; if (from) this.mate = 'closed'; }
+    if (k === 'hole') { this.dug.push({ x: d.x, z: d.z, mine, t: this.game.time }); if (!mine) this.mate = 'dig'; }
+    if (k === 'shut') { for (const q of this.dug) if (q.mine === mine) q.shut = true; if (!mine) this.mate = 'closed'; }
     if (k === 'on') this.hasten = true;
     if (k === 'plan') this.plan = d; if (k === 'call') this.outro.hear(d);
-    if (k === 'dig') { const i = this.sites.findIndex((s) => s.id === d.id); if (i >= 0 && from) { this.sites[i].by = d.by; if (this.lights) this.lights.dim(i, 0.25); if (this.tags) { this.unname(); this.tags = null; } } }
+    if (k === 'dig') { const i = this.sites.findIndex((s) => s.id === d.id); if (i >= 0 && !mine) { this.sites[i].by = d.by; if (this.lights) this.lights.dim(i, 0.25); if (this.tags) { this.unname(); this.tags = null; } } }
   }
   packLife() { return [SITE_IDS.indexOf(this.middle)]; }
   applyLife(l) { const id = SITE_IDS[l[0]]; if (id && id !== this.middle && (this.stage === 'crawl' || this.stage === 'surf')) this.settle(id); }
@@ -253,7 +254,7 @@ export class Nesting extends Chapter {
 
   exit() {
     const G = this.game;
-    document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
+    document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.player.digging = false; G.eggs.mesh.material.color.setHex(0xb9ad94);
     if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear();
     this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear();
     if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]);

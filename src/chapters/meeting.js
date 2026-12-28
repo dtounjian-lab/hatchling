@@ -4,17 +4,18 @@
 // then the other one stays where she is, and comes after them when she has done what she is doing.
 import { TUNE } from '../tuning.js';
 import { School, Group } from '../creatures/school.js';
+import { eggsOf } from '../play/clutch.js';
 import { clamp, dampAngle } from '../core/util.js';
 
 export const MEET = { x: -90, y: -14, z: -930 };
 // (what she may be in the middle of, as it is said of her in the other window)
 const BUSY = ['', 'on her way into the deep', 'down in the deep', 'at the old ship', 'caught in a net', 'following the glow'];
 const toMeet = (p) => Math.hypot(p.x - MEET.x, p.z - MEET.z);
-// what every meal, and every piece of plastic, has done for her clutch so far
-export const eggsSoFar = (s) => Math.round(100 + clamp(((s.eaten || 0) - 22) * 0.6, -6, 9) - Math.min(12, 3 * Math.max(0, (s.plastic || 0) - 2)));
+// what every meal, and every piece of plastic, has done for her clutch so far (what the other one brought her counts half, as at the nest)
+export const eggsSoFar = (s) => eggsOf({ meals: (s.eaten || 0) + 0.5 * (s.fed || 0), plastic: s.plastic });
 
 export class Meeting {
-  constructor(chapter) { this.chapter = chapter; this.game = chapter.game; this.on = false; this.school = null; this.g = new Group('file', 0, -10, 0); this.gone = false; this.wait = ''; this.stayT = 0; this.mateWent = false; }
+  constructor(chapter) { this.chapter = chapter; this.game = chapter.game; this.on = false; this.school = null; this.g = new Group('file', 0, -10, 0); this.gone = false; this.wait = ''; this.stayT = 0; }
 
   get mate() { return this.game.passage.mate; }
   // is the other one in the middle of something nobody should fetch her out of? (she says so herself: what: see BUSY)
@@ -55,7 +56,7 @@ export class Meeting {
   word(k) {
     const G = this.game, Q = this.mate; if (!Q) return;
     if (k === 'waits') { if (toMeet(G.player.pos) > TUNE.meet.here) G.ui.toast(`${Q.name} is waiting at the gathering`, 'good', true); }
-    else { this.mateWent = true; if (this.chapter.stays()) G.ui.toast(`${Q.name} has gone on with the others. Take your time`, 'good', true); }
+    else if (this.chapter.stays()) G.ui.toast(`${Q.name} has gone on with the others. Take your time`, 'good', true);
   }
   // Whoever follows the five and stays with them, with the drop still on the compass, has given her answer: after a moment she is asked, and then
   // the drop lets her be. (Not while she is only passing on her way there: d, how far it still is. The deep stays open to her for years)

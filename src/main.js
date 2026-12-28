@@ -129,6 +129,7 @@ class Game {
     this.fps = 60;
     this.pacer = new Pacer();
     this.travelTo = null; // the chapter being gone to, while the screen is dark
+    this.idle = 0; // seconds of play without a key (chapters/base.js, stays)
     this.frozen = false; // dark, between chapters: the world settles and nothing in it moves
     this.calm = 0; // even frames in a row
     this.usual = 1 / 60; // what a frame usually takes here, in seconds
@@ -556,10 +557,11 @@ class Game {
   startGame(ch, growth = 0) {
     if (this.state === 'play') return;
     // (joining a partner who is already out there: start in her chapter)
-    const ch0 = ch; ch = this.coop.startChapter(ch); if (ch !== ch0 && ch >= 3) growth = Math.max(growth, ch >= 4 ? 1 : 0.2);
+    // (but her own life in this room, carried on, goes on where it was)
+    const ch0 = ch, c0 = this.carried; if (!(c0 && c0.ss !== undefined && c0.ss === this.net.shared.ss)) ch = this.coop.startChapter(ch); if (ch !== ch0 && ch >= 3) growth = Math.max(growth, ch >= 4 ? 1 : 0.2);
     this.audio.init();
     this.ui.showTitle(false);
-    this.state = 'play';
+    this.state = 'play'; this.idle = 0;
     const nameEl = document.getElementById('turtleName');
     this.turtleName = (nameEl.value || '').trim().slice(0, 16) || 'Nokomis';
     try { localStorage.setItem('hatchling.name', this.turtleName); } catch (e) { /* storage unavailable */ }
@@ -610,7 +612,7 @@ class Game {
     } : null;
     if (plain && put) put();
     const way = plain ? { hard: true } : { put };
-    if (ch === 5) this.goto(4, way).then(() => this.goto(5, plain ? way : {})); else this.goto(ch, way);
+    if (ch === 5) this.goto(4, way).then(() => this.goto(5, plain ? way : { alone: true })); else this.goto(ch, way);
     // in a room: tell it who she is now (name and species are final), or open the room if the title did not
     const room = params.get('room') || new URLSearchParams(location.search).get('room');
     if (room) { if (this.net.status === 'off') this.net.connect(room.toLowerCase(), { name: this.turtleName, species: this.species.id }); else this.coop.rename(); }
@@ -1162,6 +1164,7 @@ class Game {
     if (this.paused) { this.caught.idle(); if (visible) this.post.render(0); return; }
     // photo mode: nothing moves but the camera
     if (this.photo && this.photo.on) { this.photo.update(dt); if (visible) this.post.render(0); this.input.endFrame(); return; }
+    if (gap > 2) this.idle += gap; // (the lid was closed: that was time without a key as well)
     this.update(dt);
     if (visible) this.renderFrame(dt);
     this.input.endFrame();

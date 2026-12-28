@@ -121,6 +121,8 @@ if (only === 'all' || only === 'play') {
   await b.p.click('#beginBtn'); await b.p.evaluate(() => { if (document.getElementById('beginning')?.classList.contains('show')) document.getElementById('bgGo').click(); }); await playing(b); await wait(1500);
   check('both begin in the egg', (await a.p.evaluate(() => game.chapterIndex)) === 0 && (await b.p.evaluate(() => game.chapterIndex)) === 0);
   // A plays her whole life; B is carried along chapter by chapter (on the screen: out of her egg and into the sea each goes by herself)
+  // (whoever has touched no key for a whole minute is taken along, and nobody sooner: B's minute is over already. See Chapter.stays)
+  await b.p.evaluate(() => { game.idle = 60; });
   const trace = [];
   const watcher = (async () => { for (let i = 0; i < 400; i++) { const ca = await a.p.evaluate(() => [game.chapterIndex, game.state]).catch(() => null), cb = await b.p.evaluate(() => [game.chapterIndex, game.state]).catch(() => null); if (!ca || !cb) break; trace.push([ca[0], cb[0]]); if (ca[1] === 'results' && cb[1] === 'results') break; await wait(1000); } })();
   const played = await a.p.evaluate(async () => { const r = await bench.play(game, 300000); return { stage: r.stage, of: r.of, state: r.state, errs: r.errs }; });
@@ -368,12 +370,15 @@ if (only === 'all' || only === 'world') {
   await a.p.evaluate(() => game.input.keys.delete('Space'));
   await wait(3000);
   const w8 = [await a.p.evaluate(() => game.chapter.stage + ', ' + document.getElementById('tips').textContent), await b.p.evaluate(() => game.chapter.stage)];
+  // (the guest hears it from seat 0, which is somebody too: the place is taken, there is a hole, and it is closed)
+  const heard = (pg, id) => pg.p.evaluate((id) => { const C = game.chapter, s = C.sites.find((q) => q.id === id), q = C.dug.find((d) => !d.mine); return [s ? s.by || '' : null, !!q, !!(q && q.shut), C.mate]; }, id), h1 = await heard(b, await a.p.evaluate(() => game.stats.site));
   await b.p.evaluate(() => { const P = game.player, n = game.chapter.sites[1]; P.placeAt(new P.pos.constructor(n.x + 0.5, 0, n.z - 1.4), 0, 'land'); game.input.keys.add('Space'); });
   await b.p.waitForFunction(() => ['closed', 'done', 'finale'].includes(game.chapter.stage), { timeout: 90000 }).catch(() => {});
   await b.p.evaluate(() => game.input.keys.delete('Space'));
   await a.p.waitForFunction(() => ['done', 'finale'].includes(game.chapter.stage), { timeout: 5000 }).catch(() => {});
   const nests = [await a.p.evaluate(() => [game.chapter.stage, game.stats.nested, game.stats.site]), await b.p.evaluate(() => [game.chapter.stage, game.stats.nested, game.stats.site])];
   check('who closes her nest first waits for the other, and each has a nest of her own', w8[0].startsWith('closed') && ['surf', 'crawl'].includes(w8[1]) && nests.every((n) => n[1] && ['done', 'finale'].includes(n[0])) && nests[0][2] !== nests[1][2], JSON.stringify([w8, nests]));
+  const h2 = await heard(a, nests[1][2]); check('each window knows the nest of the other one: whose place it is, the hole, and that it is closed', [h1, h2].every((h) => h[0] && h[1] && h[2] && h[3] === 'closed'), JSON.stringify([h1, h2]));
   await b.p.waitForFunction(() => game.chapterIndex === 7 && (game.chapter.stage === 'done' || game.chapter.stage === 'finale'), { timeout: 5000 }).catch(() => {});
   const told = await b.p.evaluate(() => game.chapter.stage);
   await a.p.waitForFunction(() => game.crowd.activeCount > 12 && game.crowd.agents.some((q) => q.active && q.state === 'run'), { timeout: 90000 }).catch(() => {});

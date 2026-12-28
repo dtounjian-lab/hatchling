@@ -77,8 +77,6 @@ export class Gathering extends Chapter {
 
   // the end of the years that went by (flow/passage.js)
   crossing(on) { this.school.crossing(on, this.game.player); if (!on && this.phase === 'wait') this.t0 = this.game.time; }
-  // (each comes to them in her own time, and goes on with them at the end. Nobody is fetched out of the middle of it into a later part of their life)
-  stays(from) { return from !== 4 && this.wakes(); }
 
   // ---------------------------------------------------------------- small things
   soon(s, fn) { this.later.push([this.game.time + s, fn]); }
