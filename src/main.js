@@ -1160,6 +1160,7 @@ class Game {
     if (this.paused) { this.caught.idle(); if (visible) this.post.render(0); return; }
     // photo mode: nothing moves but the camera
     if (this.photo && this.photo.on) { this.photo.update(dt); if (visible) this.post.render(0); this.input.endFrame(); return; }
+    if (gap > 2) this.idle += gap; // (the lid was closed: that was time without a key as well)
     this.update(dt);
     if (visible) this.renderFrame(dt);
     this.input.endFrame();

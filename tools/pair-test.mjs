@@ -21,6 +21,7 @@ await B.p.evaluate(() => { game.begins.given = null; document.getElementById('be
 await A.p.evaluate(() => document.getElementById('beginBtn').click()); await until(A, () => game.state === 'play' && game.chapter && !game.frozen, 120000); await wait(800);
 const join = [await text(B, '#bgGo'), await text(B, '.bg-line')]; check('the screen says that the other one has begun', /^Join /.test(join[0]), join.join(' / ')); await shot('join');
 await B.p.evaluate(() => document.getElementById('bgGo').click()); await until(B, () => game.state === 'play' && game.chapter && !game.frozen, 120000);
+await B.p.evaluate(() => { game.idle = 60; }); // (nobody is fetched out of her egg before a whole minute without a key: Chapter.stays)
 await A.p.evaluate(() => game.goto(3)); await until(A, () => game.chapterIndex === 3 && !game.frozen); await until(B, () => game.chapterIndex === 3 && !game.frozen); await wait(1500);
 for (const q of [A, B]) { await toasts(q); await q.p.evaluate(() => { game.sys.sharks = false; }); }
 await put(A, 0, -4, -120, 0.1); await put(B, 5, -4, -120, 0.1); await wait(900);
