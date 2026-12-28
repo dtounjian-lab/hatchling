@@ -156,7 +156,7 @@ export class BeachTraffic extends Part {
     A.quad(v, 1 + 0.11 * come * smoothstep(1, 8, d), clamp(_v.dot(_r), -1, 1) * 0.85 * smoothstep(1, 7, d), near, land ? 1 : 0.4);
     const dark = Math.max(1 - U.uDay.value, U.uRain.value * 0.35); this.lamps(dark, Q, dx, dz, come * d);
     // (said once in a life, while there is time, and from which side. "Listen where" was no help to anybody who plays without the sound)
-    if (land && !G.stats.toldWheels && P.control && come * d > 26 && d < T.glow - 12) { G.stats.toldWheels = 1; const s = _v.dot(_r); const text = `${dark > 0.5 ? 'Headlights' : 'A four wheeler'} ${s > 0.4 ? 'on the right' : s < -0.4 ? 'on the left' : 'on the sand'}. Out of the way of the wheels`; if (!G.ui.promptText) { this.cry = { text, off: G.time + 4 }; G.ui.prompt(text); } else G.ui.toast(text, 'bad'); }
+    if (land && !G.stats.toldWheels && P.control && come * d > 26 && d < T.glow - 12) { G.stats.toldWheels = 1; const s = _v.dot(_r); const text = `${dark > 0.7 ? 'Headlights' : 'A four wheeler'} ${s > 0.4 ? 'on the right' : s < -0.4 ? 'on the left' : 'on the sand'}. Out of the way of the wheels`; if (!G.ui.promptText) { this.cry = { text, off: G.time + 4 }; G.ui.prompt(text); } else G.ui.toast(text, 'bad'); }
     // the sand hops, the gulls that rest on it leave, the clutch scatters out of its way
     if (land && d < T.feel) {
       const k = 1 - d / T.feel; if (Math.random() < dt * 60 * k) { const a = rand(0, 6.28), r = rand(0.2, 1.7), x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r; G.particles.sand.spawn(x, beachY(x, z) + 0.01, z, 0, rand(0.35, 0.9) * (0.4 + k), 0, 0.28, rand(0.015, 0.04), null); }
