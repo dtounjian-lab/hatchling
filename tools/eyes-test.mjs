@@ -2,6 +2,8 @@
 //   either the lens is in her head and nothing of her body is drawn but her own front flippers, or all of her is there. Never two loose
 //   flippers, never the inside of her shell; the lens never jumps (against her, and against the hand on the mouse), never stands in the skin
 //   of the water, in the sea bed or in rock; and while she swims straight ahead it holds still
+// In every frame the world that is drawn is that of the side of the water the lens is on. And by drawing the same picture with a thing and without:
+//   a coral at arm's length does not dissolve, and a net that holds her hangs round its edge, not before her eyes
 //   node tools/turn.mjs node tools/eyes-test.mjs [base] [--q low|high] [--only 1,2,3,4,5,6,7,8] [--shots dir] [--rows]
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -10,7 +12,7 @@ const q = arg('q', 'low'), only = arg('only', '1,2,3,4,5,6,7,8').split(',').map(
 let failed = 0; const check = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info !== '' ? `  (${info})` : ''}`); };
 const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 600000, defaultViewport: { width: 960, height: 540 }, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=960,540', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 process.on('exit', () => { try { b.process().kill(); } catch (e) { /* closed */ } });
-const p = await b.newPage(), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 300))); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load|WebSocket/.test(m.text())) errs.push(m.text().slice(0, 300)); });
+const p = await b.newPage(), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 300))); p.on('console', (m) => { if (/GL_INVALID|WebGL: INVALID/.test(m.text()) || m.type() === 'error' && !/Failed to load|WebSocket/.test(m.text())) errs.push(m.text().slice(0, 300)); });
 
 const setup = () => {
   const G = game, P = G.player, V = P.pos.constructor, Q = G.camera.quaternion.constructor, E = G.parts.eyes, M = P.model, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)); G.trying = true; G.paused = true; G.sys.sharks = false;
@@ -24,7 +26,7 @@ const setup = () => {
     T.n++; if (!M.group.visible) { T.was = null; return; }
     if (!none && !all) T.say('half of her', D);
     if (all && arms) T.say('four front flippers', D);
-    const off = D > 1.15 && D * s > 1.05; if (none && off) T.say('loose flippers', D); // (a hatchling's eyes ride over waves larger than she is)
+    const off = D > 1.15 && D * s > 1.05; if (none && off) T.say('loose flippers', D); // (a hatchling's eyes ride over waves larger than she is, and the flippers she sees hang from the lens)
     // (in her head, or near enough, and her body drawn round the lens)
     inv.copy(c.position); M.group.updateMatrixWorld(); M.group.worldToLocal(inv); const hull = Math.hypot(inv.x / 0.42, (inv.y - 0.03) / 0.2, (inv.z - 0.05) / 0.6);
     if (all && first && hull < 0.95 && solid > 0.25) T.say('inside her shell', solid);
@@ -38,6 +40,7 @@ const setup = () => {
       if ((first && (E.k > 0 || W.k > 0)) || glide) { if (step > (!still && W.far > 14 ? 1e9 : 0) +  through + (still ? 0.09 * s + 0.035 + Math.abs(P.vel.y) * (Math.abs(skin) < 0.1 ? 0.017 : 0.006) : 0.13 * Math.max(3.4 * s + 0.9, W.far) + 0.05)) T.say(still ? 'a jump' : 'a jump on the way', step / s); if (turn > (still ? 0.09 : W.far > 14 ? 9 : 0.2)) T.say('a jerk', turn); }
       T.most = Math.max(T.most || 0, still ? step / s : 0); if (still) { T.nod = Math.max(T.nod || 0, turn); }
     }
+    if (G.atmos.underwater !== wet) T.say('the wrong world', skin);
     T.hand = 0; T.cut = false; T.was = { rel, dir, wet, k: E.k, far: rel.length() };
     if (E.k >= 1 && !R.override) {
       const x = c.position.x, z = c.position.z, y = c.position.y, sy = E.skin(x, z, G.time); if (P.mode === 'swim' && Math.abs(y - sy) < 0.029) T.say('in the skin of the water', Math.abs(y - sy));
@@ -46,6 +49,10 @@ const setup = () => {
     }
   };
   T.step = (sec, each) => { for (let k = 0, n = Math.round(sec * 60); k < n; k++) { P.breath = 1; P.health = P.maxHealth; P.invuln = Math.max(P.invuln, T.hurt ? 0 : 1); if (each) each(k / 60); G.paused = false; G.update(1 / 60); G.input.endFrame(); G.paused = true; T.see(); } };
+  // a picture, small; how much of two pictures is not the same (of a part of them: from x0 to x1 and y0 to y1); and how much of it a thing covers, drawn with it and without
+  T.pic = () => { const cv = G.renderer.domElement, el = (T.el ||= document.createElement('canvas')); el.width = 240; el.height = 135; const c = el.getContext('2d', { willReadFrequently: true }); G.post.render(0); c.drawImage(cv, 0, 0, 240, 135); return c.getImageData(0, 0, 240, 135).data; };
+  T.apart = (a, b, x0 = 0, x1 = 1, y0 = 0, y1 = 1) => { let n = 0, all = 0; for (let y = Math.round(y0 * 135); y < y1 * 135; y++) for (let x = Math.round(x0 * 240); x < x1 * 240; x++) { const i = (y * 240 + x) * 4; all++; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 14) n++; } return +(n / all).toFixed(3); };
+  T.share = (o, ...part) => { T.pic(); const a = T.pic(); o.visible = false; const b = T.pic(); o.visible = true; return T.apart(a, b, ...part); };
   T.keys = (...k) => { G.input.keys.clear(); for (const c of k) G.input.keys.add(c); };
   T.v = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' }));
   T.first = (on) => { if ((G.rig.view === 'first') !== on) T.v(); };
@@ -100,6 +107,16 @@ if (only.includes(3)) {
   // straight at coral and along it
   await p.evaluate(() => { const G = game, P = G.player, S = G.solids; T.first(true); const L = [...new Set([...S.grid.values()].flat())].filter((o) => /coral|slab|sponge/.test(o.s.name) && o.r > 0.8 && o.z > -400 && o.z < -60 && o.y < -3).sort((a, b) => b.r - a.r).slice(0, 60).filter((_, i) => i % 6 === 0);
     for (const o of L) { const a = o.x * 7.7, far = o.r + P.size + 1; T.name = 'at ' + o.s.name; T.put(o.x - Math.sin(a) * far, Math.min(-1.2, Math.max(o.y + o.r * 0.2, G.parts.eyes.bed(o.x - Math.sin(a) * far, o.z - Math.cos(a) * far) + P.size)), o.z - Math.cos(a) * far, a); S.free && S.free(P.pos, P.size * 0.5, 12); G.rig.snap(P); T.keys('KeyW'); T.step(2.2); T.step(0.6, () => T.look(0.05, 0.01)); T.step(0.6); } T.keys(); }); await tell('against coral');
+  {
+    const r = await p.evaluate(() => { const G = game, P = G.player, S = G.solids, E = G.parts.eyes, c = G.camera.position, O = []; T.first(true);
+      for (const o of [...new Set([...S.grid.values()].flat())].filter((o) => /coral_brain|coral_maze|slab/.test(o.s.name) && o.r > 0.8 && o.r < 2.6 && o.z > -400 && o.z < -60 && o.y < -3).sort((a, b) => b.r - a.r).filter((_, i) => i % 9 === 0).slice(0, 6)) {
+        const a = o.x * 7.7, far = o.r + P.size + 1.2, x = o.x - Math.sin(a) * far, z = o.z - Math.cos(a) * far, L = []; T.name = 'a picture of ' + o.s.name; T.put(x, Math.max(o.y + o.r * 0.15, E.bed(x, z) + P.size), z, a); T.step(0.4);
+        const near = () => { const l = S.gather(L, c.x, c.y, c.z, 1.2); return l.length ? S.dist(l, c.x, c.y, c.z) : 9; }; P.aimYaw = Math.atan2(o.x - P.pos.x, o.z - P.pos.z); P.aimPitch = Math.atan2(o.y + o.r * 0.15 - c.y, far); T.keys('KeyW'); let t = 0; while (near() > 0.5 && t < 4) { T.step(1 / 30); t += 1 / 30; } T.keys(); if (near() > 0.55) continue;
+        // (as it is drawn, against the same picture with nothing in it allowed to dissolve: they are one. And how much was gauze when it dissolved as for the lens behind her)
+        const u = E.arms[0].material.userData.uniforms.uEyes, is = u.value, now = T.pic(); u.value = 1.2; const whole = T.pic(); u.value = 0; const gauze = T.pic(); u.value = is;
+        O.push([o.s.name, +near().toFixed(2), is, T.apart(now, whole), T.apart(gauze, whole)]); } return O; });
+    check('coral and rock at arm\'s length are whole', r.length > 2 && r.filter((o) => o[4] > 0.1).length > 1 && r.every((o) => o[2] === 1 && o[3] < 0.01), JSON.stringify(r)); await shot('coral');
+  }
   await p.evaluate(() => { const G = game, P = G.player; T.name = 'a ghost net'; T.put(0, -5, -150, Math.PI); P.entangled = { ghost: true }; T.keys('KeyW'); T.step(2.5, (t) => { P.entangled = { ghost: true }; void t; }); P.entangled = null; T.step(1); }); await tell('held by a net');
   // a shark has her: outside, all of her there until the bubbles take her, and in her eyes again when she goes on
   const r = await p.evaluate(() => { const G = game, P = G.player, V = T.V; T.name = 'a shark'; T.put(0, -5, -150, Math.PI); T.first(true); T.keys('KeyW'); T.step(1); T.keys(); G.caughtTimes = 99; const on = G.caught({ who: P, how: 'shark', sure: true, pos: new V(0, -5, -150) }); T.step(3.4); const out = [G.caught.on, G.parts.eyes.k]; G.caught.choose('go'); T.step(5); return [on, ...out, G.caught.on, P.alive, G.parts.eyes.k]; });
@@ -110,7 +127,8 @@ if (only.includes(5)) { await boot(5); await p.evaluate(() => { T.step(0.5); T.s
 if (only.includes(6)) {
   await boot(6); await p.evaluate(() => { T.step(0.5); T.first(true); T.keys('KeyW'); T.step(1.3); }); await shot('home'); await p.evaluate(() => { T.keys(); T.first(false); T.step(0.6); T.swim('on the way home'); }); await tell('the way home');
   await p.evaluate(() => { const P = game.player; T.name = 'in a standing net'; T.first(true); T.put(20, -5, -540, 0); T.hurt = true; T.keys('KeyW'); T.step(3); T.held = !!P.entangled; T.hurt = false; }); await shot('net');
-  check('the net holds her', await p.evaluate(() => T.held)); await p.evaluate(() => { T.step(2); game.player.entangled = null; T.keys(); T.step(1); }); await tell('in the net');
+  check('the net holds her', await p.evaluate(() => T.held));
+  { const r = await p.evaluate(() => { const m = game.parts.tangle.nets[0].mesh; return [m.visible, T.share(m), T.share(m, 0.32, 0.68, 0.3, 0.7)]; }); check('and hangs round the edge of what she sees, not before her eyes', r[0] && r[1] > 0.02 && r[1] < 0.45 && r[2] < 0.12, JSON.stringify(r)); } await p.evaluate(() => { T.step(2); game.player.entangled = null; T.keys(); T.step(1); }); await tell('in the net');
 }
 if (only.includes(7)) { await boot(7); await p.evaluate(() => { T.step(0.6); T.name = 'V on'; T.v(); T.step(1); T.name = 'coming ashore'; T.keys('KeyW'); T.step(6); T.step(1, () => T.look(0.02, 0.01)); T.v(); T.step(0.5); T.v(); T.step(2); T.keys(); }); await tell('the night of the nest'); await shot('nest'); }
 if (only.includes(8)) {
