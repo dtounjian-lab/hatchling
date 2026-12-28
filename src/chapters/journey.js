@@ -138,10 +138,20 @@ export class Journey extends Chapter {
     // (for two: the beach is there for both of them. Whoever comes first swims about in front of it until the other one is near)
     // (she gets as far as the breakers: riding them in belongs to the night, chapters/surfIn.js)
     if (P.pos.z > -150 && !this.doneFlag) G.passage.arm('foam');
-    if (P.pos.z > -96 && !this.doneFlag) {
-      if (G.passage.gate('home', (Q) => Q.pos.z > -150, 'still on her way home', false, 'go ashore alone')) { this.doneFlag = true; G.parts.way.drop('home'); G.goto(7); }
+    // (once she waits, the water in front of the beach is all one place to wait in: the key stays offered while she swims about there)
+    if (P.pos.z > (this.held ? -128 : -96) && !this.doneFlag) {
+      if (G.passage.gate('home', (Q) => Q.pos.z > -150, 'still on her way home', false, 'go ashore alone')) { const L = G.passage.byHerself; this.doneFlag = true; G.parts.way.drop('home'); if (L && L.ch === this) this.say('went'); G.goto(7); }
       else { P.bounds.maxZ = -93; if (!this.held) { this.held = true; G.ui.setObjective(`The beach waits for you both. Wait here, or swim back to ${G.passage.mate.name}`); } } // (short of the shallows: on their very edge the name of the place went to and fro)
     } else if (this.held) G.passage.unGate('home');
+    this.round(dt);
+  }
+  // Where the way ends for now she comes round, along the beach and back out, as long as she swims at it: a turtle that waits swims about. (She paddled against
+  // nothing, on the spot, for half a minute.) Her own keys turn her all the while
+  round(dt) {
+    const P = this.game.player, p = P.pos; if (!this.held || this.doneFlag || !P.pushing || !P.control || P.mode !== 'swim' || P.entangled) { this.bend = 0; return; }
+    const wall = smoothstep(-109, -96, p.z) * clamp(Math.cos(P.yaw) * 1.3 + 0.35, 0, 1), side = smoothstep(150, 185, Math.abs(p.x)) * clamp(Math.sin(P.yaw) * Math.sign(p.x) * 1.3 + 0.35, 0, 1), k = Math.max(wall, side); if (k < 0.01) { if (p.z < -112) this.bend = 0; return; }
+    const Q = this.game.passage.mate, s = Math.sin(P.yaw); this.bend ||= Math.abs(p.x) > 120 ? -Math.sign(p.x) : Math.abs(s) > 0.3 ? Math.sign(s) : Q && Math.abs(Q.pos.x - p.x) > 4 ? Math.sign(Q.pos.x - p.x) : 1;
+    const by = this.bend * 1.25 * k * dt; P.yaw += by; P.aimYaw += by;
   }
 
   // The other one, while the beach waits for her too: the needle leads back to her until they are together. (It went on pointing home, and home was a wall)
@@ -234,6 +244,7 @@ export class Journey extends Chapter {
 
   // For two there is one net and one turtle in it: every pull of either one counts, so together they are twice as quick, and free for one is free for both
   hear(k, d, from) {
+    if (k === 'went') { const Q = this.game.passage.mate; if (from !== null && Q && !this.doneFlag && this.stays()) this.game.ui.toast(`${Q.name} has gone ashore. The beach waits for you too`, 'good', true); return; }
     const G = this.game, R = this.rescue; if (k !== 'tear' || !R || FATE[R.state]) return;
     R.taps = d.n ? Math.max(R.taps, d.n) : R.taps + 1; R.by |= from === null ? 1 : 2; R.net.tug(); G.particles.bubbles.burst(R.pos, 8, 1.5, 0.8, 0.08);
     if (R.taps < TEARS) return;
