@@ -40,6 +40,7 @@ export default {
     from: 30, // and how far behind her they come from
     wait: 25, // farther behind than this, and they circle until she comes
     here: 40, // this near the meeting place the years go by
+    waits: 3, // seconds she stays there until the other one is told that she waits
     stay: 7, // seconds she stays there, with the drop still on the compass, until that lets her be
     calm: 1.2, // seconds she must have been free of everything else before "fully grown" is said
   },

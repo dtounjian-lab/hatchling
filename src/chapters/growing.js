@@ -249,7 +249,7 @@ export class Growing extends Chapter {
   next() {
     const G = this.game, P = G.player, g = this.goal;
     if (this.meet.gone || this.meet.wait || P.entangled || this.under || g === 'grown' || g === 'rise' || g === 'ship') return null; // (down there the deep has words of its own, and the ship a list)
-    const say = { eat: 'Swim to what the compass shows<br>She eats what she touches', on: 'Keep the needle pointing up<br>and swim on with <b>W</b>', drop: 'Go and see, or swim on and eat<br>Nothing down there will hurt her', meet: 'Five turtles have come for her<br>Swim after them with <b>W</b>' }[g] || 'Keep the needle pointing up<br>Or leave it be and swim on';
+    const say = { eat: 'Swim to what the compass shows<br>She eats what she touches', on: 'Keep the needle pointing up<br>and swim on with <b>W</b>', drop: 'Go and see, or swim on and eat<br>Nothing down there will hurt her', meet: this.meet.seen ? 'Five turtles have come for her<br>Swim after them with <b>W</b>' : 'The others are gathering there<br>Swim on with <b>W</b>' }[g] || 'Keep the needle pointing up<br>Or leave it be and swim on';
     return { key: g, at: this.to, prog: P.growth, grain: 0.004, after: 45, say };
   }
 

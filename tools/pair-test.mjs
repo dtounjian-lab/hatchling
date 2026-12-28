@@ -92,6 +92,13 @@ if (part('rip')) {
   check('   and still is while it runs beside her', [[-100, 3], [70, 4], [130, 5]].every(([x, i]) => of(x, -300, i) !== null) && of(70, -360, 4) !== null, J([of(-100, -300, 3), of(70, -360, 4)]));
 }
 
+if (part('meet')) {
+  const { MEET, Meeting } = await load('/src/chapters/meeting.js'), T = two({ at: [3, 3] }), [A, B] = T.sides, said = []; T.sides.forEach((G) => { const C = G.chapter, m = (C.meet = new Meeting(C)), say = C.say; C.grown = true; m.on = true; m.school = { update() {}, clear() {} }; m.drive = () => {}; C.stays = () => false; C.hear = function (k) { if (k === 'waits') m.word(k); }; if (G === A) C.say = function (k, d) { if (k === 'waits') said.push(k); say.call(this, k, d); }; });
+  const step = async (s, x) => T.run(s, () => { see(T); B.player.pos.set(300, -4, -500); A.player.pos.set(MEET.x + x, -6, MEET.z); A.chapter.meet.update(1 / 30); });
+  await step(1.5, 36); await step(3, 48); const edge = said.length; await step(1.5, 36); await step(1, 48); check('who only touches the edge of the gathering and swims on is not said to wait there', edge === 0 && !said.length, J(said));
+  await step(5, 30); check('   and who stays is, once', said.length === 1 && B.ui.toasts.filter((t) => t === 'Ann is waiting at the gathering').length === 1, J([said, B.ui.toasts]));
+  const C = A.chapter, g = C.meet.g; C.goal = 'meet'; C.meet.wait = ''; g.x = A.player.pos.x + 12; g.y = -6; g.z = A.player.pos.z; const near = C.next().say; g.x += 200; const far = C.next().say; check('the five are named only where she can see them', /^Five/.test(near) && !/Five/.test(far), J([near, far])); }
+
 if (part('mate')) {
   // a lens that follows as the game's own does, her own gliding, and the keys
   const setup = async () => { const T = two({ at: [5, 5], full: [5] }); T.sides.forEach((G) => { G.species = { stats: { size: 1 } }; G.school = null; G.change(5); T.wire.length = 0;
