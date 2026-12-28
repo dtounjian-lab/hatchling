@@ -5,6 +5,7 @@ import { GLSL_NOISE, U, FOG_UNIFORMS, GLSL_WATERFOG, GLSL_WATERRAYS } from '../c
 import { smoothstep, lerp, clamp } from '../core/util.js';
 import { MOON_DIR, SUN_DIR, SUNSET_DIR, sunTransmittance } from './sky.js';
 import { skylineLit } from './skyfx.js';
+import { inDeep } from './terrain.js';
 
 const C = (h) => new THREE.Color(h);
 export const ZONE = [
@@ -122,7 +123,7 @@ export class Atmosphere {
     this.depth = depth;
     const w = zoneWeights(z);
     let zi = 0; for (let i = 1; i < 5; i++) if (w[i] > w[zi]) zi = i;
-    if (zi === 3 && cam.position.y < -95) zi = 4;
+    if (zi === 3 && inDeep(z, cam.position.y)) zi = 4;
     this.zone = zi;
     this.deepK = w[4] + w[3] * smoothstep(85, 105, depth); // how far the lens is into the deep, 0..1: for all that must not change at one stroke
 
@@ -195,8 +196,9 @@ export class Atmosphere {
       if (k > 0) {
         // (a life that begins in the deep of the night swims out under the moon: the same light, blue and dimmer. So does one that leaves the beach while
         // the moon is still the light up there: she dived out of the night into broad day. And in the blue hour, most of it: seen from over the water
-        // the bed is slate, and it must not turn to noon sand as she puts her head under. The morning comes to meet her on the way out to the reef)
-        this.moonSea = Math.max(smoothstep(-6.5, -10.5, fx.info.sunEl), (fx.info.useMoon ? 1 : 0.85 * smoothstep(-0.5, -3.6, fx.info.sunEl)) * (1 - 0.85 * smoothstep(-34, -86, cam.position.z)));
+        // the bed is slate, and it must not turn to noon sand as she puts her head under. It is the sky alone that says so, wherever she is: it used to turn
+        // to morning on the way out to the reef as well, and there she came up out of turquoise water into the night)
+        this.moonSea = Math.max(smoothstep(-6.5, -10.5, fx.info.sunEl), fx.info.useMoon ? 1 : smoothstep(1.8, -2.4, fx.info.sunEl));
         const dc = _rim.copy(DAWN_SEA).lerp(MOON_SEA, this.moonSea); U.uSunColor.value.lerp(dc, k); sunCol.lerp(dc, k);
         this.lightDir.lerp(DAWN_FROM, k).normalize(); U.uSunDir.value.copy(this.lightDir);
         U.uSunEnter.value = Math.max(U.uSunEnter.value, 0.85 * k);
