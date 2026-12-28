@@ -61,6 +61,7 @@ export default {
       along: 0.5, // lifted over the wash it looks down again by the rest of this
       ride: 0.42, rideTilt: 0.13, // on a wave it stands this much higher and looks down by this much more: she is on the far side of the crest from it
       cross: 0.7, speed: 3.1, // a crossing takes so many seconds and moves the lens no faster than this
+      side: 2.2, // and once through, it stays on that side of the water at least so long, unless she clearly dives
     },
   },
 };

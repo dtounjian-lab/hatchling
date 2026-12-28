@@ -143,7 +143,7 @@ export class CameraRig {
       // (and from the one side to the other it goes in one movement: the place above and the place below, and a share of each for half a second.
       // It used to be thrown across, a third of a meter in a frame)
       const down = smoothstep(0, 1, (this.cross ??= this.lensUnder ? 1 : 0));
-      if (player.mode === 'swim' || Z.on) {
+      if (player.mode === 'swim' || Z.on || down > 0) {
         // (a little higher for a hatchling: the lens has to see her over the crest of the next wave)
         // (and higher over a grown one that lies still with the swell going over her: looked at so flat the water was all mirror, and she was gone from the
         // picture for seconds. It stays up there from wave to wave and does not bob with them. Over one that swims on top it is as low as ever, and it does not
@@ -314,22 +314,28 @@ export class CameraRig {
     dampV3(this.shove, _a, more ? 7 : 1.2, dt);
   }
 
+  // Is she only just out of the water, and back in it in a moment? (A small one that swims up at the surface pops out of it a hand high: the lens went up after her and fell
+  // back through the skin with her, twice within a tenth of a second. A real leap takes it along)
+  hops(player) { const air = player.mode === 'air'; if (air && !this.flies) this.leaps = player.vel.y > 2.4; this.flies = air; return air && !this.leaps; }
+
   // Which side of the surface the lens belongs on. She bobs through it with every swell and the lens must not: it changes
   // its mind only when she is clearly up or clearly down, and not twice in a second. (Judged afresh each frame it was
   // thrown from one side to the other and back, half a screen at a time.)
   chooseSide(dt, player, time) {
     this.sideT = (this.sideT || 0) + dt;
-    if (player.mode !== 'swim') { if (this.lensUnder) { this.lensUnder = false; this.sideT = 0; } return; }
+    if (player.mode !== 'swim') { if (this.lensUnder && !this.hops(player)) { this.lensUnder = false; this.sideT = 0; } return; }
     const depth = surfaceHeight(player.pos.x, player.pos.z, time) - player.pos.y;
     // (it goes under as soon as her back does: from the air a turtle a hand below the surface is lost in the reflections. And both ways it
     // asks how deep she swims without the swell too, or a turtle that held her course just under it was above and below with every wave)
     const low = -player.pos.y, up = Math.max(player.size * 0.26, 0.24), down = Math.max(player.size * 0.46, 0.44);
     const want = this.lensUnder ? depth > up || low > (up + down) / 2 : depth > down && low > down;
-    if (want !== !!this.lensUnder && this.sideT > 0.9) { this.lensUnder = want; this.sideT = 0; }
+    // (a dip and up again is no change of side: only one who clearly goes down takes the lens along at once. In and out within a second, the picture flipped)
+    const sure = want && (depth > down * 2.2 || player.aimPitch < -0.38); this.wantT = want === !!this.lensUnder ? 0 : (this.wantT || 0) + dt;
+    if (want !== !!this.lensUnder && (!dt || (this.sideT > (sure ? 0.9 : TUNE.shore.lens.side) && this.wantT > (sure ? 0 : 0.3)))) { this.lensUnder = want; this.sideT = this.wantT = 0; }
   }
 
   update(dt, player, time) {
-    this.time = time;
+    this.time = time; if (player.mode !== 'air') this.flies = false;
     const Z = this.shore; Z.step(dt, player, time, this);
     if (!Z.on) this.chooseSide(dt, player, time);
     { const k = this.lensUnder ? 1 : 0, c = this.cross ?? k; this.cross = c + clamp(k - c, -dt / TUNE.shore.lens.cross, dt / TUNE.shore.lens.cross); }
