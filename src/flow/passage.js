@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { TUNE } from '../tuning.js';
 import { U } from '../core/shared.js';
 import { classifyLayers } from '../core/scenepass.js';
-import { clamp, lerp, smoothstep, damp, dampAngle } from '../core/util.js';
+import { clamp, lerp, smoothstep, damp, dampAngle, wrapAngle } from '../core/util.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { LIGHT, MOMENT, skyAt } from '../world/ephemeris.js';
@@ -66,8 +66,8 @@ export class Passage {
     let at = opts.at || null; const ms = opts.ms || G.skyClock.ms;
     if (both && !at) {
       at = G.net.now() + TUNE.pass.word * 1000; const p = G.player.pos;
-      G.net.event('pass', { i, from, at: Math.round(at), ms: Math.round(ms), p: [p.x, p.y, p.z].map((v) => Math.round(v * 10) / 10) });
-      opts = { ...opts, place: p.clone() };
+      G.net.event('pass', { i, from, at: Math.round(at), ms: Math.round(ms), p: [p.x, p.y, p.z].map((v) => Math.round(v * 10) / 10), y: Math.round(wrapAngle(G.player.yaw) * 100) / 100 });
+      opts = { ...opts, place: p.clone(), yaw: G.player.yaw };
     }
     return this.begin(i, from, { ...opts, at, ms });
   }
@@ -88,13 +88,15 @@ export class Passage {
   onEvent(d) {
     const G = this.game, ch = G.chapterIndex, N = G.net;
     if (!d || typeof d.i !== 'number' || !(d.i > 0 && d.i < TODAY) || G.state !== 'play' || ch === undefined || ch >= TODAY) return;
-    if (this.on && this.to === d.i) { if (this.at && d.at < this.at && this.stage !== 'open') { this.at = d.at; this.ms = d.ms; } return; } // (both set out in the same moment: the earlier word counts)
+    if (this.on && this.to === d.i) { if (this.at && d.at < this.at && this.stage !== 'open') { this.at = d.at; this.ms = d.ms; Object.assign(this.opts, this.whereOf(d)); } return; } // (both set out in the same moment: the earlier word counts, and her place and heading with it)
     if (d.i <= ch || G.travelTo !== null) return;
     if (G.chapter.stays(d.from)) return; // (what she is doing is hers alone: she comes when she is done with it)
     const away = G.paused || (G.photo && G.photo.on) || (G.album && G.album.isOpen), late = (N.now() - d.at) / 1000 > TUNE.pass.late;
     if (ch !== d.from || away || late || (G.caught.on && !G.caught.me.along())) { G.coop.follow(d.i, d.from); return; }
-    this.go(d.i, { at: d.at, ms: d.ms, place: Array.isArray(d.p) && d.p.length === 3 && d.p.every(Number.isFinite) ? new THREE.Vector3(...d.p) : null, second: true });
+    this.go(d.i, { at: d.at, ms: d.ms, ...this.whereOf(d), second: true });
   }
+
+  whereOf(d) { return { place: Array.isArray(d.p) && d.p.length === 3 && d.p.every(Number.isFinite) ? new THREE.Vector3(...d.p) : null, yaw: Math.abs(d.y) < 7 ? d.y : undefined }; }
 
   // ---------------------------------------------------------------- places where both must go on together
   // Asked every frame by whoever has got there. True: go. name: which place; ready: is the other one there too (she says so herself, or it can
@@ -319,10 +321,14 @@ export class Passage {
   // (and stays in the water: seen from right under her, a leap was a dark thing up in the air)
   rowOn(up = 0.12) { const P = this.game.player, high = P.pos.y > -P.size * 1.5; P.control = false; P.auto = { ...STILL, forward: true }; P.aimPitch = damp(P.aimPitch, high ? -0.06 : up, high ? 8 : 2, 1 / 60); if (high && P.vel.y > 0) P.vel.y *= 0.8; }
 
-  // both of them at the same spot, side by side (whoever set out gives the place)
-  sideBySide() {
-    const G = this.game, P = G.player, at = this.opts.place; if (!at || !this.mate) return;
-    const side = (G.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.95); P.pos.copy(at); P.pos.x += side; P.prevPos.copy(P.pos);
+  // The two of them turn the same way while they row on. (Each by her own nose, two who had looked different ways were 120 units apart when the years
+  // were over)
+  sameWay(dt) { const P = this.game.player, y = this.opts.yaw; if (this.mate && y !== undefined) P.aimYaw += clamp(wrapAngle(y - P.aimYaw), -1, 1) * Math.min(1, dt * 2.2); }
+  // both of them at the same spot, side by side (whoever set out gives the place and the heading). reach: only if she is about there anyway
+  sideBySide(reach = 1e9) {
+    const G = this.game, P = G.player, at = this.opts.place; if (!at || !this.mate || Math.hypot(at.x - P.pos.x, at.z - P.pos.z) > reach) return;
+    const y = this.opts.yaw ?? P.yaw, side = (G.net.slot ? 1 : -1) * Math.max(0.35, P.size * 0.95);
+    P.pos.set(at.x - Math.cos(y) * side, reach < 1e9 ? P.pos.y : at.y, at.z + Math.sin(y) * side); P.prevPos.copy(P.pos); P.yaw = P.aimYaw = this.yaw = y;
   }
 
   // ---------------------------------------------------------------- the light of the hour on a cover
@@ -397,7 +403,7 @@ export class Passage {
         const now = this.ms, segs = course(now, LIGHT.growing[0], 0), night = segs.length > 1, run = night ? 5 : 3, at = night ? 2.9 : 2.5, two = !!this.mate;
         return { cover: two ? 'glare' : null, peak: 0.5, hold: 0.05, close: 0.3, open: 0.6, at, back: 0.8 + run + 0.3 - at, ease: 1.5, sky: 'growing',
           start: () => { if (two) this.tint('glare', this.hourOf(segs, run, at - 0.8)); G.skyfx.hold(); this.runSky('growing', run, { from: now, clock: this.at, delay: 0.8 }); },
-          lead: (t) => { this.rowOn(0.16); this.lookUp(ease(t / T.rise)); },
+          lead: (t, dt) => { this.rowOn(0.16); this.sameWay(dt); this.lookUp(ease(t / T.rise)); },
           swapped: () => { this.sideBySide(); P.vel.set(Math.sin(P.yaw), 0.1, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.5); this.lookUp(1); },
           after: () => { if (this.on) this.rowOn(0.1); this.lookUp(1); } };
       },
@@ -411,8 +417,8 @@ export class Passage {
         const dawn = () => { const r = run - (at - t0); this.runSky('gathering', r, { segs: segs.slice(1), clock: this.at, delay: at }); this.sky.t = 0; };
         return { cover: 'glare', peak: deep ? 0.97 : 0.62, close: deep ? 0.8 : 0.5, hold: deep ? 0.3 : 0.1, open: 0.8, at, back: t0 + run - at + 0.1, ease: 1.7, sky: 'gathering',
           start: () => { this.tint('glare', deep ? null : this.hourOf(segs, run, at - t0)); G.skyfx.hold(); G.ui.setObjective(''); if (!deep) this.runSky('gathering', run, { from, clock: this.at, delay: t0, nights: 2, always: true }); G.audio.swell(); G.ui.soft('The years go by', 4200); },
-          lead: (t, dt) => { this.rowOn(0.5); if (P.pos.y < -9) P.vel.y += dt * Math.min(30, -P.pos.y * 0.7); P.growth = lerp(g0, 1, ease(t / grow)); this.lookUp(ease(t / T.rise)); this.play(dt); },
-          swapped: () => { was = true; P.growth = lerp(g0, 1, ease(at / grow)); P.vel.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.45); if (G.chapter.crossing) G.chapter.crossing(true); this.lookUp(1); G.skyfx.release(); if (deep) dawn(); },
+          lead: (t, dt) => { this.rowOn(0.5); this.sameWay(dt); if (P.pos.y < -9) P.vel.y += dt * Math.min(30, -P.pos.y * 0.7); P.growth = lerp(g0, 1, ease(t / grow)); this.lookUp(ease(t / T.rise)); this.play(dt); },
+          swapped: () => { was = true; P.growth = lerp(g0, 1, ease(at / grow)); this.sideBySide(150); P.vel.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(P.maxSpeed * 0.45); if (G.chapter.crossing) G.chapter.crossing(true); this.lookUp(1); G.skyfx.release(); if (deep) dawn(); },
           after: (s, dt) => { if (this.on) { this.rowOn(0.06); P.growth = lerp(g0, 1, ease((at + s) / grow)); this.play(dt); } else if (was) { was = false; P.growth = 1; if (G.chapter.crossing) G.chapter.crossing(false); } this.lookUp(1); } };
       },
       // ---- two turn from the school toward her: nothing to hide

@@ -52,9 +52,10 @@ export class Gathering extends Chapter {
     // (she stays where she is, if she has come to them. Whoever is brought here from somewhere else is set down beside them, or beside the other one)
     // (the other one has gone on with them already: then to her side, wherever they have got to)
     const Q = G.passage.mate, far = Q && G.passage.mateCh === 4 && Q.mode !== 'land' && Q.pos.z < -300 && Q.pos.distanceTo(P.pos) > 60;
+    const o = G.passage.on && G.passage.mate && G.passage.opts && G.passage.opts.place, near = o && Math.hypot(o.x - MEET.x, o.z - MEET.z) < 60; // (where the two of them set out)
     if (far) P.placeAt(new THREE.Vector3(Q.pos.x + (G.net.slot ? 1 : -1) * 2.6, Math.min(Q.pos.y, -2), Q.pos.z), Q.yaw, 'swim');
-    else if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60) {
-      const o = G.passage.opts && G.passage.on && G.passage.opts.place, near = o && Math.hypot(o.x - MEET.x, o.z - MEET.z) < 60, side = (G.net.slot ? 1 : -1) * (G.passage.mate ? 1.8 : 0);
+    else if (Math.hypot(P.pos.x - MEET.x, P.pos.z - MEET.z) > 60 || P.pos.y < -60 || (o && !near)) {
+      const side = (G.net.slot ? 1 : -1) * (G.passage.mate ? 1.8 : 0);
       P.placeAt(near ? new THREE.Vector3(o.x + side, o.y, o.z) : new THREE.Vector3(MEET.x + side, MEET.y + 1, MEET.z + 34), Math.PI, 'swim');
     }
     P.mode = P.mode === 'air' ? 'air' : 'swim'; P.breath = 1; P.health = P.maxHealth;
