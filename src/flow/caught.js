@@ -173,7 +173,7 @@ export class Caught {
   // Out over the sea, with the moon or a low sun nearly behind her; round whatever lies in between, and rather not through the middle of her sisters
   toSea(at, far, she) {
     const G = this.game, L = G.atmos.lightDir, d = wrapAngle(Math.atan2(L.x, L.z) - Math.PI), o = L.y < 0.8 && Math.abs(d) < 1.3 ? clamp(d * 0.9, -0.6, 0.6) : this.cam.pos.x > at.x ? 0.3 : -0.3;
-    const free = (f) => { let r = 9; for (const q of G.obstacles || []) if (q.h > 0.13) r = Math.min(r, this.between(q, at, f, far).d - q.r); return r; };
+    const free = (f) => { let r = 9; for (const q of G.obstacles || []) if (q.h > 0.13) r = Math.min(r, this.between(q, at, f, far).d - q.r); for (const q of (G.landmarks && G.landmarks.stands) || []) if (Math.abs(q.x - at.x) < 5 && Math.abs(q.z - at.z) < 5) r = Math.min(r, this.between(q, at, f, far).d - q.r); return r; }; // (nor through a tuft of sea oats)
     const alone = (f) => { let r = 9; for (const q of G.crowd.agents) if (q.active && q !== she && Math.abs(q.pos.z - at.z) < 6 && Math.abs(q.pos.x - at.x) < 6) r = Math.min(r, this.between(q.pos, at, f, far).d - q.size * 0.9); return r; };
     let best = Math.PI + o, most = -99; if (this.sea) return best;
     for (const k of [o, o * 0.3, -o, o + 0.5, o - 0.5, 0.9, -0.9, 1.3, -1.3]) {
