@@ -549,6 +549,7 @@ const FRAG = /* glsl */ `
       // itself: that fold was a band of vertically smeared sand along the bottom of the frame.
       vec2 es = smoothstep(vec2(0.0), vec2(0.14), suv) * smoothstep(vec2(1.0), vec2(0.86), suv);
       // (in the clear water of the first swim the sides are left to the bounds below: eased there as well, the bed turned up at both edges like the wall of a pool)
+      float flat0 = along / max(dist, 0.1); // (how far the view would be bent here)
       along *= mix(es.x, 1.0, 0.85 * uClear) * es.y;
       // (and water within a hand's width of the lens is not bent at all: with the lens riding in the surface
       // the lookups there run off in long vertical streaks along the bottom of the frame)
@@ -590,6 +591,9 @@ const FRAG = /* glsl */ `
           if (cd < 0.99999 && viewAt(c, cd).z < wz - 0.02 && viewAt(vec2(cx, c.y), textureLod(uOpaqueDepth, vec2(cx, c.y), 0.0).r).z < wz - 0.02) { aside = true; ruv = c; rd = cd; shift = rt * w * float(j); break; }
         }
       }
+      // (a ray on its way to the bed that lands on a fish hanging high over it has gone by behind that fish: the bed beside it is shown, straight. It was a second
+      // piece of the fish, thrown as far as the bed is bent, and by the rim of the picture they stood as torn bright shapes)
+      if (!leak && film > 1.0) { float hd = distance(worldAt(ruv, rd), vW); if (hd < 0.5 * film && hd < 0.7 * along) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; } }
       if (leak && !aside) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
       vec3 seen = texture(uOpaque, ruv).rgb;
       // (the bed was drawn as if it lay in the open air under the whole bright sky. With the sun on the horizon
@@ -631,6 +635,9 @@ const FRAG = /* glsl */ `
       // (only where the water is deep: over the shallows the shortened ray still lands on bed close to the true spot,
       // and cutting it there made the see-through shallows end at straight lines and pop to dark as she swam out)
       Tv *= mix(1.0, smoothstep(0.25, 0.95, offK), smoothstep(3.5, 9.0, max(depthHere, 0.0)));
+      // (and at the left and right rim, where the bending is eased off, whatever stands there was drawn out into a bright arm along the edge: over water deeper than
+      // a reef's shallows the bed goes over softly into the plain color of the sea. What hangs close under the surface is hardly bent, and stays)
+      Tv *= mix(1.0, smoothstep(0.0, 0.11, min(suv.x, 1.0 - suv.x)), smoothstep(3.0, 6.5, depthHere) * smoothstep(0.06, 0.25, min(flat0, film / max(dist, 0.1))) * (1.0 - uClear));
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
       // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color
       // is only what the sky puts into it, and the glitter path needs a sun above it)
