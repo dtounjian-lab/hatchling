@@ -314,8 +314,10 @@ export class CameraRig {
     this.sideT = (this.sideT || 0) + dt;
     if (player.mode !== 'swim') { if (this.lensUnder) { this.lensUnder = false; this.sideT = 0; } return; }
     const depth = surfaceHeight(player.pos.x, player.pos.z, time) - player.pos.y;
-    // (it goes under as soon as her back does: from the air a turtle a hand below the surface is lost in the reflections)
-    const want = this.lensUnder ? depth > Math.max(player.size * 0.26, 0.24) : depth > Math.max(player.size * 0.46, 0.44);
+    // (it goes under as soon as her back does: from the air a turtle a hand below the surface is lost in the reflections. And both ways it
+    // asks how deep she swims without the swell too, or a turtle that held her course just under it was above and below with every wave)
+    const low = -player.pos.y, up = Math.max(player.size * 0.26, 0.24), down = Math.max(player.size * 0.46, 0.44);
+    const want = this.lensUnder ? depth > up || low > (up + down) / 2 : depth > down && low > down;
     if (want !== !!this.lensUnder && this.sideT > 0.9) { this.lensUnder = want; this.sideT = 0; }
   }
 
