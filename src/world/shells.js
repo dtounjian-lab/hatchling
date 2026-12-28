@@ -232,6 +232,8 @@ export class Seashells {
   wear(who, kind) { const w = this.worn && this.worn[who]; if (!w || !this.shape[kind]) return; w.kind = kind; w.t = 0; w.bird = null; w.fly = 0; this.mesh.setGeometryIdAt(w.i, this.shape[kind].near); this.mesh.setVisibleAt(w.i, true); w.q = null; }
   // (it is gone from there: with whoever took it, or up and away)
   shed(who, taker) { const w = this.worn && this.worn[who]; if (!w || !w.kind) return; w.bird = taker || { pos: null }; w.fly = 1e-6; w.from = (w.at || this.game.player.pos).clone(); w.up = 0; }
+  // (one that has just come off, in the light between two parts of her life: nobody sees it go)
+  forget() { for (const w of this.worn || []) if (w.fly) w.fly = 9; }
   backs(dt) {
     for (let who = 0; who < (this.worn ? this.worn.length : 0); who++) {
       const w = this.worn[who], P = who ? this.game.players.find((q) => q.remote) : this.game.player; if (!w.kind) continue;
