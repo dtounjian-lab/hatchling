@@ -192,8 +192,9 @@ export class Atmosphere {
       const got = clamp(this.sunE * U.uSunEnter.value * 0.55, 0, 1), k = (this.dawnSea = 1 - smoothstep(0.1, 0.75, got));
       if (k > 0) {
         // (a life that begins in the deep of the night swims out under the moon: the same light, blue and dimmer. So does one that leaves the beach while
-        // the moon is still the light up there: she dived out of the night into broad day. The morning comes to meet her on the way out to the reef)
-        this.moonSea = Math.max(smoothstep(-6.5, -10.5, fx.info.sunEl), fx.info.useMoon ? 1 - 0.85 * smoothstep(-34, -86, cam.position.z) : 0);
+        // the moon is still the light up there: she dived out of the night into broad day. And in the blue hour, most of it: seen from over the water
+        // the bed is slate, and it must not turn to noon sand as she puts her head under. The morning comes to meet her on the way out to the reef)
+        this.moonSea = Math.max(smoothstep(-6.5, -10.5, fx.info.sunEl), (fx.info.useMoon ? 1 : 0.85 * smoothstep(-0.5, -3.6, fx.info.sunEl)) * (1 - 0.85 * smoothstep(-34, -86, cam.position.z)));
         const dc = _rim.copy(DAWN_SEA).lerp(MOON_SEA, this.moonSea); U.uSunColor.value.lerp(dc, k); sunCol.lerp(dc, k);
         this.lightDir.lerp(DAWN_FROM, k).normalize(); U.uSunDir.value.copy(this.lightDir);
         U.uSunEnter.value = Math.max(U.uSunEnter.value, 0.85 * k);
@@ -268,7 +269,7 @@ export class Atmosphere {
       // (the height of whichever light is the key: a moon still high at dawn must not stand in for the rising sun)
       const enter = real && fx && fx.info ? smoothstep(1.5, 16, fx.info.useMoon ? fx.info.moonEl : fx.info.sunEl) : 1;
       U.uCaustic.value = lerp(0.3, 1.0, day) * (real ? Math.min(1.15, this.sunE / 4.2) : 1) * (this.causticK ?? 1) * enter;
-      if (this.dawnSea > 0) U.uCaustic.value = Math.max(U.uCaustic.value, (this.noShafts ? 0.36 : 0.27) * this.dawnSea * (this.causticK ?? 1));
+      if (this.dawnSea > 0) U.uCaustic.value = Math.max(U.uCaustic.value, (this.noShafts ? 0.36 : 0.27) * this.dawnSea * (1 - 0.6 * this.moonSea) * (this.causticK ?? 1)); // (no hard net of light under the moon)
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6) * (1 + 0.8 * this.dawnSea);
       if (this.nightSea) this.fillK *= 0.45; // (a lamp at the lens made lanterns of the fish that came near)
