@@ -280,10 +280,14 @@ export class CameraRig {
     if (land) return clip;
     const bed = clip;
     clip = Math.min(clip, Math.max(0.25, clearLine(tgt, des, 0.25 + size * 0.08)));
+    if (this.whale) clip = Math.min(clip, Math.max(0.25, this.whale.clear(tgt, des, 0.3 + size * 0.08)));
     if (this.solid) { this.solid(tgt, des, _p); clip = Math.min(clip, Math.max(0.22, size * (this.shipK > 0.5 ? 1.05 : 2.1) / Math.max(1e-3, this.full), _p.distanceTo(tgt) / Math.max(1e-3, des.distanceTo(tgt)))); } // (nearer than that only while a wall really holds it there)
     this.bedOnly = clip >= bed; // (nothing but the sand was in the way: it may draw back sooner)
     return clip;
   }
+
+  // Can she be seen from where the lens is? (A bite out of a picture of nothing but whale is no fault of hers: main.js asks before it counts)
+  sees(player) { return this.view === 'first' || (!this.tight && this.free(player.pos, this.cam.position, false, player.size) > 0.8); }
 
   // A shark never swims through the lens, nor so close past it that its side is the whole picture: the lens gives way, up and aside,
   // before it is there (along its body, and along the way it will come in the next moment)
@@ -297,6 +301,8 @@ export class CameraRig {
       const d = _a.length();
       if (d < R) { _a.y += R * 0.35; if (_a.lengthSq() < 1e-4) _a.y = 1; _a.normalize().multiplyScalar(R - d); } else _a.set(0, 0, 0);
     }
+    // (nor is it ever inside the whale: it slides along that great flank with room to spare)
+    if (this.whale && player.mode === 'swim' && !(this.override && this.blend > 0.5) && this.view !== 'first') { _b.copy(this.desired).add(_a); _w.copy(_b); if (this.whale.push(_b, 0.9 + player.size * 0.3)) _a.add(_b.sub(_w)); }
     const more = _a.lengthSq() > this.shove.lengthSq();
     dampV3(this.shove, _a, more ? 7 : 1.2, dt);
   }
@@ -371,6 +377,7 @@ export class CameraRig {
     // keep the lens out of rocks and coral boulders
     if (this.pos.y < sy) resolveColliders(this.pos, 0.3 + player.size * 0.1);
     // ... and out of the great wall of the deep, whose drawn rock stands further out than the stones that stop her
+    if (this.whale && !this.noClip && this.view !== 'first') this.whale.push(this.pos, 0.3 + player.size * 0.1);
     if (this.face && player.mode === 'swim' && this.pos.y < -98 && this.pos.z < -1030 && !(this.override && this.blend > 0.5)) {
       const f = this.face(this.pos.x, this.pos.y), over = f < 1e8 ? this.pos.z - (f - 0.6 - player.size * 0.15) : 0, want = over > 0 && over < 15 ? Math.min(over, Math.max(0, this.pos.z - player.pos.z)) : 0;
       this.offWall = damp(this.offWall || 0, want, want > (this.offWall || 0) ? 14 : 3, dt); this.pos.z -= this.offWall; this.pos.y += this.offWall * 0.35;
