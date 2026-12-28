@@ -324,11 +324,14 @@ export class Passage {
     if (!this.on) k = Math.min(k, 1 - ease(1 - this.easeT / Math.max(1e-3, this.easeLong)));
     else if (k < 1 && !this.base) this.base = { pos: R.pos.clone().sub(P.pos), look: R.look.clone().sub(P.pos), fov: R.fov };
     const b = this.base; if (b) { _p.copy(b.pos); _l.copy(b.look); } else { _p.copy(R.free0).sub(P.pos); _l.copy(R.freeLook).sub(P.pos); }
-    _l.sub(_p); const r = Math.hypot(_p.x, _p.z), back = this.yaw + Math.PI, a = r > P.size * 0.6 ? wrapAngle(Math.atan2(_p.x, _p.z) - back) : 0, turn = wrapAngle(Math.atan2(_l.x, _l.z) - this.yaw), tilt = Math.atan2(_l.y, Math.hypot(_l.x, _l.z));
+    _l.sub(_p); const r = Math.hypot(_p.x, _p.z), back = this.yaw + Math.PI, a = r > P.size * 0.6 ? wrapAngle(Math.atan2(_p.x, _p.z) - back) : 0;
+    // (where she stands in the picture, from the middle of it: that is what goes over evenly. She is in it all the way, however far off the lens was)
+    const turn = wrapAngle(Math.atan2(_l.x, _l.z) - this.yaw - a), tilt = Math.atan2(_l.y, Math.hypot(_l.x, _l.z)) - Math.atan2(-_p.y, r);
     // (away from the other one, so that both of them are in it)
     if ((this.on && k < 0.02) || !this.hand) this.hand = two > 1 ? (Math.sin(this.yaw - Math.PI / 2) * (Q.pos.x - P.pos.x) + Math.cos(this.yaw - Math.PI / 2) * (Q.pos.z - P.pos.z) > 0 ? -1 : 1) : a < 0 ? -1 : 1;
-    const to = T.turn * this.hand, az = back + lerp(a, to, k), h = this.yaw + lerp(turn, to, k), e = lerp(tilt, T.tilt, k), d = lerp(r, T.side * z * two, k);
-    _p.set(P.pos.x + Math.sin(az) * d, P.pos.y + lerp(_p.y, -T.down * z * two, k), P.pos.z + Math.cos(az) * d);
+    const to = T.turn * this.hand, az = back + lerp(a, to, k), d = lerp(r, T.side * z * two, k), y = lerp(_p.y, -T.down * z * two, k);
+    const h = az - Math.PI + lerp(turn, 0, k), e = Math.atan2(-y, d) + lerp(tilt, T.tilt - Math.atan2(T.down, T.side), k);
+    _p.set(P.pos.x + Math.sin(az) * d, P.pos.y + y, P.pos.z + Math.cos(az) * d);
     _l.set(Math.sin(h) * Math.cos(e), Math.sin(e), Math.cos(h) * Math.cos(e)).multiplyScalar(P.size * 5).add(_p);
     this.aim(_p, _l, lerp(b ? b.fov : R.baseFov, T.fov, k), 1);
   }
