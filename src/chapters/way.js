@@ -60,7 +60,7 @@ export class Way extends Part {
   offer(id, o) {
     let q = this.list.get(id);
     if (q && o.key !== undefined && q.key !== o.key) { if (q === this.now) this.over(q); q = null; }
-    if (!q) { q = { id, state: 'wait', rank: 1, label: '', patience: TUNE.way.place, best: 1e9, still: 0, d: 0, flat: 0, dy: 0, shownT: 0 }; this.list.set(id, q); }
+    if (!q) { q = { id, state: 'wait', rank: 1, label: '', patience: TUNE.way.place, best: 1e9, still: 0, off: false, again: 0, d: 0, flat: 0, dy: 0, shownT: 0 }; this.list.set(id, q); }
     Object.assign(q, o); q.of = this.game.chapter;
     return q;
   }
@@ -136,11 +136,12 @@ export class Way extends Part {
     const q = this.now;
     if (q && q.state === 'lead') {
       this.look(q); q.shownT += dt;
-      // (getting on is coming nearer: to a place also after she has turned away and come back, not only once she beats her nearest. And the
+      // (getting on is coming nearer: also after she has turned away and come back, not only once she beats her nearest. A meal was taken from her in the middle
+      // of the way back to it, at 17 meters, because she had once been at 14. (Twice, for a meal: whoever goes round and round it is shown another one.) And the
       // time only runs while she swims: whoever takes her hands off the keys to look around finds the same thing shown when she goes on)
       if (q.bearing !== undefined) q.still = 0;
-      else if (q.d < q.best - T.step) { q.best = q.d; q.still = 0; }
-      else { if (!q.meal && q.d > q.best + T.lost) q.best = q.d - T.lost; if (P.control && P.pushing) q.still += q.meal && q.d < T.near ? dt / 2 : dt; } // (close by she may be going round it: that is not turning away from it)
+      else if (q.d < q.best - T.step) { q.best = q.d; q.still = 0; if (q.off) { q.off = false; q.again++; } }
+      else { const lost = q.meal ? T.astray : T.lost; if (q.d > q.best + lost && (!q.meal || (q.d > T.near && q.again < 2))) { q.best = q.d - lost; q.off = true; } if (P.control && P.pushing) q.still += q.meal && q.d < T.near ? dt / 2 : dt; } // (close by she may be going round it: that is not turning away from it)
       if (q.there !== undefined && (typeof q.there === 'function' ? q.there(q.d) : q.d < q.there)) { q.state = 'here'; q.hereT = T.stay; q.waitT = 0; if (q.pair) this.been(q.id); if (q.onThere) q.onThere(); }
       else if (q.still > q.patience) this.finish(q, 'left');
     } else if (q && q.state === 'here') {
