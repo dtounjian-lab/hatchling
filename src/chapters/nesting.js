@@ -238,7 +238,7 @@ export class Nesting extends Chapter {
       else { if (!this.waitT) { G.ui.setObjective('Her nest is safe'); G.ui.tips(`Waiting for ${Q.name} to finish hers`); G.ui.prompt(''); G.ui.hold(null); } this.vigil(dt, Q); if (this.waitT < 140 || G.time - this.mateT > 40) this.waitT += dt; }
     }
     if (this.film === 'nights') this.late();
-    const other = this.dug.find((q) => !q.mine); if (other && !this.film) this.kit.other(other.x, other.z, clamp((G.time - other.t) / 12, 0, 1), !!other.shut);
+    const other = this.dug.find((q) => !q.mine); if (other && (!this.film || this.film === 'mark')) this.kit.other(other.x, other.z, clamp((G.time - other.t) / 12, 0, 1), !!other.shut);
     const V = this.watch; this.watcher = V.act === 'settle' && V.v.on && !V.v.go && Math.hypot(V.pos.x - P.pos.x, V.pos.z - P.pos.z) < 34 ? V.pos : null;
     // (her nest is being marked: whoever has seen enough goes on to the night they hatch)
     if (this.film === 'mark' && I.action && this.shot && this.shot.t > 2.5 && !this.hasten) this.say('on');
