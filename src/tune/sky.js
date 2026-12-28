@@ -5,6 +5,8 @@ export default {
     rare: 0.16, // the share of bright ones, that leave a trace
     sun: [-5, -9], // how far under the horizon the sun is when the first ones show, and when they are at their brightest
   },
+  // the Milky Way: how bright on a dark night, and under a moon that stands high (there it is all but gone, as it really is)
+  way: { dark: 0.036, moon: 0.011, up: [0.02, 0.35] },
   glow: {
     sun: [-2.5, -6.5], // none above, all of it below
     moon: 0.12, dark: 0.085, // how strong, with a high moon and without one (against the moon it takes more to be seen)

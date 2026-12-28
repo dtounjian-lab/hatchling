@@ -14,6 +14,7 @@ import {
 } from '@takram/three-atmosphere';
 import { CloudsEffect, CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from '@takram/three-clouds';
 import { Ellipsoid, Geodetic, radians, degrees } from '@takram/three-geospatial';
+import { TUNE } from '../tuning.js';
 import { milkyWay } from './milkyWay.js';
 import starsUrl from '../../node_modules/@takram/three-atmosphere/assets/stars.bin?url';
 import { SITE } from './ephemeris.js';
@@ -511,6 +512,7 @@ export class SkyFX {
     let shift = 0;
     if (this.leaping) { const L = this.leaping; L.k -= dt / L.sec; if (L.k <= 0) this.leaping = null; else { this.moonW.applyQuaternion(this.leapTurn); moonE.copy(this.moonW).applyMatrix3((this._w2e ||= this.ecefToWorldRot.clone().transpose())); shift = L.s * smooth(0, 1, L.k); } }
     const sEl = degrees(Math.asin(this.sunW.y)), mEl = degrees(Math.asin(this.moonW.y));
+    if (this.stars) { const W = TUNE.way; this.way.material.uniforms.uWayK.value = W.dark + (W.moon - W.dark) * smooth(W.up[0], W.up[1], this.moonW.y); }
     if (this.stars) this.way.quaternion.copy(this.stars.quaternion); // (a frame behind them: nobody can see it)
     if (this.stars) this.stars.setRotationFromMatrix((this._tm ||= new THREE.Matrix4()).multiplyMatrices(this.rot4, getECIToECEFRotationMatrix(shift ? new Date(ms + shift) : date, (this._eci ||= new THREE.Matrix4()))));
 

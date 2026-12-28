@@ -21,7 +21,7 @@ function paint(W = 1024, H = 128) {
   const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat); t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
-// uniforms: uK and uMoon are the stars' own
+// uniforms: uK and uMoon are the stars' own, uWayK is set by skyfx.js (TUNE.way)
 export function milkyWay(uK, uMoon) {
   const NL = 72, NB = 6, pos = [], uv = [], idx = [], v = new THREE.Vector3();
   for (let j = 0; j <= NB; j++) for (let i = 0; i <= NL; i++) { const l = (i / NL) * TAU, b = (j / NB * 2 - 1) * WIDE; v.copy(HEART).multiplyScalar(Math.cos(l)).addScaledVector(SIDE, Math.sin(l)).multiplyScalar(Math.cos(b)).addScaledVector(POLE, Math.sin(b)); pos.push(v.x, v.y, v.z); uv.push(i / NL, j / NB); }
@@ -29,7 +29,7 @@ export function milkyWay(uK, uMoon) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
   return new THREE.Mesh(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
-    uniforms: { uK, uMoon, uWay: { value: paint() }, uWayK: { value: 0.11 } },
+    uniforms: { uK, uMoon, uWay: { value: paint() }, uWayK: { value: 0 } },
     vertexShader: /* glsl */ `
       uniform vec3 uMoon; varying vec2 vUv; varying float vA;
       void main(){
@@ -37,6 +37,6 @@ export function milkyWay(uK, uMoon) {
         gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + d * 1000.0, 1.0); gl_Position.z = gl_Position.w * 0.99999;
       }`,
     // (a breath of noise, or so faint a slope stands in steps)
-    fragmentShader: 'uniform sampler2D uWay; uniform float uK, uWayK; varying vec2 vUv; varying float vA; void main(){ vec3 c = texture2D(uWay, vUv).rgb; c *= c * (0.94 + 0.12 * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453)); gl_FragColor = vec4(c * vA * uK * uWayK, 1.0); }',
+    fragmentShader: 'uniform sampler2D uWay; uniform float uK, uWayK; varying vec2 vUv; varying float vA; void main(){ vec3 c = texture2D(uWay, vUv).rgb; c *= (0.3 + 0.7 * c) * (0.94 + 0.12 * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453)); gl_FragColor = vec4(c * vA * uK * uWayK, 1.0); }',
   }));
 }
