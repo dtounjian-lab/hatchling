@@ -415,7 +415,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
         }
         ${bend ? `// before her own eyes at first light her dark flippers over the pale sand were two black holes in the picture: the glow of the water round
         // her, and of the sand below, lies on them there
-        totalEmissiveRadiance += uEyes * uFogExt.w * (1.0 - smoothstep(0.35, 0.75, uDay)) * mix(uUnderColor, vec3(uUnderColor.b), 0.65) * diffuseColor.rgb * (0.6 + 0.4 * normalize(vWNrm).y) * 9.0;` : ''}
+        totalEmissiveRadiance += uEyes * uFogExt.w * (1.0 - smoothstep(0.35, 0.75, uDay)) * mix(uUnderColor, vec3(uUnderColor.b), 0.65) * diffuseColor.rgb * (0.6 + 0.4 * normalize(vWNrm).y) * 12.0;` : ''}
       `,
     }
   )) - 1];
