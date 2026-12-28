@@ -259,13 +259,26 @@ class Actor {
   }
   // world position of a named bone or attach point
   point(name, out) { const o = (this._pts ||= {})[name] ||= this.root.getObjectByName(name); return o ? o.getWorldPosition(out) : out.copy(this.root.position); }
-  update(dt) { this.mixer.update(dt); }
+  // grip: how much of the legs is stretched down as they are when it hovers, and not trailing behind (what it carries hung a hand's breadth under it in
+  // the air). shiver: seconds of a dive so far: air in the feathers, or the folded bird came down like something cut out of paper
+  update(dt, grip = 0, shiver = -1) {
+    const W = (this.was ||= []); for (const [b, q] of W) b.quaternion.copy(q); W.length = 0; // (the mixer writes only what has changed: what was laid over it is taken back first)
+    this.mixer.update(dt);
+    if (grip > 0.01) for (const [b, q] of (this.down ||= this.legs())) { W.push([b, b.quaternion.clone()]); b.quaternion.slerp(q, grip); }
+    if (shiver >= 0) for (const [b, s, k] of (this.wings ||= ['wing_foreL', 'wing_handL', 'wing_foreR', 'wing_handR'].map((n, i) => [this.root.getObjectByName(n), i < 2 ? 1 : -1, i & 1 ? 1 : 0.6]).filter((w) => w[0]))) { W.push([b, b.quaternion.clone()]); b.quaternion.multiply(_wq.setFromEuler(_we.set(0.1 * k * Math.sin(shiver * 37 + s), 0, s * k * (0.07 * Math.sin(shiver * 23 + 2 * s) - 0.1)))); }
+  }
+  legs() {
+    const c = this.clips.hover, out = []; if (!c) return out;
+    for (const t of c.getClip().tracks) { const m = /^(leg_\w+|foot[LR])\.quaternion$/.exec(t.name), b = m && this.root.getObjectByName(m[1]); if (b) out.push([b, new THREE.Quaternion().fromArray(t.createInterpolant().evaluate(0.2))]); }
+    return out;
+  }
 }
+const _wq = new THREE.Quaternion(), _we = new THREE.Euler();
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 // what a hunter can be doing, in the order the two windows number them
-const HANG = 0.42; // (how far under a gull she hangs)
+const HANG = 0.42, AIR = 0.56; // (how far under a gull she hangs: while it stands over her, and once its legs are stretched by her weight)
 const FACE = 0.44; // (how high it hangs with its bill in the sand. Any lower and the whole head was under: from behind it was a gull without one)
 const GULL = ['away', 'loaf', 'flush', 'patrol', 'hover', 'balk', 'dive', 'hold', 'rise', 'plant', 'skim', 'lift']; // (new ones at the end: the numbers go over the wire)
 const CRAB = ['hidden', 'peek', 'threat', 'charge', 'hold', 'drag', 'retreat', 'tumble', 'huff'];
@@ -416,7 +429,7 @@ export class BeachLife {
   }
   leaveSlot(by, i) { const h = (by === 'gull' ? this.gulls : this.crabs)[i]; if (h && isPartner(h.carry)) this.leave(h); }
   carryAt(h, pos, dt = 1 / 60) {
-    if (this.gulls.includes(h)) pos.set(h.pos.x, h.pos.y - HANG, h.pos.z);
+    if (this.gulls.includes(h)) { h.has = 0.2; pos.set(h.pos.x, h.pos.y - (h.hang || HANG), h.pos.z); }
     else { pos.x += (h.home.x - pos.x) * Math.min(1, dt * 3); pos.z += (h.home.z - pos.z) * Math.min(1, dt * 3); pos.y -= dt * 0.35; }
   }
   // a player has left the room: nothing goes on holding or stalking a turtle that is not there
@@ -732,7 +745,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
         // it has a player by the shell and is trying to lift: every wriggle jerks it down again
         clip = 'hover'; flapAmp = 1; speed = 1.7 + g.jolt;
         const c = g.carry ? g.carry.pos : g.pos;
-        g.pos.lerp(_v2.set(c.x + Math.sin(g.t * 23) * 0.12 * g.jolt, c.y + HANG - 0.16 * g.jolt, c.z), 1 - Math.exp(-12 * dt));
+        g.pos.lerp(_v2.set(c.x + Math.sin(g.t * 23) * 0.12 * g.jolt, c.y + (g.hang || HANG) - 0.16 * g.jolt, c.z), 1 - Math.exp(-12 * dt));
         g.roll = Math.sin(g.t * 27) * 0.5 * g.jolt;
         if (L && g.carry && g.t > TUNE.grab.pin) { g.state = 'lift'; g.t = 0; }
         // (if the partner's window never answers, it does not hold her forever)
@@ -771,7 +784,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
       }
       g.node.position.copy(g.pos);
       g.node.rotation.set(g.pitch, g.yaw, g.roll, 'YXZ');
-      if (g.actor) { g.actor.play(clip, { speed, once: clip === 'dive' || clip === 'takeoff' }); g.actor.update(dt); }
+      if (g.actor) { g.actor.play(clip, { speed, once: clip === 'dive' || clip === 'takeoff' }); const has = g.state === 'lift' || (g.has = Math.max(0, (g.has || 0) - dt)) > 0; g.grip = damp(g.grip || 0, has ? 1 : 0, 9, dt); g.hang = damp(g.hang || HANG, has && g.state !== 'hold' ? AIR : HANG, 4, dt); g.actor.update(dt, g.grip, g.state === 'dive' ? g.t : -1); }
       else {
         const fl = Math.sin(g.flap * (clip === 'hover' ? 11 : 6)) * flapAmp + 0.1;
         g.wings.wgL.rotation.z = clip === 'dive' ? 0.9 : fl; g.wings.wgR.rotation.z = clip === 'dive' ? -0.9 : -fl;
@@ -800,7 +813,7 @@ const on = 1.5 + R() * 0.8, off = (R() < 0.5 ? -1 : 1) * (0.3 + R() * 0.55), y =
   // a gull that has somebody hangs over her, exactly (called again once she has moved in this frame)
   stick(g) {
     const c = g.carry && g.carry.pos; if (!c) return;
-    const j = g.jolt || 0; g.pos.set(c.x + Math.sin(g.t * 23) * 0.1 * j, c.y + HANG + Math.sin(g.t * 11) * 0.03 - 0.1 * j, c.z); g.node.position.copy(g.pos);
+    const j = g.jolt || 0; g.pos.set(c.x + Math.sin(g.t * 23) * 0.1 * j, c.y + (g.hang || HANG) + Math.sin(g.t * 11) * 0.03 - 0.1 * j, c.z); g.node.position.copy(g.pos);
   }
 
   // what a change of mind looks and sounds like, in either window
