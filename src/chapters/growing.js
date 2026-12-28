@@ -28,6 +28,7 @@ const ZONE_START = [-80, -80, -420, -720, -1050];
 
 const DROP_WAIT = 24; // [deep] seconds the drop goes on calling while she comes no nearer
 const riverY = (x, z) => groundHeight(x, z) + 5; // where the river of jellyfish runs
+const EDGE = -1045; // [deep] nobody is sent to a meal farther out than this: beyond it the shelf ends
 const FEEDS = { reef: 0.3, kelp: 0.55, open: 1, deep: 1 }; // how large she can grow on what lives there (main.js CAP): beyond that a meal is worth a tenth
 const GOAL = { food: 'eat', back: 'eat', on: 'on', rip: 'on', glow: 'trench', river: 'river', drop: 'drop', meet: 'meet' }; // what the compass shows, and what the goal line says to it
 
@@ -159,17 +160,18 @@ export class Growing extends Chapter {
     this.airT = P.breath < 0.5 ? 12 : Math.max(0, (this.airT || 0) - dt); if (this.airT > 0 && way.state('drop') === 'lead') way.list.get('drop').still = 0;
 
     // ---- and else a meal. She is led to one at a time: until it is eaten, gone, or she plainly does not care for it
-    const full = dietGuide(G.species, g).full, ahead = ['wait', 'lead', 'here'].includes(way.state('glow')) || way.has('river');
+    // (never over the edge and never down to the floor of the shelf, however large she is: whoever came up out of the deep was led down into it again and again)
+    const full = dietGuide(G.species, g).full, sea = Math.max(P.bounds.minZ + 4, EDGE), ahead = ['wait', 'lead', 'here'].includes(way.state('glow')) || way.has('river');
     if (way.state('food') === 'left') { this.skip = this.meal; this.meal = null; }
     if (outgrown || g >= 0.999 || rise || below) { this.meal = null; way.drop('food'); way.drop('back'); }
     else {
-      const m = this.meal; if (m && (!m.alive || !full.includes(m.type) || !G.food.feeds(m) || m.pos.z < P.bounds.minZ + 2)) this.meal = null;
+      const m = this.meal; if (m && (!m.alive || !full.includes(m.type) || !G.food.feeds(m) || m.pos.z < sea - 2)) this.meal = null;
       this.foodT = (this.foodT || 0) - dt;
       if (!this.meal && (this.foodT <= 0 || m)) {
         this.foodT = 0.4;
         // (the next one of those through the arch, unless there is something right beside her)
         let w = null; if (A && Math.abs(P.pos.x - A.x) < 60 && toArch < 75) for (const it of G.food.items) if (it.way && it.alive && it !== this.skip && full.includes(it.type) && G.food.feeds(it) && it.pos.z < P.pos.z + 3 && (!w || it.way < w.way)) w = it;
-        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, P.bounds.minZ + 4, this.skip, Z === 3 && g < this.deepGate), b = best(90) || best(300);
+        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, sea, this.skip, Z === 3, g < this.deepGate), b = best(90) || best(300);
         this.meal = w && !(b && !b.way && b.pos.distanceTo(P.pos) < 9) ? w : b;
       }
       if (this.meal) { way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
@@ -192,8 +194,9 @@ export class Growing extends Chapter {
     this.goal = goal; this.to = N && !this.ship ? (N.path ? WRECK_SITE : way.at) : null;
     let obj;
     if (below !== this.under) { this.under = below; G.hud({ diet: !below, growth: !below }); G.ui.tips(below ? 'Nothing down here will hurt her<br>Swim up whenever you like' : ''); if (below) G.later(9, () => { if (this.under) G.ui.tips(''); }); }
-    if (below) { // (down there nothing is asked of her. After a good look around the way up is shown)
-      if (D.enough) { this.sawDeep = true; obj = 'Swim up to the light when she has seen enough'; way.offer('up', { rank: 3, up: true, label: 'The way up', words: `The way up  ·  ${Math.max(1, Math.round((-90 - P.pos.y) * 0.9))} m above her`, patience: 1e9 }); } else { obj = ''; way.rest(); }
+    if (below) { // (down there nothing is asked of her. The way up is shown for as long as she is there: the first time only once she has had a moment to look, for then it is the dark that counts)
+      this.underT = (this.underT || 0) + dt; if (D.enough) this.sawDeep = true;
+      if (this.underT > TUNE.way.dark) { obj = D.enough ? 'Swim up to the light when she has seen enough' : 'Look around, and swim up whenever you like'; way.offer('up', { rank: 3, up: true, label: 'The way up', words: `The way up  ·  ${Math.max(1, Math.round((-90 - P.pos.y) * 0.9))} m above her`, patience: 1e9 }); } else { obj = ''; way.rest(); }
     } else way.drop('up');
     if (below);
     else if (goal === 'drop') { // (over the edge and well down: on the brink itself the compass read nought, and nobody said dive)

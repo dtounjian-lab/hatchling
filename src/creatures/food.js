@@ -519,17 +519,19 @@ export class Food {
     if (this.worth && !this.worth(zoneId)) { const on = NEXT[zoneId]; if (on && player.pos.z < ZONE_TABLE[on].z[0] + 45 && this.worth(on)) zoneId = on; }
     // (and over the line into waters she is still too small for, as beside the old ship: hers, on this side of it. She was sent back a long way for the last two meals)
     if (player.bounds) for (const [a, b] of Object.entries(NEXT)) if (zoneId === b && ZONE_TABLE[b].z[0] - 12 < player.bounds.minZ) { zoneId = a; break; }
+    // (over the edge, but not down in the dark: hers is what lies on the shelf. It used to go to the floor of the abyss, two hundred meters below her)
+    if (zoneId === 'deep' && player.pos.y > -97) zoneId = 'open';
     const Z = ZONE_TABLE[zoneId];
     if (!Z || !types.length) return;
-    const pp = player.pos;
+    const pp = player.pos, py = zoneId === 'open' ? Math.max(pp.y, TUNE.way.low + 5) : pp.y; // (in the open Gulf never deeper than she is ever sent: TUNE.way.low)
     // (in the open Gulf they lie as far apart as they do there by chance, so that growing up in it is a swim through it. On the journey home as everywhere)
     const wide = zoneId === 'open' && want > 4; if (wide) want = 5;
     const R2 = wide ? 75 * 75 : 42 * 42;
     let near = 0;
     for (const it of this.items) {
       if (!it.alive) continue;
-      const d = it.pos.distanceToSquared(pp);
-      if (d < R2 && types.includes(it.type) && (it.zone === zoneId || this.feeds(it)) && !(player.bounds && it.pos.z < player.bounds.minZ + 4)) near++;
+      const d = (it.pos.x - pp.x) ** 2 + (it.pos.y - py) ** 2 + (it.pos.z - pp.z) ** 2;
+      if (d < R2 && types.includes(it.type) && !(zoneId === 'open' && it.pos.y < TUNE.way.low) && (it.zone === zoneId || this.feeds(it)) && !(player.bounds && it.pos.z < player.bounds.minZ + 4)) near++;
     }
     const fwd = player.forward(_p).setY(0).normalize();
     const place = (it) => {
@@ -541,10 +543,10 @@ export class Food {
       const cfg = this.types[it.type];
       let y;
       if (zoneId === 'kelp' && ['algae', 'crab', 'shrimp', 'squirt'].includes(it.type)) y = rand(-4, -0.8);
-      else if (zoneId === 'open' && it.type !== 'jelly') y = Math.min(-1.5, Math.max(g + 2, pp.y + rand(-5, 5)));
+      else if (zoneId === 'open' && it.type !== 'jelly') y = Math.min(-1.5, Math.max(g + 2, py + rand(-5, 5)));
       else if (cfg.place === 'floor') y = g;
       else if (cfg.place === 'low') y = g + rand(0.4, 2.2) * Z.sizeK;
-      else y = Math.min(-1.2, Math.max(g + 2, pp.y + rand(-5, 5)));
+      else y = Math.min(-1.2, Math.max(g + 2, py + rand(-5, 5)));
       it.home.set(x, y, z);
       clearOf(it.home, 0.3);
       it.pos.copy(it.home);
@@ -588,9 +590,9 @@ export class Food {
 
   // The meal that costs her least: how far, how much of a turn, how much deeper or higher (TUNE.way). She is led on, not to and fro.
   // Only between shoreward and seaward. not: one she did not get to just now
-  // (blue: in the open Gulf. There she is led on and out, and not down to the sand far below: that is where the warning of the deep comes)
-  bestMeal(player, types, maxD, shoreward, seaward, not = null, blue = false) {
-    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9; const out = blue && pp.z > T.blue ? T.out : 0;
+  // (blue: in the open Gulf. There she is not led down to the sand far below: that is where the warning of the deep comes. onward: and she is led on and out)
+  bestMeal(player, types, maxD, shoreward, seaward, not = null, blue = false, onward = blue) {
+    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9; const out = blue && onward && pp.z > T.blue ? T.out : 0;
     for (const it of this.items) {
       if (blue && it.pos.y < T.low) continue;
       if (!it.alive || it.pos.z < seaward || it.pos.z > shoreward || !types.includes(it.type) || !this.feeds(it)) continue;

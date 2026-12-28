@@ -12,6 +12,7 @@ export default {
     side: 0.7, tall: 0.6, // what turning round for a meal costs (a share of the distance), and each unit of height
     out: 0.7, blue: -950, low: -45, // in the open Gulf the meals lead her on, out through the blue as far as here: each unit farther out is worth so much of the distance. (She ate her fill on a strip right behind the border, and had seen nothing of it.) And to none that lies deeper than the last
     near: 11, big: 4, // within this of a meal the words say above or below, and from this many units on the arrow is a double one
+    dark: 9, // down in the deep for the first time she has so many seconds before the way up is shown
     ahead: 22, // along a path the needle shows the spot so far ahead of her
     glow: { meals: 3, time: 32, after: 75, there: 9, dark: 14 }, // the glow is named after so many meals in the weed and so many seconds there, or once the weed no longer feeds her, or after so many seconds in any case; she is there within so many units (the second: once it is dark round her)
     again: { meals: 3, time: 40 }, // a place she let be is offered again after so many more meals, or so many seconds
