@@ -218,8 +218,21 @@ dangers, 5 solid coral, 6 one steady compass, 7 jellyfish speed, 8 the Gathering
 
 *Gemini's eight packages:* only the fish are in. Four wheeler, skimboarders, net, finds, night sky, nest and volunteer were compared in the game, Low and High, and ours were better (reasons in the notes folder, `lead-status.md`).
 
-*Open after this round:* the lens is close to her in the tight rooms of the freighter; one frame of about 50 ms every hundred seconds on a processor slowed four times (the browser clears its memory); sounds were never heard by a person;
-`shore-test` "along the wash" is unsteady; the shark is pale behind the wall of the deep on High.
+*After two whole lives played by people who had seen no code* (one alone on Low, one in two windows; about ninety faults, most of them repaired, the rest below):
+- **Two nests, two last waves**: with nests at two places both windows see both waves, one after the other, and each end page counts her own (`C.wave` in `chapters/nesting.js`). Who is done first watches over the other one's nest.
+- **One sky**: a film that one of them sees alone never turns the sky of the other (`flow/passage.js`). Trapped turtle and net are one and the same for both (`net/world.js`). Whoever is first at the last reef is told so and may go ashore alone with E.
+- **The compass** never leads down over the edge of the Gulf (`TUNE.way.low`), stays on what it has shown, goes round standing nets, and shows the way up out of the deep. The rip can be entered from the side (`world/currents.js`).
+- **The edge of the deep** has one fine wall on every tier and a strip of fine sand at the brink (`world/terrain.js`); lens and turtle stay out of what is drawn there. The big whale pushes both away.
+- **Light over the deep**: light steps back as a share of what is there (`atmos.deepK`). As a fixed amount it went below nothing, and the sea was red.
+- **What dissolves near the lens** asks `U.uEyes`: in her own eyes it stays whole up to a hand away.
+- **The picture of the sun's shadows** is made at once (`SunShadow.blank`): what was drawn before it was thrown away by the graphics card, with hundreds of errors on High.
+- **Way up the beach**: `play/around.js` leads her past stones that lie close together. Tests without graphics: `stones-test`, `waves-test`, `pair-test`.
+- **Words**: the corners and the compass keep the round soft shade of the good version. Small hints and the large words of the last film have their own (`ui/style.css`). A square or dark one is a smear on a bright sky.
+- `tools/hands.mjs` lets somebody play by hand with time held between the moves, also in two windows.
+
+*Open after this round:* the lens is close to her in the tight rooms of the freighter; one frame of about 50 ms now and then on a processor slowed four times (the browser clears its memory); sounds were never heard by a person;
+the shark is pale behind the wall of the deep on High; foam right in front of a low lens is a coarse lace on Low (as in the good version); in the gathering a turtle now and then swims through another; two couples in the dance can cross;
+gulls of the last film come from nowhere; the sixty nights and the years are quick skies on purpose; whoever chooses no mate stays there, with hints; the default start by moonlight has no skimboarders until morning.
 
 ## How to run and capture
 
