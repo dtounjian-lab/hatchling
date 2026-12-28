@@ -202,8 +202,24 @@ dangers, 5 solid coral, 6 one steady compass, 7 jellyfish speed, 8 the Gathering
 - **Solid coral, compass, jellyfish** (ad44da1): `world/solids.js`, `chapters/way.js` (the only one that sets the compass), `play/jelly-ride.js`. Tests: `solid-test.mjs`, `way-test.mjs`, `jelly-test.mjs`.
 - **Fish** (35773c7): Gemini's, with four corrections of ours (`docs/gemini/fish.md`). Gemini's four wheeler was tried and left out: it floats over the sand, its light beam does not compile, 27 draws against 8.
 
-*Status:* 1 to 7, 13, 14 and the fish of 12 are in `next`. Open: a second look at 5 to 7 (`night/sea2`), 8 and 9 (`night/life1`), 10 and 11 (`night/life2`), 12 (`night/glow`), a fresh review of 1 to 4 and 13 together with the two last hitches
-at chapter changes on a slowed processor (`night/beach`). The clones of these branches lie in the scratch folder of the session. Nothing goes to staging before the hitches are gone and every test passes; staging still runs 1cd7897.
+- **The Gathering** (step 8): `chapters/meeting.js` (being grown is a state, five of her kind lead the way, nobody is teleported), `chapters/gathering.js` (call the lost ones, lead the school through the river, draw close against the tiger
+  shark, rise), `creatures/{school,riverRun,lightRings}.js`. Test: `gathering-test.mjs`.
+- **Her mate** (step 9): `chapters/mate.js`, six males in `creatures/suitors.js`, the beat in `play/rhythm.js`. Whoever never chooses stays there, with hints. Test: `mate-test.mjs` (`two`, `alone`, `choose`, `beat`).
+- **Nesting** (step 10): `chapters/{nesting,surfIn,laying,notes}.js`, five places and the number of eggs in `play/clutch.js` (70 to 160, with the reasons), the hole in `world/nestKit.js`, the volunteer in `creatures/{patrol,volunteer}.js`
+  (model from `tools/blender/volunteer.py`, our own). Tests: `clutch-test.mjs` and the first part of `outro-test.mjs` need no graphics.
+- **The outro** (step 11): `play/outroPlan.js` works the whole run out from one number (the same in both windows, never under 80 percent), `chapters/outro.js` draws it. Test: `outro-test.mjs`.
+- **Beauty** (step 12): `today/seaGlow.js` (living light in the waves, only it writes `uBio`), `world/{shootingStars,milkyWay}.js`, `creatures/{ghostNet,standingNets}.js`. Test: `night-test.mjs`.
+- **Through her own eyes (V)** also at sea: `player/eyes.js`. Test: `eyes-test.mjs`. The egg and the chamber keep `player/selfView.js`.
+- **For two who are not in step**: one rule, `Chapter.stays(from)` in `chapters/base.js`: who has touched no key for a minute comes along, whoever is doing something stays until she is done. `coop.follow(ch, from)`. A word from seat 0 is a word
+  from somebody (`from === null` means: from this window). Test: `apart-test.mjs`, seconds, no graphics; it also fails when two files in `src/tune` use one name. Run it after every merge.
+- **Cold start** (`core/prewarm.js`, `loadSea` in `main.js`): every step of loading draws its new things once, out of sight on layer 30, as soon as their shaders are ready (`buildNew`, `drawOnce`), so nothing is left for the moment the curtain
+  opens. Layers must be sorted before (`classifyLayers`, `sunShadow.classify`), or everything transparent gets its shader twice. New things that appear later belong into `flow/cast.js`.
+- The HUD bars are scaled (`transform: scaleX`): never set the width of `.bar i` or `.harmony-bar i`.
+
+*Gemini's eight packages:* only the fish are in. Four wheeler, skimboarders, net, finds, night sky, nest and volunteer were compared in the game, Low and High, and ours were better (reasons in the notes folder, `lead-status.md`).
+
+*Open after this round:* the lens is close to her in the tight rooms of the freighter; one frame of about 50 ms every hundred seconds on a processor slowed four times (the browser clears its memory); sounds were never heard by a person;
+`shore-test` "along the wash" is unsteady; the shark is pale behind the wall of the deep on High.
 
 ## How to run and capture
 
