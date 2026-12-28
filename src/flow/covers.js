@@ -110,35 +110,34 @@ const heaps = (n, seed) => { const r = mulberry32(seed), p = new Float32Array(n 
 }; };
 
 function foamPicture() {
-  // White water: froth heaped up in round clumps on round clumps, lit from above, with the green sea in the gaps between them, where it hangs
-  // together in threads. Toward the ends the gaps grow until only threads are left
-  const F = new Field(64, 23), h1 = heaps(16, 5), h2 = heaps(32, 6), h3 = heaps(64, 7), h4 = heaps(128, 8), net = cells(40, 4), net2 = cells(64, 9);
+  // White water, seen from as near as it comes: a lace of bubbles over the green sea. Where much of it lies the holes are small and few, where
+  // it thins out they grow, and toward the ends only threads are left. White all through, and what shade there is has the green of the water
+  // in it: heaped up, with creases and a gray shade, it was taken for bare rock and sand
+  const F = new Field(64, 23), h1 = heaps(16, 5), h2 = heaps(32, 6), net = cells(24, 4), net2 = cells(48, 9), net3 = cells(96, 12), net4 = cells(192, 15);
   const S = (x, y, o) => F.sum(x * 0.8 - y * 0.6, x * 0.6 + y * 0.8, o); // (turned a little: along the page the noise shows its squares)
-  let old = new Float32Array(W);
+  const lace = (d, most, soft) => smoothstep(most - soft, most + soft, d); // 1 in a hole, 0 in the wall round it
   return paint('foam', (D, y) => {
-    const e = body(y / H, 'foam'), now = new Float32Array(W); let left = 0;
+    const e = body(y / H, 'foam');
     for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4, wx = (S(x * 0.004, y * 0.0035, 2) - 0.5) * 130, wy = (S(x * 0.004 + 40, y * 0.0035, 2) - 0.5) * 150, X = x + wx, Y = y + wy;
-      const a = h1(X / 150, Y / 176), b = h2(X / 62, Y / 70), c = h3(X / 25, Y / 27), d = h4(X / 10, Y / 10.5);
-      const h = a * 1.0 + b * 0.55 + c * 0.25 + d * 0.085, dx = x ? h - left : 0, dy = y ? h - old[x] : 0; left = h; now[x] = h;
-      // how much froth lies here at all, and how much is only threads over the water
-      const n = S(x * 0.0052 + 3, y * 0.0062, 3), thick = clamp(e * 1.25 - 0.42 - (n - 0.45) * 2.1 + (h - 0.85) * 0.6, 0, 1), froth = smoothstep(0.1, 0.34, thick);
-      const A = net((X + wx) / 31, (Y + wy) / 34), B = 1 - smoothstep(0.03, 0.13, A[0]), C = 1 - smoothstep(0.03, 0.17, net2((X + wx) / 13, (Y + wy) / 14)[0]), web = clamp((B + C * 0.45) * smoothstep(0, 0.12, thick + e * 0.2), 0, 1);
-      // light from above and a little from the left; the creases lie in the blue shade of the sky
-      const lit = clamp(0.79 - dy * 4.8 - dx * 2.3 + (h - 0.9) * 0.36 + (F.at(x * 0.7, y * 0.68) - 0.5) * 0.12, 0.34, 1.04), sh = clamp(1.02 - lit, 0, 1);
-      const fr = 250 * lit - 34 * sh, fg = 253 * lit - 6 * sh, fb = 254 * lit + 18 * sh, deep = 0.8 + (n - 0.5) * 0.7 + C * 0.1;
-      const k = Math.max(froth, web * 0.86);
-      D[i] = (88 * deep) * (1 - k) + fr * k; D[i + 1] = (142 * deep) * (1 - k) + fg * k; D[i + 2] = (152 * deep) * (1 - k) + fb * k;
-      D[i + 3] = e >= 1 ? 255 : 255 * clamp(Math.max(froth, web * 0.9) + smoothstep(0.8, 1, e) + smoothstep(0.25, 0.9, e) * 0.35, 0, 1);
+      const i = (y * W + x) * 4, wx = (S(x * 0.0045, y * 0.003, 3) - 0.5) * 150, wy = (S(x * 0.0045 + 40, y * 0.003, 3) - 0.5) * 190, X = x + wx, Y = y + wy;
+      // how much of it lies here: in long drifts, the way the wave runs, up the picture
+      const n = S(X * 0.0066 + 3, Y * 0.0036, 3), m = S(X * 0.021 + 9, Y * 0.012, 2), t = clamp(e * 1.3 - 0.74 - (n - 0.5) * 2 - (m - 0.5) * 1.1, 0, 1);
+      const a = lace(net((X + wx * 0.4) / 66, Y / 78)[0], 0.1 + t * 1.25, 0.07), b = lace(net2(X / 29, (Y + wy * 0.3) / 33)[0], 0.09 + t * 0.98, 0.09);
+      const c = lace(net3(X / 12.5, Y / 13.5)[0], 0.12 + t * 0.72, 0.14), d = lace(net4(X / 5.6, Y / 5.8)[0], 0.3 + t * 0.4, 0.22);
+      // (in a wide hole a thinner lace hangs, and in that a finer one)
+      const thin = 1 - a * (0.42 + 0.58 * b * (0.55 + 0.45 * c)), k = clamp(thin * (1 - b * (1 - t) * 0.5) * (1 - c * 0.44 * (1.15 - t)) * (1 - d * 0.17), 0, 1);
+      const high = h1(X / 170, Y / 200) + h2(X / 74, Y / 84) * 0.5, sh = clamp((1.05 - high) * 0.62 + (m - 0.5) * 0.4, 0, 0.6); // (soft, wide swellings: no edge anywhere)
+      const deep = 0.92 + (n - 0.5) * 0.7;
+      D[i] = 74 * deep * (1 - k) + (246 - 92 * sh) * k; D[i + 1] = 158 * deep * (1 - k) + (251 - 38 * sh) * k; D[i + 2] = 166 * deep * (1 - k) + (252 - 30 * sh) * k;
+      D[i + 3] = e >= 1 ? 255 : 255 * clamp(k * smoothstep(0, 0.16, e) + smoothstep(0.62, 1, e) + smoothstep(0.2, 0.8, e) * 0.4, 0, 1);
     }
-    old = now;
   }, (x) => {
     // loose bubbles that have caught the light
     const q = mulberry32(31);
-    for (let i = 0; i < 520; i++) {
-      const r = 1.2 + q() * q() * q() * 9, cx = q() * W, cy = H * (0.03 + q() * 0.94), v = Math.min(cy, H - cy) / H / END.foam; if (q() > 0.3 + v) continue;
-      x.fillStyle = 'rgba(120,160,186,0.16)'; x.strokeStyle = `rgba(255,255,255,${0.35 + q() * 0.5})`; x.lineWidth = 0.7 + r * 0.08; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.stroke();
-      x.fillStyle = 'rgba(255,255,255,0.85)'; x.beginPath(); x.arc(cx - r * 0.35, cy - r * 0.4, Math.max(0.6, r * 0.18), 0, 7); x.fill();
+    for (let i = 0; i < 620; i++) {
+      const r = 1.4 + q() * q() * q() * 11, cx = q() * W, cy = H * (0.03 + q() * 0.94), v = Math.min(cy, H - cy) / H / END.foam; if (q() > 0.3 + v) continue;
+      x.fillStyle = 'rgba(96,178,186,0.2)'; x.strokeStyle = `rgba(255,255,255,${0.5 + q() * 0.45})`; x.lineWidth = 0.8 + r * 0.1; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.stroke();
+      x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(cx - r * 0.35, cy - r * 0.4, Math.max(0.6, r * 0.18), 0, 7); x.fill();
     }
   });
 }
