@@ -246,7 +246,7 @@ export class Gathering extends Chapter {
   // the last pass is decided: it gives up
   get over() { const p = this.pass; return p.met !== null && (p.held >= p.need || p.tries >= TUNE.school.most); }
   // to which side she has to turn to have it before her. (Right behind her it stays the side it was)
-  sideTo(P) { const s = this.tiger, a = s ? wrapAngle(Math.atan2(s.pos.x - P.pos.x, s.pos.z - P.pos.z) - P.yaw) : 0, F = this.game.finAt; if (!this.turnTo || Math.abs(a) < Math.PI - 0.5) this.turnTo = a > 0 ? 'left' : 'right'; else if (F && F.way) this.turnTo = F.way < 0 ? 'left' : 'right'; /* (right at her back the words go by the side her mark stands at: it stood at the left, and they said right) */ return this.turnTo; }
+  sideTo(P) { const s = this.tiger, a = s ? wrapAngle(Math.atan2(s.pos.x - P.pos.x, s.pos.z - P.pos.z) - P.yaw) : 0, F = this.game.finAt; if (F && F.way && Math.abs(a) > 2.2) this.turnTo = F.way < 0 ? 'left' : 'right'; /* (at her back the words go by the side its fin stands at: that stood at the left, and they said right) */ else if (!this.turnTo || Math.abs(a) < Math.PI - 0.5) this.turnTo = a > 0 ? 'left' : 'right'; return this.turnTo; }
   hold_(P, dt, t) {
     const G = this.game, T = TUNE.school, down = G.input.down('Space') && P.control && P.alive, mine = this.slotOf(P);
     // (while it is on its way in she can hold them close for as long as she likes, from the first word about it on. In between it tires her, and the key has to be let go of)
