@@ -146,7 +146,7 @@ export class GhostNet {
   pose(dt, { pos = null, size = 1, on = null, tear = 0 }) {
     const U = this.mat.uniforms, m = this.mesh; this.t += dt; U.uTug.value *= Math.exp(-3.4 * dt); U.uTear.value += (tear - U.uTear.value) * Math.min(1, dt * 7);
     this.wrap = clamp(this.wrap + (on ? dt / 0.75 : -dt / 5), 0, 1); U.uWrap.value = this.wrap;
-    const e = on && on.userData.eyes; U.uIn.value = e ? e.k : Math.max(0, U.uIn.value - dt / 1.2); if (e) U.uLens.value.copy(e.at); U.uSize.value = m.scale.x; // (it lets go of her: not back over her eyes on its way)
+    const e = on && on.userData && on.userData.eyes; U.uIn.value = e ? e.k : Math.max(0, U.uIn.value - dt / 1.2); if (e) U.uLens.value.copy(e.at); U.uSize.value = m.scale.x; // (it lets go of her: not back over her eyes on its way)
     if (on) { this.way = null; U.uNear.value = 0; const k = Math.max(1 - Math.exp(-9 * dt), smoothstep(0.5, 1, this.wrap)); m.position.lerp(on.position, k); m.quaternion.slerp(on.quaternion, k); m.scale.setScalar(lerp(m.scale.x, on.scale.z, k)); return; }
     if (pos) m.position.copy(pos); m.scale.setScalar(lerp(m.scale.x, size, 1 - Math.exp(-1.5 * dt)));
     m.quaternion.slerp(_q.setFromEuler(_e.set(Math.sin(this.t * 0.31) * 0.16, this.t * 0.11, Math.sin(this.t * 0.23) * 0.14)), 1 - Math.exp(-0.8 * dt));
