@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   EffectComposer, EffectPass, BloomEffect, DepthOfFieldEffect,
   VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect,
-  SMAAEffect, SMAAPreset, EdgeDetectionMode,
+  SMAAEffect, SMAAPreset, EdgeDetectionMode, EffectAttribute, BlendFunction,
 } from 'postprocessing';
 import { ScenePass } from './scenepass.js';
 import { ShaftsPass } from './shafts.js';
@@ -43,9 +43,13 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
 // Keeps the frame finite: the sun's disc sits at the top of half float range and some
 // drivers write infinity there, which bloom would smear across the screen.
+// (the haze of the air is reckoned from the middle of the earth, and there a hand's width is less than a number can tell apart: water, sand or her
+// own shell close to the lens falls into the same point as the lens and came out as black squares. There is no haze on the first step of air: so
+// near everything stays as it was drawn. And SRC, not the usual blend: that one mixes what came in back in, by nothing, and nothing times a bad number is a
+// bad number)
 class ClampEffect extends Effect {
   constructor() {
-    super('ClampEffect', 'void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { vec3 c = mix(vec3(0.0), inputColor.rgb, greaterThanEqual(inputColor.rgb, vec3(0.0))); outputColor = vec4(min(c, 380.0), inputColor.a); }');
+    super('ClampEffect', 'void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) { vec3 s = texture2D(inputBuffer, uv).rgb, c = s; float z = -getViewZ(depth); if (z > 1.0) c = mix(s, inputColor.rgb, smoothstep(1.0, 2.0, z)); c = mix(vec3(0.0), c, greaterThanEqual(c, vec3(0.0))); outputColor = vec4(min(c, 380.0), inputColor.a); }', { attributes: EffectAttribute.DEPTH, blendFunction: BlendFunction.SRC });
   }
 }
 
