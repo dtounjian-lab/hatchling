@@ -4,7 +4,7 @@ import { Chapter } from './base.js';
 import { groundHeight, ZONES, zoneIndexAt, siteMask, WRECK_SITE, TRENCH } from '../world/terrain.js';
 import { brinkZ } from '../world/deepGround.js';
 import { GhostNet } from '../creatures/hazards.js';
-import { dietGuide } from '../species.js';
+import { dietGuide, FOODS } from '../species.js';
 import { rand, clamp } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 import { Meeting, eggsSoFar } from './meeting.js';
@@ -220,12 +220,12 @@ export class Growing extends Chapter {
     }
     else if (goal === 'on') obj = N && N.id === 'rip' ? 'A rip tide runs out to the weed line. Swim into it' : `She has outgrown these waters. Swim on to ${ZONES[next].name}`;
     else {
-      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
-      const meals = Math.max(1, Math.ceil((to - g) / perMeal));
+      // (counted in the smallest of her own meals: a crab may be worth two shrimps, and then the number falls by two. It used to stand still, and to say "nearly" for three meals on end)
+      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap, 0.985), least = Math.min(...full.map((t) => FOODS[t].base * G.species.diet(t, g))), perMeal = least * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
+      const meals = Math.max(1, Math.ceil((to - g) / perMeal - 0.01));
       // (and what they lead to: the number began again at every stage, and looked as if eating had cost her meals)
       const to_ = to < stageT ? '' : stageT >= 1 ? ' to fully grown' : ` to ${STAGES[Math.round(stageT * 4)]}`;
-      // (a crab is worth two shrimps: near the end a number would be wrong as often as right)
-      obj = meals > 2 ? `Eat and grow  ·  ${meals} ${to_ ? '' : 'more '}meals${to_}` : `Eat and grow  ·  nearly ${to_ ? to_.slice(4) : 'there'}`;
+      obj = `Eat and grow  ·  ${meals} ${to_ ? '' : 'more '}${meals > 1 ? 'meals' : 'meal'}${to_}`;
     }
     G.ui.setObjective(obj);
     this.updateGhostNet(dt, zi);
