@@ -4,14 +4,19 @@ import { TurtleModel } from '../player/turtleModel.js';
 import { GhostNet } from '../creatures/hazards.js';
 import { SPECIES } from '../species.js';
 import { SIX, dress } from '../creatures/suitors.js';
+import { prepareArt } from '../paint/shellArt.js';
 import { LightRings } from '../creatures/lightRings.js';
 import { RiverRun } from '../creatures/riverRun.js';
 
 export class Cast {
   constructor(game) { this.game = game; this.suitors = []; }
 
-  load() {
-    const G = this.game;
+  // the shells of the six are painted by the painter in his own thread, from the first moment on. (Painted here, on a canvas, each held up a slow laptop
+  // twice: once while it was painted, and most of a second when the graphics card came to fetch it)
+  paint() { return (this.painted ||= Promise.all(SIX.map((d) => prepareArt(d.p)))); }
+
+  async load() {
+    const G = this.game; await this.paint();
     for (let i = 0; i < SIX.length; i++) this.home(this.suitor(i));
     this.home(this.ridley());
     this.rescueNet().mesh.visible = false;
