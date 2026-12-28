@@ -252,12 +252,13 @@ export class Gathering extends Chapter {
     // (while it is on its way in she can hold them close for as long as she likes, from the first word about it on. In between it tires her, and the key has to be let go of)
     const p = this.pass, coming = p.met === null, come = T.warn + T.turn + T.run; if (this.turned !== p.n) { this.turned = p.n; this.holdT = 0; this.restT = 0; this.spent = this.early = false; }
     this.restT = Math.max(0, this.restT - dt);
-    const on = down && this.restT <= 0 && !this.spent && (coming || this.holdT < T.hold);
+    // (let go a moment early, as the ring looked closed: it counts)
+    const late = coming && this.holding && !down && P.control && P.alive && t > come - T.early, on = (down || late) && this.restT <= 0 && !this.spent && (coming || this.holdT < T.hold);
     if (on) { if (!this.holding) this.from = t; this.holdT += dt; } else { if (this.holding) { this.restT = coming ? 0.3 : Math.min(T.rest, 0.4 + this.holdT * 0.5); if (coming && !down && t > T.warn) this.early = true; } this.holdT = 0; }
     if (down && !on && this.restT <= 0) this.spent = true; if (!down) this.spent = false; // (it has to be let go of before it can be held again)
     if (on !== !!this.holding) { this.holding = on; this.saidHold = G.time; this.say('hold', { on: on ? 1 : 0, s: mine }); } else if (on && G.time - this.saidHold > T.hold - 1) { this.saidHold = G.time; this.say('hold', { on: 2, s: mine }); }
     // (the ring closes as the shark is there, and not before: until then the key is held. It ran empty, and nobody could tell when to let go)
-    const a = Math.max(T.warn, this.from ?? 0); G.ui.hold(on && coming ? clamp((t - a) / Math.max(0.5, come - a), 0.04, 1) : null);
+    const a = Math.max(T.warn, this.from ?? 0); const shut = p.met === true && t < come + 0.9 && this.ringOn; this.ringOn = (on && coming) || shut; G.ui.hold(on && coming ? clamp((t - a) / Math.max(0.5, come - a), 0.04, 1) : shut ? 1 : null, shut ? 'count shut' : 'count'); // (closed, it stays a moment and turns to gold: that is what she has waited for)
   }
   hunted(dt, lead, P) {
     const G = this.game, T = TUNE.school, g = this.groups[0], p = this.pass, s = this.tiger, t = G.time - p.t0, come = T.warn + T.turn + T.run;
@@ -268,7 +269,8 @@ export class Gathering extends Chapter {
     const holders = this.folk.filter((w) => this.holds[this.slotOf(w)] > G.time && this.apart(w) < T.apart), tight = holders.length > 0 || (p.met === true && t < come + 1.5), q = g.tight; g.tight = clamp(g.tight + (tight ? dt / T.tight : -dt / 0.9), 0, 1);
     if (q < 0.98 && g.tight >= 0.98) G.audio.thud(0.2);
     // (what to do is said when it is time to do it)
-    G.ui.setObjective(!near ? 'A tiger shark. The current carries her to the others' : this.over ? 'It gives up. They are safe' : p.met === null && t > T.warn ? 'A tiger shark. Hold Space until the ring closes' : p.met ? `They held together. ${p.need - p.held > 1 ? 'Twice' : 'Once'} more` : p.met === false ? 'It is coming back. Turn to the fin' : p.n ? 'It is coming again. Turn to the fin' : 'A tiger shark. Turn to the fin'); // (and how often still: every pass is like the one before)
+// (and by one voice: while the middle of the screen says what to do, the corner only says what is happening. "Hold Space" stood in the one and "Turn left" in the other)
+    G.ui.setObjective(!near ? 'A tiger shark. The current carries her to the others' : this.over ? 'It gives up. They are safe' : p.met ? `They held together. ${p.need - p.held > 1 ? 'Twice' : 'Once'} more` : p.met === false ? 'It is coming back. Turn to the fin' : t > 0.5 ? (p.n ? 'It is coming again' : 'A tiger shark is coming') : p.n ? 'It is coming again. Turn to the fin' : 'A tiger shark. Turn to the fin'); // (and how often still: every pass is like the one before)
     // what the ear and the heart say: slower while it circles, and faster the nearer it comes
     if (p.met === null && t > -3) { this.hbT = (this.hbT ?? 0) - dt; if (this.hbT <= 0) { this.hbT = t < T.warn ? 1.15 : t < T.warn + T.turn ? 0.8 : 0.5; G.audio.heartbeat(); } }
     if (this.told !== p.n && t > T.warn) { this.told = p.n; if (G.audio.ready) G.audio.tone(G.audio.now, 'sawtooth', 48, 84, T.turn + T.run, 0.09); G.audio.swell(); }
@@ -351,7 +353,7 @@ export class Gathering extends Chapter {
     else if (k === 'met') {
       const p = this.pass, s = this.tiger, g = this.groups[0]; if (p.met !== null) return; p.met = !!d.ok; p.tries++; G.ui.prompt(''); this.saidP = ''; const at = s ? s.pos.clone() : new THREE.Vector3(g.x, g.y, g.z);
       if (d.ok) { p.held++; if (d.two) p.need = Math.max(2, p.need - 1); G.audio.thud(1); G.audio.thud(0.6); G.particles.bubbles.burst(at, 60, 5, 1.4, 0.12); this.rings.open(at, 2, 16, 1, GOLD, 0.7, { thick: 0.05 }); G.rig.shake(0.35); G.ui.toast(d.two ? 'Together they hold' : 'They hold', 'gold'); [0, 2, 4].forEach((n, i) => this.soon(0.25 + i * 0.09, () => G.audio.note(n, 0.2))); }
-      else { this.school.scatter(at, T.back); G.audio.thud(0.7); G.audio.dash(); G.rig.shake(0.7); G.particles.bubbles.burst(at, 70, 7, 1.6, 0.12); G.ui.toast(p.tries >= T.most ? 'It has had enough' : this.early && !this.holding ? 'Let go too soon. It breaks through' : 'It breaks through. They gather again', 'meh'); }
+      else { this.school.scatter(at, T.flee, null, 0.9); G.audio.thud(0.7); G.audio.dash(); G.rig.shake(0.7); G.particles.bubbles.burst(at, 70, 7, 1.6, 0.12); G.ui.toast(p.tries >= T.most ? 'It has had enough' : this.early && !this.holding ? 'Let go too soon. It breaks through' : 'It breaks through. They gather again', 'meh'); }
     }
   }
 
@@ -375,7 +377,7 @@ export class Gathering extends Chapter {
     const p = this.phase;
     if (p === 'call') { const g = this.groups[this.to || this.lost[0]]; return g && this.lost.length ? { key: 'call' + this.to, at: g, prog: this.joined + this.called * 0.01, grain: 0.005, after: 22, say: 'Swim to the lost ones with <b>W</b><br>and press <b>Space</b> to call them' } : null; }
     if (p === 'river') { const q = this.river.gates[Math.max(0, this.nextGate)]; return { key: 'river', at: q.pos, prog: popcount(this.gates), after: 20, say: 'Swim into the shafts of light<br>The river carries her' }; }
-    if (p === 'tiger') return { key: 'tiger', prog: this.pass.held, after: 24, say: 'Turn toward the fin<br>and hold <b>Space</b> until the ring closes' };
+    // (the tiger: the middle of the screen says all of it, at the moment it is time to do it)
     return null;
   }
   onDeath() { const G = this.game, g = this.groups[0]; G.respawnAt(new THREE.Vector3(g.x, Math.min(-4, g.y), g.z), g.yaw); }

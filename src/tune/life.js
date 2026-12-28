@@ -57,13 +57,15 @@ export default {
     nettle: 6, // seconds until whoever swam into the nettles is back
     tight: 0.8, hold: 4, rest: 2.5, // seconds to draw them close, how long they stay so, and how long before they can again
     circle: 32, warn: 3, turn: 2.2, run: 1.5, // the tiger: how wide it circles, and the seconds it circles, turns in and runs
-    passes: 3, most: 5, back: 7, // passes that must be held, passes at most, and seconds until a scattered school is together
+    passes: 3, most: 5, back: 5, flee: 2, // passes that must be held, passes at most, seconds until it comes again after it broke through, and until those it drove apart are on their way back (they stay in sight: for six seconds there was nothing but blue)
+    early: 0.35, // letting go of Space so many seconds before the ring closes still counts
     face: 70, // degrees: how nearly she must face it
   },
   // her mate: six who come to her, and the dance
   mate: {
     ring: 13.5, near: 3.1, sees: 5, leave: 5.2, hold: 1, // how wide a ring they swim, how near (in her own lengths) one comes to her side, at how far if she swims straight at him, and at how far he goes on; seconds of Space to choose him
-    stay: 9, join: 3, calm: 0.62, // seconds he keeps up with her if she just swims on, seconds he has to come up beside her first, and how fast she swims with him (a share of her own pace)
+    press: 0.7, read: 1.6, off: 3.4, // W, pressed anew once his card is there and held for so many seconds: he goes, but not before the card has been there for so long. And for so long he swims off to his own side before he goes on round the ring
+    stay: 7, join: 3, calm: 0.62, // seconds he keeps up with her if she has had W down all the time, seconds he has to come up beside her first, and how fast she swims with him (a share of her own pace)
     other: 0.7, sure: 0.9, // another one takes his place on the screen only if he is nearer by so much (in her own lengths) for so many seconds
     beat: 1.15, slow: 1.7, // seconds from beat to beat, and at the end of the last movement
     good: 0.17, ok: 0.32, // seconds: how near the beat is together, and how near is nearly
