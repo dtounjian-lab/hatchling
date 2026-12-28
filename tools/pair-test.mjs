@@ -106,6 +106,11 @@ if (part('river')) {
   await T.run(4, () => { see(T); A.player.pos.copy(end); B.player.pos.copy(R.gates[1].pos); }); check('through the river before the other one: she is told so, and the needle goes back to her', /Lead them through$/.test(before[0]) && A.ui.objective === 'She is through. Wait here for Bea' && A.parts.way.q && A.parts.way.q.label === 'Bea' && /Lead them/.test(B.ui.objective) && A.chapter.phase === 'river', J([before, A.ui.objective, A.parts.way.q && A.parts.way.q.label, B.ui.objective, A.chapter.phase]));
   await T.run(4, () => { see(T); A.player.pos.copy(end); B.player.pos.copy(end); }); check('   and once both are through it goes on', A.chapter.phase === 'tiger' && B.chapter.phase === 'tiger' && !A.parts.way.q, J([A.chapter.phase, B.chapter.phase])); }
 
+if (part('dance')) {
+  const { Dance, song } = await load('/src/play/rhythm.js'), { Mate } = await load('/src/chapters/mate.js'), said = [], G = any('G', { time: 0, net: { slot: 0 }, input: { keys: new Set(), tap: () => G.now, down: () => false }, ui: any('ui', { prompt: (s) => said.push(s) }), audio: any('audio', { ready: false }), particles: { bubbles: { burst: () => { G.bubbles = (G.bubbles || 0) + 1; } } } });
+  const C = Object.assign(Object.create(Mate.prototype), { game: G, dance: new Dance(), close: [0.5, 0.5], hits: {}, say() {}, flare() {}, trail() {}, rings: any('rings') }), P = { mouth: new THREE.Vector3() }, word = (off, n) => { let last = '', t0 = song.notes[n].t; for (let t = t0 - 0.6; t < t0 + 0.6; t += 1 / 60) { G.time = t; G.now = Math.abs(t - t0 - off) < 0.0084; C.keys(t, P, null); if (G.time < C.askewT) last = C.askew; } C.askewT = 0; C.askew = ''; return last; };
+  const got = [word(-0.4, 6), word(-0.25, 7), word(0, 8), word(0.25, 9), word(0.4, 12)]; check('a key beside the beat is told which way, one on it is not', J(got) === J(['A little too early', 'Nearly. A little early', '', 'Nearly. A little late', 'A little too late']) && G.bubbles >= 2, J([got, G.bubbles])); }
+
 if (part('mate')) {
   // a lens that follows as the game's own does, her own gliding, and the keys
   const setup = async () => { const T = two({ at: [5, 5], full: [5] }); T.sides.forEach((G) => { G.species = { stats: { size: 1 } }; G.school = null; G.change(5); T.wire.length = 0;

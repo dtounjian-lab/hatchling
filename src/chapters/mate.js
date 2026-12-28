@@ -250,17 +250,22 @@ export class Mate extends Chapter {
   // Which key, and when: said once, and shown in the water
   keys(t, P, mid) {
     const G = this.game, D = this.dance, [A, B] = song.parts; let say = '';
-    if (t < A.from + 3 * TUNE.mate.beat || (D.score === 0 && t < A.to)) say = 'Press Space when the rings meet'; else if (t > A.to && t < B.from + 4 * TUNE.mate.beat) say = 'Tap, tap, and hold'; if (say !== this.said) { this.said = say; G.ui.prompt(say); }
+    if (t < A.from + 3 * TUNE.mate.beat || (D.score === 0 && t < A.to)) say = 'Press Space when the rings meet'; else if (t > A.to && t < B.from + 4 * TUNE.mate.beat) say = 'Tap, tap, and hold'; if (G.time < this.askewT) say = this.askew; if (say !== this.said) { this.said = say; G.ui.prompt(say); }
     if (G.input.tap('Space')) this.press(t, P);
     if (D.held && !G.input.down('Space')) D.release(t); const h = D.held; D.step(t); if (h && !D.held && D.done === h) { D.done = null; this.flare(this.me, GOLD, 0.7); G.particles.bubbles.burst(mid, 14, 1.6, 1.4, 0.08); }
   }
   press(t, P) {
-    const G = this.game, r = this.dance.press(t), A = G.audio; if (!r) { if (t > song.start) this.close[this.me] = Math.max(0, this.close[this.me] - 0.02); else { G.particles.bubbles.burst(P.mouth, 4, 0.8, 0.9, 0.05); if (A.ready) A.pluck(A.now, mtof(62), 0.03); } return; }
+    const G = this.game, r = this.dance.press(t), A = G.audio;
+    // (beside the beat: how, in kind words and for a moment. A key that just missed had no answer at all, and one learned nothing from it)
+    const d = r ? (r.q === 'near' ? r.d : 0) : this.beside(t); if (d) { this.askew = `${r ? 'Nearly. A little' : 'A little too'} ${d < 0 ? 'early' : 'late'}`; this.askewT = G.time + 0.95; } else this.askewT = 0;
+    if (!r) { if (d || t <= song.start) G.particles.bubbles.burst(P.mouth, 4, 0.8, 0.9, 0.05); if (t > song.start) this.close[this.me] = Math.max(0, this.close[this.me] - 0.02); else { if (A.ready) A.pluck(A.now, mtof(62), 0.03); } return; }
     const good = r.q === 'together', n = r.note; this.hits[n.n] = good; this.close[this.me] = Math.min(1, this.close[this.me] + (good ? 0.075 : 0.03)); this.say('hit', { n: n.n, q: good ? 1 : 0 });
     // (a press a little before the beat sounds on the beat)
     if (A.ready) { const at = A.now + clamp(n.t - t, 0, 0.17), v = good ? 0.15 : 0.08; A.pluck(at, mtof(n.f), v); A.pluck(at + 0.004, mtof(n.f + 12), v * 0.45); if (good) A.pluck(at + 0.012, mtof(n.f - 12), v * 0.5); if (n.end) A.tone(at, 'triangle', mtof(n.f - 12), mtof(n.f - 12) * 1.002, (n.end - n.t) * 1.15, 0.05, A.musicBus); }
     this.flare(this.me, good ? GOLD : PALE, good ? 1 : 0.45); if (this.theirs === n.n) this.together(n.n); if (good) this.trail(P, this.mine);
   }
+  // how far beside the nearest ring that is still hers a key was: before it less than nought, after it more. (Nought: none is near enough to speak of)
+  beside(t) { let b = 0, bd = 0.62; for (const n of song.notes) { if (this.dance.got[n.n] > 0) continue; const d = t - n.t; if (Math.abs(d) < bd) { bd = Math.abs(d); b = d; } } return b; }
   flare(slot, color, k) { if (slot === this.me) this.glow = Math.max(this.glow || 0, k); else this.glow2 = Math.max(this.glow2 || 0, k); if (k < 0.4) return; this.figure(this.clock(slot), slot, this.close[slot], _her, _him, _q); const r0 = 1.72 * this.S; this.rings.open(_q, r0, r0 * (1.2 + 0.25 * k), 0.55, color, 0.45 * k, { thick: 0.03 }); }
   together(n) { if (this.lastBoth === n) return; this.lastBoth = n; const G = this.game, A = G.audio, f = song.notes[n].f; if (A.ready) for (const q of [0, 4, 7]) A.pluck(A.now + 0.02 * q / 4, mtof(f + q), 0.07); const p = this.me; for (const s of [p, 1 - p]) if (this.owner[s] && this.t0[s]) { this.figure(this.clock(s), s, this.close[s], _her, _him, _q); this.rings.open(_q, 1.8 * this.S, 7.5 * this.S, 1.5, ROSE, 0.6, { thick: 0.025 }); } }
   // a line of light off the tips of their front flippers
@@ -301,9 +306,9 @@ export class Mate extends Chapter {
 
   // ================================================================ and they drift
   drift(t) {
-    const G = this.game, w = t - DRIFT, D = TUNE.mate.drift; if (!this.drifts) { this.drifts = true; G.ui.soft('They drift together until the light goes', 4400); }
+    const G = this.game, w = t - DRIFT, D = TUNE.mate.drift; if (!this.drifts) { this.drifts = true; G.ui.soft('They drift together, breath by breath', 4400); }
     // twice they come up for air a little, and she may take the breath with him
-    const at = w > 5.4 && w < 8.2 ? 1 : w > 9.4 && w < 12.2 ? 2 : 0; if (at !== this.airs) { this.airs = at; if (this.took !== at || !at) G.ui.prompt(at ? 'Breathe together' : ''); }
+    const at = w > 5.4 && w < 8.2 ? 1 : w > 9.4 && w < 12.2 ? 2 : 0; if (at !== this.airs) { this.airs = at; if (this.took !== at || !at) G.ui.prompt(at ? 'Press Space to breathe together' : ''); }
     if (at && this.took !== at && G.input.tap('Space')) { this.took = at; G.ui.prompt(''); this.breathe(this.mine, this.me); this.say('breath', {}); }
     // (for two: whoever has danced first drifts on until the other one has too, or sets out for home alone, by a key. The other one is not fetched out
     // of her choosing or her dance by anything: she comes when she is done)

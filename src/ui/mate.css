@@ -12,3 +12,5 @@ body.passing .suitor-card { opacity: 0; }
 body.film .hud-tl, body.film .hud-tr, body.film .hud-compass, body.film .tips, body.film .mate-tag { opacity: 0 !important; transition: opacity 0.8s; }
 /* (and that stands low, under the rings, in one place) */
 body.film .soft-line, body.film .hud-prompt { bottom: 5.5vh; }
+/* (a pale ring passes behind the words now and then) */
+body.film .hud-prompt { text-shadow: 0 0 5px rgba(2, 24, 52, 0.75), 0 0 18px rgba(2, 24, 52, 0.7); }
