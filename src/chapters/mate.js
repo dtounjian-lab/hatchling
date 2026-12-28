@@ -108,6 +108,8 @@ export class Mate extends Chapter {
     // (somebody who keeps still, or does not know how to go to them: then they come to her, one after the other, and bow, and swim on)
     this.stillT = this.mine || this.near || P.vel.length() > 0.8 ? 0 : (this.stillT || 0) + dt; if (this.stillT > (this.visited ? 5 : 14) && this.t > 18 && !this.six.some((m) => m.comes === this.me)) { let to = null, bd = 1e9; for (const m of this.six) { if (m.owner >= 0 || m.with || m.comes >= 0 || G.time < m.cool) continue; const d = m.pos.distanceTo(P.pos) + (m.met ? 90 : 0); if (d < bd) { bd = d; to = m; } } if (to) { this.visited = true; this.say('come', { id: to.id, s: this.me }); } }
     let near = null, nd = 1e9; if (!this.mine) for (const m of this.six) if (m.with === P) { const d = m.pos.distanceTo(P.pos) - (m === this.near ? 1.5 : 0); if (d < nd) { nd = d; near = m; } }
+    // (standing still between two of them, or with the key down already, it stays the one she stopped for: they move all the time, and it was another one a second later)
+    if (this.near && this.near.with === P && !this.mine && (this.holdT > 0 || P.vel.length() < 1.2)) near = this.near;
     if (near !== this.near) { this.near = near; this.nearT = 0; this.holdT = 0; this.fresh = false; G.ui.hold(null); if (near) G.ui.soft(''); if (near && !near.met) { near.met = true; G.audio.note(this.six.filter((m) => m.met).length - 1, 0.16); } if (!near) G.ui.prompt(''); }
     this.showCard(near); this.both(near, P);
     // (first she sees him: until the lens has both of them, no key means anything. And a key that was down before she came to him is not for him)
