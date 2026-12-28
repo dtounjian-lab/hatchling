@@ -1,10 +1,12 @@
 // Soft contact shadows (blob decals) that ground turtles and eggs on the sand and seabed.
 import * as THREE from 'three';
 import { groundHeight } from './terrain.js';
+import { smoothstep } from '../core/util.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _t = new THREE.Quaternion();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 
 export class BlobShadows {
@@ -42,10 +44,17 @@ export class BlobShadows {
     if (this.n >= this.max) return;
     const gy = groundHeight(x, z);
     const h = Math.max(0, y - gy);
-    const fade = Math.max(0, 1 - h / (sx * 2.5));
+    let fade = Math.max(0, 1 - h / (sx * 2.5));
+    if (gy < -40) fade *= 1 - smoothstep(-40, -65, gy) * smoothstep(0.35, 1.1, h / sx); // (so deep the light comes from everywhere: only who lies on the bottom has a shadow under her)
     if (fade <= 0.01) return;
     _q.setFromAxisAngle(_p.set(0, 1, 0), yaw).multiply(FLAT);
-    _m.compose(_p.set(x, gy + 0.015, z), _q, _s.set(sx * (1 + h * 0.3), sz * (1 + h * 0.3), 1));
+    let up = 0;
+    if (gy < -3) {
+      // (down on the hills of the sea bed it lies along the slope: level, half of it was inside the hill, and a gray wedge was left with a straight edge)
+      const e = sz * (1 + h * 0.3) * 0.4, a0 = groundHeight(x - e, z), a1 = groundHeight(x + e, z), b0 = groundHeight(x, z - e), b1 = groundHeight(x, z + e);
+      _q.premultiply(_t.setFromUnitVectors(UP, _p.set((a0 - a1) / (2 * e), 1, (b0 - b1) / (2 * e)).normalize())); up = Math.max(0, (a0 + a1 + b0 + b1) * 0.25 - gy); // (and in a hollow a little over it)
+    }
+    _m.compose(_p.set(x, gy + 0.015 + up, z), _q, _s.set(sx * (1 + h * 0.3), sz * (1 + h * 0.3), 1));
     this.mesh.setMatrixAt(this.n, _m);
     this.alpha[this.n] = a * fade;
     this.n++;
