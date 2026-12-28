@@ -37,9 +37,10 @@ function coat(o = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, uSecond, smoothstep(1.03, 1.032, y));
           diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * 0.85, smoothstep(0.004, 0.003, abs(ax - 0.010 - 0.35 * max(0.0, 1.036 - y) * 0.5)) * step(0.06, q.z) * step(0.985, y) * step(y, 1.05));
         } else if (bfK == 2.0 && uWear < 2.5) { // a rash guard: sleeves of another color, a pale seam between
-          float e = ax - 0.150 - 0.22 * clamp(1.40 - y, 0.0, 0.25);
-          diffuseColor.rgb = mix(diffuseColor.rgb, (uWear < 1.5 ? uSecond : uCloth) * (0.6 + 0.4 * sh), smoothstep(-0.001, 0.001, e));
-          diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, smoothstep(0.0055, 0.0045, abs(e)));
+          // (where a raised arm pulls the skin long under the shoulder the seam stays a seam: it was drawn out there into an orange wedge)
+          float e = ax - 0.150 - 0.22 * clamp(1.40 - y, 0.0, 0.25), ew = min(0.001, fwidth(e)), es = clamp(2.2 * length(vec2(dFdx(e), dFdy(e))) * uTall / max(1e-6, max(length(dFdx(vViewPosition)), length(dFdy(vViewPosition)))), 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, (uWear < 1.5 ? uSecond : uCloth) * (0.6 + 0.4 * sh), smoothstep(-ew, ew, e));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, smoothstep(0.0055, 0.0045, abs(e) / max(es, 0.05)));
         } else if (bfK == 0.0 && y > 1.6 && q.z > 0.03) {
           float br = abs(y - 1.7065 - 0.0045 * smoothstep(0.012, 0.034, ax) + 0.006 * smoothstep(0.038, 0.054, ax));
           diffuseColor.rgb = mix(diffuseColor.rgb, uBrow, 0.8 * smoothstep(0.0048, 0.0022, br) * smoothstep(0.010, 0.016, ax) * smoothstep(0.055, 0.047, ax));
