@@ -5,7 +5,6 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { std, U, patchMaterial } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { rand, pick, clamp, smoothstep } from '../core/util.js';
-import { surfaceHeight } from '../world/water.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
 
@@ -172,103 +171,7 @@ export class Boats {
   }
 }
 
-export class Nets {
-  constructor(scene, nets) {
-    this.group = new THREE.Group();
-    scene.add(this.group);
-    this.nets = [];
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
-      vertexShader: /* glsl */ `
-        uniform float uTime; varying vec2 vUv; varying float vY;
-        #include <fog_pars_vertex>
-        void main(){
-          vUv = uv;
-          vec3 p = position;
-          p.z += sin(uTime * 0.8 + p.x * 0.15) * (1.0 - uv.y) * 1.2;
-          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-          vY = p.y;
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying float vY;
-        #include <fog_pars_fragment>
-        void main(){
-          // (diamonds, as a hanging net has, of thin twine. It was a square grid with every fifth cell left out: loose white
-          // crosses in the water. The twine is never drawn thinner than a pixel, far off it is a veil; the holes are few and large)
-          vec2 g = vUv * vec2(120.0, 15.0), q = vec2(g.x + g.y, g.x - g.y) * 0.72;
-          vec2 w = max(fwidth(q), vec2(1e-4)), d = abs(fract(q) - 0.5);
-          vec2 l = (1.0 - smoothstep(vec2(0.018), vec2(0.018) + max(w * 1.2, vec2(0.012)), d)) * mix(vec2(1.0), vec2(0.2), smoothstep(vec2(0.12), vec2(0.6), w));
-          float line = max(l.x, l.y);
-          float hole = sin(g.x * 0.31 + sin(g.y * 0.9) * 1.3) * sin(g.x * 0.113 + g.y * 0.57 + 1.7) + 0.18 * sin(g.x * 2.3 + g.y * 3.1);
-          line *= 1.0 - smoothstep(0.66, 0.72, hole);
-          // the rope it hangs from, and the one that weighs it down
-          float rope = max(1.0 - smoothstep(0.12, 0.2, abs(vUv.y - 0.985) * 15.0), 1.0 - smoothstep(0.1, 0.18, abs(vUv.y - 0.012) * 15.0));
-          float a = max(line * 0.72, rope * 0.9);
-          if (a < 0.02) discard;
-          gl_FragColor = vec4(mix(vec3(0.1, 0.2, 0.19), vec3(0.32, 0.36, 0.3), rope), a);
-          #include <fog_fragment>
-        }`,
-    });
-    this.mat = mat;
-    // (net corks: small, sun-faded, a little unevenly strung, and riding the swell. A ruler-straight row of bright
-    // orange balls read as a row of red dots on the horizon)
-    const floatMat = std({ color: 0xffffff, roughness: 0.75 }, { key: 'netfloat', caustics: 0.4 });
-    const floatGeo = new THREE.SphereGeometry(0.24, 8, 6);
-    floatGeo.scale(1, 0.8, 1.25);
-    const tint = new THREE.Color();
-    this.floats = [];
-    for (const N of nets) {
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(N.w, N.h, 40, 6), mat);
-      plane.position.set(N.x, -N.h / 2, N.z);
-      plane.renderOrder = 6;
-      this.group.add(plane);
-      const nf = Math.floor(N.w / 2.5);
-      const floats = new THREE.InstancedMesh(floatGeo, floatMat, nf);
-      const m = new THREE.Matrix4();
-      const at = [];
-      for (let i = 0; i < nf; i++) {
-        const h = Math.abs(Math.sin((N.x + i * 12.9898 + N.z * 78.233) * 43758.5453)) % 1, h2 = (h * 7.31) % 1;
-        const fx = N.x - N.w / 2 + i * 2.5 + (h - 0.5) * 0.9, fz = N.z + (h2 - 0.5) * 0.3;
-        at.push(fx, fz, h * 6.28);
-        m.makeTranslation(fx, 0, fz); floats.setMatrixAt(i, m);
-        floats.setColorAt(i, h2 < 0.22 ? tint.setRGB(0.78, 0.76, 0.7) : tint.setRGB(0.72 + h * 0.14, 0.33 + h2 * 0.1, 0.16));
-      }
-      floats.frustumCulled = false;
-      this.group.add(floats);
-      this.floats.push({ mesh: floats, at });
-      this.nets.push({ ...N, plane });
-    }
-    this.setVisible(false);
-  }
-  setVisible(v) { this.group.visible = v; this.visible = v; }
-  update(dt, time, player) {
-    this.mat.uniforms.uTime.value = time;
-    if (!this.visible) return null;
-    const p = player.pos;
-    // the corks ride the swell (near ones every frame, the rest on a slower beat)
-    this.tick = (this.tick || 0) + 1;
-    for (const F of this.floats) {
-      const far = Math.abs(F.at[1] - p.z) > 60;
-      if (far && this.tick % 6) continue;
-      const M = this.m4 || (this.m4 = new THREE.Matrix4());
-      for (let i = 0, n = F.at.length / 3; i < n; i++) {
-        const x = F.at[i * 3], z = F.at[i * 3 + 1];
-        M.makeRotationZ(Math.sin(time * 1.3 + F.at[i * 3 + 2]) * 0.25);
-        M.setPosition(x, surfaceHeight(x, z, time) + 0.03, z);
-        F.mesh.setMatrixAt(i, M);
-      }
-      F.mesh.instanceMatrix.needsUpdate = true;
-    }
-    for (const N of this.nets) {
-      if (Math.abs(p.z - N.z) < player.size * 0.4 + 0.4 && Math.abs(p.x - N.x) < N.w / 2 && p.y > -N.h && p.y < 0.5) return N;
-    }
-    return null;
-  }
-}
-
+export { Nets } from './standingNets.js';
 export { U };
 
 export { GhostNet } from './ghostNet.js';
