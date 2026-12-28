@@ -537,7 +537,9 @@ const FRAG = /* glsl */ `
       #endif
       // ---- refraction: where the bent ray meets what lies beneath
       vec2 suv = gl_FragCoord.xy * uInvRes;
-      vec3 Tr = refract(-V, N, 0.75);
+      // (round her and whoever swims with her: how much this is their water, see below. There the small ripples bend the view a little less, or the rim of a shell is all teeth)
+      float hers = 0.0; bool close = false; for (int i = 0; i < 2; i++) { vec3 to = uHer[i].xyz - vW; float r = uHer[i].w, l = length(cross(to, V)); hers = max(hers, smoothstep(r * 3.5, r * 1.1, l) * smoothstep(-r, 0.0, -dot(to, V))); close = close || (l < r * 0.9 && dot(to, V) < r); }
+      vec3 Tr = refract(-V, normalize(mix(N, Nm, 0.6 * hers)), 0.75);
       float along = min(max(depthHere, 0.0) / max(-Tr.y, 0.2), 24.0);
       float along0 = along;
       // (where the sheet thins to a film against the sand there is nothing to bend the view through:
@@ -559,8 +561,7 @@ const FRAG = /* glsl */ `
       // (a creature hangs in the water, it does not lie on the bed. Bent as far as the bed below it, or as far as the straight view happens to reach
       // in each pixel, it came apart: teeth along every scute, the head beside the neck, torn patches. So round her and round whoever swims with
       // her, and over deep water, where there is no bed to be seen, the view is bent only a little, and evenly)
-      float hang = smoothstep(4.0, 10.0, depthHere);
-      for (int i = 0; i < 2; i++) { vec3 to = uHer[i].xyz - vW; float r = uHer[i].w; hang = max(hang, smoothstep(r * 3.5, r * 1.1, length(cross(to, V))) * smoothstep(-r, 0.0, -dot(to, V))); }
+      float hang = max(smoothstep(4.0, 10.0, depthHere), hers);
       along = min(along, mix(min(film * 1.15, dist * 0.6), dist * 0.06, hang));
       vec2 ruv0 = uvOf(vW + Tr * along);
       // (a bent ray that lands beyond the frame has nothing to show. Every ray is drawn in softly, the more the nearer it would come to the
@@ -574,10 +575,26 @@ const FRAG = /* glsl */ `
       vec2 ruv = clamp(ruv0, vec2(0.002), vec2(0.998));
       float rd = texture(uOpaqueDepth, ruv).r;
       float wz = viewAt(suv, gl_FragCoord.z).z;
+      // Close round her the bent ray is followed down step by step until it meets her: what of her lies just under the skin of the water is bent hardly at all, what
+      // hangs deeper more. (Bent by the same everywhere, the front of her shell just under the surface was looked for in what of her stands out of it, or
+      // nearer than the water in this pixel, and was not there: she was cut open along the water line, with teeth like a paper crown)
+      bool met = false; float bent = along;
+      if (close && along > 0.002) {
+        float was = 1.0, a0 = 0.0, sz = (viewMatrix * vec4(Tr, 0.0)).z;
+        for (int i = 0; i <= 7 && !met; i++) {
+          float a = bent * float(i) / 7.0; vec2 c = clamp(suv + (uvOf(vW + Tr * a) - suv) * offK, vec2(0.002), vec2(0.998)); float cd = texture(uOpaqueDepth, c).r, d = cd > 0.99999 ? -99.0 : viewAt(c, cd).z - wz - sz * a;
+          // (she is there if the ray has just gone in under her skin, and if that is under the water: the surface goes on from here as it leans here)
+          if (d > (i == 0 ? -0.03 : 0.0) && d < 0.1 + bent * 0.3) { vec3 s = worldAt(c, cd); if (s.y < vW.y + dot(sl, s.xz - vW.xz) + 0.01) {
+            met = true; along = i == 0 ? 0.0 : mix(a0, a, clamp(was / (was - d), 0.0, 1.0)); ruv = clamp(suv + (uvOf(vW + Tr * along) - suv) * offK, vec2(0.002), vec2(0.998)); rd = texture(uOpaqueDepth, ruv).r;
+            if (viewAt(ruv, rd).z < viewAt(c, cd).z - 0.25) { ruv = c; rd = cd; } // (between the two lies her outline)
+          } }
+          was = d; a0 = a;
+        }
+      }
       // anything in front of the water (above the surface) must not leak into the refraction
-      bool leak = viewAt(ruv, rd).z > wz - 0.02;
+      bool leak = !met && viewAt(ruv, rd).z > wz - 0.02 - (close ? along * max(-(viewMatrix * vec4(Tr, 0.0)).z, 0.0) : 0.0);
       // (nor the soft rim round it, where half a pixel of her is already in the picture: it drew her outline on the bed beside her)
-      if (!leak) { vec2 px = uInvRes * 1.6; leak = max(viewAt(ruv + px, texture(uOpaqueDepth, ruv + px).r).z, viewAt(ruv - px, texture(uOpaqueDepth, ruv - px).r).z) > wz - 0.02; }
+      if (!leak && !met) { vec2 px = uInvRes * 1.6; leak = max(viewAt(ruv + px, texture(uOpaqueDepth, ruv + px).r).z, viewAt(ruv - px, texture(uOpaqueDepth, ruv - px).r).z) > wz - 0.02; }
       // (the bed behind her cannot be seen there, but the bed beside her can, as far off and as deep: the nearest of it on either side is
       // shown in its place. With the straight view instead, a pale turtle swam ahead of her wherever the water was thin)
       bool aside = false; vec3 shift = vec3(0.0);
@@ -593,7 +610,7 @@ const FRAG = /* glsl */ `
       }
       // (a ray on its way to the bed that lands on a fish hanging high over it has gone by behind that fish: the bed beside it is shown, straight. It was a second
       // piece of the fish, thrown as far as the bed is bent, and by the rim of the picture they stood as torn bright shapes)
-      if (!leak && film > 1.0) { float hd = distance(worldAt(ruv, rd), vW); if (hd < 0.5 * film && hd < 0.7 * along) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; } }
+      if (!leak && !met && film > 1.0) { float hd = distance(worldAt(ruv, rd), vW); if (hd < 0.5 * film && hd < 0.7 * along) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; } }
       if (leak && !aside) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
       vec3 seen = texture(uOpaque, ruv).rgb;
       // (the bed was drawn as if it lay in the open air under the whole bright sky. With the sun on the horizon
