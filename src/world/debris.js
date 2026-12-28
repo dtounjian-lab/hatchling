@@ -52,6 +52,12 @@ const STAKED = 0.3; // (how they are turned)
 // a geometry with its corners as real numbers
 function whole(g) { const a = g.attributes.position, p = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { p[i * 3] = a.getX(i); p[i * 3 + 1] = a.getY(i); p[i * 3 + 2] = a.getZ(i); } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); return g; }
 // The underside of a long piece from end to end, in twelve parts: where it hangs lowest. (Only the trunk: a branch may stand up in the air)
+// Where the two kinds of driftwood are solid, seen from above, as they are: [along, across, how wide], in shares of the length. (Circles of one size
+// down the middle left the root end open, and she crawled into it)
+const SOLID = {
+  driftwood_b: [[-0.44, 0.07, 0.05], [-0.34, 0, 0.095], [-0.24, -0.03, 0.09], [-0.14, -0.04, 0.055], [-0.02, -0.045, 0.05], [0.11, -0.03, 0.05], [0.24, -0.012, 0.05], [0.37, -0.01, 0.05], [0.47, -0.005, 0.04]],
+  driftwood_c: [[-0.41, -0.16, 0.1], [-0.41, 0, 0.1], [-0.41, 0.16, 0.1], [-0.28, 0, 0.2], [-0.12, -0.02, 0.15], [0.05, -0.02, 0.14], [0.22, -0.02, 0.14], [0.37, -0.02, 0.15], [0.43, -0.03, 0.1]],
+};
 function underside(g, long, half, ly) {
   const a = g.attributes.position, N = 12, lo = new Array(N).fill(1e9); for (let i = 0; i < a.count; i++) { const k = Math.min(N - 1, Math.max(0, Math.floor(((long ? a.getX(i) : a.getZ(i)) / half + 1) * 0.5 * N))); lo[k] = Math.min(lo[k], a.getY(i)); }
   const L = lo.map((y, k) => ({ u: ((k + 0.5) / N * 2 - 1) * half, y })).filter((q) => q.y < ly * 0.4), n = L.length, mu = L.reduce((q, v) => q + v.u, 0) / n, my = L.reduce((q, v) => q + v.y, 0) / n;
@@ -333,6 +339,7 @@ const LANDMARKS = [
   ['shell_spider_conch', 2, [0.8, 1.1], 'shells', 0.2], ['shell_thorny_oyster', 3, [0.5, 0.7], 'shells', 0.2], ['horseshoe_crab', 2, [1.4, 1.9], 'wrack', 0.12],
 ];
 
+const WASH = 11; // (how far up the sheet of the biggest wave runs, and a little more)
 export class Landmarks {
   constructor(scene, seed = 1) {
     this.scene = scene;
@@ -423,7 +430,7 @@ export class Landmarks {
 
   // Tonight's five places: [{ id, x, z }]. The marks of two of them are put where they are this time. Gives back the trunk, as something to go round
   dressNests(sites, obstacles) {
-    this.undressNests(obstacles); this.furniture(false); const O = this.nestOats, L = this.nestLog, rnd = mulberry32(this.seed * 53 + 9);
+    this.undressNests(obstacles); this.furniture(false); this.wash(true); const O = this.nestOats, L = this.nestLog, rnd = mulberry32(this.seed * 53 + 9);
     for (const s of sites) {
       if (s.id === 'oats' && O) {
         O.visible = true;
@@ -440,7 +447,15 @@ export class Landmarks {
   }
   // Beach chairs stand in the way of a turtle, so in the nesting season they are taken in for the night, as on the real beach
   furniture(out) { if (!this.chairs || this.chairs.visible === out) return; this.chairs.visible = out; for (const o of this.chairsAt) o.x += out ? -9e3 : 9e3; }
-  undressNests(obstacles) { this.furniture(true); if (this.nestOats) this.nestOats.visible = false; if (this.nestLog) this.nestLog.visible = false; for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].nest) obstacles.splice(i, 1); }
+  // Nothing solid lies where the waves lay a grown turtle down: stones and wood of the wash are a little farther up the sand on this night
+  wash(clear) {
+    if (!this.low || !this.low.length || !!this.cleared === clear) return; this.cleared = clear;
+    for (const L of this.low) {
+      const d = clear ? L.up : -L.up; for (const o of L.solid) o.z += d; if (!L.mesh) continue;
+      L.mesh.getMatrixAt(L.slot, _m); const e = _m.elements, x = e[12], z = e[14]; e[13] += beachY(x, z + d) - beachY(x, z); e[14] += d; L.mesh.setMatrixAt(L.slot, _m); L.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  undressNests(obstacles) { this.furniture(true); this.wash(false); if (this.nestOats) this.nestOats.visible = false; if (this.nestLog) this.nestLog.visible = false; for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].nest) obstacles.splice(i, 1); }
 
   // obstacles and cover are the game's shared lists; both are appended to
   async build(obstacles, cover) {
@@ -449,7 +464,7 @@ export class Landmarks {
     // rock outcrops along the run (never on the nest)
     const outcrops = [];
     for (let i = 0; i < 7; i++) outcrops.push([r(-26, 26), 9 + i * 6.2 + r(-2, 2)]);
-    let oi = 0;
+    let oi = 0, long1 = null; this.low = [];
     for (let [file, count, size, where, sink] of LANDMARKS) {
       const star = file === 'shell_starfish';
       let src = null;
@@ -466,9 +481,10 @@ export class Landmarks {
       // rest on its base, centered
       geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, ly = bb.max.y - bb.min.y, len = Math.max(lx, lz);
-      const wood = /driftwood/.test(file), bed = file === 'driftwood_b' ? underside(geo, lx > lz, len / 2, ly) : null;
+      const wood = /driftwood/.test(file), bed = wood ? { ...underside(geo, lx > lz, len / 2, ly), deep: file === 'driftwood_b' ? 0.07 : 0.3 } : null;
       if (star) sink = STAR.sink / ly;
-      const mesh = new THREE.InstancedMesh(geo, star ? starMaterial() : propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.72 : /scallop/.test(file) ? 0.38 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count);
+      const mesh = new THREE.InstancedMesh(geo, star ? starMaterial() : propMaterial(src.material, file, { dust: where === 'outcrop' ? 0.5 : wood ? 0.45 : 0.3, h: ly * 0.3, closed: true, soften: wood ? 0.72 : /scallop/.test(file) ? 0.38 : 0, detail: wood ? { scale: 9, strength: 0.55, far: 9 } : undefined }), count + (file === 'driftwood_b' ? 11 : 0));
+      let own = 0; const kind = { file, mesh, lx, ly, lz, len, bed }; if (file === 'driftwood_b') long1 = kind;
       mesh.frustumCulled = false;
       mesh.userData.shadowDone = true; mesh.castShadow = true; mesh.receiveShadow = true;
       for (let i = 0; i < count; i++) {
@@ -483,32 +499,37 @@ export class Landmarks {
           if (Math.hypot(x, z - 58) < 5) continue;
           if (!this.items.some((it) => Math.hypot(it.x - x, it.z - z) < it.r + 0.4)) break;
         }
-        const s = r(size[0], size[1]) / len; x = besideNests(x, z, Math.max(lx, lz) * s * 0.5);
+        const big = r(size[0], size[1]);
+        // (the short round piece is a stump. As long as a trunk it was a fat pale pipe, five of them in a row along the wash: from there on it is the one with branches)
+        const M = file === 'driftwood_c' && big > 2.9 && long1 ? long1 : kind, { lx, ly, lz, len, bed } = M, s = big / len; x = besideNests(x, z, Math.max(lx, lz) * s * 0.5);
         const yaw = r(0, 6.28);
         let y = beachY(x, z) - ly * s * sink;
         // (a long piece barely tips: a steep tilt lifts one end clear of the sand)
-        const tip = /driftwood/.test(file) ? 0.035 : 0.12;
+        const tip = wood ? 0.035 : 0.12;
         _e.set(r(-tip, tip), yaw, r(-tip, tip), 'YXZ');
-        // (the big one lies along the slope of the sand on the whole of its trunk: laid level, one end of it hung in the air)
+        // (wood lies along the slope of the sand on the whole of its trunk: laid level, one end of it hung in the air)
         if (bed) {
           const dx = lx > lz ? Math.cos(yaw) : Math.sin(yaw), dz = lx > lz ? -Math.sin(yaw) : Math.cos(yaw), at = (u) => beachY(x + dx * u, z + dz * u), e = len * s * 0.35, lean = Math.atan((at(e) - at(-e)) / (2 * e)) - bed.lean;
           if (lx > lz) _e.z = lean; else _e.x = -lean;
-          let gap = -9; for (const q of bed.L) gap = Math.max(gap, q.y * s * Math.cos(lean) + q.u * s * Math.sin(lean) - at(q.u * s * Math.cos(lean))); y = -gap - ly * s * 0.07;
+          let gap = -9; for (const q of bed.L) gap = Math.max(gap, q.y * s * Math.cos(lean) + q.u * s * Math.sin(lean) - at(q.u * s * Math.cos(lean))); y = -gap - ly * s * bed.deep;
         }
         _q.setFromEuler(_e);
         _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s));
-        mesh.setMatrixAt(i, _m);
-        const rad = Math.max(lx, lz) * s * 0.5, h = star ? 0.17 * len * s : bed ? Math.max(0.1, ly * s + y - beachY(x, z)) : ly * s * (1 - sink);
-        this.items.push({ x, z, r: rad, h, file });
+        const slot = M === kind ? own++ : M.mesh.count++; M.mesh.setMatrixAt(slot, _m); if (M !== kind) M.mesh.instanceMatrix.needsUpdate = true;
+        const rad = Math.max(lx, lz) * s * 0.5, h = star ? 0.17 * len * s : bed ? Math.max(0.1, ly * s + y - beachY(x, z)) : ly * s * (1 - sink), item = { x, z, r: rad, h, file: M.file }, solid = [];
+        this.items.push(item);
         if (h > 0.14) {
           // collision: circles along the long axis
           const long = lx > lz ? [Math.cos(yaw), -Math.sin(yaw)] : [Math.sin(yaw), Math.cos(yaw)];
           const half = Math.max(lx, lz) * s * 0.5, wide = Math.min(lx, lz) * s * 0.5;
           const n = Math.max(1, Math.round(half / Math.max(wide, 0.2)));
-          for (let k = -n + 1; k <= n - 1; k++) obstacles.push({ x: x + long[0] * (k / n) * (half - wide * 0.5), z: z + long[1] * (k / n) * (half - wide * 0.5), r: wide * 0.8, h });
-          if (h > 0.3) cover.push({ x, z, r: rad + 0.45 });
+          if (SOLID[M.file]) for (const [u, v, q] of SOLID[M.file]) { const l = len * s, side = lx > lz ? [-long[1], long[0]] : [long[1], -long[0]]; solid.push({ x: x + (long[0] * u + side[0] * v) * l, z: z + (long[1] * u + side[1] * v) * l, r: q * l, h }); }
+          else for (let k = -n + 1; k <= n - 1; k++) solid.push({ x: x + long[0] * (k / n) * (half - wide * 0.5), z: z + long[1] * (k / n) * (half - wide * 0.5), r: wide * 0.8, h });
+          obstacles.push(...solid); if (h > 0.3) { const c = { x, z, r: rad + 0.45 }; cover.push(c); solid.push(c); }
+          if (z - rad < WASH) this.low.push(/^shell_/.test(file) ? { solid, up: 9e3 } : { mesh: M.mesh, slot, solid: [item, ...solid], up: WASH + rad + (z - 4) * 0.2 - z }); // (she goes over a shell)
         }
       }
+      mesh.count = own;
       mesh.instanceMatrix.needsUpdate = true;
       this.group.add(mesh);
       // (one more of the big ones, for the place behind the driftwood)
