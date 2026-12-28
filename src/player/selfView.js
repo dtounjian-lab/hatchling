@@ -38,7 +38,9 @@ export class SelfView {
     const look = P.look.bind(P);
     P.look = (dx, dy) => { if (!this.mine(P)) return look(dx, dy); P.aimYaw -= dx; P.aimPitch = clamp(P.aimPitch - dy, DOWN[P.mode] || -1, P.mode === 'land' ? 0.75 : 1.3); };
   }
-  mine(P) { return this.game.rig.view === 'first' && (P.mode === 'land' || P.mode === 'locked'); }
+  mine(P) { return this.game.rig.view === 'first' && (P.mode === 'land' || (P.mode === 'locked' && !this.sea(P))); }
+  // (held in open water, as in the dance, she is no hatchling folded up in a nest: that body came round the lens for a quarter of a second)
+  sea(P) { return this.game.chapterIndex > 0 && P.mode === 'locked' && P.lockAnim === 'swim'; }
 
   // (what there is to do in the egg is said under the star she cuts, not across it)
   words(low) {
@@ -53,7 +55,7 @@ export class SelfView {
     const on = own && !held && P.visible && P.mode !== 'land' && !(G.photo && G.photo.on);
     // (somebody else holds the lens and shows her from outside: then all of her is there. Swimming too: the way from chapter to chapter showed
     // two loose flippers and no turtle. There it goes by how far the lens is from her eyes, so that she is never seen from the inside on the way back)
-    const seen = held || (rig.view === 'first' && P.mode !== 'land' && P.mode !== 'locked' && rig.override && G.camera.position.distanceTo(M.headPivot.getWorldPosition(_s)) > P.size * (P.displayScale || 1) * 0.8);
+    const seen = held || (rig.view === 'first' && P.mode !== 'land' && (P.mode !== 'locked' || this.sea(P)) && rig.override && G.camera.position.distanceTo(M.headPivot.getWorldPosition(_s)) > P.size * (P.displayScale || 1) * 0.8);
     if (rig.view === 'first' && seen && P.visible) this.show(P, M, true);
     // On the sand nothing has to be bent for her: the lens is where her eyes are, and what she sees of herself is where it is. The rim of her
     // shell under her chin, her front flippers rowing by on either side, her shadow. (She may look farther round than any neck goes: not at that)

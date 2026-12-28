@@ -30,7 +30,7 @@ export class Mate extends Chapter {
     const G = this.game, P = G.player, S = (this.S = 2 * G.species.stats.size);
     G.hud({ meters: false, growth: false, diet: false }); G.ui.calm = true; G.ui.tips(''); G.ui.prompt(''); G.showCard(Mate.meta);
     G.sys.sharks = false; G.sys.currents = false; G.sys.food = true;
-    P.control = true; if (P.mode !== 'air') P.mode = 'swim'; P.lockAnim = null; P.bounds = P.bounds || { minX: -215, maxX: 215, minZ: -1370, maxZ: -60 };
+    P.growth = 1; P.control = true; if (P.mode !== 'air') P.mode = 'swim'; P.lockAnim = null; P.bounds = P.bounds || { minX: -215, maxX: 215, minZ: -1370, maxZ: -60 };
     const c = (this.c = new THREE.Vector3(clamp(P.pos.x, -150, 160), -13.5, clamp(P.pos.z, -1006, -780))); if (groundHeight(c.x, c.z) > -40) c.set(MEET.x, -13.5, MEET.z);
     if (P.pos.distanceTo(c) > 60) { P.placeAt(new THREE.Vector3(c.x + (G.net.slot ? 1 : -1) * 2, c.y, c.z + 6), Math.PI, 'swim'); G.rig.snap(P); }
     // the school draws back and goes round them, far out
