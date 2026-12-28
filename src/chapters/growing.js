@@ -167,11 +167,17 @@ export class Growing extends Chapter {
     else {
       const m = this.meal; if (m && (!m.alive || !full.includes(m.type) || !G.food.feeds(m) || m.pos.z < sea - 2)) this.meal = null;
       this.foodT = (this.foodT || 0) - dt;
+      const pick = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, sea, this.skip, Z === 3, g < this.deepGate);
+      // (on her way to one far off she comes upon another right before her: that one first. She used to be led past it. And from one very far off to one in these parts, as soon as there is one)
+      const q = way.now, by = T.by; if (this.meal && !this.meal.way && this.foodT <= 0 && q && q.meal && q.shownT > 1.5 && q.d > by.far) {
+        this.foodT = 0.4; const n = pick(q.d > by.away ? by.away * 0.7 : by.near);
+        if (n && n !== this.meal && (q.d > by.away || n.pos.clone().sub(P.pos).normalize().dot(P.forward()) > 0.4)) this.meal = n;
+      }
       if (!this.meal && (this.foodT <= 0 || m)) {
         this.foodT = 0.4;
         // (the next one of those through the arch, unless there is something right beside her)
         let w = null; if (A && Math.abs(P.pos.x - A.x) < 60 && toArch < 75) for (const it of G.food.items) if (it.way && it.alive && it !== this.skip && full.includes(it.type) && G.food.feeds(it) && it.pos.z < P.pos.z + 3 && (!w || it.way < w.way)) w = it;
-        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, sea, this.skip, Z === 3, g < this.deepGate), b = best(90) || best(300);
+        const b = pick(90) || pick(300);
         this.meal = w && !(b && !b.way && b.pos.distanceTo(P.pos) < 9) ? w : b;
       }
       if (this.meal) { way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
@@ -182,6 +188,7 @@ export class Growing extends Chapter {
         way.offer('back', { pos: this.backAt, label: ZONES[Z].name, rank: 1.1, there: 12, patience: 60 });
       }
     }
+    G.food.held = this.meal;
     // (while there is something to see in these waters she is not sent on yet)
     // (in a rip the needle goes along with it, round its bends, and the number is what is left of the way)
     if (C.rip) { this.ripPath = C.rip.way; this.pathT = 1.5; } else if (this.ripPath && (this.pathT -= dt) < 0) this.ripPath = null;
@@ -326,7 +333,7 @@ export class Growing extends Chapter {
 
   exit() {
     const G = this.game;
-    G.player.depthLimit = -1e9; G.food.worth = null; delete G.grow; G.currents.asked = -1; G.player.safe = false; if (G.coop && G.coop.partner) G.coop.partner.safe = false;
+    G.player.depthLimit = -1e9; G.food.worth = G.food.held = null; delete G.grow; G.currents.asked = -1; G.player.safe = false; if (G.coop && G.coop.partner) G.coop.partner.safe = false;
     G.ui.compass(null);
     if (G.ghostNet) G.ghostNet.mesh.visible = false;
     G.player.entangled = null; this.meet.exit();

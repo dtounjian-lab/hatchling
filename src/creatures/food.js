@@ -520,6 +520,7 @@ export class Food {
   // What still makes her grow (Growing Up says so: worth(zone) while it runs). What lives in waters she has outgrown is worth a tenth: she may
   // eat it, but nobody sends her there and no river stops for it
   worth = null;
+  held = null; // the one she is being led to: it stays where it is
   feeds(it) { return !this.worth || this.worth(it.zone); }
 
   // Keep a handful of edible items near the player so she never runs dry.
@@ -568,7 +569,7 @@ export class Food {
       it.float = zoneId === 'kelp' && y > -4.5 && it.type === 'algae';
       it.alive = true; it.respawn = 0; it.way = 0;
     };
-    const far = (it) => !it.alive || it.pos.distanceToSquared(pp) > 130 * 130;
+    const far = (it) => !it.alive || it !== this.held && it.pos.distanceToSquared(pp) > 130 * 130;
     let need = want - near;
     for (const it of this.items) {
       if (need <= 0) break;
@@ -609,7 +610,7 @@ export class Food {
       if (blue && it.pos.y < T.low) continue;
       if (!it.alive || it.pos.z < seaward || it.pos.z > shoreward || !types.includes(it.type) || !this.feeds(it)) continue;
       const dx = it.pos.x - pp.x, dy = it.pos.y - pp.y, dz = it.pos.z - pp.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, dy); if (d > maxD) continue;
-      const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz;
+      const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz - (out && d < T.close ? T.first : 0);
       if (c < bc) { bc = c; best = it; }
     }
     return best;

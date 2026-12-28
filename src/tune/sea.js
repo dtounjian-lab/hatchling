@@ -10,7 +10,8 @@ export default {
     apart: 250, // farther apart than this each goes by herself
     under: 7, // a path that runs so many units below her: an arrow down, and the word
     side: 0.7, tall: 0.6, // what turning round for a meal costs (a share of the distance), and each unit of height
-    out: 0.7, blue: -950, low: -45, // in the open Gulf the meals lead her on, out through the blue as far as here: each unit farther out is worth so much of the distance. (She ate her fill on a strip right behind the border, and had seen nothing of it.) And to none that lies deeper than the last
+    out: 0.7, blue: -950, low: -45, close: 16, first: 18, // in the open Gulf the meals lead her on, out through the blue as far as here: each unit farther out is worth so much of the distance. (She ate her fill on a strip right behind the border, and had seen nothing of it.) And to none that lies deeper than the third. But one as close as the fourth goes first, by so much: she was sent from one right behind her to one four times as far out
+    by: { far: 20, near: 9, away: 95 }, // led to a meal farther than the first, she is given one that lies within the second right before her; and from one farther than the third any that lies nearer
     near: 11, big: 4, // within this of a meal the words say above or below, and from this many units on the arrow is a double one
     dark: 9, // down in the deep for the first time she has so many seconds before the way up is shown
     ahead: 22, // along a path the needle shows the spot so far ahead of her

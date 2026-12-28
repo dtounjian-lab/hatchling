@@ -139,7 +139,7 @@ export class Way extends Part {
       // time only runs while she swims: whoever takes her hands off the keys to look around finds the same thing shown when she goes on)
       if (q.bearing !== undefined) q.still = 0;
       else if (q.d < q.best - T.step) { q.best = q.d; q.still = 0; }
-      else { if (!q.meal && q.d > q.best + T.lost) q.best = q.d - T.lost; if (P.control && P.pushing) q.still += dt; }
+      else { if (!q.meal && q.d > q.best + T.lost) q.best = q.d - T.lost; if (P.control && P.pushing) q.still += q.meal && q.d < T.near ? dt / 2 : dt; } // (close by she may be going round it: that is not turning away from it)
       if (q.there !== undefined && (typeof q.there === 'function' ? q.there(q.d) : q.d < q.there)) { q.state = 'here'; q.hereT = T.stay; q.waitT = 0; if (q.pair) this.been(q.id); if (q.onThere) q.onThere(); }
       else if (q.still > q.patience) this.finish(q, 'left');
     } else if (q && q.state === 'here') {
