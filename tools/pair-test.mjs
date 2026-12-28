@@ -130,6 +130,18 @@ if (part('mate')) {
     await T.run(40, (t, s) => { if (C.mine) return; v.copy(m.pos).sub(P.pos); const d = v.length(); if (!C.near) { P.yaw = Math.atan2(v.x, v.z); P.vel.copy(v).multiplyScalar(8.5 / d); } else P.vel.lerp(P.forward().multiplyScalar(6.5), 1 - Math.exp(-2 / 30)); // (and swims on past him, as one who came with W does)
       drive(T); if (C.near && /^Hold/.test(G.ui.promptText || '')) { words++; if (!inPic(G, C.near)) unseen++; if (!G.keys.has('Space')) { G.keys.add('Space'); G.input.pressed.add('Space'); held = true; } } if (held && !C.near && !C.mine) { lost = true; G.keys.delete('Space'); held = false; } if (held) away = Math.max(away, m.pos.distanceTo(O.chapter.of(id).pos)); if (G.keys.has('Space') && G.input.rise) lost = 'up'; });
     check(`${id}, seat ${seat}: the words only with him in the picture, and held to the end he is hers`, C.mine && !lost && unseen === 0 && words > 0 && C.mine && O.chapter.of(C.mine.id).owner === seat && away < 3, J([C.mine && C.mine.id, 'lost', lost, 'unseen', unseen, 'of', words, 'apart', +away.toFixed(1)])); }
+  // two of them beside her, changing places all the time, and she swims on slowly: whoever is on the card as the key goes down is the one she asks, whenever it goes down. Let go early she is free
+  { let wrong = 0, other = 0, asked = 0, early = 0, least = 9; const at = [];
+    for (let k = 0; k < 24; k++) {
+      const T = await setup(), G = T.ann, C = G.chapter, P = G.player, a = C.of('strong'), b = C.of('gentle'), S = C.S; T.bea.player.pos.set(C.c.x + 60, -14, C.c.z); let card = null, t0 = 0, down = 0, up = 0, was = null, since = 0; const press = 3 + k * 0.17, short = k % 4 === 3;
+      await T.run(9, (t, s) => { if (C.mine) return; P.vel.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(2);
+        // (each comes nearer than the other one for a second and a half, by more than she is long)
+        for (const [m, side] of [[a, 1], [b, -1]]) { const near = (Math.floor(s / 1.5) % 2 === 0) === (side > 0), r = near ? 1.6 * S : 2.5 * S; m.with = P; m.owner = -1; m.pos.set(P.pos.x + Math.cos(P.yaw) * side * r + Math.sin(P.yaw) * 3, P.pos.y, P.pos.z - Math.sin(P.yaw) * side * r + Math.cos(P.yaw) * 3); }
+        drive(T); if (C.cardOf !== was) { if (was && s > 1.5) least = Math.min(least, s - since); was = C.cardOf; since = s; }
+        if (!down && s > press && C.cardOf) { down = s; card = C.cardOf; G.keys.add('Space'); G.input.pressed.add('Space'); } if (down && !up && short && s > down + 0.6) { up = s; G.keys.delete('Space'); } if (down && !up && C.cardOf && C.cardOf !== card) other++; });
+      if (short) { if (C.mine) early++; } else { asked++; at.push(C.mine && C.mine.id); if (C.mine !== card) wrong++; }
+    }
+    check('two of them changing places beside her: the one on the card as the key goes down is hers, and let go early nobody is', !wrong && !other && !early && new Set(at).size === 2, J({ wrong, 'another card while it was down': other, 'let go and chosen': early, asked, at: [...new Set(at)], 'a card stands at least': +least.toFixed(1) })); }
   { // the needle: swimming straight on, and turning
     const T = await setup(), G = T.ann, C = G.chapter, P = G.player; let n = 0, last = null; T.bea.player.pos.set(C.c.x + 60, -14, C.c.z); P.vel.set(0, 0, 0); await T.run(20, () => { drive(T); P.pos.set(C.c.x, C.c.y + 9, C.c.z); const q = G.parts.way.q; if (q && q.key !== last) { n++; last = q.key; } }); const first = last;
     const to = C.six.filter((m) => !m.met && m.id !== first); await T.run(6, () => { drive(T); P.pos.set(C.c.x, C.c.y + 9, C.c.z); const m = to[0]; P.yaw = Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z); last = G.parts.way.q && G.parts.way.q.key; });

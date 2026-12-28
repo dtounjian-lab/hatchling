@@ -116,13 +116,16 @@ export class Mate extends Chapter {
     const G = this.game, T = TUNE.mate, way = G.parts.way;
     // (somebody who keeps still, or does not know how to go to them: then they come to her, one after the other, and bow, and swim on)
     this.stillT = this.mine || this.near || P.vel.length() > 0.8 ? 0 : (this.stillT || 0) + dt; if (this.stillT > (this.visited ? 5 : 14) && this.t > 18 && !this.six.some((m) => m.comes === this.me)) { let to = null, bd = 1e9; for (const m of this.six) { if (m.owner >= 0 || m.with || m.comes >= 0 || G.time < m.cool) continue; const d = m.pos.distanceTo(P.pos) + (m.met ? 90 : 0); if (d < bd) { bd = d; to = m; } } if (to) { this.visited = true; this.say('come', { id: to.id, s: this.me }); } }
-    let near = null, nd = 1e9; if (!this.mine) for (const m of this.six) if (m.with === P) { const d = m.pos.distanceTo(P.pos) - (m === this.near ? 1.5 : 0); if (d < nd) { nd = d; near = m; } }
-    // (standing still between two of them, or with the key down already, it stays the one she stopped for: they move all the time, and it was another one a second later)
-    if (this.near && this.near.with === P && !this.mine && (this.holdT > 0 || P.vel.length() < 1.2)) near = this.near;
+    const down = G.input.down('Space'), tap = G.input.tap('Space'), was = this.near; let near = null, nd = 1e9; if (!this.mine) for (const m of this.six) if (m.with === P) { const d = m.pos.distanceTo(P.pos); if (d < nd) { nd = d; near = m; } }
+    // (it stays the one she stopped for until another one is clearly nearer, and for a good moment: they move all the time, and it was another one a second later. While she stands still, and while the key is down, it is never another one)
+    if (was && was.with === P && !this.mine) { this.otherT = near !== was && was.pos.distanceTo(P.pos) - nd > T.other * this.S && P.vel.length() > 1.2 ? (this.otherT || 0) + dt : 0; if (down || this.holdT > 0 || this.otherT < T.sure) near = was; } else this.otherT = 0;
+    // (the one whose card is on the screen as the key goes down is the one she asks, also while his card is just going. The wrong one was hers for good, chosen by a key that was meant for another)
+    const card = this.cardOf || (G.time - this.cardAt < 0.5 ? this.cardWas : null), back = tap && card && card !== near && card.owner < 0 && card.with === P && !this.mine; if (back) near = card;
     if (near !== this.near) { this.near = near; this.nearT = 0; this.holdT = 0; this.fresh = false; G.ui.hold(null); if (near) G.ui.soft(''); if (near && !near.met) { near.met = true; G.audio.note(this.six.filter((m) => m.met).length - 1, 0.16); } if (!near) G.ui.prompt(''); }
+    if (back) { this.nearT = 9; this.saw = true; }
     this.both(near, P);
     // (first she sees him: until the lens has both of them, no key means anything. And a key that was down before she came to him is not for him)
-    this.nearT += dt; this.lostT = near && this.shown(near) ? 0 : (this.lostT || 0) + dt; const seen = (this.saw = !!near && this.nearT > 0.7 && (this.nearT > 4 || ((G.rig.override !== this.pair || G.rig.blend > 0.8) && (this.lostT === 0 || (this.saw && this.lostT < 1))))), down = G.input.down('Space'); if (near && G.input.tap('Space')) this.fresh = this.forHim = true; if (!down) this.fresh = false;
+    this.nearT += dt; this.lostT = near && this.shown(near) ? 0 : (this.lostT || 0) + dt; const seen = (this.saw = !!near && this.nearT > 0.7 && (this.nearT > 4 || ((G.rig.override !== this.pair || G.rig.blend > 0.8) && (this.lostT === 0 || (this.saw && this.lostT < 1)))) || (!!near && down && this.fresh && near === was)); if (near && tap) { this.forHim = true; this.fresh = seen; this.holdT = 0; } if (!down) this.fresh = false;
     this.showCard(seen ? near : null);
     if (near) G.ui.prompt(!seen ? '' : down && !this.fresh ? 'Let go, then hold Space to choose him' : 'Hold Space to choose him');
     // (a quiet ring of his own color round each of them: these six, and not the school)
@@ -140,7 +143,7 @@ export class Mate extends Chapter {
   }
   // (what he has to give stands always in the same place, under the two of them)
   showCard(m) {
-    const e = this.card; if (m !== this.cardOf) { this.cardOf = m; if (m) { const d = m.d; e.innerHTML = ''; e.append(Object.assign(document.createElement('b'), { textContent: d.name }), Object.assign(document.createElement('p'), { textContent: d.line })); const q = document.createElement('div'); q.className = 'sc-eggs'; q.append(Object.assign(document.createElement('span'), { textContent: 'Eggs' })); for (let i = 0; i < 5; i++) { const k = document.createElement('i'); if (i < d.eggs) k.className = 'on'; q.append(k); } e.append(q); } e.classList.toggle('show', !!m); }
+    const e = this.card; if (m !== this.cardOf) { if (this.cardOf) { this.cardWas = this.cardOf; this.cardAt = this.game.time; } this.cardOf = m; if (m) { this.otherT = 0; const d = m.d; e.innerHTML = ''; e.append(Object.assign(document.createElement('b'), { textContent: d.name }), Object.assign(document.createElement('p'), { textContent: d.line })); const q = document.createElement('div'); q.className = 'sc-eggs'; q.append(Object.assign(document.createElement('span'), { textContent: 'Eggs' })); for (let i = 0; i < 5; i++) { const k = document.createElement('i'); if (i < d.eggs) k.className = 'on'; q.append(k); } e.append(q); } e.classList.toggle('show', !!m); }
   }
   // she has chosen, the other one has not: he swims at her side, and she may begin alone
   waiting() {
