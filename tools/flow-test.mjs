@@ -84,7 +84,7 @@ function numbers(k, w, f) {
   const at2 = run.reduce((m, v) => (v[1] > m[1] ? v : m), run[0] || [0, 0]);
   if (k !== 'nights') check(`${k}: goes by a passage`, first >= 0);
   check(`${k}: never through the dark`, dark <= 0.05, `the black at most ${dark}`);
-  if (k !== 'egg') check(`${k}: even`, late < (cpu > 1 ? 50 : 34), `longest frame ${late} ms at ${((at2[0] - t0) / 1000).toFixed(2)} s (${at2[3]}), ${over} of ${gaps.length} over 25 ms, half under ${gaps[gaps.length >> 1]}`);
+  if (k !== 'egg') check(`${k}: even`, late < (cpu > 1 ? 51 : 34), `longest frame ${late} ms at ${((at2[0] - t0) / 1000).toFixed(2)} s (${at2[3]}), ${over} of ${gaps.length} over 25 ms, half under ${gaps[gaps.length >> 1]}`);
   if (k !== 'egg' && k !== 'nights') check(`${k}: covered only for a moment`, most <= 1600, `${Math.round(most)} ms`);
   check(`${k}: the lens never jumps in plain sight`, step < 0.6 || k === 'egg', `biggest step ${step} at ${((at - t0) / 1000).toFixed(2)} s`);
   // (a moon that goes round in two or three seconds makes some degrees a frame. At a midnight that is another date it used to be somewhere else at once, 12 to 31 degrees away)

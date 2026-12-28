@@ -630,7 +630,7 @@ class Game {
         for (const c of this.reef.solids || []) addCollider(c.x, c.y, c.z, c.r);
         // (the reef brings its own meadows: the old stand-in blades go)
         this.beach.hideOldSeagrass();
-        if (this.food.settle) this.food.settle();
+        this.food.solids = this.solids; this.food.settle();
       }],
       ['boats', () => this.boats.loadModels()],
       ['fish', () => this.fish.load(T, this.worldSeed, this)], // [sealife]

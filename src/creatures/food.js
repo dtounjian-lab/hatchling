@@ -547,7 +547,8 @@ export class Food {
       if (d < R2 && types.includes(it.type) && !(zoneId === 'open' && it.pos.y < TUNE.way.low) && (it.zone === zoneId || this.feeds(it)) && !(player.bounds && it.pos.z < player.bounds.minZ + 4)) near++;
     }
     const fwd = player.forward(_p).setY(0).normalize();
-    const place = (it) => {
+    const S = this.solids, inside = (p) => !!S && S.ready && S.dist(S.gather(S.sight, p.x, p.y, p.z, 1), p.x, p.y, p.z) < -0.05;
+    const place = (it, again = 3) => {
       const a = Math.atan2(fwd.x, fwd.z) + rand(-1.9, 1.9);
       const d = wide ? rand(42, 70) : rand(16, 38) * Math.max(1, Z.sizeK * 0.8);
       let x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d)), z = pz + Math.cos(a) * d;
@@ -563,6 +564,7 @@ export class Food {
       else y = Math.min(-1.2, Math.max(g + 2, py + rand(-5, 5)));
       it.home.set(x, y, z);
       clearOf(it.home, 0.3);
+      if (again > 0 && inside(it.home)) { place(it, again - 1); return; } // (in the middle of a big coral, where no push brings it out: somewhere else, then)
       it.pos.copy(it.home);
       it.zone = zoneId;
       it.size = rand(0.28, 0.45) * Z.sizeK * (it.type === 'jelly' ? 1.4 : 1) * (it.type === 'seagrass' ? 1.5 : 1);
