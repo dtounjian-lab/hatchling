@@ -13,7 +13,7 @@ const el = () => new Proxy(function () {}, {
     if (k === 'classList') return (t._cl ||= { s: new Set(), add(...a) { a.forEach((x) => this.s.add(x)); }, remove(...a) { a.forEach((x) => this.s.delete(x)); }, toggle(x, on) { on ?? !this.s.has(x) ? this.s.add(x) : this.s.delete(x); }, contains(x) { return this.s.has(x); } });
     if (k === Symbol.toPrimitive) return () => 0;
     if (k in t) return t[k];
-    return k === 'getContext' ? () => null : k === 'children' ? [] : k === 'then' ? undefined : () => el();
+    return k === 'getContext' ? () => null : k === 'children' ? [el(), el(), el()] : k === 'then' ? undefined : () => el();
   },
   set(t, k, v) { t[k] = v; return true; },
 });

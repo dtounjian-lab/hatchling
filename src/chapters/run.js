@@ -103,8 +103,9 @@ export class Run extends Chapter {
       }
     }
     for (const cz of [48, 38, 28, 18, 9]) {
-      if (P.pos.z < cz && this.checkpoint.z > cz + 1) { this.checkpoint.set(P.pos.x, 0, cz + 1); if (cz === 28) G.ui.toast('Halfway there. Keep going!', 'good'); }
+      if (P.pos.z < cz && this.checkpoint.z > cz + 1) this.checkpoint.set(P.pos.x, 0, cz + 1);
     }
+    if (!this.halfway && P.pos.z < NEST.z / 2) { this.halfway = true; G.ui.toast('Halfway there. Keep going!', 'good'); } // (half of her own way: the five nests lie 40 to 62 from the water)
     // the wash: it lifts her, rocks her and draws her along (player/shore.js). Here only what one hears of it, and sees fly
     const S = P.shore, k = S && S.on && P.mode === 'land' && !this.grab ? Math.min(1, Math.max(0, S.deep - 0.15) * 2.5) : 0;
     if (k > 0.05) {
