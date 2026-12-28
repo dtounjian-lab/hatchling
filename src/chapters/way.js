@@ -112,6 +112,7 @@ export class Way extends Part {
       A.y = typeof q.y === 'function' ? q.y(A.x, A.z) : q.y ?? null; q.dy = A.y === null ? 0 : A.y - P.y; q.under = q.dy < -TUNE.way.under * (q.under ? 0.6 : q.wasIn ? 1.5 : 1); if (A.y !== null && !q.under) q.wasIn = true;
       this.want = Math.atan2(A.x - P.x, A.z - P.z); return;
     }
+    if (q.state === 'here') return; // (there: she swims about it, and the needle went round and round)
     A.x = q.pos.x; A.z = q.pos.z; A.y = q.y ?? q.pos.y ?? null;
     q.flat = Math.hypot(A.x - P.x, A.z - P.z); q.dy = A.y === null ? 0 : A.y - P.y; q.d = Math.hypot(q.flat, q.dy);
     // (right on top of it no direction means anything: the needle stays as it is)
@@ -179,9 +180,8 @@ export class Way extends Part {
       if (q.d < TUNE.way.near) return `${q.label}${DOT}${Math.max(1, meters(q.d))} m${this.lift ? DOT + (this.lift > 0 ? 'above' : 'below') : ''}`;
     }
     if (q.path) return `${q.label}${DOT}${meters(q.d)} m${q.under ? DOT + 'below' : ''}`;
-    // (a compass knows no depth: right over a thing it read nought, and there was nothing to see)
-    if (Math.abs(q.dy) > 3 + P.size && Math.abs(q.dy) > q.flat * 1.3) return `${q.label}${DOT}${meters(Math.abs(q.dy))} m ${q.dy < 0 ? 'below' : 'above'} her`;
-    return `${q.label}${DOT}${meters(q.flat)} m`;
+    // (one way of counting: the whole way there, down as well as along. Counted along and then, right over it, down, the number grew while she came nearer)
+    return `${q.label}${DOT}${meters(q.d)} m${Math.abs(q.dy) > 3 + P.size && Math.abs(q.dy) > q.flat * 1.3 ? DOT + (q.dy < 0 ? 'below' : 'above') : ''}`;
   }
 
   draw(dt, q, P, T) {

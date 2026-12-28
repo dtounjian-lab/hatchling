@@ -213,7 +213,7 @@ export class Growing extends Chapter {
     else if (goal === 'grown') { const off = G.coop.mate3; obj = !this.doneFlag && off && G.deep && G.deep.mateDown ? `Fully grown. Waiting for ${off.name || 'her'} to come up from the deep` : 'Fully grown'; if (!this.grown) way.rest(); } // (until it has been said. Then the drop or the meeting place may be shown)
     else if (goal === 'meet') obj = this.meet.line || 'Turtles are gathering. Follow them when you are ready';
     else if (goal === 'ship') obj = shut ? 'Look around the old ship, or eat to grow' : 'Look around the old ship, or swim on';
-    else if (goal === 'trench') obj = 'Something glows beyond the weed. Follow the compass';
+    else if (goal === 'trench') obj = N && N.state === 'here' ? 'Something glows down there in the dark' : 'Something glows beyond the weed. Follow the compass';
     else if (goal === 'river') { // (down in it she rises and sinks: only once she has been above it for a while is she told to dive again)
       const up = N && N.under; if (!up) this.inRiver = true; this.overT = up ? (this.overT || 0) + dt : 0;
       obj = up && (!this.inRiver || this.overT > 6) ? 'Dive into the river of jellyfish' : 'Follow the river of jellyfish';
