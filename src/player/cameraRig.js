@@ -28,6 +28,8 @@ export class CameraRig {
     this.view = 'third'; // 'third' | 'first'
     this.noClip = false; // underground (the nest chamber): no terrain or waterline constraints
     this.tight = false;
+    this.top = null; // (x, z) => how high the drawn rock stands at the great drop (world/deepPlace.js)
+    this.whale = null; // creatures/whale.js: a body the lens stays out of, and never behind
     this.beast = null; // { pos, yaw, pitch, speed, len, at }: a shark near the lens, and whether it is going for her (0..1)
     this.shove = new THREE.Vector3(); this.beastK = 0;
     this.ship = null; // (point) => is it inside the wreck: there the lens rides nearer, sees wider and looks for the roomiest place behind her
@@ -266,10 +268,12 @@ export class CameraRig {
     // a meter it was pulled right into her shell, for the whole first second of the surf)
     // (and no more under water: a hatchling on the sea bed had the lens in her neck for most of her first swim)
     const room = land ? size * 0.1 : Math.min(0.4 + size * 0.15, Math.max(size * 0.08, (tgt.y - bedY(tgt.x, tgt.z)) * 0.85));
+    // (at the great drop the rock stands well in front of the ground: what is drawn there counts, unless she is under a ledge of it herself)
+    const rock = this.top && tgt.y < -88 && tgt.z < -1030 && tgt.y > this.top(tgt.x, tgt.z) ? this.top : null;
     for (let k = 1; k <= 10; k++) {
       const f = k / 10;
       _p.lerpVectors(tgt, des, f);
-      const over = _p.y - (bedY(_p.x, _p.z) + room);
+      const over = _p.y - ((rock ? Math.max(bedY(_p.x, _p.z), rock(_p.x, _p.z)) : bedY(_p.x, _p.z)) + room);
       if (over < 0) { clip = Math.max(0.25, before > 0 && k > 1 ? (k - 1 + before / (before - over)) / 10 : 0); break; }
       before = over;
     }
@@ -370,7 +374,10 @@ export class CameraRig {
     if (this.face && player.mode === 'swim' && this.pos.y < -98 && this.pos.z < -1030 && !(this.override && this.blend > 0.5)) {
       const f = this.face(this.pos.x, this.pos.y), over = f < 1e8 ? this.pos.z - (f - 0.6 - player.size * 0.15) : 0, want = over > 0 && over < 15 ? Math.min(over, Math.max(0, this.pos.z - player.pos.z)) : 0;
       this.offWall = damp(this.offWall || 0, want, want > (this.offWall || 0) ? 14 : 3, dt); this.pos.z -= this.offWall; this.pos.y += this.offWall * 0.35;
-    } else this.offWall = 0;
+      // (over the brink itself it is the top of the rock that it must not sit in)
+      const lie = this.top ? this.top(this.pos.x, this.pos.z) + 0.2 + player.size * 0.12 - this.pos.y : 0, up = lie > 0 && lie < 3 ? lie : 0;
+      this.offTop = damp(this.offTop || 0, up, up > (this.offTop || 0) ? 14 : 3, dt); this.pos.y += this.offTop;
+    } else this.offWall = this.offTop = 0;
     this.wayRound(dt, player);
     this.fov = damp(this.fov, fov, 4, dt);
     // (a dash throws the lens wide at once, and it is back within half a second. Never while somebody else holds the camera)

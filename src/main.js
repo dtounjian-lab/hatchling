@@ -285,8 +285,8 @@ class Game {
     this.cast = new Cast(this); this.passage = new Passage(this); // from one part of her life to the next (flow/)
     this.caught = new Caught(this).call; // game.caught({ who, how, by, pos, carry }): she was caught (flow/caught.js)
     this.rig.solid = (a, b, out) => this.wreck.clearCamera(a, b, out, 0.2);
-    this.rig.face = (x, y) => (this.deep.place.face ? this.deep.place.face(x, y) : 1e9); // [deep]
-    this.rig.ship = (p) => !!this.wreck.ready && this.wreck.inside(p);
+    this.rig.face = (x, y) => (this.deep.place.face ? this.deep.place.face(x, y) : 1e9); this.rig.top = (x, z) => (this.deep.place.top ? this.deep.place.top(x, z) : -1e9); // [deep]
+    this.rig.ship = (p) => !!this.wreck.ready && this.wreck.inside(p); this.rig.whale = this.whale;
     // (it starts once the title is up, so the beach is on screen as early as it can be)
     const seaNow = parseInt(params.get('ch') || '0', 10) >= 2 || params.has('sea');
     this.seaReady = new Promise((done) => { this.startSea = () => { this.startSea = () => {}; this.loadSea().then(done); }; });

@@ -28,9 +28,10 @@ export function dropHeight(x, z, h) {
   const d = s <= 0 ? lip : lerp(lip, abyss(x, z), fall(x, s));
   return lerp(h, d, smoothstep(DROP.from, DROP.to, z));
 }
-// (the plain seabed is a coarse grid: under the wall, which has a skin of its own, it is drawn a little lower)
+// (the plain seabed is a coarse grid: under the wall, which has a skin of its own, it is drawn a little lower, and under the strip of finer sand
+// along the brink a hand's height already: see brinkSand in deepPlace.js)
 export function dropSink(x, z) {
   if (z > -1020) return 0;
   const s = brinkZ(x) - z;
-  return 5 * smoothstep(-5, 3, s) * smoothstep(DROP.run + 7, DROP.run - 4, s);
+  return (0.4 * smoothstep(-13, -8, s) + 4.6 * smoothstep(-5, 3, s)) * smoothstep(DROP.run + 7, DROP.run - 4, s);
 }

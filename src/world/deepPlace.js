@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { U, FOG_UNIFORMS } from '../core/shared.js';
 import { mulberry32, clamp, lerp, smoothstep, ridged2, noise2, damp } from '../core/util.js';
-import { groundHeight } from './terrain.js';
+import { groundHeight, groundNormal, seabedY } from './terrain.js';
 import { DROP, brinkZ } from './deepGround.js';
 import { addCollider } from './colliders.js';
 import { GLOW, WATER, glowInDome, glowOver, surfaceLost, NOSKY, deepMaterial, sheet, join, curve, quiet } from '../creatures/deepKit.js';
@@ -41,25 +41,44 @@ const ROCK = /* glsl */ `
   }`;
 
 // ---------------------------------------------------------------- the wall
-// a point of the wall: x along it, k 0..1 from behind the brink down to the foot, and how far the rock stands out there
-function wallAt(x, k, S) {
-  const s = S(k), z = brinkZ(x) - s, y = groundHeight(x, z);
+// a point of the wall: x along it, s beyond the brink, k 0..1 down to the foot, and how far the rock stands out there
+function wallAt(x, s, k) {
+  const z = brinkZ(x) - s, y = groundHeight(x, z);
   const e = 1.2, hx = groundHeight(x + e, z) - groundHeight(x - e, z), hz = groundHeight(x, z + e) - groundHeight(x, z - e);
   let nx = -hx, ny = 2 * e, nz = -hz; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-  const steep = 1 - smoothstep(0.25, 0.85, ny), ends = smoothstep(0, 0.07, k) * smoothstep(1, 0.93, k);
+  const steep = (1 - smoothstep(0.25, 0.85, ny)) * smoothstep(0, 7, s), ends = smoothstep(-0.5, 3.5, s) * smoothstep(1, 0.93, k);
   // buttresses and gullies, and the beds standing out as ledges with a hollow under each
   const rib = ridged2(x * 0.045 + 3, y * 0.012, 2), fine = ridged2(x * 0.14, y * 0.1 + z * 0.05, 2);
   const q = y / 8.5 + 0.5 * noise2(x * 0.03, y * 0.02) + 0.17 * noise2(x * 0.21, 4), f = q - Math.floor(q), ledge = smoothstep(0.0, 0.62, f) * (1 - smoothstep(0.8, 1, f));
   const out = lerp(-1.6, 1.5 + (Math.pow(rib, 3) * 7 + fine * 2.2 + ledge * 2.6) * steep, ends);
   return [x + nx * out, y + ny * out * 0.55, z + nz * out];
 }
-function wallGeometry(x0, x1, nx, nk) {
-  // rows spread evenly along the rock, not along the map: most of the wall is nearly upright
-  const L = [], xm = (x0 + x1) / 2; let acc = 0, py = groundHeight(xm, brinkZ(xm) + 5);
-  for (let s = -5; s <= DROP.run + 6; s += 0.5) { const y = groundHeight(xm, brinkZ(xm) - s); acc += Math.hypot(0.5, y - py); py = y; L.push([acc, s]); }
-  const S = (k) => { const t = k * acc; let i = 1; while (i < L.length - 1 && L[i][0] < t) i++; const [a0, s0] = L[i - 1], [a1, s1] = L[i]; return lerp(s0, s1, clamp((t - a0) / Math.max(1e-4, a1 - a0), 0, 1)); };
-  const g = sheet(nx, nk, (u, v) => wallAt(lerp(x1, x0, u), v, S));
+// Its rows: close together over the brink, where the rock comes up out of the sand, and from there on spread evenly along the rock, not along the map:
+// most of the wall is nearly upright. The same rows for all of it (each stretch had its own, and between two stretches the rock stood open)
+const TOP = [-3, -1.6, -0.6, 0.2, 0.9, 1.7, 2.6, 3.8, 5.2];
+function wallRows(nk) {
+  const L = [[0, TOP[TOP.length - 1]]], X = [-180, -120, -60, 0, 60, 120, 180]; let acc = 0;
+  for (let s = L[0][1] + 0.5; s <= DROP.run + 6; s += 0.5) { let d = 0; for (const x of X) d += Math.hypot(0.5, groundHeight(x, brinkZ(x) - s) - groundHeight(x, brinkZ(x) - s + 0.5)) / X.length; acc += d; L.push([acc, s]); }
+  const S = [...TOP]; let i = 1;
+  for (let j = 1; j <= nk; j++) { const t = (j / nk) * acc; while (i < L.length - 1 && L[i][0] < t) i++; const [a0, s0] = L[i - 1], [a1, s1] = L[i]; S.push(lerp(s0, s1, clamp((t - a0) / Math.max(1e-4, a1 - a0), 0, 1))); }
+  return S;
+}
+function wallGeometry(x0, x1, nx, S) {
+  const n = S.length - 1, g = sheet(nx, n, (u, v, i, j) => wallAt(lerp(x1, x0, u), S[j], j / n));
   g.deleteAttribute('uv');
+  return g;
+}
+// (two stretches meet in one light, too)
+function sew(a, b, nx) {
+  const A = a.attributes.normal, B = b.attributes.normal, W = nx + 1;
+  for (let i = 0, j = nx; i < A.count; i += W, j += W) { _v.set(A.getX(i) + B.getX(j), A.getY(i) + B.getY(j), A.getZ(i) + B.getZ(j)).normalize(); A.setXYZ(i, _v.x, _v.y, _v.z); B.setXYZ(j, _v.x, _v.y, _v.z); }
+}
+// The last sand before the brink, on a grid that follows it: a step to each unit. The sea floor's own is one of four, set square to the map: where it went
+// down behind the rock the edge between the two was a row of great flat teeth
+function brinkSand(x0, x1) {
+  const nx = Math.round((x1 - x0) / 2), S = []; for (let s = -18; s < -6; s += 1.5) S.push(s); for (let s = -6; s <= 6; s += 0.75) S.push(s);
+  const g = sheet(nx, S.length - 1, (u, v, i, j) => { const x = lerp(x1, x0, u), s = S[j], z = brinkZ(x) - s; return [x, lerp(seabedY(x, z), groundHeight(x, z), smoothstep(-18, -13, s)) + 0.02 - 0.5 * smoothstep(3, 6, s), z]; });
+  const N = g.attributes.normal; for (let i = 0; i < N.count; i++) { groundNormal(g.attributes.position.getX(i), g.attributes.position.getZ(i), _v); N.setXYZ(i, _v.x, _v.y, _v.z); }
   return g;
 }
 
@@ -79,6 +98,28 @@ function faceOf(walls) {
     }
   }
   return (x, y) => { const i = Math.floor((x - X0) / 2), j = Math.floor((y - Y0) / 2); return i < 0 || j < 0 || i >= W || j >= H ? 1e9 : T[i + W * j]; };
+}
+
+// ... and how high it stands at (x, z), seen from above: at the middle of each cell of one by one. The lens looks over the brink at her, and the rock
+// stands up to five in front of the ground that the sums know of
+function topOf(walls) {
+  const X0 = -212, Z0 = -1150, W = 424, H = 112, T = new Float32Array(W * H).fill(-1e9);
+  for (const m of walls) {
+    const P = m.geometry.attributes.position, I = m.geometry.index;
+    for (let i = 0; i < I.count; i += 3) {
+      const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2), ax = P.getX(a), az = P.getZ(a), bx = P.getX(b) - ax, bz = P.getZ(b) - az, cx = P.getX(c) - ax, cz = P.getZ(c) - az, D = bx * cz - cx * bz; if (Math.abs(D) < 1e-6) continue;
+      const i0 = Math.ceil(Math.min(ax, ax + bx, ax + cx) - X0 - 0.5), i1 = Math.floor(Math.max(ax, ax + bx, ax + cx) - X0 - 0.5), j0 = Math.ceil(Math.min(az, az + bz, az + cz) - Z0 - 0.5), j1 = Math.floor(Math.max(az, az + bz, az + cz) - Z0 - 0.5);
+      for (let j = Math.max(0, j0); j <= Math.min(H - 1, j1); j++) for (let k = Math.max(0, i0); k <= Math.min(W - 1, i1); k++) {
+        const x = X0 + k + 0.5 - ax, z = Z0 + j + 0.5 - az, u = (x * cz - cx * z) / D, v = (bx * z - x * bz) / D; if (u < 0 || v < 0 || u + v > 1) continue;
+        const y = P.getY(a) + (P.getY(b) - P.getY(a)) * u + (P.getY(c) - P.getY(a)) * v; if (y > T[k + W * j]) T[k + W * j] = y;
+      }
+    }
+  }
+  return (x, z) => {
+    const u = x - X0 - 0.5, v = z - Z0 - 0.5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) return -1e9;
+    const k = i + W * j, a = T[k], b = T[k + 1], c = T[k + W], d = T[k + W + 1]; if (Math.min(a, b, c, d) < -1e8) return Math.max(a, b, c, d);
+    return lerp(lerp(a, b, u - i), lerp(c, d, u - i), v - j);
+  };
 }
 
 // ---------------------------------------------------------------- a spire, one unit high and about a third across
@@ -201,9 +242,11 @@ export class DeepPlace {
       fragDiffuse: ROCK,
     }));
     // the wall, in stretches of 60 so that only what is in front of her is drawn
-    const nx = fine ? (mid ? 20 : 26) : 14, nk = fine ? (mid ? 34 : 44) : 24;
-    for (let x = -210; x < 210; x += 60) { const m = quiet(new THREE.Mesh(wallGeometry(x, x + 60, nx, nk), rock)); m.name = 'deep wall'; G.add(m); await beat(); }
-    this.face = faceOf(G.children.filter((m) => m.name === 'deep wall'));
+    // (as fine for all of them: on Low, with half as many, the brink and the ledges were flat plates)
+    const nx = 26, S = wallRows(44), walls = [];
+    for (let x = -210; x < 210; x += 60) { const m = quiet(new THREE.Mesh(wallGeometry(x, x + 60, nx, S), rock)); m.name = 'deep wall'; G.add(m); if (walls.length) sew(walls[walls.length - 1].geometry, m.geometry, nx); walls.push(m); await beat(); }
+    for (let x = -210; x < 210; x += 60) { const m = quiet(new THREE.Mesh(brinkSand(x, x + 60), this.game.terrain.mat)); m.name = 'deep lip'; G.add(m); }
+    this.face = faceOf(walls); this.top = topOf(walls);
     // rounded, for whoever swims into it (behind the rock that is drawn, a little)
     for (let x = -216; x <= 216; x += 11) for (let j = 0; j < 14; j++) {
       const s = lerp(1, DROP.run - 4, j / 13), z = brinkZ(x) - s, y = groundHeight(x, z), e = 1.5;
@@ -329,6 +372,14 @@ export class DeepPlace {
   }
 
   // ---------------------------------------------------------------- every frame, after the atmosphere has had its say
+  // She keeps out of the rock that is drawn, not only out of the stones behind it: under the brink she was up to five deep in it, and gone. Off its
+  // face toward the sea, or up off a ledge, whichever is nearer, and never faster than a push
+  holdOff(P, dt) {
+    const T = this.top, p = P.pos, up = T(p.x, p.z) + P.size * 0.3 - p.y; if (up <= 0 || P.mode !== 'swim') return;
+    let d = 0; while (d < 14 && T(p.x, p.z - d) + P.size * 0.3 > p.y) d += 0.5;
+    if (up < d * 1.2) { if (up < 6) { p.y += Math.min(up, 7 * dt); if (P.vel.y < 0) P.vel.y *= Math.exp(-9 * dt); } } else if (d < 14) { p.z -= Math.min(d, 7 * dt); if (P.vel.z > 0) P.vel.z *= Math.exp(-9 * dt); }
+  }
+
   update(dt, cam, time) {
     const c = cam.position, G = this.game, A = G.atmos;
     const near = this.ready && c.z < DROP.z + MOOD.near && c.y < -9;
@@ -339,6 +390,7 @@ export class DeepPlace {
     // (what stands on the floor cannot be made out from up here: not drawn until she is well on her way down)
     this.low = c.y < -118; this.bonesMesh.visible = this.worms.visible = this.low;
     // how far down in it the lens is: 0 on the shelf, 1 below the brink
+    if (G.player.pos.z < -1040 && G.player.pos.y < -95) this.holdOff(G.player, dt);
     const k = (this.k = smoothstep(-1010, -1062, c.z) * smoothstep(-72, -112, c.y)), d = smoothstep(-106, -226, c.y);
     const g = smoothstep(-960, -1040, c.z) * smoothstep(-26, -78, c.y);
     // (over the edge, but not down yet: below her the light simply ends)
