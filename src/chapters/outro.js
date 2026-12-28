@@ -33,7 +33,8 @@ export class Outro {
 
   // d: { seed, n, x, z, t0 }. t0 is a moment of the game's clock, which both windows have
   begin(d, species) {
-    const G = this.game, B = G.beachLife; this.on = true; this.d = d; this.sp = species; const r = (this.run = this.fresh());
+    const G = this.game, B = G.beachLife; this.on = true; this.d = d; this.sp = species; if (G.reef && G.reef.group) G.reef.group.visible = false; // (from up here its meadows were a few dark blocks on the water of the last picture)
+    const r = (this.run = this.fresh());
     this.at = r.kids.map((k) => ({ x: k.x, z: k.z, yaw: k.yaw })); this.who = r.kids.map(() => null); this.shot = ''; this.told = -1; this.perk = r.kids.map(() => 0); this.crys = 0; this.duel = null; this.calls = 0; this.lamp = false; this.come = !!d.g || this.t > 4; // (she comes to it when it has long begun, or from the other nest)
    
     // (hers is the wave out of her own nest. If only the other one's is seen, hers goes the way her number says)
@@ -59,7 +60,7 @@ export class Outro {
   size(s) { const Q = this.game.parts.traffic; for (const M of [Q.quad, Q.folk]) M.scale = s; Q.quad.object.scale.setScalar(s); for (const k in Q.folk.cast) Q.folk.cast[k].root.scale.setScalar(s); Q.quad.state.hitRadius = 1.1 * s; for (const w of Q.quad.state.wheels) w.width = 0.25 * s; }
 
   end() {
-    if (!this.on) return; this.on = false; const G = this.game, B = G.beachLife;
+    if (!this.on) return; this.on = false; const G = this.game, B = G.beachLife; if (G.reef && G.reef.group) G.reef.group.visible = true;
     if (this.el) { const e = this.el; this.el = null; e.classList.remove('on'); setTimeout(() => e.remove(), 900); }
     if (this.run.o.quad) { const Q = G.parts.traffic; Q.clear(); Q.told1 = this.toldQ; this.size(this.wasScale); }
     if (this.lure) G.beach.setLure(this.lure, false); this.wild((g, i) => { g.state = g.hunter ? 'away' : 'loaf'; void i; }, (c) => { c.state = 'hidden'; c.pos.copy(c.home); c.tired = 0; }); B.lead = this.led; B.setVisible(false); G.crowd.clear();

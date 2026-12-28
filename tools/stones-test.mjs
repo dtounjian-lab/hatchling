@@ -31,7 +31,8 @@ const made = []; for (let s = 1; s <= N; s++) {
 const real = arg('real', '');
 if (real) {
   const D = JSON.parse(fs.readFileSync(real)), S = D.obs.map(([x, z, r, h, nest]) => ({ x, z, r, h, nest })), up = [], down = [];
-  for (let x = -40; x <= 40; x += 0.5) for (const a of [-0.35, 0, 0.35]) up.push([S, { x, z: 0 }, a, 36, `up from ${x} by ${a}`]);
+  for (let x = -30; x <= 30; x += 0.5) for (const a of [-0.35, 0, 0.35]) up.push( // (not along the edge of the beach, that is another thing than a stone)
+    [S, { x, z: 0 }, a, 36, `up from ${x} by ${a}`]);
   for (const s of D.sites) for (let j = -4; j <= 4; j++) down.push([S, { x: s.x + j * 0.4, z: s.z - 2 }, Math.PI, 1, `down from ${s.id}`]);
   for (const [n, L] of [['up the real beach', up], ['down to the sea from the five places', down]]) { const a = count(L, false), b = count(L, true); ok(n, b.stuck === 0 && b.slow === 0, `${show(b)}; without it ${show(a)}`); }
 }
