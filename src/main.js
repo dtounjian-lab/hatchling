@@ -1294,6 +1294,9 @@ class Game {
     this.updateWorld(dt);
     if (this.state === 'play' && !this.frozen) { this.parts.each('update', dt); this.passage.update(dt); this.caught.update(dt); }
     this.rig.update(dt, P, this.time);
+    // (the light, the haze and the sky were made for where the lens was a frame ago. When it has just gone through the skin of the sea that is the other
+    // world: one frame of dry sand under water, one of green haze in the air. So once more, for the side it is on now)
+    if ((this.camera.position.y < drawnSurface(this.camera.position.x, this.camera.position.z, this.time)) !== this.atmos.underwater) this.seeWorld(1e-4);
     if (this.play) this.play.late(); // [play]
     if (this.seashells) this.seashells.update(dt); // [shells]
     this.updateAudio(dt);
@@ -1329,7 +1332,8 @@ class Game {
     this.rig.snap(P);
   }
 
-  updateWorld(dt) {
+  // how the world looks from where the lens is
+  seeWorld(dt) {
     const P = this.player, cam = this.camera;
     const time = this.time;
     const camPos = cam.position;
@@ -1420,7 +1424,11 @@ class Game {
     // the clouds in focus. The soft far field belongs to the macro view on the sand and to the water column)
     this.post.dof.bokehScale = this.rig.noClip ? 0 : onLand ? (1.2 + 3.0 * small) * (1 - 0.8 * Math.max(this.atmos.night || 0, this.atmos.grade.gold || 0)) : this.atmos.underwater ? 1.0 : 0.3;
     this.post.ao.radius = clamp(P.size * 0.55, 0.14, 1.4);
+    return zi;
+  }
 
+  updateWorld(dt) {
+    const zi = this.seeWorld(dt), P = this.player, cam = this.camera, time = this.time, camPos = cam.position;
     const underPlayer = P.mode === 'swim';
     // creatures
     const threats = [{ pos: P.pos, r: 2.5 + P.size * 3 }];

@@ -1,7 +1,7 @@
 // Procedural sea turtle: geometry, species shaders, rig and flipper poses.
 // Shared by the player, the mate, the title turtle and the instanced crowd.
 import * as THREE from 'three';
-import { std, phys } from '../core/shared.js';
+import { std, phys, U } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { speciesColors } from '../species.js';
 import { lerp, smoothstep, TAU } from '../core/util.js';
@@ -380,14 +380,14 @@ function shellMaterial(id, instanced, wet) {
 
 // kind: 0 head, 1 flipper, 2 body and tail
 function skinMaterial(part, kind, instanced, wet, extra = {}) {
+  // a flipper is not a board: the blade trails its own stroke (the player's own flippers only)
+  const bend = kind === 1 && !instanced;
   const tx = slot(part);
   const u = instanced
     ? { uMsk: tx.mskU, uWet: wet }
-    : { uMsk: tx.mskU, uSkinA: { value: new THREE.Color() }, uSkinB: { value: new THREE.Color() }, uSkinPat: { value: new THREE.Vector2() }, uWet: wet, ...extra };
+    : { uMsk: tx.mskU, uSkinA: { value: new THREE.Color() }, uSkinB: { value: new THREE.Color() }, uSkinPat: { value: new THREE.Vector2() }, uWet: wet, ...(bend ? { uEyes: U.uEyes, uUnderColor: U.uUnderColor } : {}), ...extra };
   const vHead = instanced ? 'attribute vec3 aSkinA; attribute vec3 aSkinB; attribute vec2 aSkinPat;' : 'uniform vec3 uSkinA; uniform vec3 uSkinB; uniform vec2 uSkinPat;';
   const vAssign = instanced ? 'vSkinA = aSkinA; vSkinB = aSkinB; vSkinPat = aSkinPat;' : 'vSkinA = uSkinA; vSkinB = uSkinB; vSkinPat = uSkinPat;';
-  // a flipper is not a board: the blade trails its own stroke (the player's own flippers only)
-  const bend = kind === 1 && !instanced;
   return tx.mats[tx.mats.push(std(
     { roughness: 0.7, metalness: 0.0, normalMap: tx.nor, normalScale: NSCALE() },
     {
@@ -400,7 +400,7 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
       vertexHead: vHead + UV_VERT_HEAD + (bend ? 'uniform float uBend;' : '') + 'varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat;',
       vertexTransform: vAssign + UV_VERT + (bend ? `
         { float t = clamp(abs(position.x), 0.0, 1.0); float k = t * t; transformed.y += uBend * k * 0.34; transformed.z -= abs(uBend) * k * 0.05; }` : ''),
-      fragHead: 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0; float gSandy = 0.0;' + GLSL_SANDY,
+      fragHead: (bend ? 'uniform float uEyes; uniform vec3 uUnderColor; ' : '') + 'uniform sampler2D uMsk; uniform float uWet; varying vec2 vTUv; varying vec3 vSkinA; varying vec3 vSkinB; varying vec2 vSkinPat; float gTurtleAO = 1.0; float gSeam = 0.0; float gSandy = 0.0;' + GLSL_SANDY,
       // (a hatchling's wet skin is satin, not glass: at her size a mirror finish turns every scale edge into a bright wire)
       fragRoughness: 'roughnessFactor = min(mix(mix(0.68, 0.78, smoothstep(0.08, 0.55, vSkinPat.y)), mix(0.56, 0.46, smoothstep(0.08, 0.55, vSkinPat.y)), uWet * smoothstep(-0.3, 0.0, vWPos.y)) + gSeam * 0.1 + gSandy * 0.3, 1.0);',
       fragDiffuse: skinDiffuse(kind, part),
@@ -413,6 +413,9 @@ function skinMaterial(part, kind, instanced, wet, extra = {}) {
           float wrap = max(0.0, dot(nS, Ls) * 0.5 + 0.5) - max(0.0, dot(nS, Ls));
           totalEmissiveRadiance += diffuseColor.rgb * uSunColor * vec3(1.0, 0.72, 0.58) * wrap * 0.16 * smoothstep(-0.05, 0.1, Ls.y) * csT;
         }
+        ${bend ? `// before her own eyes at first light her dark flippers over the pale sand were two black holes in the picture: the glow of the water round
+        // her, and of the sand below, lies on them there (on a leatherback too, who is nearly black)
+        totalEmissiveRadiance += uEyes * uFogExt.w * (1.0 - smoothstep(0.35, 0.75, uDay)) * mix(uUnderColor, vec3(uUnderColor.b), 0.65) * max(diffuseColor.rgb, vec3(0.036, 0.04, 0.046)) * (0.55 + 0.5 * dot(normal, viewMatrix[1].xyz)) * 12.0;` : ''}
       `,
     }
   )) - 1];

@@ -38,6 +38,7 @@ export const U = {
   uFogSunCol: { value: new THREE.Color(0, 0, 0) },
 };
 U.uRays = { value: new THREE.Vector3() };
+U.uEyes = { value: 0 }; // 1 while the lens is where her own eyes are (player/eyes.js): then nothing may dissolve before it
 export const FOG_UNIFORMS = ['uFogExt', 'uFogUp', 'uFogDn', 'uFogSun', 'uFogSunCol'];
 export const fogUniforms = (sh) => { if (sh && sh.uniforms) for (const k of FOG_UNIFORMS) if (!sh.uniforms[k]) sh.uniforms[k] = U[k]; };
 

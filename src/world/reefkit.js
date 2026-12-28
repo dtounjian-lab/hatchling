@@ -8,7 +8,7 @@
 // strength, z glow, w wall thickness) and `aRoot` (where a retracting tip pulls back to).
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { std } from '../core/shared.js';
+import { std, U } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { FANS, makeFans } from './reef-fans.js';
 import { simplifierReady } from '../core/simplify.js';
@@ -25,6 +25,7 @@ export const REEF_U = {
   uGlow: { value: new THREE.Vector4(0, 1e4, 15, 0) },
   // how much of the color that the water swallowed is given back to what is near her (see REEF_TRUE)
   uTrue: { value: 1 },
+  uEyes: U.uEyes,
   // the two landmarks she steers by, the arch and the pinnacle in the open Gulf (x, z, how far around it): what lives on them
   // keeps its color from much further off (set in reef-places.js)
   uAfar: { value: [new THREE.Vector3(0, 1e5, 1), new THREE.Vector3(0, 1e5, 1)] },
@@ -186,7 +187,7 @@ const VERT_NORMAL_FIX = /* glsl */ `
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vTint; varying float vLayer; varying float vCut; varying float vSat;
-uniform vec4 uGlow; uniform float uTrue; uniform vec3 uAfar[2];
+uniform vec4 uGlow; uniform float uTrue; uniform float uEyes; uniform vec3 uAfar[2];
 // living color that gives back its own light: every colony breathes a little, each in its own time
 vec3 reefGlow(vec3 c, vec3 p){
   if (uGlow.w < 0.003) return vec3(0.0);
@@ -206,8 +207,9 @@ float reefIGN(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0
 float gThere = 1.0;
 // the lens passes through whatever it touches instead of being walled in by it, and one detail level hands over to the next:
 // first the far one comes up softly round the near one, then the near one goes. Never by dots
-void reefLens(float reach){
-  float cdn = length(cameraPosition - vWPos);
+// (own: how much of that is left in her own eyes. There the lens is meant to be this near, and is kept out of what is solid)
+void reefLens(float reach, float own){
+  float cdn = length(cameraPosition - vWPos); reach = mix(reach, min(reach, own), uEyes);
   if (cdn < reach && reefIGN(gl_FragCoord.xy) > (cdn - 0.25 * reach) / (0.75 * reach)) discard;
   bool far = vCut > 2.0; float t = far ? 5.0 - vCut : vCut;
   if (far ? t > 1.0 : t < 0.0) return;
@@ -293,7 +295,7 @@ export function softMaterial(src, tier, size = 2048) {
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
     fragDiffuse: /* glsl */ `
-      reefLens(vKit.z);
+      reefLens(vKit.z, 0.2);
       ${FRAG_CUTOUT}
       {
         // what a diver sees is duller than a studio render, and every colony is its own shade
@@ -319,7 +321,7 @@ export function fanMaterial(map, tier, size) {
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: `${FRAG_HEAD}\nvec3 fanN = vec3(0.0, 0.0, 1.0);`,
     fragDiffuse: /* glsl */ `
-      reefLens(vKit.z);
+      reefLens(vKit.z, 0.2);
       vec4 fanT = diffuseColor;
       ${FRAG_CUTOUT}
       {
@@ -362,7 +364,7 @@ export function greensMaterial(src, tier) {
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
     fragDiffuse: /* glsl */ `
-      reefLens(min(vKit.z, 1.6));
+      reefLens(min(vKit.z, 1.6), 0.2);
       ${FRAG_CUTOUT}
       {
         float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
@@ -389,7 +391,7 @@ export function animalMaterial(src, tier) {
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
     fragDiffuse: /* glsl */ `
-      reefLens(min(vKit.z, 1.2));
+      reefLens(min(vKit.z, 1.2), 0.1);
       {
         float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
         diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, uMute) * vTint;
@@ -408,7 +410,7 @@ export function coralMaterial(src, tier) {
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: FRAG_HEAD,
     fragDiffuse: /* glsl */ `
-      reefLens(2.6);
+      reefLens(2.6, 0.05);
       {
         // tissue over the skeleton: the scan's grooves stay darker, the ridges take the color
         float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
@@ -456,7 +458,7 @@ export function rockMaterial(pbr, tier, pave = false) {
         bump = vec3(0.0, tx.y, tx.x) * w.x + vec3(ty.x, 0.0, ty.y) * w.y + vec3(tz.x, tz.y, 0.0) * w.z;
       }`,
     fragDiffuse: /* glsl */ `
-      reefLens(1.1);
+      reefLens(1.1, 0.05);
       {
         vec3 nW = normalize(vWNrm);
         float sandK = vRk.y;
@@ -1024,7 +1026,7 @@ export function cardMaterial(atlas, tier) {
     vertexHead: VERT_HEAD, vertexTransform: VERT_BODY, vertexBody: VERT_NORMAL_FIX,
     fragHead: `${FRAG_HEAD}\nvarying float vCls; varying float vPic; uniform vec3 uClear;`,
     fragDiffuse: /* glsl */ `
-      reefLens(0.5);
+      reefLens(0.5, 0.2);
       {
         // (a picture on its way in or out: half way both are there, so the thing never thins)
         float a = diffuseColor.a, seen = clamp((a - 0.16) / 0.68, 0.0, 1.0) * gThere * clamp(vPic < 1.5 ? 2.0 * vPic : vPic > 2.5 ? 2.0 * (vPic - 3.0) : 1.0, 0.0, 1.0);
