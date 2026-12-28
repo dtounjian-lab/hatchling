@@ -461,7 +461,7 @@ export class Player {
     // (a wall has pushed the lens right up to her, or into her: she turns clear as glass before it is there and comes back the same way,
     // and once it is inside her nothing of her is drawn. Gone and back from one frame to the next she blinked. The other turtle too)
     const rig = this.game.rig, lens = this.mode === 'swim' && rig && rig.view !== 'first' && !(rig.override && rig.blend > 0.5);
-    const want = lens ? smoothstep(TUNE.lens.gone, TUNE.lens.glass, this.game.camera.position.distanceTo(this.pos) / size) : 1;
+    const want = lens ? smoothstep(TUNE.lens.gone, TUNE.lens.glass, this.game.camera.position.distanceTo(this.pos) / size) : this.clear ?? 1; // (clear: a chapter says how much of her is there, hatching.js)
     this.seen = clamp(want, (this.seen ?? 1) - dt * 9, (this.seen ?? 1) + dt * 3.5);
     m.setSeen(this.seen);
     m.group.visible = this.visible && !this.seeThrough && this.seen > 0.015;

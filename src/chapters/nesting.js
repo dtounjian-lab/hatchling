@@ -4,11 +4,11 @@ import { Chapter } from './base.js';
 import { groundHeight, beachY, WORLD } from '../world/terrain.js';
 import { SIRES } from '../lineage.js';
 import { SITES, SITE_IDS, places, eggsOf, reasons, hatchOf, dotsOf, strengthOf, lacks } from '../play/clutch.js';
-import { rand, clamp, lerp, smoothstep, dampAngle, wrapAngle, TAU } from '../core/util.js';
+import { rand, clamp, damp, lerp, smoothstep, dampAngle, wrapAngle, TAU } from '../core/util.js';
 import { SPECIES } from '../species.js';
 import { TUNE } from '../tuning.js';
 import { SurfIn, startZ } from './surfIn.js';
-import { Laying } from './laying.js';
+import { Laying, sandToo } from './laying.js';
 import { Notes } from './notes.js';
 import { Outro } from './outro.js';
 import { waveOf } from '../play/outroPlan.js';
@@ -16,7 +16,7 @@ import { Around } from '../play/around.js';
 
 const NEST = WORLD.nest, FILM = ['done', 'finale', 'told'];
 // ============================================================== VIII Nesting
-const _site = new THREE.Vector3();
+const _site = new THREE.Vector3(), PALE = { r: 0.62, g: 0.95, b: 1 };
 export class Nesting extends Chapter {
   static meta = { title: 'Nesting', sub: 'Back to the sand of Casey Key, where it all began', mood: 'nest' };
 
@@ -105,17 +105,18 @@ export class Nesting extends Chapter {
     if (k === 'shut') { for (const q of this.dug) if (q.mine === mine) q.shut = true; if (!mine) this.mate = 'closed'; }
     if (k === 'on') this.hasten = true;
     if (k === 'with' && !mine && (d.w || 0) === (this.wave || 0) && Number.isFinite(d.x + d.z)) this.along = { x: d.x, z: d.z, h: d.h };
-    if (k === 'ring' && !mine) this.mateT = this.game.time;
+    if (k === 'ring' && !mine) { this.mateT = this.game.time; const q = this.dug.find((e) => !e.mine); if (q && Number.isFinite(d.p)) q.said = d; }
+    if (k === 'sing') this.sing(mine);
     if (k === 'plan') this.planned(d, mine); if (k === 'call') this.outro.hear(d);
     if (k === 'dig') { if (mine) this.own = d; else this.takes({ id: d.id, by: d.by }); }
     // The other one has only just come, or comes once more ("Stuck?"): nothing of hers is here yet, and she is told of the nest that is
     if (k === 'new' && !mine) {
       if (this.theirs || this.mate) { this.takes(null); this.dug = this.dug.filter((q) => q.mine); this.mate = null; this.kit.other(0, 0, 0); }
-      const o = this.own, q = this.dug.find((e) => e.mine); if (o) this.say('mine', { id: o.id, by: o.by, mid: this.middle, shut: q && q.shut ? 1 : 0, ...(q ? { x: q.x, z: q.z } : {}) });
+      const o = this.own, q = this.dug.find((e) => e.mine); if (o) this.say('mine', { id: o.id, by: o.by, mid: this.middle, shut: q && q.shut ? 1 : 0, ...(q ? { x: q.x, z: q.z, ...this.howFar() } : {}) });
     }
     if (k === 'mine' && !mine) {
       if (d.mid !== this.middle && SITE_IDS.includes(d.mid) && (this.stage === 'crawl' || this.stage === 'surf')) this.settle(d.mid);
-      this.takes({ id: d.id, by: d.by }); this.dug = this.dug.filter((q) => q.mine); if (Number.isFinite(d.x + d.z)) this.dug.push({ x: d.x, z: d.z, mine: false, shut: !!d.shut, t: this.game.time - 12 });
+      this.takes({ id: d.id, by: d.by }); this.dug = this.dug.filter((q) => q.mine); if (Number.isFinite(d.x + d.z)) this.dug.push({ x: d.x, z: d.z, mine: false, shut: !!d.shut, t: this.game.time - 12, said: Number.isFinite(d.p) ? d : null, at: d.shut ? { st: 3, k: 1, n: 0, c: 1, go: 0 } : null });
       this.mate = d.shut ? 'closed' : 'dig';
     }
   }
@@ -226,7 +227,7 @@ export class Nesting extends Chapter {
       // (the hind flippers are moved by laying.js: her front ones only while she digs)
       P.digging = true; P.yaw = P.aimYaw = dampAngle(P.yaw, this.faces, 2.2, dt);
       this.laying.update(dt, held, I.action);
-      const at = this.prog + (this.stage === 'lay' ? 1 : this.stage === 'cover' ? 2 : 0); if (at !== this.ringAt && (this.ringT -= dt) <= 0) { this.ringT = 3; this.ringAt = at; if (G.coop && G.coop.on) this.say('ring'); }
+      const at = this.prog + (this.stage === 'lay' ? 1 : this.stage === 'cover' ? 2 : 0); if (at !== this.ringAt && (this.ringT -= dt) <= 0) { this.ringT = 0.25; this.ringAt = at; if (G.coop && G.coop.on) this.say('ring', this.howFar()); }
     }
     if (this.stage === 'closed') {
       // (for two: the last wave hatches when both nests are closed. Whoever was first ended the other one's life in the middle of her way up the beach)
@@ -238,11 +239,36 @@ export class Nesting extends Chapter {
       else { if (!this.waitT) { G.ui.setObjective('Her nest is safe'); G.ui.tips(`Waiting for ${Q.name} to finish hers`); G.ui.prompt(''); G.ui.hold(null); } this.vigil(dt, Q); if (this.waitT < 140 || G.time - this.mateT > 40) this.waitT += dt; }
     }
     if (this.film === 'nights') this.late();
-    const other = this.dug.find((q) => !q.mine); if (other && (!this.film || this.film === 'mark')) this.kit.other(other.x, other.z, clamp((G.time - other.t) / 12, 0, 1), !!other.shut);
+    const other = this.dug.find((q) => !q.mine); if (other && (!this.film || this.film === 'mark')) this.kit.other(other.x, other.z, this.theirNest(other, dt));
     const V = this.watch; this.watcher = V.act === 'settle' && V.v.on && !V.v.go && Math.hypot(V.pos.x - P.pos.x, V.pos.z - P.pos.z) < 34 ? V.pos : null;
     // (her nest is being marked: whoever has seen enough goes on to the night they hatch)
     if (this.film === 'mark' && I.action && this.shot && this.shot.t > 2.5 && !this.hasten) this.say('on');
     this.outro.update(dt);
+  }
+
+  // How far she is with her nest, said four times a second: s 0 she digs, 1 she lays, 2 she covers it, p how much of that is done, n the eggs, u her scoops
+  howFar() { const L = this.laying; return { s: this.stage === 'lay' ? 1 : this.stage === 'cover' ? 2 : 0, p: +this.prog.toFixed(3), n: this.eggCount, u: L ? +(L.scoop || 0).toFixed(2) : 0 }; }
+  // And how the other one's looks here: between two words it goes on evenly, so the hole, the eggs and the sand over them are the same in both windows, and
+  // it never closes at one blow
+  theirNest(q, dt) {
+    const G = this.game, F = (q.at ||= { st: 0, k: 0, n: 0, c: 0, go: 0 }), w = q.said || { s: 0, p: clamp((G.time - q.t) / 12, 0, 1), n: 0, u: (G.time - q.t) / TUNE.laying.scoop }, st = q.shut ? 3 : w.s, u = w.u * TUNE.laying.scoop, Q = G.coop && G.coop.partner;
+    const near = (a, b) => (Math.abs(b - a) < 0.004 ? b : damp(a, b, 7, dt)); F.k = near(F.k, st ? 1 : w.p); F.n = st ? Math.max(F.n, w.n) : 0; F.c = st === 3 ? Math.min(1, F.c + dt / 3) : st === 2 ? near(F.c, w.p) : 0;
+    F.st = st === 3 && F.c < 1 ? 2 : st; F.go = u - F.go > 3 ? u : F.go + dt * clamp((u - F.go) * 4, 0, 2.2);
+    if (Q && Q.visible && Q.digging) { sandToo(G, F, Q, q.x, q.z); const e = Q.size * 0.5 * Q.species.shape.shellL + 0.06; (F.from ||= new THREE.Vector3()).set(Q.pos.x - Math.sin(Q.yaw) * e, beachY(q.x, q.z) + 0.16, Q.pos.z - Math.cos(Q.yaw) * e); }
+    F.from ||= new THREE.Vector3(q.x, beachY(q.x, q.z) + 0.16, q.z); return F;
+  }
+  // a ring of small lights that runs out over the sand round this place, from so far to so far
+  round(c, r0, r1) {
+    const X = this.game.particles.glow, n = 54, h = (x, z) => beachY(x, z) + 0.07;
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU, s = Math.sin(a), k = Math.cos(a), x = c.x + s * r0, z = c.z + k * r0, y = h(x, z), e = r1 * rand(0.97, 1.03), f = 1 / 0.52; X.spawn(x, y, z, s * (e - r0) * f, (h(c.x + s * e, c.z + k * e) - y) * f, k * (e - r0) * f, rand(1.3, 1.7), rand(0.06, 0.1), PALE); }
+  }
+  // One of them calls: a chirp and a ring of light round her, and then one round the nest of the other one, who lifts her head. The same in both windows
+  sing(mine) {
+    const G = this.game, P = G.player, Q = G.coop && G.coop.partner; if (!Q || G.state !== 'play') return;
+    const who = mine ? P : Q, to = mine ? Q : P, q = this.dug.find((e) => e.mine !== mine), S = who.size, a = who.pos.clone(), b = q ? new THREE.Vector3(q.x, 0, q.z) : to.pos.clone();
+    G.audio.chirp(); this.round(a, S * 0.6, S * 1.5);
+    G.later(0.55, () => { if (G.chapter !== this) return; this.round(b, 0.5, S * 1.3); G.audio.note(4, 0.08); G.audio.note(7, 0.06); if (mine) { if (q && q.at) q.at.heard = G.time; } else if (this.laying) this.laying.heard = G.time; });
+    if (!mine && G.time > (this.sungT || 0)) { this.sungT = G.time + 14; G.ui.toast(`${Q.name} is with you`, 'good', true); }
   }
 
   // the last one has fallen: what the results tell, and what the other window hears
@@ -299,8 +325,9 @@ export class Nesting extends Chapter {
     const on = Q.mode === 'land' && !Q.away && Q.visible && Q.pos.z > (V.on ? 1 : 7), w = on ? Q : P, S = P.size, far = S * 3.1, cut = V.of !== w; if (Number.isFinite(this.faces)) P.yaw = this.faces;
     if (cut) {
       V.of = w; V.on = on; G.lookFree = true; document.body.classList.add('vigil'); const a = on ? w.yaw + 0.8 : Math.PI, o = this.outro.stand(w.pos.x - Math.sin(a) * far, w.pos.z - Math.cos(a) * far, w.pos.x, w.pos.z, G.obstacles); P.aimYaw = Math.atan2(w.pos.x - o.x, w.pos.z - o.z); P.aimPitch = 0;
-      G.ui.tips(on ? `Watching over ${Q.name} until her nest is safe too` : `${Q.name} is still on her way \u00b7 look around with the mouse`);
+      G.ui.tips(`${on ? `Watching over ${Q.name} until her nest is safe too` : `${Q.name} is still on her way \u00b7 look around with the mouse`}<br><b>Space</b> calls to her`);
     }
+    if (G.input.tap('Space', 'KeyE') && G.time > (this.singT || 0)) { this.singT = G.time + 1.2; this.say('sing'); }
     const a = P.aimYaw, up = P.aimPitch, x = w.pos.x - Math.sin(a) * far, z = w.pos.z - Math.cos(a) * far; let low = 0.5; for (const o of G.obstacles) if (o.h > 0.12) low = Math.max(low, smoothstep(o.r + 0.7, o.r + 0.2, Math.hypot(o.x - x, o.z - z)) * (Math.min(o.h, 2) + 0.35));
     V.to.set(x, Math.max(groundHeight(x, z) + low, w.pos.y + S * (0.95 - up * 1.5)), z); V.at.set(w.pos.x, w.pos.y + S * (0.2 + Math.max(0, up) * 3.4), w.pos.z);
     const L = V.lens, k = cut ? 1 : 1 - Math.exp(-6 * dt); L.pos.lerp(V.to, k); L.look.lerp(V.at, k); G.rig.override = L; G.rig.blend = 1; if (cut) { G.rig.pos.copy(L.pos); G.rig.look.copy(L.look); }
@@ -324,7 +351,7 @@ export class Nesting extends Chapter {
     this.leaving = 0; P.auto = { forward: true }; if (P.bounds) P.bounds.minZ = -16; document.body.classList.add('passing'); G.ui.hush = true; // (what lies on the sand is not told of now)
     // she crawls down to the water, and behind her the volunteer comes to the nest and marks it: a stake, a knock, the tape to the next one
     this.joins(); this.film = 'mark'; if (!this.again && this.watch.leads()) this.watch.mark(sx, sz);
-    const notes = (this.notes = new Notes(this)), t0 = G.time;
+    const own = this.nest && this.own && 'eggs' in this.site, notes = (this.notes = new Notes(own ? Object.assign(Object.create(this), { site: { id: this.own.id }, nth: 1 }) : this)), t0 = G.time;
     while (G.chapter === this && !this.hasten && !this.again && !this.late() && G.time - t0 < 34 && !(this.watch.act === 'mark' && G.time > this.watch.over)) { notes.tell(G.time - t0); await G.sleep(0.1); }
     if (G.chapter !== this) { notes.end(); return; }
     this.joins(); this.film = 'nights'; G.later(1.6, () => notes.end());

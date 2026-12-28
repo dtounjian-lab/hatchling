@@ -6,7 +6,7 @@
 import { Shore } from '../player/shore.js';
 import { WAVE, surfaceHeight, surfWave, surfEnvelope, crestOffset } from '../world/water.js';
 import { isBig } from '../world/shoreline.js';
-import { rand, clamp, damp, lerp, smoothstep, wrapAngle } from '../core/util.js';
+import { rand, clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
 const T = TUNE.surfIn;
@@ -70,20 +70,23 @@ export class SurfIn {
     if (Q && !Q.away) this.lend(Q);
     this.tell(P.mode === 'swim' && z < -6 && !G.ui.hush); G.stats.energy = +this.energy.toFixed(3);
     if (this.said && (!S.wave || S.wave.t > 5.5)) this.word('');
-    if (this.w && S.wave !== this.w) { const w = this.w; this.w = this.curl = null; this.strip(null); this.best(w, true); } // (it laid her down on the sand)
+    if (this.w && S.wave !== this.w) { const w = this.w, c = this.curl; this.w = this.curl = null; this.strip(null); if (c) this.best(w, true); } // (it laid her down on the sand)
     if (P.mode !== 'swim' || z > -3) { this.drop(); this.strip(null); S.pull = 0; return; }
     const { n, u } = surfWave(x, z, t), env = surfEnvelope(z), sunk = (S.level.y - P.pos.y) / P.size, W = S.wave;
     // the big one of each set is called out while there is time to turn round for it, and when it really comes: in four seconds it is at her. (A share of the way was ten seconds for somebody who swam from it)
-    const eta = (u * WAVE.L) / Math.max(0.8, WAVE.c - P.vel.z); if (isBig(n) && !W && z < -20 && z > -74 && this.toldBig !== n && eta < 4 && eta > 1) { this.toldBig = n; G.ui.toast('The big one is coming', 'gold'); this.hiss(1); }
+    const eta = (u * WAVE.L) / Math.max(0.8, WAVE.c - P.vel.z); if (isBig(n) && !W && z < -20 && this.toldBig !== n && eta < 4 && eta > 1 && surfEnvelope(z + P.vel.z * eta) > T.real) { this.toldBig = n; G.ui.toast('The big one is coming', 'gold'); this.hiss(1); }
+    // (A and D steer along the wave. Held on when it has let go of her, or pressed a moment too late, they turned her away from the beach: until the key is let go, she swims on for it)
+    const key = I.left || I.right; if (W) this.after = 1.6; else { this.after = Math.max(0, (this.after || 0) - dt); if (!key) this.late = false; else if (this.after > 0) this.late = true; if (this.late && (P.lookedT ?? 9) > 0.3) P.aimYaw = dampAngle(this.aim ?? 0, 0, 2.5, dt); } this.aim = P.aimYaw;
+    if (W && !this.curl) { if (I.back || S.dive || W.idle > 1.6) { S.wave = this.w = null; return; } if (env < T.real) { P.vel.y += dt * T.lift * clamp(sunk - 0.15, 0, 1); return; } this.stands(W, t); } // (it lifts her as it comes: left where she swam she was so deep under its crest that the lens went down with her)
     if (W) { this.riding(dt, W, env, Q); return; }
     this.strip(null);
     // it takes her if she swims for the beach as it comes; and the water before it draws her toward it a little first
     // (whoever does nothing at all is carried in by the sea)
     this.idle = I.forward || I.back || I.left || I.right || I.dive ? 0 : this.idle + dt; const lazy = this.idle > 9;
     // (only near the surface: from under water she comes up by herself first, if she swims for the beach and does not want to go down)
-    const along = Math.cos(P.yaw), ahead = along > 0.75 && (P.pushing || I.forward || lazy) && !S.dive && !I.dive && z < -14 && S.tumT <= 0, home = ahead && sunk < T.near && env > 0.24;
+    const along = Math.cos(P.yaw), ahead = along > 0.75 && (P.pushing || I.forward || lazy) && !S.dive && !I.dive && z < -14 && S.tumT <= 0, home = ahead && sunk < T.near && env > 0.3;
     if (ahead && sunk > T.near * 0.7 && P.aimPitch > -0.5) P.vel.y += dt * T.lift * clamp(sunk - T.near * 0.7, 0, 1);
-    if (home && u < T.catch && this.gone !== n) { this.take(n, t); return; }
+    if (home && u < T.catch && this.gone !== n) { this.take(n); return; }
     S.pull = lazy ? -1.7 : home && u < T.far ? T.draw : 0; if (lazy && z < -58) P.vel.z += dt * 2.2;
     if (home && u < 0.24 && this.hissed !== n) { this.hissed = n; this.hiss(isBig(n) ? 1 : 0.8); }
   }
@@ -93,14 +96,15 @@ export class SurfIn {
   get away() { return this.curl && this.curl.d > 0 ? 'KeyA' : 'KeyD'; }
 
   // on it
-  take(n, t) {
-    const G = this.game, P = G.player, S = P.shore, O = this.theirs, x = P.pos.x; this.count++;
-    S.wave = { n, z0: P.pos.z, x0: x, t: 0, side: 0, foam: 0, v: Math.max(P.vel.z, 2), good: 0 }; this.w = S.wave; this.gone = n; S.pull = 0;
+  take(n) { const P = this.game.player, S = P.shore; S.wave = { n, z0: P.pos.z, x0: P.pos.x, t: 0, side: 0, foam: 0, v: Math.max(P.vel.z, 2), good: 0 }; this.w = S.wave; this.gone = n; S.pull = 0; this.curl = null; }
+  // And here it stands up under her, and begins to break. (Out where it is hardly a swell she was told that she was on it, and saw flat water)
+  stands(W, t) {
+    const G = this.game, P = G.player, O = this.theirs, x = P.pos.x, n = W.n; this.count++; W.z0 = P.pos.z; W.x0 = x; W.t = W.idle = 0;
     // (on the wave the other one is on it breaks where it breaks for her)
     if (O && O.n === n && t - O.at < 14 && Math.abs(x - curlX(O, t)) < 15) this.curl = { ...O };
     else {
       const d = Math.abs(x) > 13 ? (x > 0 ? -1 : 1) : (n & 1 ? 1 : -1);
-      this.curl = { n, x0: +(x - d * T.lead).toFixed(2), d, t0: +t.toFixed(2), v: +(lerp(T.pace[0], T.pace[1], clamp((this.count - 1) / 4, 0, 1)) * (isBig(n) ? 1.15 : 1)).toFixed(2) };
+      this.curl = { n, x0: +(x - d * (T.lead + (this.count < 2 ? T.ease : 0))).toFixed(2), d, t0: +t.toFixed(2), v: +(lerp(T.pace[0], T.pace[1], clamp((this.count - 1) / 4, 0, 1)) * (isBig(n) ? 1.15 : 1)).toFixed(2) };
     }
     this.C.say('curl', this.curl); this.noteT = 0.4; this.step = 0; this.farT = 0;
     G.audio.swell(); G.audio.splash(0.6); G.particles.splash.burst(P.pos, 40, 2.6, 0.9, 0.09, null, 2.2);

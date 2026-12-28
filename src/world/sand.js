@@ -308,7 +308,7 @@ const STAMP_FRAG = /* glsl */ `
       if (kind < 5.5) {
         // what she has thrown up round the hole, most of it to her two sides: steep toward the hole, running out into crumbs
         float fall = max(0.0, 1.0 - max(0.0, m - 1.25) / max(0.3, run - 1.25));
-        l = smoothstep(0.92, 1.3, m) * fall * sqrt(fall) * (0.6 + 0.4 * abs(sin(a))) * (1.0 - 0.7 * smoothstep(0.1, 0.8, cos(a))) * (0.5 + 0.55 * big + 0.3 * fine); // (little of it where her hind flippers lie)
+        l = smoothstep(0.92, 1.3, m) * fall * sqrt(fall) * (0.6 + 0.4 * abs(sin(a))) * (1.0 - 0.9 * smoothstep(-0.1, 0.7, cos(a))) * (0.5 + 0.55 * big + 0.3 * fine); // (little of it where her hind flippers lie)
         l += smoothstep(0.66, 0.9, fine) * (0.5 + 0.5 * grit) * 0.3 * smoothstep(1.0, 1.4, m) * smoothstep(3.0, 1.9, m);
         d = smoothstep(0.42, 0.72, lumps(q * 5.0 + 9.0) * 0.7 + grit * 0.3) * smoothstep(0.95, 1.15, m) * smoothstep(2.9, 1.5, m);
       } else if (kind < 6.5) {

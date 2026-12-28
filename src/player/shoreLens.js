@@ -32,6 +32,7 @@ export class ShoreLens {
       let sub;
       if (z < -40) sub = rig.lensUnder ? low > Math.max(size * 0.26, 0.24) : low > Math.max(size * 0.46, 0.44) && (wish || S.up < 0.5); // (out here she goes where she looks, and the lens with her)
       else sub = rig.lensUnder ? low > Math.max(size * 0.26, 0.2) && (wish || low > 0.45) : wish && low > T.down && still > T.deep;
+      if (S.wave) sub = false; // (on a wave nobody dives)
       this.meanT = sub !== !!rig.lensUnder ? this.meanT + dt : 0; if (place && sub !== !!rig.lensUnder) { rig.lensUnder = sub; this.meanT = 0; }
       if (this.meanT > (sub ? (z < -40 ? 0.3 : T.downFor) : z < -40 ? 0.6 : 0.12) && this.sideT > 0.9) { rig.lensUnder = sub; this.sideT = 0; this.meanT = 0; }
     } else if (rig.lensUnder) { rig.lensUnder = false; this.sideT = 0; }

@@ -3,13 +3,13 @@ export default {
   // [life2] the way in through the breakers, heavy with eggs
   surfIn: {
     top: 3, // how fast she swims by herself: slower than any wave (5.2)
-    at: [0, -0.6, -78], first: -57, // where she comes in from the open sea, about, and where the first wave comes up to her if she swims for the beach at once
-    from: 0.4, gain: 0.055, lose: 0.06, // her strength, 0 to 1: at first, for every second in the best of a wave, and for a tumble (the first one costs nothing)
+    at: [0, -0.6, -64], first: -43, real: 0.72, // where she comes in from the open sea, about, and where the first wave comes up to her if she swims for the beach at once: there it lifts her, and it breaks a second or two later. Farther out than `real` (a share of its full height) it only carries her along a little, and is not spoken of
+    from: 0.4, gain: 0.074, lose: 0.06, // her strength, 0 to 1: at first, for every second in the best of a wave, and for a tumble (the first one costs nothing)
     catch: 0.09, far: 0.5, draw: 1.8, face: 0.045, // a wave takes her this near (share of a wave), draws her toward it from this far, and carries her so far down its face
     near: 0.65, lift: 9, // only this near to the surface (in sizes of hers) a wave takes her, and how gently she rises to there while she swims for the beach
     slide: 5.4, // how fast she steers along it
     lead: 3.4, best: 4.7, wide: 5.6, lost: 9.5, // how far ahead of the foam she is at first, where she stays if she holds the key, how wide the best of it is, and how far ahead the wave lets go of her
-    pace: [1.5, 3.1], // how fast the foam runs along the crest: on her first wave, and from the fifth on
+    pace: [1.4, 3.1], ease: 0.4, // how fast the foam runs along the crest: on her first wave, and from the fifth on. (ease: and so much farther ahead of it she is at first, on that first one)
     together: 6, // for two: this near to each other on the same wave both earn double
     out: 0.42, // she is on her feet when the water is shallower than this share of her
   },

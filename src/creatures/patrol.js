@@ -187,7 +187,10 @@ body.passing .surf-strength, body.passing .nest-why { opacity: 0; }`;
   // (what their hind flippers do at a nest goes on them last: after both of them have been put where they are)
   poses(dt) {
     const G = this.game, C = G.chapter; if (!C || !C.dug) return; if (C.laying) C.laying.pose(dt);
-    const Q = G.coop && G.coop.partner, h = Q && Q.visible && Q.digging && Q.model && !C.film && C.dug.find((q) => !q.mine && !q.shut); if (h && Math.hypot(h.x - Q.pos.x, h.z - Q.pos.z) < Q.size * 1.2) { digsToo(Q.model, G.time - h.t); this.hers = Q.model; } else if (this.hers) { const m = this.hers; this.hers = null; if (m.rig) m.rfR.scale.x = m.rfL.scale.x = m.rig.rf.s; m.body.position.x = 0; }
+    const Q = G.coop && G.coop.partner, h = Q && Q.visible && Q.model && C.dug.find((q) => !q.mine && q.at); if (h && Q.digging) h.lay = [Q.pos.x, Q.pos.z];
+    // (she lies there after it is closed as well, until she gets up and goes)
+    const lies = h && !C.film && h.lay && Math.hypot(h.x - Q.pos.x, h.z - Q.pos.z) < Q.size * 1.2 && Math.hypot(h.lay[0] - Q.pos.x, h.lay[1] - Q.pos.z) < 0.25; if (h) h.w = damp(h.w || 0, lies ? 1 : 0, 3, dt);
+    if (h && h.w > 0.004) { digsToo(Q.model, h.at, h.w, Q, G); this.hers = Q.model; } else if (this.hers) { const m = this.hers; this.hers = null; if (m.rig) m.rfR.scale.x = m.rfL.scale.x = m.rig.rf.s; m.body.position.x = 0; }
   }
   late() { const O = this.game.chapter && this.game.chapter.outro; if (O && O.on) O.warm(); }
   onChapter(i) { if (i !== 7 && this.watch) this.watch.clear(); }

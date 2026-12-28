@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Chapter, updateRunner } from './base.js';
 import { groundHeight, WORLD } from '../world/terrain.js';
-import { rand, clamp, lerp, smoothstep, damp, mulberry32, TAU } from '../core/util.js';
+import { rand, clamp, lerp, smoothstep, damp, mulberry32, wrapAngle, TAU } from '../core/util.js';
 import { NEST_TALL, ROOF_Y } from '../world/nestInterior.js';
 import { TUNE } from '../tuning.js';
 
@@ -15,6 +15,7 @@ const nestY = () => groundHeight(NEST.x, NEST.z);
 // sand gives way and there is sky.
 const DAWN = new THREE.Color(1.0, 0.8, 0.64);
 const CH_R = 0.86; // how far out the eggs lie
+const LANE = 0.19; // two of them climb side by side, each so far from the middle of the shaft
 const AHEAD = 0.62; // how far up she looks at the place where she cuts
 const _c = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3();
 export class Hatching extends Chapter {
@@ -157,7 +158,9 @@ export class Hatching extends Chapter {
       const ty = lerp(y0, y1, smoothstep(0.0, 1.0, k)) + (out ? 0.5 * smoothstep(0, 0.5, this.outT) : 0);
       P.pos.y = damp(P.pos.y, ty, out ? 9 : 5, dt);
       const drift = Math.sin(G.time * 1.3) * 0.03 * (1 - k);
-      P.pos.x = damp(P.pos.x, F.x - 0.1 * (1 - k) + drift, 3, dt);
+      // (two of them climb side by side. In the very same place each had the other round her lens: hollow shells and a pair of eyes)
+      const lane = G.coop && G.coop.on ? (G.net.slot ? LANE : -LANE) : 0;
+      P.pos.x = damp(P.pos.x, F.x - 0.1 * (1 - k) + drift + lane, 3, dt);
       P.pos.z = damp(P.pos.z, F.z - 0.2 * (1 - k), 3, dt);
       P.yaw = damp(P.yaw, Math.PI, 2, dt);
       P.pitch = damp(P.pitch, held ? 1.2 : 0.85, 4, dt);
@@ -195,8 +198,7 @@ export class Hatching extends Chapter {
         c.y = damp(c.y, Math.max(c.y0, lerp(c.y0, reach, smoothstep(0, 1, clamp(c.t * 0.45, 0, 1)))), 3, dt);
         // (never through her head, never into the sand: they keep to the wall of the shaft)
         const near = 1 - smoothstep(0.12, 0.42, Math.abs(c.y - P.pos.y)), most = N.wallAt(c.y - F.y) - a.size * 0.52;
-        const cr = Math.min(most, Math.max(c.r, 0.36 + 0.14 * near));
-        const ang = c.ang + c.t * 0.12 * c.way;
+        this.room(c, Math.min(most, Math.max(c.r, 0.36 + 0.14 * near)), c.ang + c.t * 0.12 * c.way, most, a.size, dt); const cr = c.cr, ang = c.at;
         a.pos.set(F.x + Math.cos(ang) * cr, c.y + Math.sin(c.t * 3 + c.ang) * 0.012, F.z + Math.sin(ang) * cr);
         a.yaw = -ang - Math.PI / 2 + Math.sin(c.t * 2 + c.ang) * 0.3;
         a.pitch = 1.05; a.mode = 'land';
@@ -210,6 +212,22 @@ export class Hatching extends Chapter {
       if (this.stage === 'chamber' && k >= 1) this.breach();
     }
     for (const a of G.crowd.agents) if (a.active && a.state !== 'chamber') updateRunner(a, dt, G.time, G.obstacles);
+    // (and should the lens come into the other one after all, she turns clear as glass before it is there: player.js)
+    for (const o of G.players) if (o !== P) { const l = o.model.group.worldToLocal(_c.copy(G.camera.position)); o.clear = smoothstep(1.05, 1.7, Math.hypot(l.x / 0.5, (l.y - 0.03) / 0.3, (l.z - 0.08) / 0.78)); }
+  }
+
+  // Where a sibling climbs: at this angle and so far from the middle of the shaft, and out of the way of the lens: nearer to the wall if that is enough, else round it
+  room(c, cr, ang, most, size, dt) {
+    const L = this.game.camera.position, F = this.floor, lx = L.x - F.x, lz = L.z - F.z, lr = Math.hypot(lx, lz), up = (c.y - L.y) / (size * 1.25), need = Math.abs(up) < 1 ? size * 0.92 * Math.sqrt(1 - up * up) : 0; let da = 0;
+    if (need > 0) {
+      const d = wrapAngle(ang - Math.atan2(lz, lx)), h = need * need - (lr * Math.sin(d)) ** 2;
+      if (h > 0 && Math.abs(cr - lr * Math.cos(d)) < Math.sqrt(h)) cr = Math.min(most, lr * Math.cos(d) + Math.sqrt(h));
+      if (cr * cr + lr * lr - 2 * cr * lr * Math.cos(d) < need * need - 1e-4 && lr > 0.02) {
+        const D = Math.acos(clamp((cr * cr + lr * lr - need * need) / (2 * cr * lr), -1, 1)); if (Math.abs(d) > 0.35 || !c.side) c.side = d < 0 ? -1 : 1;
+        da = c.side * D - d;
+      }
+    }
+    c.cr = Math.min(most, damp(c.cr ?? cr, cr, 9, dt)); c.da = damp(c.da ?? da, da, 9, dt); c.at = ang + c.da;
   }
 
   // Curled up in the egg. The lens is put where it sees the place she cuts at, a little behind the middle of the egg, and stays inside until
@@ -299,6 +317,7 @@ export class Hatching extends Chapter {
 
   exit() {
     const G = this.game;
+    for (const o of G.players) o.clear = null;
     G.player.displayScale = 1;
     G.player.lockAnim = null;
     G.atmos.interior = 0; G.inEgg = false;
