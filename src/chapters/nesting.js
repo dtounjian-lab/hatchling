@@ -110,7 +110,7 @@ export class Nesting extends Chapter {
     if (this.surf.on && this.stage !== 'surf' && P.pos.z > 15) { this.surf.end(); P.bounds.minZ = -2; }
     if (this.leaving !== null && this.leaving !== undefined) {
       // she turns and crawls down to the water, and when the nights begin to fly she is as quick as they are
-      this.leaving += dt; P.aimYaw = dampAngle(P.aimYaw, Math.PI, 2.4, dt); P.aimPitch = 0;
+      this.pass(true); this.leaving += dt; P.aimYaw = dampAngle(P.aimYaw, Math.PI, 2.4, dt); P.aimPitch = 0;
       if (this.hurry) { P.pos.z -= dt * 9 * this.hurry; P.pos.y = groundHeight(P.pos.x, P.pos.z); }
       if (P.pos.z < 1) this.gone();
     }
@@ -249,12 +249,21 @@ export class Nesting extends Chapter {
   }
 
   // she is in the water, and not seen again
-  gone() { const P = this.game.player; P.visible = false; P.mode = 'locked'; P.auto = { forward: false }; this.leaving = null; }
+  gone() { const P = this.game.player; P.visible = false; P.mode = 'locked'; P.auto = { forward: false }; this.leaving = null; this.pass(false); }
+
+  // On her way back to the sea she picks nothing up: a tooth or a shell held before the lens would stand in the middle of the sixty nights.
+  // (Every frame while she crawls: no shell is within her reach, the small ones do not say their names, and the teeth count as taken until she is gone)
+  pass(on) {
+    const G = this.game, W = G.seashells, F = G.album && G.album.finds;
+    if (on && W && W.near) { W.near.length = 0; W.lookT = 0.2; W.metT = Math.max(W.metT || 0, 0.2); }
+    if (on && F && !this.lain) for (const t of (this.lain = (F.teeth || []).filter((t) => !t.got))) t.got = true;
+    if (!on && this.lain) { for (const t of this.lain) t.got = false; this.lain = null; }
+  }
 
   exit() {
     const G = this.game;
     document.body.classList.remove('passing'); if (this.lens) G.ui.hush = false; G.skyfx.release(); G.passage.sky = null; G.player.bounds = null; G.eggs.mesh.material.color.setHex(0xb9ad94);
-    if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear();
+    if (this.notes) this.notes.end(); this.outro.end(); this.watch.clear(); this.pass(false);
     this.unname(); this.surf.end(); if (this.laying) this.laying.end(); G.parts.patrol.kit.clear(); G.eggs.clear();
     if (this.lights) this.lights.show(0); if (G.debris) G.debris.bare([]);
     if (G.landmarks) { G.landmarks.unstake(); G.landmarks.undressNests(G.obstacles); }
