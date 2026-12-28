@@ -161,7 +161,7 @@ export class Coop {
   lineWord() {
     if (this.game.state === 'title') this.titleWord();
     { // (her life is told, and she has begun the next one while this one still reads what became of her own)
-      const p = this.partner, out = !!p && p.out; if (this.partnerDone) this.told = true; if (out && this.wasOut === false && this.told) { this.anew = p.name; this.told = this.next = false; } this.wasOut = out;
+      const p = this.partner, out = !!(p && p.out); if (this.partnerDone) this.told = true; if (out && this.wasOut === false && this.told) { this.anew = p.name; this.told = this.next = false; } this.wasOut = out;
       if (this.game.state === 'results') this.game.ui.friend(this.anew && out ? `${this.anew} has begun her next life. You can join her` : this.next && p ? `${p.name} is getting ready for her next life` : '');
     }
     { // (the other one is further on: this one is brought after her as soon as the rule says so, see Chapter.stays. Also when both lines were down at once and nobody was told)
