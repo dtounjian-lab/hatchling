@@ -99,7 +99,8 @@ export class Currents {
     const T = TUNE.rips; let best = null, bd = T.find;
     for (const C of this.list) {
       if (!C.rip || (i >= 0 && C.i !== i)) continue;
-      for (let k = 6; k < C.samples.length * 0.72; k += 4) { const s = C.samples[k], dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz); if (d < bd && (i >= 0 || -dz > d * Math.cos(T.wide / 57.3))) { bd = d; best = { i: C.i, x: s.x, y: s.y, z: s.z, on: C.samples[Math.min(C.samples.length - 1, k + Math.round((T.lead / C.len) * (C.samples.length - 1)))] }; } }
+      let last = 6; for (let k = 6; k < C.samples.length * 0.72; k += 4) { const s = C.samples[k], dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz); last = k; if (d < bd && (i >= 0 || -dz > d * Math.cos(T.wide / 57.3))) { bd = d; best = { k, i: C.i, x: s.x, y: s.y, z: s.z, on: C.samples[Math.min(C.samples.length - 1, k + Math.round((T.lead / C.len) * (C.samples.length - 1)))] }; } }
+      if (i >= 0 && best && best.k === last && best.z > p.z) best = null; // (she is past the last place to swim into it: what lies behind her is no way on)
     }
     return best;
   }

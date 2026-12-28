@@ -86,4 +86,10 @@ if (part('sky')) {
   performance.now = now;
 }
 
+if (part('rip')) {
+  const { Currents } = await load('/src/world/currents.js'), C = new Currents(any('scene')), at = (x, z) => new THREE.Vector3(x, -6, z), of = (x, z, i) => { const r = C.ripFor(at(x, z), i); return r ? Math.round(r.z) : null; };
+  check('a rip the other one has named is no goal any more once it lies behind her, 34 m short of the weed line', [[-60, 3], [40, 4], [70, 5]].every(([x, i]) => of(x, -386, i) === null), J([of(-60, -386, 3), of(40, -386, 4)]));
+  check('   and still is while it runs beside her', [[-100, 3], [70, 4], [130, 5]].every(([x, i]) => of(x, -300, i) !== null) && of(70, -360, 4) !== null, J([of(-100, -300, 3), of(70, -360, 4)]));
+}
+
 await vite.close(); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
