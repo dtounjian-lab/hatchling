@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { U, FOG_UNIFORMS } from '../core/shared.js';
 import { mulberry32, clamp, lerp, smoothstep, ridged2, noise2, damp } from '../core/util.js';
-import { groundHeight, groundNormal, seabedY } from './terrain.js';
+import { groundHeight, groundNormal, seabedNormal, seabedY } from './terrain.js';
 import { DROP, brinkZ } from './deepGround.js';
 import { addCollider } from './colliders.js';
 import { GLOW, WATER, glowInDome, glowOver, surfaceLost, NOSKY, deepMaterial, sheet, join, curve, quiet } from '../creatures/deepKit.js';
@@ -78,7 +78,9 @@ function sew(a, b, nx) {
 function brinkSand(x0, x1) {
   const nx = Math.round((x1 - x0) / 2), S = []; for (let s = -18; s < -6; s += 1.5) S.push(s); for (let s = -6; s <= 6; s += 0.75) S.push(s);
   const g = sheet(nx, S.length - 1, (u, v, i, j) => { const x = lerp(x1, x0, u), s = S[j], z = brinkZ(x) - s; return [x, lerp(seabedY(x, z), groundHeight(x, z), smoothstep(-18, -13, s)) + 0.02 - 0.5 * smoothstep(3, 6, s), z]; });
-  const N = g.attributes.normal; for (let i = 0; i < N.count; i++) { groundNormal(g.attributes.position.getX(i), g.attributes.position.getZ(i), _v); N.setXYZ(i, _v.x, _v.y, _v.z); }
+  // (where the two run through each other it lies in the light as the coarse one does: one saw a ragged seam across the sand)
+  const N = g.attributes.normal, A = g.attributes.position;
+  for (let i = 0; i < N.count; i++) { const x = A.getX(i), z = A.getZ(i); groundNormal(x, z, _v); seabedNormal(x, z, _n).lerp(_v, smoothstep(-11, -5, brinkZ(x) - z)).normalize(); N.setXYZ(i, _n.x, _n.y, _n.z); }
   return g;
 }
 
@@ -216,7 +218,7 @@ void main(){
   gl_FragColor = vec4(vC * a, a);
 }`;
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _col = new THREE.Color();
+const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _col = new THREE.Color();
 const TRAIL = 110;
 
 export class DeepPlace {
