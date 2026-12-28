@@ -526,15 +526,15 @@ const FRAG = /* glsl */ `
       if (!leak) { vec2 px = uInvRes * 1.6; leak = max(viewAt(ruv + px, texture(uOpaqueDepth, ruv + px).r).z, viewAt(ruv - px, texture(uOpaqueDepth, ruv - px).r).z) > wz - 0.02; }
       // (the bed behind her cannot be seen there, but the bed beside her can, as far off and as deep: the nearest of it on either side is
       // shown in its place. With the straight view instead, a pale turtle swam ahead of her wherever the water was thin)
-      bool aside = false;
+      bool aside = false; vec3 shift = vec3(0.0);
       // (but where the straight view finds something of her own just under the surface, that is what one sees)
       if (leak && film * max(V.y, 0.02) > 0.6 * depthHere) {
-        vec3 hit = vW + Tr * along, rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vec2 u0 = uvOf(hit);
+        vec3 hit = vW + Tr * along, rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vec2 u0 = uvOf(hit); float wide = max(1.0, dist * 0.25); // (whoever stands farther off may be a person with a board, and not a small turtle)
         for (int i = 1; i <= 9 && !aside; i++) for (int j = -1; j <= 1; j += 2) {
-          float w = 0.055 * float(i) * (1.0 + 0.12 * float(i)); vec2 c = ruv + uvOf(hit + rt * w * float(j)) - u0;
+          float w = 0.055 * float(i) * (1.0 + 0.12 * float(i)) * wide; vec2 c = ruv + uvOf(hit + rt * w * float(j)) - u0;
           if (c.x < 0.003 || c.x > 0.997) continue;
           float cd = textureLod(uOpaqueDepth, c, 0.0).r, cx = c.x + uInvRes.x * 2.0 * float(j);
-          if (cd < 0.99999 && viewAt(c, cd).z < wz - 0.02 && viewAt(vec2(cx, c.y), textureLod(uOpaqueDepth, vec2(cx, c.y), 0.0).r).z < wz - 0.02) { aside = true; ruv = c; rd = cd; break; }
+          if (cd < 0.99999 && viewAt(c, cd).z < wz - 0.02 && viewAt(vec2(cx, c.y), textureLod(uOpaqueDepth, vec2(cx, c.y), 0.0).r).z < wz - 0.02) { aside = true; ruv = c; rd = cd; shift = rt * w * float(j); break; }
         }
       }
       if (leak && !aside) { ruv = suv; rd = texture(uOpaqueDepth, suv).r; }
@@ -549,8 +549,10 @@ const FRAG = /* glsl */ `
       // (where the bent ray would have landed on something standing in the water, the straight view is used
       // instead. At a low angle that straight line runs far longer through the water than the bent one, and
       // the extra haze drew a pale ghost of the thing just beyond it: keep the length the bent ray had)
-      if (aside) { path = min(path, along0); down = min(down, max(depthHere, 0.0)); }
-      else if (leak) {
+      // (bed borrowed from beside it is looked at through as much water as the water beside it has: made shorter, a pale patch stood round
+      // whoever walked by in front of the sea)
+      if (aside && rd < 0.99999) path = distance(sw - shift, vW);
+      else if (leak && !aside) {
         // (not where the sky itself stands behind a wave: an orange evening sky seen through a hand of "water" came out as a flat
         // slab of bright green along the horizon. No bed there: it is the sea's own color, like the wave beside it)
         if (rd < 0.99999) path = min(path, along0);
