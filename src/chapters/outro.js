@@ -147,7 +147,7 @@ export class Outro {
   // ---- the pictures, one after the other. Each is a place to stand and a place to look at; between two far apart there is a cut
   film(dt, t) {
     const G = this.game, r = this.run, K = r.kids, E = this.eye, tq = r.tq, ts = r.ts, s = r.side, last = r.last, up = r.done || (last.when && t > last.when + 0.6);
-    let w = t < T.cut.nest ? 'nest' : 'with'; if (tq && t > tq - T.cut.quad[0] && t < tq + T.cut.quad[1]) w = 'quad'; else if (ts && t > ts - T.cut.skim[0] && t < ts + T.cut.skim[1]) w = 'skim'; else if (t > r.turn - T.cut.turn[0] && t < r.turn + T.cut.turn[1]) w = 'turn'; else if (t > r.turn) w = up ? 'sea' : 'last';
+    let w = t < T.cut.nest ? 'nest' : 'with'; if (tq && t > tq - T.cut.quad[0] && t < tq + T.cut.quad[1]) w = 'quad'; else if (ts && t > ts - T.cut.skim[0] && t < ts + T.cut.skim[1]) w = 'skim'; else if (t > r.turn - T.cut.turn[0] && t < r.turn + T.cut.turn[1]) w = 'turn'; else if (this.goIn(t)) w = 'edge'; else if (t > r.turn && !(r.o.brief && this.flow(t))) w = up ? 'sea' : 'last';
     if (this.shot === 'sea' || (up && w !== 'skim' && w !== 'turn')) w = 'sea'; const was = this.shot, cut = (was || this.come) && w !== was && (w !== 'sea' || !was) && !(w === 'with' && was === 'nest'); // (from the last picture of the sixty nights it glides down to the nest)
     if (w !== this.shot) { this.shot = w; this.shotT = 0; this.off = this.way = null; this.sd = this.sw = s; } this.shotT += dt; const q = this.shotT, pos = _v, look = (this._l ||= new THREE.Vector3()); let fov = 50, ease = 2.2, high = 0.55;
     if (w === 'nest') { const c = this.d; pos.set(c.x + 0.95, 0, c.z + 1.62); look.set(c.x - 0.1, beachY(c.x, c.z) + 0.16, c.z - 0.9); high = 0.95; fov = 56; ease = 1.2; } // (inside the tape)
@@ -155,6 +155,8 @@ export class Outro {
     else if (w === 'quad') { this.off ||= this.stand(r.mid + r.dir * 8.6, r.zq + 5.4, r.mid - r.dir, r.zq - 0.6); const k = smoothstep(tq - 0.6, tq + 1.6, t); pos.set(this.off.x, 0, this.off.z); look.set(r.mid - r.dir * lerp(2.2, -1.2, k), beachY(r.mid, r.zq) + 0.5, r.zq - lerp(0.4, 1.4, k)); high = 1.15; fov = 47; ease = 5; }
     else if (w === 'turn') { const p = r.post; this.off ||= this.stand(p.x - s * 5.6, p.z - 3.7, p.x, p.z - 0.8); pos.set(this.off.x, 0, this.off.z - 0.2 * q); look.set(p.x - 0.5 * s, beachY(p.x, p.z) + 0.95, p.z - 1.2); high = 0.8; fov = 48; ease = 3; }
     else if (w === 'skim') { this.off ||= this.stand(r.mid + r.sdir * 7.6, r.zs + 6.4, r.mid, r.zs - 0.6); const k = smoothstep(ts - 0.4, ts + 1.8, t); pos.set(this.off.x, 0, this.off.z); look.set(r.mid - r.sdir * lerp(2.6, -2, k), Math.max(0, beachY(r.mid, r.zs)) + 0.75, r.zs - 0.9); high = 1.2; fov = 50; ease = 5; }
+    // (where the wash comes up to meet them, low over it: dozens of them run past into the foam)
+    else if (w === 'edge') { const c = ts ? r.sdir : s, m = (this.off ||= { ...this.stand(r.mid + c * 5.2, 6.4, r.mid - c * 0.6, 0.6), lx: r.mid - c * 1.5 }), F = this.front(t); m.lx = damp(m.lx, clamp(F, r.mid - 5, r.mid + 5) - c * 1.2, 1.2, dt); pos.set(m.x, 0, m.z - 0.12 * Math.min(q, 6)); look.set(m.lx, 0.35, -0.6); high = 0.62; fov = 50; ease = 2.6; }
     else if (w === 'last') { const a = this.who[last.i], x = a ? a.pos.x : last.x, z = a ? a.pos.z : last.z, k = smoothstep(12, 1, z), ox = lerp(0.95, 2, k), oz = lerp(1.3, 2.7, k);
       // (beside her on the side where no log and no post stands before her now or in a moment: it changes over behind her back)
       // (along the way she really goes, a few steps ahead. And the picture begins on the better side: a post stood right in front of her while the lens went round it)
@@ -167,7 +169,7 @@ export class Outro {
     pos.y = Math.max(groundHeight(pos.x, pos.z), pos.z < 9 ? surfaceHeight(pos.x, pos.z, G.time) : -9) + high;
     // (a gull hangs over one of them and will come down on it: the lens draws back from there before it does)
     if (w === 'with') for (const g of r.gulls) { if (g.st !== 'hover' && g.st !== 'dive' && g.st !== 'plant') continue; const o = K[g.kid], dx = pos.x - o.x, dz = pos.z - o.z, l = Math.hypot(dx, dz) || 1; if (l < 4.6) { pos.x += (dx / l) * (4.6 - l); pos.z += (dz / l) * (4.6 - l); } }
-    if (w === 'with' || w === 'last') for (const b of G.beachLife.gulls) { const dx = pos.x - b.pos.x, dz = pos.z - b.pos.z, d = Math.hypot(dx, pos.y - b.pos.y, dz), l = Math.hypot(dx, dz) || 1; if (d < 2.6) { pos.x += (dx / l) * (2.6 - d); pos.z += (dz / l) * (2.6 - d); } } // (and no wing fills the picture)
+    if (w === 'with' || w === 'last' || w === 'edge') for (const b of G.beachLife.gulls) { const dx = pos.x - b.pos.x, dz = pos.z - b.pos.z, d = Math.hypot(dx, pos.y - b.pos.y, dz), l = Math.hypot(dx, dz) || 1; if (d < 2.6) { pos.x += (dx / l) * (2.6 - d); pos.z += (dz / l) * (2.6 - d); } } // (and no wing fills the picture)
     if (w === 'with' || w === 'last') this.clear(pos, look);
     if (cut) { E.pos.copy(pos); E.look.copy(look); G.rig.pos.copy(pos); G.rig.look.copy(look); G.rig.fov = fov; } else { const e = 1 - Math.exp(-ease * dt); E.pos.lerp(pos, e); E.look.lerp(look, e); }
     let low = 0.3; for (const o of G.obstacles) { const k = o.h > 0.12 ? smoothstep(o.r + 0.55, o.r + 0.1, Math.hypot(o.x - E.pos.x, o.z - E.pos.z)) : 0; if (k) low = Math.max(low, k * (Math.min(o.h, 2) + 0.2)); }
@@ -175,6 +177,16 @@ export class Outro {
     // (she is far out by now. What is heard, how far off the lamps of the machine reach and what is sharp goes by where the lens is)
     const P = G.player, dx = E.look.x - E.pos.x, dz = E.look.z - E.pos.z, l = Math.hypot(dx, dz) || 1; P.pos.set(E.pos.x - (dx / l) * 1.6, 0, E.pos.z - (dz / l) * 1.6); P.pos.y = groundHeight(P.pos.x, P.pos.z);
   }
+  // Are most of them going in just now? After the boards that is so, and where there are none (the second wave) from the first few at the wash until the
+  // last of those who ran straight down. (Asked of the plan, so both windows are at the water at the same time, also one that comes back in the middle)
+  main(k) { return !k.turned && k.st !== 'stray' && k.fate !== 'last' && k.fate !== 'stray'; }
+  flow(t) { return this.run.reached < 3 || this.run.kids.some((k) => this.main(k) && (k.st === 'run' || k.st === 'duck' ? k.z < 34 : k.st === 'sea' && t - k.when < 1.4)); }
+  goIn(t) {
+    const r = this.run; if (r.ts) return t >= r.ts + T.cut.skim[1] && t < r.turn - T.cut.turn[0]; if (t < T.cut.nest || (r.tq && t < r.tq + T.cut.quad[1])) return false;
+    let n = 0; for (const k of r.kids) if (this.main(k) && (k.st === 'sea' ? t - k.when < 1.4 : (k.st === 'run' || k.st === 'duck') && k.z < 9)) n++; return n > (this.shot === 'edge' ? 0 : 1);
+  }
+  // how far along the beach those are who go in now
+  front(t) { let n = 0, x = 0; for (const k of this.run.kids) if (this.main(k) && (k.st === 'sea' ? t - k.when < 0.8 : (k.st === 'run' || k.st === 'duck') && k.z < 8)) { n++; x += k.x; } return n ? x / n : this.run.mid; }
   // the middle of those who are on their way, the front ones counted most
   pack() { const K = this.run.kids.filter((k) => (k.st === 'run' || k.st === 'duck') && !k.turned).sort((a, b) => a.z - b.z), n = Math.max(1, Math.ceil(K.length * 0.6)); if (!K.length) return this.mid || this.d; let x = 0, z = 0; for (const k of K.slice(0, n)) { x += k.x / Math.min(n, K.length); z += k.z / Math.min(n, K.length); } return (this.mid = { x, z }); }
   // how much of what stands on the sand is between a lens at x, z and somebody at a, b

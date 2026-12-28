@@ -26,6 +26,7 @@ export function plan(seed, n) {
 // Everything that has a place on the beach: nest and lamp { x, z }, burrows and stones [{ x, z, r }], the machine { scale, speed, half } and the board { scale }, or null
 export const QUAD = { track: 0.47, base: 0.64, tire: 0.125 }, BOARD = 0.26;
 const skimWay = (t) => travel(FROM.skim + t)[0]; // (meters from where he begins to run, t seconds on the board)
+export const EDGE = 9.4; // so many seconds after the boards the volunteer has the light put out
 export const SECOND = { gap: 0.9, apart: 0.9, back: 2.2 }; // the other one of the two: so many seconds behind, so many units farther out, and back
 const GULLS = 5, HOVER = 1.6, DIVE = 0.55;
 
@@ -44,7 +45,8 @@ export class Run {
     this.tq = o.quad ? Math.max(way[Math.floor(way.length * 0.22)] + 4.2, 8.2) : 0; this.tQuad = o.quad ? this.tq - (o.quad.half + this.dir * this.mid) / o.quad.speed : 0;
     const late = this.kids.filter((k) => k.fate === 'run').map((k) => k.born + 0.5 + (N.z - this.zs - 5) / (k.v * 0.93)).sort((a, b) => a - b);
     this.ts = o.skim ? Math.max(late[Math.floor(late.length * 0.55)] + 2.6 + (o.quad ? 1.5 : 0), 16.5) : 0; this.sdir = -this.dir; this.tSkim = this.ts - 15.35; this.xSkim = this.mid - this.sdir * skimWay(1.2) * (o.skim ? o.skim.scale : 1);
-    this.turn = this.ts ? this.ts + 4.2 : this.tq ? this.tq + 5 : o.brief ? 8 : 11.5; this.brave = []; this.wet = []; this.swerve = null; this.skid = null; this.reached = 0; this.lost = 0; this.log = [];
+    // (the boards hold them back, and then most of them go in together: the light is put out, and those who strayed turn round, when that has been seen)
+    this.turn = this.ts ? this.ts + EDGE : this.tq ? this.tq + 5 : o.brief ? 8 : 11.5; this.brave = []; this.wet = []; this.swerve = null; this.skid = null; this.reached = 0; this.lost = 0; this.log = [];
     this.last = this.kids.find((k) => k.fate === 'last'); this.stones = (o.stones || []).filter((s) => s.z > 0 && s.z < N.z + 14 && Math.abs(s.x - N.x) < 60 && !(Math.hypot(s.x - N.x, s.z - N.z) < s.r + 1.2)); this.stones = this.lumps(this.stones, N); this.cues = [this.tq ? this.tq - 3 : 6.5, this.ts ? this.ts + 1.6 : 18]; this.shy = 0;
   }
   // A line along the beach on which nothing stands that is as high as a wheel, as near as there is one to the wanted one. (Where they meet it needs
