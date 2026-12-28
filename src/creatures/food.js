@@ -564,7 +564,8 @@ export class Food {
       else y = Math.min(-1.2, Math.max(g + 2, py + rand(-5, 5)));
       it.home.set(x, y, z);
       clearOf(it.home, 0.3);
-      if (again > 0 && inside(it.home)) { place(it, again - 1); return; } // (in the middle of a big coral, where no push brings it out: somewhere else, then)
+      const room = 1.3 * Z.sizeK, taken = this.items.some((o) => o !== it && o.alive && o.pos.distanceToSquared(it.home) < room * room);
+      if (again > 0 && (taken || inside(it.home))) { place(it, again - 1); return; } // (where another meal is already: two crabs stood in each other. Or in the middle of a big coral, where no push brings it out: somewhere else, then)
       it.pos.copy(it.home);
       it.zone = zoneId;
       it.size = rand(0.28, 0.45) * Z.sizeK * (it.type === 'jelly' ? 1.4 : 1) * (it.type === 'seagrass' ? 1.5 : 1);
