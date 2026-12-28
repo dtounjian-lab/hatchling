@@ -161,7 +161,9 @@ export class Gathering extends Chapter {
     way.offer('lost', { key: to, pos: this.groups[to], label: 'Lost turtles', rank: 2, patience: 1e9 });
     // Space
     if (P.control && P.alive && G.input.tap('Space') && G.time - this.callT > T.gap && !(G.caught && G.caught.on)) { this.callT = G.time; this.called++; const p = P.pos; this.say('ask', { p: [p.x, p.y, p.z].map((v) => Math.round(v * 10) / 10), t: +G.time.toFixed(2) }); }
-    const ask = near < T.call && (this.called < 2 || G.time - this.callT > 7); if (ask !== this.asks) { this.asks = ask; G.ui.prompt(ask ? 'Press Space to call them' : ''); }
+    // (they answer the first call and come at the second. That was not said: whoever had been answered saw the words go and nothing happen, and thought she was too far off)
+    const again = this.heard[to] > 0, ask = near < T.call + (this.asks ? 5 : 0) && (again ? G.time - this.callT > 1.2 : this.called < 2 || G.time - this.callT > 7) && (again ? 'again' : 'call');
+    if (ask !== this.asks) { this.asks = ask; G.ui.prompt(!ask ? '' : again ? 'They heard her. Press Space again' : 'Press Space to call them'); }
     // (nobody has to find them all: after a while they find her. Sooner for somebody who only looks on)
     // (for two it is reckoned from both of them, and while one of them is on her last way to a group it hardly goes on: the call is hers)
     const I = G.input, busy = this.folk.filter((p) => (p === P ? I.forward || I.back || I.left || I.right || I.down('Space') : p.vel.length() > 1.5) || G.time - (this.calls[this.slotOf(p)] ?? -99) < 8), gap = (p, g) => { const q = this.groups[g]; return Math.hypot(q.x - p.pos.x, q.y - p.pos.y, q.z - p.pos.z); };
