@@ -3,7 +3,7 @@
 // All of it stands still, is made once, and is switched off when nobody is near.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { std } from '../core/shared.js';
+import { std, U } from '../core/shared.js';
 import { M } from '../world/reefkit.js';
 import { addCollider, HERS } from '../world/colliders.js';
 import { inSight } from '../world/sight.js';
@@ -210,7 +210,7 @@ export class CovePlace {
     const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aHang', at, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(idx);
     this.who = [new THREE.Vector4(0, -999, 0, 1), new THREE.Vector4(0, -999, 0, 1)]; // (where the two turtles are, and how big)
     const mat = std({ map: weedMap(), alphaTest: 0.42, color: 0xffffff, roughness: 0.6, metalness: 0, side: THREE.DoubleSide }, {
-      key: 'coveWeed', caustics: 0.5, translucency: 0.9, uniforms: { uWho: { value: this.who } },
+      key: 'coveWeed', caustics: 0.5, translucency: 0.9, uniforms: { uWho: { value: this.who }, uEyes: U.uEyes },
       vertexHead: 'attribute vec3 aHang; uniform vec4 uWho[2];',
       vertexTransform: /* glsl */ `{
         float v = aHang.x, t = uTime;
@@ -219,8 +219,9 @@ export class CovePlace {
         for (int i = 0; i < 2; i++) { vec3 d = position - uWho[i].xyz; float l = length(d.xz) + 0.05, k = 1.0 - smoothstep(0.3, 1.25 * uWho[i].w, length(d * vec3(1.0, 0.6, 1.0))); sw += d.xz / l * k * (0.3 + 0.7 * v) * 0.62 * uWho[i].w; }
         transformed.xz += sw; transformed.y += dot(sw, sw) * 0.35 / max(aHang.z, 0.5);
       }`,
-      // (the lens goes through it as she does: what is right in front of it thins out)
-      fragDiffuse: '{ float dl = length(cameraPosition - vWPos), ig = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ig > (dl - 2.4) / 1.5) discard;  }',
+      // (the lens goes through it as she does: what is right in front of it thins out. Before her own eyes only what would brush them)
+      fragHead: 'uniform float uEyes;',
+      fragDiffuse: '{ float dl = length(cameraPosition - vWPos), ig = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ig > (dl - mix(2.4, 0.15, uEyes)) / mix(1.5, 0.35, uEyes)) discard;  }',
     });
     const m = new THREE.Mesh(g, mat); m.name = 'cove:weed'; m.receiveShadow = true; m.userData.shadowDone = true; m.userData.shadowCast = 0; m.geometry.boundingSphere = this.sphere.clone(); this.group.add(m);
   }
