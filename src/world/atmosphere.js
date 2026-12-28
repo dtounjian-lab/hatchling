@@ -39,11 +39,12 @@ function sunElevation(day) {
   return Math.asin(SUN_DIR.y);
 }
 
+// (the last border is a wide one: the lens swings ten meters round her, and at the edge of the deep that was day on one side of her and
+// night on the other. The surface seen from above has the same one: bodyColor in water.js)
+const EDGE = [-80, -420, -720, -1050], SOFT = [20, 20, 20, 60];
 function zoneWeights(z) {
-  const b = [1e9, -80, -420, -720, -1050, -1e9];
-  const s = (x) => smoothstep(-20, 20, x);
-  const w = [];
-  for (let i = 0; i < 5; i++) w.push(s(z - b[i + 1]) * (1 - s(z - b[i])));
+  const s = EDGE.map((e, i) => smoothstep(-SOFT[i], SOFT[i], z - e)), w = [];
+  for (let i = 0; i < 5; i++) w.push((i < 4 ? s[i] : 1) * (i ? 1 - s[i - 1] : 1));
   return w;
 }
 
@@ -123,6 +124,7 @@ export class Atmosphere {
     let zi = 0; for (let i = 1; i < 5; i++) if (w[i] > w[zi]) zi = i;
     if (zi === 3 && cam.position.y < -95) zi = 4;
     this.zone = zi;
+    this.deepK = w[4] + w[3] * smoothstep(85, 105, depth); // how far the lens is into the deep, 0..1: for all that must not change at one stroke
 
     // the sun and moon: from the real sky clock (ephemeris.js), or in debug spots from the old
     // 0..1 day value (the sun's height follows the day; it rises over the land and sets over the Gulf)
@@ -273,7 +275,7 @@ export class Atmosphere {
       U.uRimColor.value.copy(uc).multiplyScalar(1.4).addScalar(0.05).lerp(C('#1f6f8f'), smoothstep(50, 130, depth) * 0.8);
       this.fillK = lerp(2.0, 5.5, smoothstep(30, 140, depth)) * (1 + (1 - day) * 0.6) * (1 + 0.8 * this.dawnSea);
       if (this.nightSea) this.fillK *= 0.45; // (a lamp at the lens made lanterns of the fish that came near)
-      this.fill.color.set(zi === 4 ? 0x6fb6ff : 0x9fe0ff);
+      this.fill.color.set(0x9fe0ff).lerp(C('#6fb6ff'), this.deepK);
       Object.assign(this.grade, { sat: gr.sat + warm * 0.12, con: gr.con + warm * 0.04 });
       this.grade.gain.set(gr.gain[0] + warm * 0.05, gr.gain[1] + warm * 0.01, gr.gain[2] - warm * 0.03); this.grade.lift.set(...gr.lift);
       this.grade.wobble = 1; this.grade.grain = 0;

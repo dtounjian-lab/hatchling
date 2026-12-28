@@ -252,7 +252,7 @@ const FRAG = /* glsl */ `
   float zoneW(float z, float a, float b){ return smoothstep(-20.0, 20.0, z - b) * (1.0 - smoothstep(-20.0, 20.0, z - a)); }
   vec3 bodyColor(float z){
     return uZoneCol[0] * zoneW(z, 1e9, -80.0) + uZoneCol[1] * zoneW(z, -80.0, -420.0) + uZoneCol[2] * zoneW(z, -420.0, -720.0)
-      + uZoneCol[3] * zoneW(z, -720.0, -1050.0) + uZoneCol[4] * zoneW(z, -1050.0, -1e9);
+      + mix(uZoneCol[4], uZoneCol[3], smoothstep(-60.0, 60.0, z + 1050.0)) * zoneW(z, -720.0, -1e9);
   }
   #ifdef SSR
   // screen-space reflection against the opaque scene, falls back to the sky cube

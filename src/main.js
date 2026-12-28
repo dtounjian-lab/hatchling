@@ -1394,11 +1394,11 @@ class Game {
     // things on the sand are scaled to her: world units per real meter (a hatchling is 5 cm, an adult about 1 m)
     this.debris.group.visible = camPos.z > -30;
     if (onBeach) { this.debris.setScale(P.size / lerp(0.05, 1.0, Math.pow(P.growth, 0.85))); this.debris.update(this.rig.look, this.frozen); }
-    const snowCol = this.atmos.fog.color.clone().multiplyScalar(2.2).addScalar(0.12);
-    this.snow.update(cam, under, snowCol, zi === 4 ? 1 : (1 - this.day) * 0.6, P.size);
+    const deepK = this.atmos.deepK, snowCol = this.atmos.fog.color.clone().multiplyScalar(2.2).addScalar(0.12);
+    this.snow.update(cam, under, snowCol, lerp((1 - this.day) * 0.6, 1, deepK), P.size);
     const depth = Math.max(0, -camPos.y);
     const warm = U.uWarm.value;
-    const rays = under ? (this.day + warm * 0.9) * Math.exp(-depth / 45) * (zi === 4 ? 0 : zi === 2 ? 1.1 : 1) * 0.5 + this.godrayBoost * 0.5 + this.atmos.dawnSea * (this.atmos.noShafts ? 0.3 : 0.62) : 0;
+    const rays = under ? (this.day + warm * 0.9) * Math.exp(-depth / 45) * (zi === 2 ? 1.1 : 1 - deepK) * 0.5 + this.godrayBoost * 0.5 + this.atmos.dawnSea * (this.atmos.noShafts ? 0.3 : 0.62) : 0;
     // volumetric shafts (Medium and High) replace the geometric god rays
     const sh = this.post.shafts;
     sh.active = under && sh.enabled; this.atmos.noShafts = !sh.enabled;
@@ -1408,7 +1408,9 @@ class Game {
       u.uSurfY.value = surfY;
       u.uHasCaus.value = this.caustics.mode ? 1 : 0;
       u.uCaus.value = this.caustics.texture;
-      const sunK = (this.day + warm * 0.6) * (zi === 4 ? 0.2 : 1) + this.godrayBoost * 0.4 + this.atmos.dawnSea * 0.75;
+      // (what a film takes from them grows less over the deep as they do, and never goes below nothing: there a fifth of them is left, the full
+      // amount was more than that, and what is drawn over the sea was then taken out of it. That was a violet and blood red sea with a black sun)
+      const boost = this.godrayBoost * 0.4, sunK = Math.max(0, this.day + warm * 0.6 + Math.min(0, boost)) * lerp(1, 0.2, deepK) + Math.max(0, boost) + this.atmos.dawnSea * 0.75;
       // shallow water is already bright with sand and caustics; ease the shafts off there
       u.uColor.value.copy(U.uSunColor.value).multiplyScalar(0.34 * sunK * lerp(0.55, 1, smoothstep(2, 9, depth)));
       // (no sun haze drawn across the ship's dark rooms: her own shafts do that work where the light really enters)
