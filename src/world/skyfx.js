@@ -244,6 +244,9 @@ function oneShader(m) {
 
 const FSQ_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+// the white balance of the camera: a lamp that is to look warm at dusk is divided by it, as the camera multiplies by it
+export const WB = new THREE.Vector3(1, 1, 1);
+
 export class SkyFX {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
@@ -261,7 +264,7 @@ export class SkyFX {
     this.sunIrr = new THREE.Color(); this.moonIrr = new THREE.Color(); this.keyIrr = new THREE.Color();
     this.starK = 3.2; this.moonLook = { disc: [0.5, 1.0], glow: [0.1, 0.62] }; // (by day's first light, in the night: what the picture shows, in the units of the frame)
     this.star = 0; this.starSea = [0.001, 0.004, 0.009]; // (florida.js: a swim under stars alone, and the blue the water keeps then)
-    this.wb = new THREE.Vector3(1, 1, 1); this.wbCfg = { tint: 0.3, temp: 0.2 };
+    this.wb = WB; this.wbCfg = { tint: 0.3, temp: 0.2 };
     this.skyIrr = 0;
     this.version = 0; // bumps when the cube finishes a round (for the PMREM refresh)
     this.cubeEvery = 2;
