@@ -30,17 +30,17 @@ const setup = () => {
     if (all && first && hull < 0.95 && solid > 0.25) T.say('inside her shell', solid);
     if (first && E.k > 0.999 && !R.override && (off || !none)) T.say('not in her eyes', D);
     if (first && R.override && R.blend > 0.9 && E.k <= 0 && !(all && solid > 0.99)) T.say('a film without all of her', D);
-    // the lens against her, and against the hand
-    const rel = c.position.clone().sub(P.pos), dir = c.quaternion.clone(), W = T.was, wet = c.position.y < E.skin(c.position.x, c.position.z, G.time);
+    // the lens against her, and against the hand. (Shooting up through the water she goes on at her own speed, and for a frame the lens is still held under the skin of it)
+    const rel = c.position.clone().sub(P.pos), dir = c.quaternion.clone(), W = T.was, skin = c.position.y - E.skin(c.position.x, c.position.z, G.time), wet = skin < 0;
     if (W && !T.cut && !(R.override && R.blend > 0.95)) {
       const step = rel.distanceTo(W.rel), turn = 2 * Math.acos(Math.min(1, Math.abs(dir.dot(W.dir)))) - T.hand, through = W.wet === wet ? 0 : 0.1, // (through the skin of the water in one step, never in it)
         glide = E.k > 0 && E.k < 1, still = E.k >= 1 && W.k >= 1;
-      if ((first && (E.k > 0 || W.k > 0)) || glide) { if (step > (!still && W.far > 14 ? 1e9 : 0) +  through + (still ? 0.09 * s + 0.035 + Math.abs(P.vel.y) * 0.006 : 0.13 * Math.max(3.4 * s + 0.9, W.far) + 0.05)) T.say(still ? 'a jump' : 'a jump on the way', step / s); if (turn > (still ? 0.09 : W.far > 14 ? 9 : 0.2)) T.say('a jerk', turn); }
+      if ((first && (E.k > 0 || W.k > 0)) || glide) { if (step > (!still && W.far > 14 ? 1e9 : 0) +  through + (still ? 0.09 * s + 0.035 + Math.abs(P.vel.y) * (Math.abs(skin) < 0.1 ? 0.017 : 0.006) : 0.13 * Math.max(3.4 * s + 0.9, W.far) + 0.05)) T.say(still ? 'a jump' : 'a jump on the way', step / s); if (turn > (still ? 0.09 : W.far > 14 ? 9 : 0.2)) T.say('a jerk', turn); }
       T.most = Math.max(T.most || 0, still ? step / s : 0); if (still) { T.nod = Math.max(T.nod || 0, turn); }
     }
     T.hand = 0; T.cut = false; T.was = { rel, dir, wet, k: E.k, far: rel.length() };
     if (E.k >= 1 && !R.override) {
-      const x = c.position.x, z = c.position.z, y = c.position.y, sy = E.skin(x, z, G.time); if (P.mode === 'swim' && Math.abs(y - sy) < 0.03) T.say('in the skin of the water', Math.abs(y - sy));
+      const x = c.position.x, z = c.position.z, y = c.position.y, sy = E.skin(x, z, G.time); if (P.mode === 'swim' && Math.abs(y - sy) < 0.029) T.say('in the skin of the water', Math.abs(y - sy));
       const bed = E.bed(x, z); if (P.mode === 'swim' && y < bed + 0.015) T.say('in the sea bed', bed - y);
       if (P.mode === 'swim' && S && S.ready && y < -0.3) { const l = S.gather(L, x, y, z, 0.3); if (l.length) { const d = S.dist(l, x, y, z); if (d < 0.01) T.say('in rock', -d); } }
     }
