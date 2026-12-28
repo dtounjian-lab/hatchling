@@ -67,7 +67,7 @@ if (on('life')) {
     G.sys.sharks = false; T.put(0, -8, -112, 0.2); T.fresh(); C.ghost.state = 'none'; C.t = 0;
     let last = null, b0 = null, most = 0, ate = 0, dead = 0, offered = 0, places = [], turns = [], near = 0, mute = 0, wrong = 0, t = 0, at = null, rest = 0, broke = 0, netAt = 0, lead0 = 0, waterAt = {}, jumpy = 0, flick = [], freeAt = 0, early = [], named = {}, placeWas = '', weedAt = 0;
     const eat = G.handleEat; G.handleEat = (it) => { ate++; if (!T.feeds(it)) dead++; return eat.call(G, it); };
-    const why = (q) => { if (!q) return 'nothing before'; if (q.state === 'there' || q.state === 'left' || q.state === 'here') return q.state; if (q.meal && !q.key.alive) return 'eaten'; if (q.meal && (C.goal === 'on' || !T.feeds(q.key))) return 'no longer feeds her'; if (q.id === 'on') return C.waters >= q.key ? 'in the new waters' : 'ON GIVEN UP'; if (q.id === 'rip') return G.currents.rip || C.rideAt > 0 ? 'the rip has her' : 'no longer near'; if (q.id === 'river') return C.ship ? 'at the ship' : 'RIVER GIVEN UP'; if (q.id === 'back') return 'food again'; return 'TAKEN AWAY'; };
+    const why = (q) => { if (!q) return 'nothing before'; if (q.state === 'there' || q.state === 'left' || q.state === 'here') return q.state; if (q.meal && !q.key.alive) return 'eaten'; if (q.meal && (C.goal === 'on' || !T.feeds(q.key))) return 'no longer feeds her'; if (q.id === 'on') return C.waters >= q.key ? 'in the new waters' : 'ON GIVEN UP'; if (q.id === 'rip') return G.currents.rip || C.rideAt > 0 ? 'the rip has her' : 'no longer near'; if (q.id === 'river') return C.ship ? 'at the ship' : 'RIVER GIVEN UP'; if (q.id === 'back') return 'food again'; if (q.meal && W.now && W.now.meal && q.key.pos.distanceTo(P.pos) > 18 && W.now.d < (q.key.pos.distanceTo(P.pos) > 90 ? 90 : 10)) return 'one right before her'; return 'TAKEN AWAY'; };
     const deep = (s) => { const g = T.ground(P.pos.x, P.pos.z), m = parseInt((/(\d+) m/.exec(s.l) || [0, 99])[1], 10); return /glow/.test(s.l) ? (m < 65 ? g + 3 : -12) : /wreck/.test(s.l) ? Math.max(g + 3, -27) : Math.max(g + 3, -8); };
     for (let k = 0; k < 60 * 420; k++) {
       const s = T.hands(deep), g0 = P.growth; T.step(); t = k / 60; const q = W.now, w = T.see();
@@ -174,7 +174,7 @@ if (on('shut')) {
 if (on('river')) {
   // the river of jellyfish runs down in the trench: from above she is told to dive for it
   const r = await p.evaluate(async () => {
-    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = {}, obj = () => T.goal; const go = (y) => { T.put(-20, y, -578, 0.4); T.fresh(); C.waters = 2; C.trenchSeen = true; C.t = 60; for (let k = 0; k < 200; k++) { P.growth = 0.4; P.breath = 1; P.vel.set(0, 0, 0); T.step(); } return { id: W.now && W.now.id, l: T.see().l, up: T.see().up, goal: obj() }; };
+    const G = game, P = G.player, W = G.parts.way, C = G.chapter, o = {}, obj = () => T.goal; const go = (y) => { T.put(-20, y, -578, 0.4); T.fresh(); C.waters = 2; C.trenchSeen = true; C.t = 60; C.inRiver = false; for (let k = 0; k < 200; k++) { P.growth = 0.4; P.breath = 1; P.vel.set(0, 0, 0); T.step(); } return { id: W.now && W.now.id, l: T.see().l, up: T.see().up, goal: obj() }; };
     o.high = go(-7); o.low = go(T.ground(-20, -578) + 4); return o;
   });
   check('from above the river the needle says below, and the line says dive', r.high.id === 'river' && /below/.test(r.high.l) && r.high.up < 0 && /^Dive/.test(r.high.goal), JSON.stringify(r.high));

@@ -119,9 +119,9 @@ export class Beachcomb extends Part {
     G.later(0.25, () => { G.particles.glow.burst(G.player.pos, 40, 1.8, 1.1, 0.05, { r: 1, g: 0.85, b: 0.45 }, 1.2); });
   }
 
-  // Something has her. Does what she carries save her? Then it is used up, and she is free
+  // Something has her: on the beach, or a net or a shark out in the sea. Does what she carries save her? Then it is used up, and she is free
   shield(how) {
-    const G = this.game, P = G.player, p = this.pouch; if (!P.alive || !(p.worn || p.lucky)) return false;
+    const G = this.game, P = G.player, p = this.pouch, wet = P.mode === 'swim'; if (!P.alive || !(p.worn || p.lucky)) return false;
     const who = how || 'thief', near = this.taker(P, how);
     if (p.worn) {
       const k = p.worn; p.worn = null; if (!p.lucky) p.shell = null;
@@ -131,9 +131,9 @@ export class Beachcomb extends Part {
       p.lucky = false; p.shell = p.tooth = p.glass = null; this.bump = 'all';
       [4, 3, 4].forEach((k, i) => G.later(i * 0.08, () => G.audio.note(k, 0.3))); G.audio.pop(1);
       G.particles.glow.burst(P.pos, 60, 2.6, 1.0, 0.06, { r: 1, g: 0.85, b: 0.45 }, 1.6); P.hopT = 0.55; P.spinT = 0.9;
-      G.ui.toast(`Lucky! The ${who} got nothing`, 'gold');
+      G.ui.toast(`Lucky! The ${who} got nothing. The set is used up`, 'gold');
     }
-    P.invuln = Math.max(P.invuln, TUNE.grab.peace); P.rushT = TUNE.dodge.rush; P.stamina = 1; G.rig.shake(0.12); G.particles.sand.burst(P.pos, 40, 2, 0.8, 0.08, null, 1.9);
+    P.invuln = Math.max(P.invuln, TUNE.grab.peace); P.rushT = TUNE.dodge.rush; P.stamina = 1; G.rig.shake(0.12); if (wet) { P.hopT = 0; G.particles.bubbles.burst(P.pos, 24, 2, 1, 0.06 + P.size * 0.04); } else G.particles.sand.burst(P.pos, 40, 2, 0.8, 0.08, null, 1.9);
     G.stats.saved = (G.stats.saved || 0) + 1; this.say('shed', { h: who }); return true;
   }
   // the one that has hold of a turtle, to give the shell to: the nearest of its kind
@@ -220,16 +220,19 @@ export class Beachcomb extends Part {
     if (d < 1.2) m.by = (m.by || 0) + dt; if (P.mode === 'land' && P.landSpeed > 0.4) m.t += dt;
     if (m.by > T[0] || m.t > T[1]) { this.skip.add(m.it); this.mark = null; }
   }
-  // where the compass points while she is about it: the nearest thing worth having. (null: she is not about it, or on her way out. The chapter knows the way then)
+  // where the compass points while she is about it: the nearest thing worth having, and that one until she has it or it is gone. (It was looked for
+  // anew every second and a half, and between two that lay about as far off the needle went to and fro.) (null: she is not about it, or on her way out. The chapter knows the way then)
   next() {
     const G = this.game, P = G.player; if (!this.on || (P.mode !== 'land' && Math.cos(P.yaw) < 0 && P.pos.z < -2)) return null;
-    if (!this.mark || this.mark.it.got || this.mark.it.air || G.time > (this.pickT || 0)) {
-      this.pickT = G.time + 1.5; let b = null, bd = TUNE.shore.finds.seen; const W = G.seashells;
+    const W = G.seashells, m = this.mark, at = (it) => (it.land ? it.pos : it), seen = TUNE.shore.finds.seen;
+    const far = m ? Math.hypot(m.x - P.pos.x, m.z - P.pos.z) : 0, lies = m && !m.it.got && !m.it.air && !this.skip.has(m.it) && at(m.it).x === m.x && at(m.it).z === m.z && (!m.shell || W.lies(m.it)) && far < seen * 1.3;
+    if ((m && !lies) || G.time > (this.pickT || 0)) { // (still a good way off, only one right beside her comes first)
+      this.pickT = G.time + 0.5; let b = null, bd = !lies ? seen : far > 9 ? 3 : -9;
       const see = (it, x, z, plus) => { const d = Math.hypot(x - P.pos.x, z - P.pos.z) + plus; if (!it.got && !it.air && d < bd && !this.skip.has(it)) { bd = d; b = it; } };
       for (const s of G.shells.items) if (s.land) see(s, s.pos.x, s.pos.z, s.gift ? -3 : 0);
       if (W) for (const it of W.items) if (it.pos && W.lies(it)) see(it, it.x, it.z, it.gift ? -3 : RANK[it.kind] ? 0 : 2);
       if (G.album && G.album.finds) for (const t of G.album.finds.teeth || []) see(t, t.x, t.z, 1);
-      if (!b) this.mark = null; else { const p = b.land ? b.pos : b; if (!this.mark || this.mark.it !== b || this.mark.x !== p.x) this.mark = { it: b, x: p.x, z: p.z }; }
+      if (b || !lies) this.mark = b ? { it: b, x: at(b).x, z: at(b).z, shell: !!(W && W.items.includes(b)) } : null;
     }
     const say = 'Shells, teeth and sea glass lie along the wash<br>Every big wave leaves more<br>Crawl into the waves to swim out';
     if (!this.mark) return { key: 'comb', after: 30, say }; // (nothing near: the next big wave brings some)
@@ -289,7 +292,8 @@ export class Beachcomb extends Part {
     if (i === 3 && G.player.bounds) G.player.bounds.maxZ = 64;
     if (soft) return;
     this.on = false; this.mark = null; this.landT = 0; this.clear();
-    if (i > 3) { const p = this.pouch; p.shell = p.tooth = p.glass = p.worn = null; p.lucky = false; if (G.seashells) G.seashells.shed(0, null); }
+    if (i > 3) { const p = this.pouch, L = KINDS.filter((k) => p[k]); if (i === 4 && L.length) G.ui.toast(`The years have given her ${L.join(L.length > 2 ? ', ' : ' and ').replace(/, (?=\w+$)/, ' and ')} back to the sea`, 'gold'); // (she had it in her pouch until now, and wondered where it was)
+      p.shell = p.tooth = p.glass = p.worn = null; p.lucky = false; if (G.seashells) G.seashells.shed(0, null); }
   }
   clear() { const G = this.game; this.sharkT = this.peerShark = this.glideT = 0; G.player.belly = 0; if (this.show.halo) this.show.stop(); for (const e of this.live.values()) { if (e.kind === 'shell') G.seashells.fetch(e.pool); else if (e.ref) e.ref.got = true; } this.live.clear(); }
   onDeath() { this.waves.reset(); this.clear(); }

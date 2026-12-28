@@ -1491,7 +1491,7 @@ class Game {
     for (const s of this.sharks) {
       if (s.pos.distanceToSquared(P.pos) > 260 * 260 && this.state === 'play' && !this.world.near(s.pos, 260)) continue; // [world] (or near her partner)
       const dmg = this.world.shark(s, dt, P, this.sys.sharks && active && underPlayer); // [world] alone: s.update(dt, P, active)
-      if (dmg && this.rig.sees(P)) { // (never a bite in a moment when she is not to be seen)
+      if (dmg && this.rig.sees(P) && !(P.invuln <= 0 && this.parts.comb.shield('shark'))) { // (never a bite in a moment when she is not to be seen; and what she carries from the beach saves her from this too: play/beachcomb.js)
         P.hurt(dmg, s.pos, 'shark');
         this.ui.toast('Bitten!', 'bad'); if (this.coop.on) this.net.event('bitten', {});
         this.particles.bubbles.burst(P.pos, 20, 2, 1, 0.06 + P.size * 0.04);

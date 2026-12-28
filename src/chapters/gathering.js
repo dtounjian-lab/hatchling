@@ -161,7 +161,9 @@ export class Gathering extends Chapter {
     way.offer('lost', { key: to, pos: this.groups[to], label: 'Lost turtles', rank: 2, patience: 1e9 });
     // Space
     if (P.control && P.alive && G.input.tap('Space') && G.time - this.callT > T.gap && !(G.caught && G.caught.on)) { this.callT = G.time; this.called++; const p = P.pos; this.say('ask', { p: [p.x, p.y, p.z].map((v) => Math.round(v * 10) / 10), t: +G.time.toFixed(2) }); }
-    const ask = near < T.call && (this.called < 2 || G.time - this.callT > 7); if (ask !== this.asks) { this.asks = ask; G.ui.prompt(ask ? 'Press Space to call them' : ''); }
+    // (they answer the first call and come at the second. That was not said: whoever had been answered saw the words go and nothing happen, and thought she was too far off)
+    const again = this.heard[to] > 0, ask = near < T.call + (this.asks ? 5 : 0) && (again ? G.time - this.callT > 1.2 : this.called < 2 || G.time - this.callT > 7) && (again ? 'again' : 'call');
+    if (ask !== this.asks) { this.asks = ask; G.ui.prompt(!ask ? '' : again ? 'They heard her. Press Space again' : 'Press Space to call them'); }
     // (nobody has to find them all: after a while they find her. Sooner for somebody who only looks on)
     // (for two it is reckoned from both of them, and while one of them is on her last way to a group it hardly goes on: the call is hers)
     const I = G.input, busy = this.folk.filter((p) => (p === P ? I.forward || I.back || I.left || I.right || I.down('Space') : p.vel.length() > 1.5) || G.time - (this.calls[this.slotOf(p)] ?? -99) < 8), gap = (p, g) => { const q = this.groups[g]; return Math.hypot(q.x - p.pos.x, q.y - p.pos.y, q.z - p.pos.z); };
@@ -226,7 +228,8 @@ export class Gathering extends Chapter {
       const top = -s.T.len * 0.12, k = 1 - Math.exp(-7 * dt), x = g.x + _u.x, y = Math.min(top, g.y + _u.y), z = g.z + _u.z;
       if ((x - s.pos.x) ** 2 + (z - s.pos.z) ** 2 > 900) s.pos.set(x, y, z); else { s.pos.x += (x - s.pos.x) * k; s.pos.y += (y - s.pos.y) * k; s.pos.z += (z - s.pos.z) * k; }
       s.yaw = dampAngle(s.yaw, Math.atan2(_w.x, _w.z), 6, dt); s.pitch = damp(s.pitch, clamp(_w.y / Math.max(3, _w.length()), -0.5, 0.5), 3, dt); s.speed = clamp(_w.length(), 3, 15);
-      s.rush = this.phase === 'tiger' && t > -1.5 && p.met === null; s.fury = p.met === null ? (t > T.warn + T.turn ? 1 : t > T.warn ? 0.7 : 0.35) : 0.1; s.roll = damp(s.roll, 0, 3, dt);
+      s.rush = this.phase === 'tiger' && t > -4 && p.met === null; // (that is what the arrow goes by, main.js: she looks for it from the first word on)
+      s.fury = p.met === null ? (t > T.warn + T.turn ? 1 : t > T.warn ? 0.7 : 0.35) : 0.1; s.roll = damp(s.roll, 0, 3, dt);
     } else { s.rush = false; s.fury = 0; s.speed = 7; s.pos.x += Math.sin(s.yaw) * 7 * dt; s.pos.z += Math.cos(s.yaw) * 7 * dt; s.pos.y -= dt * 0.8; if (s.pos.distanceToSquared(G.player.pos) > 130 * 130) this.letTiger(); }
   }
   letTiger() { const s = this.tiger; if (s && s.script) { s.script = null; s.rush = false; s.fury = 0; s.state = 'patrol'; s.stateT = 0; s.fix.set(0, 0, 0); s.fixYaw = 0; s.pickWaypoint(); } }
@@ -251,7 +254,7 @@ export class Gathering extends Chapter {
     const holders = this.folk.filter((w) => this.holds[this.slotOf(w)] > G.time && this.apart(w) < T.apart), tight = holders.length > 0 || (p.met === true && t < come + 1.5), q = g.tight; g.tight = clamp(g.tight + (tight ? dt / T.tight : -dt / 0.9), 0, 1);
     if (q < 0.98 && g.tight >= 0.98) G.audio.thud(0.2);
     // (what to do is said when it is time to do it)
-    G.ui.setObjective(!near ? 'A tiger shark. The current carries her to the others' : t < -2 ? 'A tiger shark' : p.met === null && t > T.warn ? 'A tiger shark. Hold Space to draw them close' : 'A tiger shark. Keep it in sight');
+    G.ui.setObjective(!near ? 'A tiger shark. The current carries her to the others' : p.met === null && t > T.warn ? 'A tiger shark. Hold Space to draw them close' : p.held && p.held < p.need ? `They held together. ${p.need - p.held > 1 ? 'Twice' : 'Once'} more` : 'A tiger shark. Keep it in sight'); // (and how often still: every pass is like the one before)
     // what the ear and the heart say: slower while it circles, and faster the nearer it comes
     if (p.met === null && t > -3) { this.hbT = (this.hbT ?? 0) - dt; if (this.hbT <= 0) { this.hbT = t < T.warn ? 1.15 : t < T.warn + T.turn ? 0.8 : 0.5; G.audio.heartbeat(); } }
     if (this.told !== p.n && t > T.warn) { this.told = p.n; if (G.audio.ready) G.audio.tone(G.audio.now, 'sawtooth', 48, 84, T.turn + T.run, 0.09); G.audio.swell(); }

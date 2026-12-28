@@ -89,15 +89,17 @@ export class Currents {
   riding = 0; // 0..1: how far it has taken hold of her
   rip = null; // the rip she is in, if it has hold of her
   ripNear = false; // there is one beside her
+  drawn = null; // the one she was told of and has just swum into, until she is well in it
   own = 0; held = 0; // seconds until a rip may turn her again after she has steered herself, and where it left her aim
   asked = -1; // the one the compass names (its place in the list)
 
-  // The nearest rip she could swim into on her way out: { i, x, y, z }, or null. (i: one in particular)
+  // The nearest rip she could swim into on her way out: { i, x, y, z, on }, or null. (i: one in particular. on: a spot farther down it, for the needle: whoever swam
+  // straight at the nearest one crossed it at right angles, and it took hold of nobody who only crosses it)
   ripFor(p, i = -1) {
     const T = TUNE.rips; let best = null, bd = T.find;
     for (const C of this.list) {
       if (!C.rip || (i >= 0 && C.i !== i)) continue;
-      for (let k = 6; k < C.samples.length * 0.72; k += 4) { const s = C.samples[k], dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz); if (d < bd && (i >= 0 || -dz > d * Math.cos(T.wide / 57.3))) { bd = d; best = { i: C.i, x: s.x, y: s.y, z: s.z }; } }
+      for (let k = 6; k < C.samples.length * 0.72; k += 4) { const s = C.samples[k], dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz); if (d < bd && (i >= 0 || -dz > d * Math.cos(T.wide / 57.3))) { bd = d; best = { i: C.i, x: s.x, y: s.y, z: s.z, on: C.samples[Math.min(C.samples.length - 1, k + Math.round((T.lead / C.len) * (C.samples.length - 1)))] }; } }
     }
     return best;
   }
@@ -109,7 +111,7 @@ export class Currents {
       // (nothing of it can be seen from beyond 110: whatever is farther off is put away and costs nothing)
       let near = 1e9, at = 0; if (!((C.home && !allowHome) || (C.rip && allowHome))) for (let i = 0; i < C.samples.length; i += 8) { const d = C.samples[i].distanceToSquared(player.pos); if (d < near) { near = d; at = i; } }
       // (a rip shows fully beside her and once the compass names it. Else it is only a hint of moving water: the reef is there to be looked at)
-      if (C.rip) { const T = TUNE.rips, want = this.asked === C.i ? 1 : T.far + (1 - T.far) * clamp(1 - (Math.sqrt(near) - 8) / T.see, 0, 1); C.k += (want - C.k) * Math.min(1, dt * 1.2); this.uK.value.setComponent(C.nth, C.k); }
+      if (C.rip) { const T = TUNE.rips, want = this.asked === C.i ? 1 + (T.show - 1) * clamp((Math.sqrt(near) - C.radius) / 10, 0, 1) : T.far + (1 - T.far) * clamp(1 - (Math.sqrt(near) - 8) / T.see, 0, 1); C.k += (want - C.k) * Math.min(1, dt * 1.2); this.uK.value.setComponent(C.nth, C.k); }
       if (near > 150 * 150) { if (C.shown !== false) { C.shown = false; for (let i = C.from; i < C.to; i++) P[i * 3 + 1] = -99999; } continue; }
       C.shown = true; const n = C.samples.length - 1; C.lo = C.lo === undefined ? (at / n) * C.len - SEEN * 0.45 : C.lo + ((at / n) * C.len - SEEN * 0.45 - C.lo) * Math.min(1, dt * 3);
       for (let i = C.from; i < C.to; i++) {
@@ -148,9 +150,11 @@ export class Currents {
         const d = C.samples[i].distanceToSquared(player.pos);
         if (d < best) { best = d; bi = i; }
       }
-      const d = Math.sqrt(best); if (C.rip && d < C.radius + player.size + 4) this.ripNear = true;
-      if (d < C.radius + player.size) {
-        const k = clamp(1 - d / (C.radius + player.size), 0, 1);
+      // (the one she has been told to swim into has a wide door: as far off to the side again, however deep she comes, and it takes whoever swims into it, unless she is plainly on her way back)
+      const told = C.rip && (this.asked === C.i || this.drawn === C), R = C.radius + player.size + (told ? TUNE.rips.door : 0), m = C.samples[bi];
+      const d = told ? Math.hypot(m.x - player.pos.x, m.z - player.pos.z, (m.y - player.pos.y) * TUNE.rips.tall) : Math.sqrt(best); if (C.rip && d < R + 4) this.ripNear = true;
+      if (d < R) {
+        const k = clamp(1 - d / R, 0, 1);
         const u = bi / (C.samples.length - 1);
         // (a rip lets go of whoever is too small for the waters it leads to, well before their edge)
         const ends = Math.min(1, u / 0.06, (1 - u) / 0.12, C.rip && player.bounds ? (C.samples[bi].z - player.bounds.minZ - 12) / 25 : 1);
@@ -160,13 +164,15 @@ export class Currents {
         const t = C.tangents[bi], along = nx * t.x + ny * t.y + nz * t.z;
         near = true;
         // (what lies beside a river holds her back. Not once a rip has her: it dropped her again for every piece of glass on its way)
-        const with_ = !(busy && !(C.rip && this.riding > 0.5)) && player.pushing && along > T.along - (this.riding > 0.5 ? 0.2 : 0);
+        const with_ = !(busy && !(C.rip && this.riding > 0.5)) && player.pushing && along > (told ? TUNE.rips.any : T.along - (this.riding > 0.5 ? 0.2 : 0));
         if (with_) { inside = true; if (C.rip) { rip = C; spot = bi; } }
+        // (it goes on drawing her in, from as far and as quickly, until she is in the middle of it and swims its way)
+        if (told) this.drawn = with_ && !(along > 0.75 && Math.sqrt(best) < C.radius * 0.6) ? C : null;
         out.addScaledVector(t, (T.drift + ((C.rip ? TUNE.rips.ride : T.ride) - T.drift) * this.riding) * (0.4 + 0.6 * k) * ends);
       }
     }
     this.riding += ((inside ? 1 : 0) - this.riding) * Math.min(1, dt * (inside ? 2.5 : 5));
-    if (!near) this.riding = 0;
+    if (!near) { this.riding = 0; this.drawn = null; }
     this.rip = this.riding > 0.4 ? rip : null;
     if (this.rip) this.keep(dt, player, this.rip, spot, out); else { this.own = 0; this.held = player.aimYaw; }
     return inside;
@@ -177,7 +183,7 @@ export class Currents {
     const T = TUNE.rips, S = C.samples, m = S[i], a = S[Math.min(S.length - 1, i + Math.round((T.ahead / C.len) * (S.length - 1)))], p = P.pos;
     if (P.keyTurn || Math.abs(wrapAngle(P.aimYaw - this.held)) > 0.002) this.own = T.own; else this.own = Math.max(0, this.own - dt);
     if (!this.own && P.control && !P.fair) {
-      const off = wrapAngle(Math.atan2(a.x - p.x, a.z - p.z) - P.yaw), by = clamp(off * 2.5, -1, 1) * (T.turn / 57.3) * dt; P.yaw += by; P.aimYaw += by;
+      const off = wrapAngle(Math.atan2(a.x - p.x, a.z - p.z) - P.yaw), by = clamp(off * 2.5, -1, 1) * ((this.drawn === C ? T.take : T.turn) / 57.3) * dt; P.yaw += by; P.aimYaw += by;
       out.x += (m.x - p.x) * T.middle; out.y += (m.y - p.y) * T.middle; out.z += (m.z - p.z) * T.middle;
     }
     this.held = P.aimYaw;

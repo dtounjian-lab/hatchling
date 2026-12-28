@@ -131,7 +131,7 @@ export class School {
       const F = this.fear; if (F) { _d.copy(a.pos).sub(F.pos); const d = _d.length(); if (d < F.r) { _w.addScaledVector(_d, (9 * (1 - d / F.r)) / Math.max(d, 0.4)); hard = 5; } }
       for (const p of folk) { if (!p.visible || p.mode === 'land') continue; _d.copy(a.pos).sub(p.pos); const d = _d.length(), r = p.size * 0.95 + m.size * 0.7; if (d < r) _w.addScaledVector(_d, (15 * (1 - d / r)) / Math.max(d, 0.3)); }
       if (clear) { _d.copy(a.pos).sub(lens); const u = clamp(_d.dot(_l) / long, -0.25, stage ? 1 : 0.8); _d.addScaledVector(_l, -u); const d = _d.length(), r = (stage ? stage.r * (0.45 + 0.55 * clamp(u, 0, 1)) : 1.9) + m.size * 1.05; if (d < r) { _w.addScaledVector(_d, (20 * (1 - d / r)) / Math.max(d, 0.3)); hard = Math.max(hard, 4); } }
-      for (const o of L) if (o !== m && o.a) { _d.copy(a.pos).sub(o.a.pos); const d2 = _d.lengthSq(), r = (m.size + o.size) * 0.52; if (d2 < r * r) { const d = Math.sqrt(d2); _w.addScaledVector(_d, (3.4 * (1 - d / r)) / Math.max(d, 0.3)); } }
+      for (const o of L) if (o !== m && o.a) { _d.copy(a.pos).sub(o.a.pos); const d2 = _d.lengthSq(), r = (m.size + o.size) * 0.6; if (d2 < r * r) { const d = Math.sqrt(d2); _w.addScaledVector(_d, (7 * (1 - d / r)) / Math.max(d, 0.3)); } }
       swim(m, a, _w, hard, dt, t, slow);
       if (!slow) { const gh = groundHeight(a.pos.x, a.pos.z) + m.size * 0.6; if (a.pos.y < gh) { a.pos.y = gh; v.y = Math.abs(v.y); } }
       const top = surfaceHeight(a.pos.x, a.pos.z, t) - m.size * 0.1; if (a.pos.y > top) { a.pos.y = top; if (v.y > 0) v.y *= 0.4; }

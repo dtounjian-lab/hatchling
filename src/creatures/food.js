@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { std } from '../core/shared.js';
 import { bedY, zoneIndexAt } from '../world/terrain.js';
 import { clearOf } from '../world/colliders.js';
-import { rand, pick, mulberry32, TAU } from '../core/util.js';
+import { rand, pick, smoothstep, mulberry32, TAU } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 
 const NI = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
@@ -469,7 +469,16 @@ export class Food {
       // a gentle pull: food in her diet drifts into reach when she is close
       if (canEat && diet.includes(it.type)) {
         const md = it.pos.distanceTo(mouth);
-        const pull = reach * 2.6 + it.size;
+        const pull = reach * 2.6 + it.size, B = TUNE.bite, wide = player.size * B.ahead;
+        // (and what is close ahead of her comes over into her path, not toward her: from the lens behind her nobody can tell how near a shrimp is, and she went round and round it)
+        if (md < wide && md > pull * 0.5) {
+          player.forward(_p); const a = (it.pos.x - mouth.x) * _p.x + (it.pos.y - mouth.y) * _p.y + (it.pos.z - mouth.z) * _p.z, c = smoothstep(B.cone[0], B.cone[1], a / md);
+          if (c > 0) {
+            _p.multiplyScalar(a).add(mouth).sub(it.pos); if (it.onFloor) _p.y = 0;
+            const l = _p.length(), go = Math.min(l * B.pull, player.size * B.most) * c * smoothstep(0, 0.4, 1 - md / wide) * dt;
+            if (l > 1e-3) { _p.multiplyScalar(go / l); it.home.add(_p); it.pos.add(_p); _m.compose(it.pos, _q, _s.setScalar(it.size)); mesh.setMatrixAt(it.idx, _m); }
+          }
+        }
         if (md < pull && md > 1e-3) {
           const k = Math.min(1, dt * 3.5 * (1 - md / pull) + dt);
           _p.copy(mouth).sub(it.pos).multiplyScalar(k);
@@ -481,7 +490,7 @@ export class Food {
       if (!eaten && canEat) {
         // (plastic only when she really runs into it: there is room to turn away at the last moment)
         const r = it.type === 'plastic' ? reach * 0.8 + it.size * 0.4 : reach + it.size * 0.55;
-        if (it.pos.distanceToSquared(mouth) < r * r) {
+        if (it.pos.distanceToSquared(mouth) < r * r || (diet.includes(it.type) && it.pos.distanceToSquared(pp) < (player.size * TUNE.bite.touch) ** 2)) {
           eaten = it;
           it.alive = false;
           it.respawn = 50;
@@ -512,6 +521,7 @@ export class Food {
   // What still makes her grow (Growing Up says so: worth(zone) while it runs). What lives in waters she has outgrown is worth a tenth: she may
   // eat it, but nobody sends her there and no river stops for it
   worth = null;
+  held = null; // the one she is being led to: it stays where it is
   feeds(it) { return !this.worth || this.worth(it.zone); }
 
   // Keep a handful of edible items near the player so she never runs dry.
@@ -520,32 +530,37 @@ export class Food {
     if (this.worth && !this.worth(zoneId)) { const on = NEXT[zoneId]; if (on && player.pos.z < ZONE_TABLE[on].z[0] + 45 && this.worth(on)) zoneId = on; }
     // (and over the line into waters she is still too small for, as beside the old ship: hers, on this side of it. She was sent back a long way for the last two meals)
     if (player.bounds) for (const [a, b] of Object.entries(NEXT)) if (zoneId === b && ZONE_TABLE[b].z[0] - 12 < player.bounds.minZ) { zoneId = a; break; }
+    // (over the edge, but not down in the dark: hers is what lies on the shelf. It used to go to the floor of the abyss, two hundred meters below her)
+    if (zoneId === 'deep' && player.pos.y > -97) zoneId = 'open';
     const Z = ZONE_TABLE[zoneId];
     if (!Z || !types.length) return;
-    const pp = player.pos;
+    const pp = player.pos, py = zoneId === 'open' ? Math.max(pp.y, TUNE.way.low + 5) : pp.y; // (in the open Gulf never deeper than she is ever sent: TUNE.way.low)
     // (in the open Gulf they lie as far apart as they do there by chance, so that growing up in it is a swim through it. On the journey home as everywhere)
     const wide = zoneId === 'open' && want > 4; if (wide) want = 5;
     const R2 = wide ? 75 * 75 : 42 * 42;
+    // (these waters end somewhere. Whoever is close to their edge, or past it, gets hers on this side of it, turned back from the line and not put down on it: they stood there in one row)
+    const top = Z.z[0], out = Math.max(Z.z[1], player.bounds ? player.bounds.minZ + 7 : -1e9), pz = Math.max(out, Math.min(top, pp.z));
     let near = 0;
     for (const it of this.items) {
       if (!it.alive) continue;
-      const d = it.pos.distanceToSquared(pp);
-      if (d < R2 && types.includes(it.type) && (it.zone === zoneId || this.feeds(it)) && !(player.bounds && it.pos.z < player.bounds.minZ + 4)) near++;
+      const d = (it.pos.x - pp.x) ** 2 + (it.pos.y - py) ** 2 + (it.pos.z - pz) ** 2;
+      if (d < R2 && types.includes(it.type) && !(zoneId === 'open' && it.pos.y < TUNE.way.low) && (it.zone === zoneId || this.feeds(it)) && !(player.bounds && it.pos.z < player.bounds.minZ + 4)) near++;
     }
     const fwd = player.forward(_p).setY(0).normalize();
     const place = (it) => {
       const a = Math.atan2(fwd.x, fwd.z) + rand(-1.9, 1.9);
       const d = wide ? rand(42, 70) : rand(16, 38) * Math.max(1, Z.sizeK * 0.8);
-      const x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d));
-      const z = Math.min(Z.z[0], Math.max(Z.z[1], player.bounds ? player.bounds.minZ + 7 : -1e9, pp.z + Math.cos(a) * d));
+      let x = Math.max(-190, Math.min(190, pp.x + Math.sin(a) * d)), z = pz + Math.cos(a) * d;
+      if (z > top) z = 2 * top - z; else if (z < out) z = 2 * out - z; z = Math.max(out, Math.min(top, z));
+      if (Math.hypot(x - pp.x, z - pp.z) < d * 0.7) x = pp.x + d * (Math.abs(pp.x + d * Math.sign(x - pp.x || 1)) < 190 ? 1 : -1) * Math.sign(x - pp.x || 1); // (never right beside her, where it would be seen to appear)
       const g = bedY(x, z);
       const cfg = this.types[it.type];
       let y;
       if (zoneId === 'kelp' && ['algae', 'crab', 'shrimp', 'squirt'].includes(it.type)) y = rand(-4, -0.8);
-      else if (zoneId === 'open' && it.type !== 'jelly') y = Math.min(-1.5, Math.max(g + 2, pp.y + rand(-5, 5)));
+      else if (zoneId === 'open' && it.type !== 'jelly') y = Math.min(-1.5, Math.max(g + 2, py + rand(-5, 5)));
       else if (cfg.place === 'floor') y = g;
       else if (cfg.place === 'low') y = g + rand(0.4, 2.2) * Z.sizeK;
-      else y = Math.min(-1.2, Math.max(g + 2, pp.y + rand(-5, 5)));
+      else y = Math.min(-1.2, Math.max(g + 2, py + rand(-5, 5)));
       it.home.set(x, y, z);
       clearOf(it.home, 0.3);
       it.pos.copy(it.home);
@@ -555,7 +570,7 @@ export class Food {
       it.float = zoneId === 'kelp' && y > -4.5 && it.type === 'algae';
       it.alive = true; it.respawn = 0; it.way = 0;
     };
-    const far = (it) => !it.alive || it.pos.distanceToSquared(pp) > 130 * 130;
+    const far = (it) => !it.alive || it !== this.held && it.pos.distanceToSquared(pp) > 130 * 130;
     let need = want - near;
     for (const it of this.items) {
       if (need <= 0) break;
@@ -589,14 +604,14 @@ export class Food {
 
   // The meal that costs her least: how far, how much of a turn, how much deeper or higher (TUNE.way). She is led on, not to and fro.
   // Only between shoreward and seaward. not: one she did not get to just now
-  // (blue: in the open Gulf. There she is led on and out, and not down to the sand far below: that is where the warning of the deep comes)
-  bestMeal(player, types, maxD, shoreward, seaward, not = null, blue = false) {
-    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9; const out = blue && pp.z > T.blue ? T.out : 0;
+  // (blue: in the open Gulf. There she is not led down to the sand far below: that is where the warning of the deep comes. onward: and she is led on and out)
+  bestMeal(player, types, maxD, shoreward, seaward, not = null, blue = false, onward = blue) {
+    const T = TUNE.way, pp = player.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bc = 1e9; const out = blue && onward && pp.z > T.blue ? T.out : 0;
     for (const it of this.items) {
       if (blue && it.pos.y < T.low) continue;
       if (!it.alive || it.pos.z < seaward || it.pos.z > shoreward || !types.includes(it.type) || !this.feeds(it)) continue;
       const dx = it.pos.x - pp.x, dy = it.pos.y - pp.y, dz = it.pos.z - pp.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, dy); if (d > maxD) continue;
-      const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz;
+      const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz - (out && d < T.close ? T.first : 0);
       if (c < bc) { bc = c; best = it; }
     }
     return best;

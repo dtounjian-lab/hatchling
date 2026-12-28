@@ -4,7 +4,7 @@ import { Chapter } from './base.js';
 import { groundHeight, ZONES, zoneIndexAt, siteMask, WRECK_SITE, TRENCH } from '../world/terrain.js';
 import { brinkZ } from '../world/deepGround.js';
 import { GhostNet } from '../creatures/hazards.js';
-import { dietGuide } from '../species.js';
+import { dietGuide, FOODS } from '../species.js';
 import { rand, clamp } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 import { Meeting, eggsSoFar } from './meeting.js';
@@ -28,6 +28,7 @@ const ZONE_START = [-80, -80, -420, -720, -1050];
 
 const DROP_WAIT = 24; // [deep] seconds the drop goes on calling while she comes no nearer
 const riverY = (x, z) => groundHeight(x, z) + 5; // where the river of jellyfish runs
+const EDGE = -1045; // [deep] nobody is sent to a meal farther out than this: beyond it the shelf ends
 const FEEDS = { reef: 0.3, kelp: 0.55, open: 1, deep: 1 }; // how large she can grow on what lives there (main.js CAP): beyond that a meal is worth a tenth
 const GOAL = { food: 'eat', back: 'eat', on: 'on', rip: 'on', glow: 'trench', river: 'river', drop: 'drop', meet: 'meet' }; // what the compass shows, and what the goal line says to it
 
@@ -125,7 +126,7 @@ export class Growing extends Chapter {
     // (the one the other has been told of, if it is near; else the nearest. Let be, it rests a while, and then the nearest is shown again)
     const call = way.called('rip'); this.ripRest = Math.max(0, this.ripRest - dt);
     const rip = outgrown && Z === 1 && !this.ripRest && this.t - this.rideAt > 8 ? (way.state('rip') === 'lead' ? C.ripFor(P.pos, this.ripI) : (call && C.ripFor(P.pos, call.x)) || C.ripFor(P.pos)) : null;
-    if (rip) { this.ripI = rip.i; way.offer('rip', { pos: rip, x: rip.i, label: 'The rip', rank: 2.5, pair: true, patience: TUNE.rips.patience, onLeft: () => { this.ripRest = TUNE.rips.rest; } }); } else way.drop('rip');
+    if (rip) { this.ripI = rip.i; way.offer('rip', { pos: rip, by: rip.on, x: rip.i, label: 'The rip', rank: 2.5, pair: true, patience: TUNE.rips.patience, onLeft: () => { this.ripRest = TUNE.rips.rest; } }); } else way.drop('rip');
     C.asked = rip && way.state('rip') === 'lead' ? rip.i : -1;
 
     // ---- the trench: something glows beyond the weed. She is told between two meals, once she has fed there a little, and it is held until she is there.
@@ -159,27 +160,35 @@ export class Growing extends Chapter {
     this.airT = P.breath < 0.5 ? 12 : Math.max(0, (this.airT || 0) - dt); if (this.airT > 0 && way.state('drop') === 'lead') way.list.get('drop').still = 0;
 
     // ---- and else a meal. She is led to one at a time: until it is eaten, gone, or she plainly does not care for it
-    const full = dietGuide(G.species, g).full, ahead = ['wait', 'lead', 'here'].includes(way.state('glow')) || way.has('river');
+    // (never over the edge and never down to the floor of the shelf, however large she is: whoever came up out of the deep was led down into it again and again)
+    const full = dietGuide(G.species, g).full, sea = Math.max(P.bounds.minZ + 4, EDGE), ahead = ['wait', 'lead', 'here'].includes(way.state('glow')) || way.has('river');
     if (way.state('food') === 'left') { this.skip = this.meal; this.meal = null; }
     if (outgrown || g >= 0.999 || rise || below) { this.meal = null; way.drop('food'); way.drop('back'); }
     else {
-      const m = this.meal; if (m && (!m.alive || !full.includes(m.type) || !G.food.feeds(m) || m.pos.z < P.bounds.minZ + 2)) this.meal = null;
+      const m = this.meal; if (m && (!m.alive || !full.includes(m.type) || !G.food.feeds(m) || m.pos.z < sea - 2)) this.meal = null;
       this.foodT = (this.foodT || 0) - dt;
+      const pick = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, sea, this.skip, Z === 3, g < this.deepGate);
+      // (on her way to one far off she comes upon another right before her: that one first. She used to be led past it. And from one very far off to one in these parts, as soon as there is one)
+      const q = way.now, by = T.by; if (this.meal && !this.meal.way && this.foodT <= 0 && q && q.meal && q.shownT > 1.5 && q.d > by.far) {
+        this.foodT = 0.4; const n = pick(q.d > by.away ? by.away * 0.7 : by.near);
+        if (n && n !== this.meal && (q.d > by.away || n.pos.clone().sub(P.pos).normalize().dot(P.forward()) > 0.4)) this.meal = n;
+      }
       if (!this.meal && (this.foodT <= 0 || m)) {
         this.foodT = 0.4;
         // (the next one of those through the arch, unless there is something right beside her)
         let w = null; if (A && Math.abs(P.pos.x - A.x) < 60 && toArch < 75) for (const it of G.food.items) if (it.way && it.alive && it !== this.skip && full.includes(it.type) && G.food.feeds(it) && it.pos.z < P.pos.z + 3 && (!w || it.way < w.way)) w = it;
-        const best = (r) => G.food.bestMeal(P, full, r, ZONE_START[Z] + 6, P.bounds.minZ + 4, this.skip, Z === 3 && g < this.deepGate), b = best(90) || best(300);
+        const b = pick(90) || pick(300);
         this.meal = w && !(b && !b.way && b.pos.distanceTo(P.pos) < 9) ? w : b;
       }
-      if (this.meal) { way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
+      if (this.meal) { this.noneT = 0; way.drop('back'); way.offer('food', { key: this.meal, pos: this.meal.pos, label: 'Food', meal: true, rank: 1, patience: T.meal }); }
       else {
-        // (nothing to eat near her: she has strayed out of the waters that feed her. Back to the middle of them)
+        // (nothing to eat near her for a second: she has strayed out of the waters that feed her. Back to the middle of them)
         way.drop('food'); const st = way.state('back'); if (st === 'there' || st === 'left') way.drop('back');
         if (!way.has('back')) { const z = [0, -215, -560, -860][Z]; this.backAt = { x: clamp(P.pos.x, -90, 90), z: Math.abs(P.pos.z - z) > 30 ? z : z - 90 }; }
-        way.offer('back', { pos: this.backAt, label: ZONES[Z].name, rank: 1.1, there: 12, patience: 60 });
+        if ((this.noneT = (this.noneT || 0) + dt) > 1) way.offer('back', { pos: this.backAt, label: ZONES[Z].name, rank: 1.1, there: 12, patience: 60 });
       }
     }
+    G.food.held = this.meal;
     // (while there is something to see in these waters she is not sent on yet)
     // (in a rip the needle goes along with it, round its bends, and the number is what is left of the way)
     if (C.rip) { this.ripPath = C.rip.way; this.pathT = 1.5; } else if (this.ripPath && (this.pathT -= dt) < 0) this.ripPath = null;
@@ -192,8 +201,9 @@ export class Growing extends Chapter {
     this.goal = goal; this.to = N && !this.ship ? (N.path ? WRECK_SITE : way.at) : null;
     let obj;
     if (below !== this.under) { this.under = below; G.hud({ diet: !below, growth: !below }); G.ui.tips(below ? 'Nothing down here will hurt her<br>Swim up whenever you like' : ''); if (below) G.later(9, () => { if (this.under) G.ui.tips(''); }); }
-    if (below) { // (down there nothing is asked of her. After a good look around the way up is shown)
-      if (D.enough) { this.sawDeep = true; obj = 'Swim up to the light when she has seen enough'; way.offer('up', { rank: 3, up: true, label: 'The way up', words: `The way up  ·  ${Math.max(1, Math.round((-90 - P.pos.y) * 0.9))} m above her`, patience: 1e9 }); } else { obj = ''; way.rest(); }
+    if (below) { // (down there nothing is asked of her. The way up is shown for as long as she is there: the first time only once she has had a moment to look, for then it is the dark that counts)
+      this.underT = (this.underT || 0) + dt; if (D.enough) this.sawDeep = true;
+      if (this.underT > TUNE.way.dark) { obj = D.enough ? 'Swim up to the light when she has seen enough' : 'Look around, and swim up whenever you like'; way.offer('up', { rank: 3, up: true, label: 'The way up', words: `The way up  ·  ${Math.max(1, Math.round((-90 - P.pos.y) * 0.9))} m`, patience: 1e9 }); } else { obj = ''; way.rest(); }
     } else way.drop('up');
     if (below);
     else if (goal === 'drop') { // (over the edge and well down: on the brink itself the compass read nought, and nobody said dive)
@@ -203,19 +213,19 @@ export class Growing extends Chapter {
     else if (goal === 'grown') { const off = G.coop.mate3; obj = !this.doneFlag && off && G.deep && G.deep.mateDown ? `Fully grown. Waiting for ${off.name || 'her'} to come up from the deep` : 'Fully grown'; if (!this.grown) way.rest(); } // (until it has been said. Then the drop or the meeting place may be shown)
     else if (goal === 'meet') obj = this.meet.line || 'Turtles are gathering. Follow them when you are ready';
     else if (goal === 'ship') obj = shut ? 'Look around the old ship, or eat to grow' : 'Look around the old ship, or swim on';
-    else if (goal === 'trench') obj = 'Something glows beyond the weed. Follow the compass';
+    else if (goal === 'trench') obj = N && N.state === 'here' ? 'Something glows down there in the dark' : 'Something glows beyond the weed. Follow the compass';
     else if (goal === 'river') { // (down in it she rises and sinks: only once she has been above it for a while is she told to dive again)
       const up = N && N.under; if (!up) this.inRiver = true; this.overT = up ? (this.overT || 0) + dt : 0;
       obj = up && (!this.inRiver || this.overT > 6) ? 'Dive into the river of jellyfish' : 'Follow the river of jellyfish';
     }
     else if (goal === 'on') obj = N && N.id === 'rip' ? 'A rip tide runs out to the weed line. Swim into it' : `She has outgrown these waters. Swim on to ${ZONES[next].name}`;
     else {
-      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), perMeal = 0.027 * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
-      const meals = Math.max(1, Math.ceil((to - g) / perMeal));
+      // (counted in the smallest of her own meals: a crab may be worth two shrimps, and then the number falls by two. It used to stand still, and to say "nearly" for three meals on end)
+      const stageT = (Math.floor(g * 4) + 1) / 4, to = Math.min(stageT, cap), least = Math.min(...full.map((t) => FOODS[t].base * G.species.diet(t, g))), perMeal = least * 1.6 * MULTS[Z] * (G.coop.mate3 ? TUNE.pair.meal : 1);
+      const meals = Math.max(1, Math.ceil((Math.min(to, 0.985) - g) / perMeal - 0.01));
       // (and what they lead to: the number began again at every stage, and looked as if eating had cost her meals)
       const to_ = to < stageT ? '' : stageT >= 1 ? ' to fully grown' : ` to ${STAGES[Math.round(stageT * 4)]}`;
-      // (a crab is worth two shrimps: near the end a number would be wrong as often as right)
-      obj = meals > 2 ? `Eat and grow  ·  ${meals} ${to_ ? '' : 'more '}meals${to_}` : `Eat and grow  ·  nearly ${to_ ? to_.slice(4) : 'there'}`;
+      obj = `Eat and grow  ·  ${meals} ${to_ ? '' : 'more '}${meals > 1 ? 'meals' : 'meal'}${to_}`;
     }
     G.ui.setObjective(obj);
     this.updateGhostNet(dt, zi);
@@ -269,7 +279,9 @@ export class Growing extends Chapter {
       const to = P.pos.clone().sub(gh.pos);
       const d = to.length();
       gh.pos.addScaledVector(to.normalize(), Math.min(d, 4.2 * dt));
-      if (d < P.size * 0.7 + gh.size * 0.55 && P.alive) {
+      const has = d < P.size * 0.7 + gh.size * 0.55 && P.alive;
+      if (has && G.parts.comb.shield('net')) { gh.state = 'leaving'; gh.t = 0; G.audio.dash(); } // (it closes round her shell, or round nothing: whatever grabs her, she was told)
+      else if (has) {
         gh.state = 'caught'; gh.taps = 0; gh.t = 0; N.tug();
         P.entangled = { ghost: true };
         G.stats.nets++;
@@ -323,7 +335,7 @@ export class Growing extends Chapter {
 
   exit() {
     const G = this.game;
-    G.player.depthLimit = -1e9; G.food.worth = null; delete G.grow; G.currents.asked = -1; G.player.safe = false; if (G.coop && G.coop.partner) G.coop.partner.safe = false;
+    G.player.depthLimit = -1e9; G.food.worth = G.food.held = null; delete G.grow; G.currents.asked = -1; G.player.safe = false; if (G.coop && G.coop.partner) G.coop.partner.safe = false;
     G.ui.compass(null);
     if (G.ghostNet) G.ghostNet.mesh.visible = false;
     G.player.entangled = null; this.meet.exit();
