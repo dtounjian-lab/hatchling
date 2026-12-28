@@ -5,6 +5,7 @@ import flow from './tune/flow.js';
 import sea from './tune/sea.js';
 import life from './tune/life.js';
 import sky from './tune/sky.js';
+import eyes from './tune/eyes.js';
 
 // (newer blocks, one file for each piece of work: TUNE.<name> all the same, and what stands there wins over what stands here)
 export const TUNE = {
@@ -99,5 +100,5 @@ export const TUNE = {
     far: 70, farFor: 40, // so far apart for so many seconds, and it slips off by itself
     most: 150, // and after so many seconds in any case
   },
-  ...shore, ...danger, ...flow, ...sea, ...life, ...sky,
+  ...shore, ...danger, ...flow, ...sea, ...life, ...sky, ...eyes,
 };

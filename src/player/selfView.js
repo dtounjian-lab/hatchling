@@ -48,6 +48,7 @@ export class SelfView {
 
   late(dt) {
     this.words(!!this.game.inEgg && this.game.chapterIndex === 0);
+    if (this.game.parts.eyes.on) { this.group.visible = this.hid = false; this.now = this.off = null; return; } // (out of the nest and in the water: eyes.js)
     const G = this.game, P = G.player, M = P.model, rig = G.rig, own = this.mine(P), held = !!(rig.override && rig.blend > 0.35);
     if (G.photo && !this.eye) this.lens(G.photo);
     const on = own && !held && P.visible && P.mode !== 'land' && !(G.photo && G.photo.on);
