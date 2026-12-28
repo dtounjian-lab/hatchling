@@ -1,13 +1,18 @@
 // Chapter id 2, Breaking the Surf: the first swim.
 import * as THREE from 'three';
 import { Chapter, spawnSibling } from './base.js';
-import { WORLD } from '../world/terrain.js';
+import { WORLD, bedY } from '../world/terrain.js';
 import { surfaceHeight, surfEnvelope, surfPhase } from '../world/water.js';
 import { beachInSight } from '../world/sight.js';
 import { rand, clamp, smoothstep } from '../core/util.js';
 import { TUNE } from '../tuning.js';
 import { GRAB } from '../play/grab.js';
 import { STRAND, PLACE, OUT } from './strand.js';
+
+// (past the last breaker the words change and the compass comes up: she was five deep in still water and was told to swim out past the waves.
+// It leads round the tall stones of the cove, which stand right off the end of the moon's path)
+const ON = 'Swim on, out to the reef', EAST = -32;
+const _w = new THREE.Vector3();
 
 // ============================================================== III Breaking the Surf
 export class Surf extends Chapter {
@@ -82,7 +87,28 @@ export class Surf extends Chapter {
       }
     }
     else if (z > WORLD.ripStart && this.aimText !== OUT) this.aim(OUT); // (she has turned back out of it, home to the beach)
+    // (the tall stones of the cove stand in the west of it, from the end of this water on: it narrows toward them, and leads her by)
+    if (P.bounds) P.bounds.minX = -60 + 18 * smoothstep(-26, -74, z);
+    if (z < WORLD.ripStart) {
+      if (!this.ripWarned && this.aimText !== ON) this.aim(ON);
+      G.parts.way.offer('out', { pos: _w.set(Math.max(P.pos.x, EAST), P.pos.y, -92), label: 'Open water', rank: 0.6, patience: 1e9 });
+    } else if (z > WORLD.ripStart + 6) G.parts.way.drop('out');
     if (z < -84 && !this.revealing) this.startReveal();
+  }
+
+  // Straight out, or as near to that as there is open water for as long as the film and the way into the next part of her life take; and up over what
+  // lies low before her, if that is the shorter way round. Says how steeply (her heading is this.course)
+  openWay() {
+    const P = this.game.player, S = this.game.solids; let rise = -0.1, most = -1e9; this.course = Math.PI; if (!S || !S.ready) return rise;
+    for (let i = 0; i <= 18; i++) for (const up of [-0.1, 0.35]) {
+      const a = (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 0.17, yaw = Math.PI + a; let d = 0;
+      for (; d < 28; d += 1.4) {
+        const x = P.pos.x + Math.sin(yaw) * (d + 1), z = P.pos.z + Math.cos(yaw) * (d + 1), y = Math.min(-1, Math.max(P.pos.y + (d + 1) * up, bedY(x, z) + 1.2));
+        if (S.room(S.gather(S.sight, x, y, z, 2.5), x, y, z) < Math.min(1.4, 0.4 + d * 0.3)) break; // (right beside a rock already: as long as it leads away)
+      }
+      const good = d - Math.abs(a) * 4 - (up > 0 ? 2 : 0); if (good > most) { most = good; this.course = yaw; rise = up; }
+    }
+    return rise;
   }
 
   next() { return this.revealing || this.grab ? null : this.game.parts.comb.next() || { key: 'out', at: { x: this.game.player.pos.x, z: -92 }, label: 'Open water', step: 3, after: 16, say: '<b>W</b> swim, <b>Shift</b> dash<br><b>C</b> dive under the waves<br>The compass points out to sea' }; }
@@ -95,9 +121,10 @@ export class Surf extends Chapter {
     P.auto = { forward: true, back: false, left: false, right: false, rise: false, dive: false, dash: false, sprint: false };
     P.aimPitch = -0.12;
     this.aim('');
-    G.ui.tips('');
+    G.ui.tips(''); G.parts.way.drop('out');
     G.audio.swell();
     G.dawn = null;
+    this.rise = this.openWay(); this.under = !!G.rig.lensUnder;
     G.rig.override = { pos: P.pos.clone(), look: P.pos.clone(), fov: 66, follow: 1.0, lambda: 1.2 };
   }
 
@@ -106,11 +133,14 @@ export class Surf extends Chapter {
     this.rt += dt;
     const k = smoothstep(0, 7, this.rt);
     G.audio.intensity = 0.4 + k * 0.5;
-    P.aimYaw = Math.PI; P.aimPitch = -0.1;
-    const o = G.rig.override;
-    const orbit = -0.9 + k * 1.3;
+    P.aimYaw = this.course; P.aimPitch = P.pos.y > -1.6 ? -0.1 : Math.max(this.rise, P.pos.y < bedY(P.pos.x, P.pos.z) + 1.4 ? 0.12 : -0.1);
+    const o = G.rig.override, c = this.course - Math.PI;
+    const orbit = c - 0.9 + k * 1.3, far = 14 + k * 12;
     o.pos.set(P.pos.x + Math.sin(orbit) * (4 + k * 7), P.pos.y + 1 + k * 3, P.pos.z + Math.cos(orbit) * (4 + k * 7));
-    o.look.set(P.pos.x, P.pos.y - 2 - k * 3, P.pos.z - 14 - k * 12);
+    if (this.under) o.pos.y = Math.min(o.pos.y, -0.7);
+    // (nothing between the two of them, and nothing for the lens to stand in)
+    o.pos.lerpVectors(P.pos, o.pos, G.rig.free(P.pos, _w.copy(o.pos), false, P.size));
+    o.look.set(P.pos.x + Math.sin(this.course) * far, P.pos.y - 2 - k * 3, P.pos.z + Math.cos(this.course) * far);
     if (this.rt > 4 && !this.done) {
       this.done = true;
       G.goto(3);
