@@ -203,13 +203,18 @@ export class Journey extends Chapter {
       const left = R.state === 'seen' && (R.left ? d > 55 : (P.pos.z > R.pos.z + 70 || d > 125 || this.letBe(dt, d)));
       if (left !== !!R.left) { R.left = left; G.ui.setObjective(left ? HOME_LINE : 'Free the trapped turtle'); }
       // (right beside her, and with her before her eyes: she tore the net from six meters off, and with her back to it. The last stretch she slows down by herself and does not swim through her)
-      const dx = R.pos.x - P.pos.x, dz = R.pos.z - P.pos.z, flat = Math.hypot(dx, dz), off = Math.abs(wrapAngle(Math.atan2(dx, dz) - P.yaw)), by = d < P.size * 0.6 + (R.beside ? 3.2 : 2.4) && (flat < 0.6 || off < (R.beside ? 1.4 : 1.1)); R.beside = by;
-      if (R.state === 'seen' && d < 13) { const v = (P.vel.x * dx + P.vel.y * (R.pos.y - P.pos.y) + P.vel.z * dz) / Math.max(d, 0.1), most = Math.max(0, d - P.size * 0.5 - 1.3) * 1.7, k = v > most ? ((v - most) * (1 - Math.exp(-9 * dt))) / Math.max(d, 0.1) : 0; P.vel.x -= dx * k; P.vel.y -= (R.pos.y - P.pos.y) * k; P.vel.z -= dz * k; }
+      const dx = R.pos.x - P.pos.x, dz = R.pos.z - P.pos.z, flat = Math.hypot(dx, dz), off = Math.abs(wrapAngle(Math.atan2(dx, dz) - P.yaw)), at = d < P.size * 0.6 + (R.beside ? 3.2 : 2.4) && (flat < 0.6 || off < (R.beside ? 1.4 : 1.1));
+      // (once beside her she stays there and keeps her before her eyes, until she plainly swims on: she glided past, and the words were gone before anybody could tap)
+      const I = G.input, on = (I.forward && !at && off > 1.9) || I.back || I.dive; R.stay = at ? 2.2 : on ? 0 : Math.max(0, (R.stay || 0) - dt); if (I.action && R.stay > 0) R.stay = 2.2;
+      const by = !left && P.mode === 'swim' && (at || (R.stay > 0 && d < P.size * 0.6 + 6)); R.beside = by;
+      if (R.state === 'seen' && d < 13) { const v = (P.vel.x * dx + P.vel.y * (R.pos.y - P.pos.y) + P.vel.z * dz) / Math.max(d, 0.1), most = Math.max(0, d - P.size * 0.5 - 1.3) * 1.7, k = v > most ? ((v - most) * (1 - Math.exp(-9 * dt))) / Math.max(d, 0.1) : 0; P.vel.x -= dx * k; P.vel.y -= (R.pos.y - P.pos.y) * k; P.vel.z -= dz * k;
+        if (!by && !left && off < 1.3 && d < 12) { const l = Math.max(d, 0.1), u = (P.vel.x * dx + P.vel.y * (R.pos.y - P.pos.y) + P.vel.z * dz) / l, q = 1 - Math.exp(-2.4 * dt); P.vel.x += ((dx / l) * u - P.vel.x) * q; P.vel.y += (((R.pos.y - P.pos.y) / l) * u - P.vel.y) * q; P.vel.z += ((dz / l) * u - P.vel.z) * q; } } // (and what is left of her way leads to her, not round her)
       this.both(by && !left && R.state === 'seen');
       const close = R.state === 'seen' && !left && d < 22; if (close !== !!R.close) { R.close = close; if (!left) G.ui.setObjective(close ? 'Swim right up to her and tear the net' : 'Free the trapped turtle'); }
       G.sys.currents = !(d < 26 && !left); // (no river carries her past the one she wants to help)
       if (by) {
         P.vel.multiplyScalar(Math.exp(-1.4 * dt)); G.ui.prompt('Tap Space to tear the net');
+        if (!on) { const l = Math.max(d, 0.1), w = (l - P.size * 0.5 - 1.4) * 1.5, k = 1 - Math.exp(-2.6 * dt); P.vel.x += ((dx / l) * w - P.vel.x) * k; P.vel.y += (((R.pos.y - P.pos.y) / l) * w - P.vel.y) * k; P.vel.z += ((dz / l) * w - P.vel.z) * k; if (flat > 0.6) { const a = wrapAngle(Math.atan2(dx, dz) - P.yaw) * (1 - Math.exp(-2 * dt)); P.yaw += a; P.aimYaw = P.yaw; } }
         if (G.input.action) { G.rig.shake(0.1); G.audio.dig(); this.say('tear', { a: Math.round(Math.atan2(dx, dz) * 100) / 100 }); }
       } else if (G.ui.promptText === 'Tap Space to tear the net') G.ui.prompt('');
     } else if (R.state === 'free') {
