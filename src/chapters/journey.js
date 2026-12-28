@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { Chapter } from './base.js';
 import { groundHeight, WORLD, ZONES } from '../world/terrain.js';
-import { rand, wrapAngle } from '../core/util.js';
+import { rand } from '../core/util.js';
+import { TUNE } from '../tuning.js';
 
 // ============================================================== VII The Journey Home
 export const LANES = [{ z: -600, count: 2 }, { z: -470, count: 2 }, { z: -340, count: 2 }, { z: -210, count: 2 }];
@@ -61,15 +62,9 @@ export class Journey extends Chapter {
     if (!this.ready) return;
     const G = this.game, P = G.player, I = G.input;
     // compass
-    const nx = WORLD.nest.x - P.pos.x, nz = WORLD.nest.z - P.pos.z;
-    const ang = Math.atan2(nx, nz);
-    const rel = wrapAngle(ang - P.yaw);
     this.updateRescue(dt);
-    const R = this.rescue;
-    if (R.state === 'seen' && !R.left) {
-      const rx = R.pos.x - P.pos.x, rz = R.pos.z - P.pos.z;
-      G.ui.compass(-wrapAngle(Math.atan2(rx, rz) - P.yaw), `Help  ·  ${Math.round(Math.hypot(rx, rz) * 0.9)} m`);
-    } else G.ui.compass(-rel, `Home  ·  ${Math.round(Math.hypot(nx, nz) * 0.9)} m`);
+    const R = this.rescue, help = R.state === 'seen' && !R.left, to = help ? R.pos : { x: WORLD.nest.x, z: WORLD.nest.z }, L = this.across(to);
+    G.parts.way.offer('home', { key: L ? L.label : help ? 'Help' : 'Home', label: L ? L.label : help ? 'Help' : 'Home', pos: L ? L.pos : to, under: !!L || help, rank: 0, patience: 1e9 }); // (under: above and below are said at once, not only right over it)
     // warn when a boat is bearing down on her lane
     let warnSide = 0;
     if (P.pos.y > -7) {
@@ -87,9 +82,9 @@ export class Journey extends Chapter {
     this.shimmerT -= dt;
     if (this.shimmerT <= 0) {
       this.shimmerT = 0.05;
-      const dir = new THREE.Vector3(nx, 0, nz).normalize();
+      const q = L ? L.pos : WORLD.nest, dir = new THREE.Vector3(q.x - P.pos.x, L && L.pos.y !== undefined ? L.pos.y - P.pos.y : 0, q.z - P.pos.z).normalize();
       const p = P.pos.clone().addScaledVector(dir, P.size * rand(2, 9)).add(new THREE.Vector3(rand(-1.5, 1.5), rand(-1, 1.5), rand(-1.5, 1.5)));
-      G.particles.glow.spawn(p.x, Math.min(-0.3, p.y), p.z, dir.x * 3, rand(-0.2, 0.2), dir.z * 3, 1.6, rand(0.07, 0.13), new THREE.Color(1.0, 0.82, 0.5));
+      G.particles.glow.spawn(p.x, Math.min(-0.3, p.y), p.z, dir.x * 3, dir.y * 3 + rand(-0.2, 0.2), dir.z * 3, 1.6, rand(0.07, 0.13), new THREE.Color(1.0, 0.82, 0.5));
     }
     // checkpoints at each lane cleared
     for (const L of LANES) if (P.pos.z > L.z + 25 && this.checkpoint.z < L.z + 25) { this.checkpoint.set(P.pos.x, Math.min(P.pos.y, -6), L.z + 25); }
@@ -106,8 +101,11 @@ export class Journey extends Chapter {
     }
     if (B.hullHit) { P.vel.y -= 20 * dt; P.ext.y -= 10; }
     // nets
-    const net = G.nets.update(dt, G.time, P);
-    if (net && !P.entangled && P.alive && P.invuln <= 0) {
+    // (one that has just let her go, or out of which she is helping the other one, does not take her again before she has swum clear of it)
+    const net = G.nets.update(dt, G.time, P), Q = G.coop.here ? G.coop.partner : null, F = this.freeOf;
+    if (net && Q && Q.entangled && Math.abs(Q.pos.z - net.z) < 4 && Q.pos.distanceTo(P.pos) < 30) this.freeOf = net;
+    else if (F && !P.entangled && (Math.abs(P.pos.z - F.z) > TUNE.nets.clear || Math.abs(P.pos.x - F.x) > F.w / 2 + TUNE.nets.clear)) this.freeOf = null;
+    if (net && net !== this.freeOf && !P.entangled && P.alive && P.invuln <= 0) {
       P.entangled = net;
       this.netTaps = 0; G.parts.tangle.tear = 0;
       this.netSide = Math.sign(P.pos.z - net.z) || -1;
@@ -128,7 +126,7 @@ export class Journey extends Chapter {
         G.audio.dig();
         if (this.netTaps >= 8) {
           const n = P.entangled;
-          P.entangled = null;
+          P.entangled = null; this.freeOf = n;
           P.invuln = 2.2;
           P.pos.z = n.z + this.netSide * (P.size * 0.6 + 1.2);
           P.vel.set(0, -2, this.netSide * 3);
@@ -143,6 +141,18 @@ export class Journey extends Chapter {
     if (P.pos.z > -96 && !this.doneFlag) {
       if (G.passage.gate('home', (Q) => Q.pos.z > -150, 'still on her way home')) { this.doneFlag = true; G.ui.compass(null); G.goto(7); } else P.bounds.maxZ = -84;
     }
+  }
+
+  // The standing net that hangs across her way to a place, if she is coming up to one: under it, or round its end where that is close by. (The needle and the
+  // shimmer went straight on, and so into every one of them)
+  across(to) {
+    const T = TUNE.nets, P = this.game.player, p = P.pos, s = Math.sign(to.z - p.z) || 1; let N = null;
+    for (const n of NETS) { const d = (n.z - p.z) * s; if (d > -P.size * 0.5 - 1 && d < (N ? (N.z - p.z) * s : T.see) && (to.z - n.z) * s > 0) N = n; }
+    const x = N && p.x + (to.x - p.x) * Math.min(1, Math.max(0, (N.z - p.z) / (to.z - p.z))), half = N && N.w / 2 + P.size * 0.5 + 1;
+    if (!N || Math.abs(x - N.x) > half) { this.net = null; return null; }
+    if (!this.net || this.net.N !== N) { const end = N.x + Math.sign(x - N.x || 1) * (half + 3); this.net = { N, end, round: Math.abs(end - p.x) < T.round }; }
+    const z = N.z + s * (P.size * 0.5 + 2), y = -N.h - T.deep;
+    return this.net.round ? { label: 'Round the net', pos: { x: this.net.end, z } } : { label: 'Under the net', pos: { x, y: p.y < y + T.deep / 2 ? Math.min(y, p.y) : y, z } };
   }
 
   // (seen and left alone: after a while the way home is hers again)

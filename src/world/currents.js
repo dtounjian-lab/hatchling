@@ -18,8 +18,8 @@ export class Currents {
       RIP([[46, -4, -150], [60, -5, -180], [66, -6, -215], [60, -7, -290], [70, -8, -360], [44, -7, -415], [26, -6, -468]]),
       RIP([[118, -5, -160], [136, -6, -230], [122, -7, -300], [134, -8, -365], [112, -7, -420], [104, -6, -470]]),
       [[-150, -5, -440], [-40, -4, -500], [70, -5, -560], [160, -6, -640]],
-      // a homeward current that helps on the journey back to Casey Key
-      [[-40, -14, -690], [-25, -11, -520], [10, -9, -330], [0, -7, -150], [5, -5, -70]],
+      // a homeward current that helps on the journey back to Casey Key (under the foot of the first standing net, and not through it)
+      [[-40, -14, -690], [-27, -15.5, -535], [-14, -11, -470], [10, -9.5, -330], [0, -7, -150], [5, -5, -70]],
     ];
     this.list = defs.map((pts, ci) => {
       const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
