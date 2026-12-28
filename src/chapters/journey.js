@@ -194,7 +194,8 @@ export class Journey extends Chapter {
       if (left !== !!R.left) { R.left = left; G.ui.setObjective(left ? HOME_LINE : 'Free the trapped turtle'); }
       // (right beside her, and with her before her eyes: she tore the net from six meters off, and with her back to it. The last stretch she slows down by herself and does not swim through her)
       const dx = R.pos.x - P.pos.x, dz = R.pos.z - P.pos.z, flat = Math.hypot(dx, dz), off = Math.abs(wrapAngle(Math.atan2(dx, dz) - P.yaw)), by = d < P.size * 0.6 + (R.beside ? 3.2 : 2.4) && (flat < 0.6 || off < (R.beside ? 1.4 : 1.1)); R.beside = by;
-      if (R.state === 'seen' && d < 13) { const v = (P.vel.x * dx + P.vel.y * (R.pos.y - P.pos.y) + P.vel.z * dz) / Math.max(d, 0.1), most = Math.max(0, d - P.size * 0.5 - 0.9) * 1.7, k = v > most ? ((v - most) * (1 - Math.exp(-9 * dt))) / Math.max(d, 0.1) : 0; P.vel.x -= dx * k; P.vel.y -= (R.pos.y - P.pos.y) * k; P.vel.z -= dz * k; }
+      if (R.state === 'seen' && d < 13) { const v = (P.vel.x * dx + P.vel.y * (R.pos.y - P.pos.y) + P.vel.z * dz) / Math.max(d, 0.1), most = Math.max(0, d - P.size * 0.5 - 1.3) * 1.7, k = v > most ? ((v - most) * (1 - Math.exp(-9 * dt))) / Math.max(d, 0.1) : 0; P.vel.x -= dx * k; P.vel.y -= (R.pos.y - P.pos.y) * k; P.vel.z -= dz * k; }
+      this.both(by && !left && R.state === 'seen');
       const close = R.state === 'seen' && !left && d < 22; if (close !== !!R.close) { R.close = close; if (!left) G.ui.setObjective(close ? 'Swim right up to her and tear the net' : 'Free the trapped turtle'); }
       G.sys.currents = !(d < 26 && !left); // (no river carries her past the one she wants to help)
       if (by) {
@@ -203,7 +204,7 @@ export class Journey extends Chapter {
       } else if (G.ui.promptText === 'Tap Space to tear the net') G.ui.prompt('');
     } else if (R.state === 'free') {
       // half a round before the eyes of the one who freed her: toward her, past her shoulder, and then off, the way they are both going, while the torn net sinks away to the other side. (She was gone before anybody looked)
-      G.sys.currents = true; this.away(dt); const k = smoothstep(0, 0.8, R.t), W = R.was || { x: 0, y: R.h, z: 0 }, g = R.model.group; if (R.t < 2.4 && d < 9) P.vel.multiplyScalar(Math.exp(-1.6 * dt));
+      G.sys.currents = true; this.away(dt); this.both(!!this.pair && R.t < 3.2 && d < 11); const k = smoothstep(0, 0.8, R.t), W = R.was || { x: 0, y: R.h, z: 0 }, g = R.model.group; if (R.t < 2.4 && d < 9) P.vel.multiplyScalar(Math.exp(-1.6 * dt));
       g.rotation.set(W.x * (1 - k) - 0.06 * k, W.y + wrapAngle(R.h - W.y) * k, W.z * (1 - k) + (R.t < 2.8 ? 0.42 * R.side * k : 0.42 * R.side * Math.exp(2.8 - R.t))); if (!R.net.way) R.net.way = new THREE.Vector3(-Math.cos(R.a) * R.side, 0, Math.sin(R.a) * R.side);
       R.model.animate(dt, { mode: 'swim', phase: (R.t * 1.4) % 1, amp: 1, glide: 0, turn: 0 });
       R.net.adrift(dt, G); R.net.pose(dt, { size: 2.2, tear: 1 });
@@ -218,6 +219,15 @@ export class Journey extends Chapter {
     const R = this.rescue, arc = 3, turn = 2.45, over = R.s > turn * arc; R.past = over ? (R.past || 0) + dt : 0; const v = over ? Math.min(9, 4.2 + 2.2 * R.past) : 4.2 * clamp(R.t / 0.9, 0.15, 1);
     R.s += v * dt; if (over) R.h += clamp(wrapAngle(-0.3 * R.side - R.h), -1, 1) * 0.4 * dt; else R.h = R.a + R.side * (turn - Math.min(turn, R.s / arc));
     R.pos.x += Math.sin(R.h) * v * dt; R.pos.z += Math.cos(R.h) * v * dt; R.pos.y = Math.max(groundHeight(R.pos.x, R.pos.z) + 1.5, Math.min(-1.5, R.pos.y + dt * 0.35));
+  }
+  // While she tears the net the lens goes to one side, or her own shell would hide the one she is helping; and it stays there while the freed one comes by, on the
+  // far side of her. She steers as before, and as soon as she swims on it is behind her again
+  both(on) {
+    const G = this.game, P = G.player, R = this.rescue, V = G.rig, S = P.size; if (!on || V.view === 'first') { if (this.pair && V.override === this.pair) V.override = null; this.pair = null; return; }
+    const o = (this.pair ||= { pos: P.pos.clone(), look: P.pos.clone(), fov: 52, follow: 3.2, lambda: 1.9, side: 0 }); if (!V.override) V.override = o; if (V.override !== o) return;
+    const dx = R.pos.x - P.pos.x, dz = R.pos.z - P.pos.z; if (R.state === 'seen') { o.a = Math.atan2(dx, dz); o.side ||= wrapAngle(-o.a) >= 0 ? 1 : -1; } else o.side = R.side;
+    const f = o.a + Math.PI + o.side * 1.05, m = R.state === 'seen' ? Math.min(1.3, Math.hypot(dx, dz) / 2) : 1.3, d = 2.7 * S + 1.3; o.look.set(P.pos.x + Math.sin(o.a) * m, P.pos.y - 0.25 * S, P.pos.z + Math.cos(o.a) * m);
+    o.pos.set(o.look.x + Math.sin(f) * d, Math.min(P.pos.y + 0.7 * S + 0.3, -0.8), o.look.z + Math.cos(f) * d); if (V.solid) V.solid(P.pos, o.pos, o.pos);
   }
   farewell() { const R = this.rescue; R.state = 'gone'; this.game.cast.home(R.model); R.net.mesh.visible = false; }
   loose() { const G = this.game, R = this.rescue; if (R.state === 'seen') G.ui.setObjective(HOME_LINE); R.state = 'free'; R.t = 0; if (G.ui.promptText === 'Tap Space to tear the net') G.ui.prompt(''); G.sys.currents = true; }
@@ -240,14 +250,14 @@ export class Journey extends Chapter {
   }
 
   onDeath() {
-    const G = this.game, P = G.player;
+    const G = this.game, P = G.player; this.both(false);
     P.entangled = null;
     G.ui.prompt('');
     G.respawnAt(this.checkpoint.clone(), 0);
   }
 
   exit() {
-    const G = this.game;
+    const G = this.game; this.both(false);
     G.boats.setVisible(false);
     G.nets.setVisible(false); G.sys.currents = true;
     G.engineLevel = 0;
