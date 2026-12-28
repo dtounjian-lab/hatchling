@@ -78,7 +78,7 @@ export class Mate extends Chapter {
   get sun() { if (!this.sunAt) { const s = U.uFogSun.value; this.sunAt = new THREE.Vector3(s.x, Math.max(s.y, 0.5), s.z); if (Math.hypot(s.x, s.z) < 0.08) this.sunAt.z = -0.5; this.sunAt.normalize(); } return this.sunAt; }
   // The two of them are looked at across the line between them, from behind her: he swims a little ahead at her side, so both are in the picture, and
   // left stays left under her keys (seen from in front A turned her to the right)
-  across(m, p, out) { const a = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z) + (m.side * Math.PI) / 2; return out.set(Math.sin(a), 0, Math.cos(a)); }
+  across(m, p, out, side = m.side) { const a = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z) + (side * Math.PI) / 2; return out.set(Math.sin(a), 0, Math.cos(a)); }
   sideOf(m) { this.across(m, m.with, _c); return _c.x * Math.cos(m.yaw) - _c.z * Math.sin(m.yaw) > 0 ? -1 : 1; }
   // Is he in the picture, and not behind her? Only then is anything said of him. (He was announced while the lens was still on its way: one read of the swift one and saw blue)
   shown(m) {
@@ -89,7 +89,7 @@ export class Mate extends Chapter {
   both(m, P) {
     const G = this.game, S = this.S; if (!m || this.mine) { if (this.pair && G.rig.override === this.pair) G.rig.override = null; this.pair = null; return; }
     const o = (this.pair ||= { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, follow: 3.6, lambda: 2.3 }); if (!G.rig.override) G.rig.override = o; if (G.rig.override !== o) return;
-    this.across(m, P, _c); _a.copy(m.pos).add(P.pos).multiplyScalar(0.5);
+    this.across(m, P, _c, (this.co[this.me] || m).side); _a.copy(m.pos).add(P.pos).multiplyScalar(0.5);
     // (as far off as it takes to have both of them whole in the picture, above his card)
     const flat = Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z), d = Math.max(2.6 * S + 0.42 * m.pos.distanceTo(P.pos), (0.5 * Math.abs(m.pos.y - P.pos.y) + 0.45 * S) / 0.28, (0.5 * flat + 0.6 * S) / (0.37 * (G.camera.aspect || 1.6))); o.look.copy(_a); o.look.y -= 0.14 * d; o.pos.copy(_a).addScaledVector(_c, d); o.pos.y = Math.min(o.pos.y + 1.05 * S, -0.8); _b.copy(P.pos).sub(m.pos).setY(0).normalize(); o.pos.addScaledVector(_b, 0.5 * S);
     // (the lens comes after them by a share of a second: she glided out of the picture, and he with her)
@@ -104,7 +104,9 @@ export class Mate extends Chapter {
     if (lead && !this.t0[0] && !this.t0[1]) { let far = 1e9, who = null; for (const p of F) { const d = Math.hypot(p.pos.x - this.c.x, p.pos.z - this.c.z); if (d < far) { far = d; who = p; } } if (far > 24) { const k = Math.min(1, (lerp(3, 5, clamp((far - 24) / 20, 0, 1)) * dt) / far); this.c.x += (who.pos.x - this.c.x) * k; this.c.z += clamp(who.pos.z, -1006, -780) === who.pos.z ? (who.pos.z - this.c.z) * k : 0; } }
     this.keep(dt, P); const at = (s) => F.find((p) => this.slotOf(p) === s) || null;
     for (const m of this.six) { m.with = false; if (m.comes >= 0) { m.comeT += dt; const c = this.co[m.comes]; if (m.comeT > 20 || m.owner >= 0 || this.owner[m.comes] || c) m.comes = -1; } }
-    for (const s of [0, 1]) { const c = this.co[s]; if (!c) continue; c.m.with = at(s) || false; c.lost = c.m.with ? 0 : (c.lost || 0) + dt; if (c.lost > 3 || c.m.owner >= 0) { c.m.with = false; this.co[s] = null; } }
+    // (both of them may have stopped for the same one: then he swims beside whoever was first, and the other one is there as well and may ask him too)
+    const [a, b] = this.co, two = a && b && a.m === b.m && at(0) && at(1), late = two ? (a.at <= b.at ? 1 : 0) : -1;
+    for (const s of [0, 1]) { const c = this.co[s], p = c && at(s); if (!c) continue; c.lost = p ? 0 : (c.lost || 0) + dt; if (c.lost > 3 || c.m.owner >= 0) { this.co[s] = null; continue; } if (p && s !== late) { c.m.with = p; c.m.side = c.side; } }
   }
   // how far he lies beside her nose
   aside(m, P) { return wrapAngle(Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z) - P.yaw); }
@@ -115,9 +117,9 @@ export class Mate extends Chapter {
     const G = this.game, T = TUNE.mate, S = this.S, s = this.me, c = this.co[s], sp = P.vel.length(); if (this.mine || this.owner[s]) return;
     const asks = this.holdT > 0 || !!this.asked; let to = null, bd = 1e9;
     for (const m of this.six) {
-      if (m.owner >= 0 || (c && c.m === m) || (this.co[1 - s] && this.co[1 - s].m === m) || G.time < m.cool) continue; const d = m.pos.distanceTo(P.pos), off = Math.abs(this.aside(m, P));
-      // (near her and before her, or a little further off if she comes straight at him: then he turns to her in good time. Swimming past at speed, on her way to another one, she is left alone, and most of all by one she has met)
-      if ((d < T.near * S && off < (sp > 3 ? (m.met ? 0.45 : 0.8) : 1.35)) || (!c && d < T.sees * S && off < 0.5 && sp > 1.5)) { if (d < bd) { bd = d; to = m; } }
+      if (m.owner >= 0 || (c && c.m === m) || G.time < m.cool) continue; const d = m.pos.distanceTo(P.pos), off = Math.abs(this.aside(m, P)), hers = this.co[1 - s] && this.co[1 - s].m === m;
+      // (near her and before her, or a little further off if she comes straight at him: then he turns to her in good time. Swimming past at speed, on her way to another one, she is left alone, and most of all by one she has met, or who is with the other one)
+      if ((d < T.near * S && off < (hers ? 0.4 : sp > 3 ? (m.met ? 0.45 : 0.8) : 1.35)) || (!c && d < T.sees * S && off < 0.5 && sp > 1.5)) { if (d < bd) { bd = d; to = m; } }
     }
     if (!c) { this.otherT = 0; if (to) this.take(to, P, to.comes === s); return; }
     c.t += dt; const m = c.m, d = m.pos.distanceTo(P.pos), off = Math.abs(this.aside(m, P)); if (asks) { this.otherT = 0; return; }
@@ -129,10 +131,8 @@ export class Mate extends Chapter {
   // (on which side: where he is. If he is straight ahead: so that the two of them are seen from where the light comes from)
   take(m, P, came = false) { const a = this.aside(m, P), q = P.yaw + 2.6, sun = this.sun, v = Math.abs(a) > 0.3 ? Math.sign(a) : Math.sin(q) * sun.x + Math.cos(q) * sun.z >= Math.sin(q - 5.2) * sun.x + Math.cos(q - 5.2) * sun.z ? 1 : -1; this.say('with', { id: m.id, s: this.me, v, at: Math.round(this.mate ? this.game.net.now() : this.game.time * 1000), came: came ? 1 : 0 }); }
   company(s, m, v, at, came) {
-    const G = this.game, o = this.co[1 - s], c = this.co[s]; if (c) c.m.with = false; this.co[s] = null; if (!m || m.owner >= 0 || this.owner[s]) return;
-    // (the same one for both of them in the same moment: he goes to whoever was first, in both windows)
-    if (o && o.m === m) { if (o.at < at || (o.at === at && s > 1 - s)) return; this.co[1 - s] = null; }
-    this.co[s] = { m, at, came: !!came, t: 0, away: 0, on: 0 }; m.side = v < 0 ? -1 : 1; m.comes = -1; if (m.dipT > 4) { m.bow(); if (s === this.me) G.audio.chirp(); }
+    this.co[s] = null; if (!m || m.owner >= 0 || this.owner[s]) return;
+    this.co[s] = { m, at, side: v < 0 ? -1 : 1, came: !!came, t: 0, away: 0, on: 0 }; m.comes = -1; if (m.dipT > 4) { m.bow(); if (s === this.me) this.game.audio.chirp(); }
   }
   meetThem(dt, P) {
     const G = this.game, T = TUNE.mate, way = G.parts.way;
@@ -162,9 +162,9 @@ export class Mate extends Chapter {
     G.ui.hold(near && this.holdT > 0.02 ? Math.min(1, this.holdT / T.hold) : null);
     if (near && this.holdT >= T.hold) { this.holdT = 0; this.fresh = false; G.ui.hold(null); this.asked = near.id; this.askT = G.time; this.say('ask', { id: near.id, s: this.me, at: Math.round(this.mate ? G.net.now() : G.time * 1000) }); }
     // The needle: to the nearest one she has not met, and it stays with him until she has, or has turned to another one, or he has gone far off and
-    // another is much nearer. (It went to whoever was nearest, and they swim all round her. Then it stayed with one who was 50 m away)
+    // another is much nearer. (It went to whoever was nearest, and they swim all round her. Then it stayed with one who was 50 m away.) And rather to one who is free than to one beside the other one
     if (near) way.rest(); else {
-      const off = (m) => Math.abs(this.aside(m, P)), dist = (m) => m.pos.distanceTo(P.pos); let to = null, bd = 1e9, aim = null, ba = 0.5; for (const m of this.six) { if (m.owner >= 0 || (m.met && met < 6)) continue; const d = dist(m) + 2 * off(m), a = off(m); if (d < bd) { bd = d; to = m; } if (a < ba && d < 34) { ba = a; aim = m; } }
+      const off = (m) => Math.abs(this.aside(m, P)), dist = (m) => m.pos.distanceTo(P.pos); let to = null, bd = 1e9, aim = null, ba = 0.5; for (const m of this.six) { if (m.owner >= 0 || (m.met && met < 6)) continue; const d = dist(m) + 2 * off(m) + (m.with ? 24 : 0), a = off(m); if (d < bd) { bd = d; to = m; } if (a < ba && d < 34) { ba = a; aim = m; } }
       const was = this.to, keep = was && was.owner < 0 && !was.met; this.toT = (this.toT || 0) + dt;
       if (keep) { this.turnT = aim && aim !== was && off(was) > 1.2 ? (this.turnT || 0) + dt : 0; this.farT = to !== was && dist(was) > 26 && dist(to) < 0.65 * dist(was) ? (this.farT || 0) + dt : 0; to = this.turnT > 0.9 ? aim : this.farT > 1.5 && this.toT > 6 ? to : was; }
       if (to !== was) { this.toT = this.turnT = this.farT = 0; this.to = to; } if (to && met < 6) way.offer('suitor', { key: to.id, pos: to.pos, label: 'One of the six', rank: 2, patience: 1e9 }); else way.drop('suitor');
@@ -358,13 +358,13 @@ export class Mate extends Chapter {
 
   packLife() { const r = Math.round, c = this.c; return [r(c.x * 10), r(c.z * 10), ...this.six.map((m) => m.owner), ...this.six.map((m) => r(m.s * 10)), r(this.t0[0] * 100), r(this.t0[1] * 100),
     // (who swims beside the one who leads, and on which side: for somebody who comes later. Where he is there each window works out from where she is)
-    this.co[this.me] ? this.co[this.me].m.i : -1, this.co[this.me] ? this.co[this.me].m.side : 0]; }
+    this.co[this.me] ? this.co[this.me].m.i : -1, this.co[this.me] ? this.co[this.me].side : 0, this.co[this.me] ? this.co[this.me].at : 0]; }
   applyLife(a) {
     if (!Array.isArray(a) || a.length < 16) return; if (this.stage === 'choose' || this.stage === 'chosen') { this.c.x += (a[0] / 10 - this.c.x) * 0.4; this.c.z += (a[1] / 10 - this.c.z) * 0.4; if (this.t < 2) { this.c.x = a[0] / 10; this.c.z = a[1] / 10; } } else { this.c.x = a[0] / 10; this.c.z = a[1] / 10; }
     // (somebody who has just come finds them where they are, and does not see them swim in once more)
     const late = !this.linked; this.linked = true;
     this.six.forEach((m, i) => { const o = a[2 + i], s = a[8 + i] / 10; if (late && s > 6) { m.s = s; m.place(this.c, this.R, s, m.pos); m.vel.set(0, 0, 0); } if (o >= 0 && m.owner < 0) this.give(m.id, o); if (Math.abs(s - m.s) > 1.5) m.s = s; else m.s += (s - m.s) * 0.3; }); for (const s of [0, 1]) if (a[14 + s] > 0 && !this.t0[s]) this.t0[s] = a[14 + s] / 100;
-    if (a.length > 17) { const s = 1 - this.me, m = this.six[a[16]] || null, c = this.co[s], mine = this.co[this.me]; if ((c ? c.m : null) !== m && !(mine && mine.m === m)) this.company(s, m, a[17], 0); }
+    if (a.length > 17) { const s = 1 - this.me, m = this.six[a[16]] || null, c = this.co[s]; if ((c ? c.m : null) !== m) this.company(s, m, a[17], a[18] || 0); }
   }
 
   // who does not know what to do (guide.js)
