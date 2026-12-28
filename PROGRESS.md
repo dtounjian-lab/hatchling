@@ -230,6 +230,19 @@ dangers, 5 solid coral, 6 one steady compass, 7 jellyfish speed, 8 the Gathering
 - **Words**: the corners and the compass keep the round soft shade of the good version. Small hints and the large words of the last film have their own (`ui/style.css`). A square or dark one is a smear on a bright sky.
 - `tools/hands.mjs` lets somebody play by hand with time held between the moves, also in two windows.
 
+*After two more whole lives (alone on High, in two windows on Low; about 74 points) and a full round of tests:*
+- **Two on a poor line** (`worker/index.js`): a window that comes back hears what she missed before anything new. Before, a word said in the moment between the line and her hello went out first, and all she had missed was dropped as old
+  (once 219 of 493 words). `line-test.mjs` tries that very moment.
+- **On the sand** (`player/player.js`, `along`): she works her way along driftwood and posts. Before, 16 of 71 straight lines with W held stood still for good. Test: `wood-test.mjs`.
+- **Hands off the keys** for 12 s (`TUNE.grab.away`, counted in `chapters/run.js`): no gull or crab takes her. Before, a gull took whoever sat still at the nest after 36 s, always.
+- `tools/crawl.mjs` plays the crawl with everything that lives there. Straight on: held about once a crawl, free again 9 times in 10 with 4.5 taps a second. Stepping aside: hardly ever held. `hunters.mjs` plays an empty beach and counts next to nothing by now.
+- **Food** is never drawn through a coral toward her mouth (`Food.way`), and looks nine times for a free place. `solid-test.mjs` also asks whether anything to eat lies inside a coral.
+- **Free the ridley** in today's sea could not be finished since her own eyes came in (`creatures/ghostNet.js` asked them of a turtle that has none).
+- **At the nest** she lies in the sand and digs with her hind flippers in turn (`player/digPose.js`); the hole fills from its rim. `laying.js` (`risen`) repeats the stamp numbers of `world/sand.js`: change both together. Names of the places stay inside the picture.
+- **Under water at dusk** in the first swim the sea follows the sky and turns turquoise with the morning. By day nothing changed.
+- **Her mate**: one male at a time swims beside her long enough to be read. **The last film**: the lens is low at the wash while they go in.
+- For the tests' second window: she stays in her egg until she is done (`Chapter.stays`), so a test that wants her elsewhere sends her there itself.
+
 *Open after this round:* the lens is close to her in the tight rooms of the freighter; one frame of about 50 ms now and then on a processor slowed four times (the browser clears its memory); sounds were never heard by a person;
 the shark is pale behind the wall of the deep on High; foam right in front of a low lens is a coarse lace on Low (as in the good version); in the gathering a turtle now and then swims through another; two couples in the dance can cross;
 gulls of the last film come from nowhere; the sixty nights and the years are quick skies on purpose; whoever chooses no mate stays there, with hints; the default start by moonlight has no skimboarders until morning.
