@@ -14,7 +14,7 @@ const toMeet = (p) => Math.hypot(p.x - MEET.x, p.z - MEET.z);
 export const eggsSoFar = (s) => Math.round(100 + clamp(((s.eaten || 0) - 22) * 0.6, -6, 9) - Math.min(12, 3 * Math.max(0, (s.plastic || 0) - 2)));
 
 export class Meeting {
-  constructor(chapter) { this.chapter = chapter; this.game = chapter.game; this.on = false; this.school = null; this.g = new Group('file', 0, -10, 0); this.gone = false; this.wait = ''; this.stayT = 0; this.mateWent = false; }
+  constructor(chapter) { this.chapter = chapter; this.game = chapter.game; this.on = false; this.school = null; this.g = new Group('file', 0, -10, 0); this.gone = false; this.wait = ''; this.stayT = 0; }
 
   get mate() { return this.game.passage.mate; }
   // is the other one in the middle of something nobody should fetch her out of? (she says so herself: what: see BUSY)
@@ -55,7 +55,7 @@ export class Meeting {
   word(k) {
     const G = this.game, Q = this.mate; if (!Q) return;
     if (k === 'waits') { if (toMeet(G.player.pos) > TUNE.meet.here) G.ui.toast(`${Q.name} is waiting at the gathering`, 'good', true); }
-    else { this.mateWent = true; if (this.chapter.stays()) G.ui.toast(`${Q.name} has gone on with the others. Take your time`, 'good', true); }
+    else if (this.chapter.stays()) G.ui.toast(`${Q.name} has gone on with the others. Take your time`, 'good', true);
   }
   // Whoever follows the five and stays with them, with the drop still on the compass, has given her answer: after a moment she is asked, and then
   // the drop lets her be. (Not while she is only passing on her way there: d, how far it still is. The deep stays open to her for years)

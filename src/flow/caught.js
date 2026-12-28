@@ -299,7 +299,7 @@ export class Caught {
     const m = this.mate, a = this.near[this.who], T = this.tile, set = (i, b, s) => { T[i].querySelector('b').textContent = b; T[i].querySelector('span').textContent = s; };
     set(0, a ? `Go on as ${a.name}` : 'Go on', a ? a.fact : `from ${this.place()}`);
     set(1, 'Start over', m ? `from ${this.place()}` : this.id === 1 ? 'back to the nest, all of them' : this.id === 2 ? 'back to the nest' : `from ${this.place()}`);
-    set(2, 'Play together', m ? `${m.mode === 'land' ? 'run' : 'swim'} to ${m.name}` : this.game.net.active ? 'the room is open, wait here' : 'ask a friend to join you');
+    set(2, 'Play together', m && this.mateLate ? `${m.name} is still on her way` : m ? `${m.mode === 'land' ? 'run' : 'swim'} to ${m.name}` : this.game.net.active ? 'the room is open, wait here' : 'ask a friend to join you');
     set(3, 'Mini games', 'a race or two, her place is kept');
     T.forEach((b, i) => b.classList.toggle('on', i === this.sel));
   }
@@ -439,9 +439,12 @@ export class Caught {
       if (id === 3) { P.growth = 0; P.placeAt(new THREE.Vector3(0, -4, -100), Math.PI, 'swim'); }
     } });
   }
+  // is the other one in an earlier part, out at sea? Nobody goes back there: her eggs would have a second father
+  get mateLate() { const c = this.game.passage.mateCh; return this.id >= 3 && c >= 0 && c < this.id; }
   // to the other one's side, wherever she is by now
   toMate(Q) {
     const G = this.game, P = G.player, ch = G.passage.mateCh;
+    if (this.mateLate) { G.ui.toast(`${Q.name} is still on her way`, 'good', true); this.over(true); return; }
     if (ch !== undefined && ch >= 0 && ch < TODAY && ch !== this.id && ch >= 1 && ch <= 7) {
       const side = (G.net.slot ? 1 : -1) * Math.max(0.5, P.size * 1.1), put = () => { P.visible = true; P.displayScale = 1; G.rig.override = null; };
       this.revive(P.pos.clone(), P.yaw, this.land ? 'land' : 'swim'); P.visible = false; this.hide(); this.on = false; this.stage = 'off'; document.body.classList.remove('caught');

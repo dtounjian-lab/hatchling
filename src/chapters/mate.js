@@ -296,7 +296,9 @@ export class Mate extends Chapter {
     if (this.waitAt === undefined) { this.waitAt = t; document.body.classList.remove('film'); } G.ui.setObjective(`${Q.name} is still ${this.t0[s] || this.owner[s] ? 'dancing' : 'choosing'}. The sea waits for you both`);
     if (t - this.waitAt > 12) { if (!this.askGo) { this.askGo = true; G.ui.prompt('Press E to go home now'); } if (G.input.tap('KeyE')) { this.say('went'); this.end(true); } }
   }
-  stays() { return this.stage !== 'gone' && (this.mine ? this.clock() < DRIFT + TUNE.mate.drift - 1 : this.wakes()); }
+  // (nobody is fetched out of her choosing, not even by one who was here with her. And once she has him, asleep or not, this is hers to the end, from
+  // where she goes home by herself: only in the last second of it is the word of one who has danced beside her as good as her own)
+  stays(from) { return this.mine ? from !== 5 || (this.stage !== 'gone' && this.clock() < DRIFT + TUNE.mate.drift - 1) : this.wakes(); }
   breathe(m, slot) { const G = this.game, A = G.audio, p = slot === this.me ? G.player : this.mate; for (const q of [p, m]) if (q) G.particles.bubbles.burst(_c.copy(q.pos).add(_d.set(Math.sin(q.yaw), 0.1, Math.cos(q.yaw)).multiplyScalar(this.S * 0.6)), 14, 0.7, 2.4, 0.09, null, 0.8); if (A.ready) { A.noiseHit(A.now, 1.1, 'bandpass', 420, 260, 0.12, 0.6); A.pluck(A.now, mtof(62), 0.05); A.pluck(A.now + 0.12, mtof(69), 0.05); } if (slot === this.me) this.rings.open(this.mid.clone(), 1.6 * this.S, 3.4 * this.S, 2, PALE, 0.4, { thick: 0.03 }); }
 
   // (the rest is the way home: flow/passage.js, eggs)

@@ -11,17 +11,21 @@ export class Chapter {
     this.ready = false;
   }
   enter() {}
-  update(dt) { this.t += dt; const I = this.game.input; if (I.keys.size || I.pressed.size) this.keyT = this.t; }
+  update(dt) { this.t += dt; const G = this.game, I = G.input; if (I.keys.size || I.pressed.size) { G.idle = 0; this.keyed = true; } else G.idle += dt; }
   exit() {}
   // For two: a word to the same chapter in the other window. hear(k, data, from) does it, here at once and over there when it arrives,
   // so alone and together run the same lines. A chapter may also stream a short array five times a second from whoever leads the world:
   // packLife(all) gives it (all: everything, for a late joiner or a new leader), applyLife(array, age) takes it.
   say(k, data = {}) { const G = this.game; if (G.coop && G.coop.on) G.net.event('life', { ...data, c: G.chapterIndex, k }); if (this.hear) this.hear(k, data, null); }
   onDeath() { this.game.defaultRespawn(); }
-  // stays(from): the other one has gone on to a later part of their life. True: this one is not taken along, for what she is doing here is her
-  // own, and she comes when she is done with it. from: the part the other one set out from, or nothing if she is only to be brought after her.
-  // Somebody who has not touched a key for a minute is in the middle of nothing: she is taken along as always. Asked once and found awake, it stays so
-  wakes() { if (this.keyT !== undefined && this.t - this.keyT < 60) this.woke = true; return !!this.woke; }
+  // For two, each lives her own life at her own pace, and this is the one rule for it. The other one has gone on to a later part: does this one
+  // stay here? from: the part the other one set out from, or nothing if she is only to be brought after her. Both in this very part: they are
+  // together, and go on together. Otherwise what she is doing here is her own, and she comes when she is done with it. Only somebody who has not
+  // touched a key for a whole minute is in the middle of nothing, and is taken along. (The minute is hers and not the chapter's: whoever sleeps
+  // through one is asleep in the next. A life that has just begun, or been loaded again, has its minute too.) Asked once and found at the keys, it
+  // stays so in this part: she may put her hands in her lap
+  stays(from) { return from !== this.game.chapterIndex && this.wakes(); }
+  wakes() { const on = this.game.idle < 60; if (on && this.keyed) this.woke = true; return on || !!this.woke; }
 }
 
 // How many of the clutch are left: the one number for the corner of the screen and for the moment after she was caught (they used to count apart, 37 and 41)

@@ -98,8 +98,8 @@ export class Coop {
         // her life is told: the two of them see the ending together
         this.partnerDone = true;
         // (not while her own telling of the last wave of hatchlings is under way: that ends by itself)
-        // (nor while she is a whole part of their life behind, and in the middle of something of her own)
-        if (G.state === 'play' && !this.world.inFinale && !(G.chapter && G.chapter.stays && G.chapter.stays())) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
+        // (nor while she is in the middle of something of her own)
+        if (G.state === 'play' && !this.world.inFinale && !(G.chapter && G.chapter.stays())) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
       }
     };
     N.on.shared = (patch) => {
@@ -156,7 +156,7 @@ export class Coop {
   // anything. Not for a stumble of a second. Asked once a second (net.js), also on the title screen and while the game is paused.
   lineWord() {
     if (this.game.state === 'title') this.titleWord();
-    { // (both lines were down at once, and one of them has moved on meanwhile: nobody told the other. She is brought along)
+    { // (the other one is further on: this one is brought after her as soon as the rule says so, see Chapter.stays. Also when both lines were down at once and nobody was told)
       const G = this.game, N = this.net, ch = N.shared && N.shared.ch;
       if (G.state === 'play' && !G.frozen && G.travelTo === null && G.chapterIndex < TODAY && this.here && this.partner.out && ch < TODAY && !this.alone(ch)) { if ((this.behind = (this.behind || 0) + 1) > 2) { this.behind = 0; this.follow(ch); } } else this.behind = 0;
     }
@@ -297,7 +297,8 @@ export class Coop {
     }
   }
 
-  follow(ch) {
+  // The other one is in part ch. from: where she set out from, if this one has just heard her say so
+  follow(ch, from) {
     const G = this.game;
     if (G.state !== 'play' || ch === G.chapterIndex || ch === G.travelTo || typeof ch !== 'number') { this.refreshPanel(); return; }
     // (out on today's sea she is not pulled into a life, nor a life into the outing: the outing has its own way in)
@@ -308,9 +309,10 @@ export class Coop {
     // took her off the sand. Each comes when she is there
     // (that is the first chapter. In the later ones both go on together: whoever had the pause panel open when the dance began stayed behind for good)
     if (this.alone(ch)) { this.refreshPanel(); return; }
-    if (G.passage.on && G.passage.to >= ch) return; // (she is on her way there)
-    // (the other one went on alone, by a key of her own, and what this one is doing is hers: she comes when she is done with it. See Mate.stays)
-    if (G.chapter && G.chapter.stays && G.chapter.stays()) { this.refreshPanel(); return; }
+    // She is on her way somewhere herself: she is asked again when she is there (lineWord). Only one who has just pressed Begin, with nothing behind
+    // her, still turns round for the one who is out there. (A life carried on in the middle of the gathering was sent on by the room's welcome)
+    if (G.travelTo !== null && (G.chapterIndex !== undefined || G.carried || (G.passage.on && G.passage.to >= ch))) return;
+    if (G.chapter && G.chapter.stays(from)) { this.refreshPanel(); return; } // (is this hers, or does she come along? The rule: Chapter.stays)
     const who = this.partner;
     this.rescue = false;
     G.goto(ch, { follow: true, put: () => { if (who) G.player.growth = Math.max(G.player.growth, who.growth || 0); }, then: () => {
