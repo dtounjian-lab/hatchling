@@ -31,7 +31,7 @@ export const any = (name = 'any', own = {}) => new Proxy(Object.assign((() => { 
   set(t, k, v) { t[k] = v; return true; }, apply() { return any(`${name}()`); },
 });
 export function player() {
-  return { pos: new THREE.Vector3(0, -12, -900), vel: new THREE.Vector3(), ext: new THREE.Vector3(), prevPos: new THREE.Vector3(), headPos: new THREE.Vector3(), mouth: new THREE.Vector3(), yaw: Math.PI, pitch: 0, roll: 0, aimYaw: Math.PI, aimPitch: 0, mode: 'swim', growth: 1, health: 100, maxHealth: 100, breath: 1, control: true, alive: true, visible: true, size: 2, maxSpeed: 7, mod: 1, invuln: 0, auto: {}, bounds: null, species: { id: 'loggerhead', stats: { size: 1 } }, amp: 0.5, stroke: 0,
+  return { pos: new THREE.Vector3(0, -12, -900), vel: new THREE.Vector3(), ext: new THREE.Vector3(), prevPos: new THREE.Vector3(), headPos: new THREE.Vector3(), mouth: new THREE.Vector3(), yaw: Math.PI, pitch: 0, roll: 0, aimYaw: Math.PI, aimPitch: 0, mode: 'swim', growth: 1, health: 100, maxHealth: 100, breath: 1, control: true, alive: true, visible: true, size: 2, maxSpeed: 7, mod: 1, invuln: 0, auto: {}, bounds: null, species: { id: 'loggerhead', shape: { head: 1, flipper: 1, shellW: 1, shellL: 1, shellH: 1, snout: 0 }, stats: { size: 1 } }, amp: 0.5, stroke: 0,
     forward(o = new THREE.Vector3()) { return o.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }, aimDir(o) { return this.forward(o); }, placeAt(p, yaw, mode) { this.pos.copy(p); this.yaw = this.aimYaw = yaw; if (mode) this.mode = mode; }, model: any('model'), shore: any('shore') };
 }
 export function game(over = {}) {
