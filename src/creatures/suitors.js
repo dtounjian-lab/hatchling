@@ -29,7 +29,7 @@ export function dress(m, d) {
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _w = new THREE.Vector3(), H = 0.12;
 export class Suitor {
   constructor(game, d, i, th) {
-    this.game = game; this.d = d; this.id = d.id; this.i = i; this.th = th; this.owner = -1; this.with = false; this.met = false; this.comes = -1; this.comeT = 0; this.cool = 0;
+    this.game = game; this.d = d; this.id = d.id; this.i = i; this.th = th; this.owner = -1; this.with = false; this.met = false; this.comes = -1; this.comeT = 0; this.cool = 0; this.held = -1; this.heldT = 0;
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.fix = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.roll = 0; this.turn = 0; this.glide = 0.4; this.amp = 0.6; this.phase = i * 0.31; this.headYaw = 0; this.dip = 0; this.dipT = 9; this.spin = 0; this.s = 0; this.wide = 0;
     this.temper = { f: [0.4, 0.3 + i * 0.05, 0.35], p: [i, i * 2.1, i * 3.3], pace: { swift: 1.35, strong: 0.55, golden: 0.8, diver: 0.85, rover: 1.05, gentle: 0.9 }[d.id] };
     this.model = game.cast.suitor(i); this.size = 2 * game.species.stats.size * d.size;
@@ -52,7 +52,7 @@ export class Suitor {
     const G = this.game, t = G.time; this.dipT += dt; if (!her && !to) this.s += dt;
     this.place(c, R, this.s, _p); if (to) { const d = 2.1 * to.size; _p.set(to.pos.x + Math.sin(to.yaw + 0.42) * d, to.pos.y + 0.1 * to.size, to.pos.z + Math.cos(to.yaw + 0.42) * d); }
     if (her) {
-      _w.copy(_p).sub(this.pos).multiplyScalar(0.25).clampLength(0, 0.7); _w.y = clamp((her.pos.y - this.pos.y) * 0.8, -1.6, 1.6); /* (level with her) */ this.vel.lerp(_w, 1 - Math.exp(-1.6 * dt)); this.pos.addScaledVector(this.vel, dt);
+      _w.copy(_p).sub(this.pos).multiplyScalar(0.25).clampLength(0, 0.7); _w.y = clamp((her.pos.y - this.pos.y) * 0.8, -1.6, 1.6); /* (level with her) */ if (this.held >= 0) { const d = this.pos.distanceTo(her.pos), far = d - 2.4 * her.size; if (far > 0) _w.add(_q.copy(her.pos).sub(this.pos).multiplyScalar(Math.min(8, 2 * far) / d)); } /* (and he comes along) */ this.vel.lerp(_w, 1 - Math.exp(-1.6 * dt)); this.pos.addScaledVector(this.vel, dt);
       const y0 = this.yaw, to = Math.atan2(her.pos.x - this.pos.x, her.pos.z - this.pos.z); this.yaw = dampAngle(this.yaw, to, 1.7, dt); const turn = wrapAngle(this.yaw - y0) / Math.max(dt, 1e-4);
       this.turn = damp(this.turn, clamp(turn * 0.35, -1, 1), 4, dt); this.roll = damp(this.roll, clamp(-turn * 0.2, -0.4, 0.4) + show * (0.42 + 0.2 * Math.sin(t * 0.9 + this.i)), 1.6, dt); this.pitch = damp(this.pitch, clamp((her.pos.y - this.pos.y) * 0.06, -0.3, 0.3) + Math.sin(t * 0.7) * 0.04, 2, dt);
       this.headYaw = damp(this.headYaw, clamp(wrapAngle(to - this.yaw), -0.6, 0.6), 3, dt); this.amp = damp(this.amp, 0.4 + 0.3 * Math.min(1, Math.abs(turn)), 3, dt); this.glide = damp(this.glide, 0.35, 2, dt); this.phase += dt * 0.42;

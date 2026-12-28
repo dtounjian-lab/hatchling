@@ -92,4 +92,25 @@ if (part('rip')) {
   check('   and still is while it runs beside her', [[-100, 3], [70, 4], [130, 5]].every(([x, i]) => of(x, -300, i) !== null) && of(70, -360, 4) !== null, J([of(-100, -300, 3), of(70, -360, 4)]));
 }
 
+if (part('mate')) {
+  // a lens that follows as the game's own does, her own gliding, and the keys
+  const setup = async () => { const T = two({ at: [5, 5], full: [5] }); T.sides.forEach((G) => { G.species = { stats: { size: 1 } }; G.school = null; G.change(5); T.wire.length = 0;
+      const c = new THREE.PerspectiveCamera(60, 1000 / 600, 0.1, 900); G.camera = c; G.rig.override = null; G.rig.blend = 0; G.keys = new Set(); G.input.down = (k) => G.keys.has(k); G.toHim = []; G.said = [];
+      G.parts.way = { offer(id, o) { this.q = o; }, drop() { this.q = null; }, rest() { this.q = null; } }; const say = G.chapter.say; G.chapter.say = function (k, d) { G.said.push(k); say.call(this, k, d); }; }); await T.run(12, () => drive(T)); return T; };
+  const ease = (a, b, k) => a.lerp(b, k), look = new WeakMap(), drive = (T) => { see(T); T.sides.forEach((G, i) => { T.sides[1 - i].players[1].yaw = G.player.yaw; T.sides[1 - i].players[1].vel.copy(G.player.vel); const P = G.player, r = G.rig, o = r.override, dt = 1 / 30, c = G.camera; P.pos.addScaledVector(P.vel, dt);
+    const p = P.pos.clone().sub(P.forward().multiplyScalar(6)).add(new THREE.Vector3(0, 1.6, 0)), l = P.pos.clone(); let f = 6, fov = 60; if (o) { r.blend += (1 - r.blend) * (1 - Math.exp(-(o.lambda ?? 2) * dt)); p.lerp(o.pos, r.blend); l.lerp(o.look, r.blend); f = o.follow; fov = o.fov; } else r.blend = 0;
+    const L = look.get(G) || l.clone(); look.set(G, L); ease(c.position, p, 1 - Math.exp(-f * dt)); ease(L, l, 1 - Math.exp(-f * dt)); c.fov = fov; c.lookAt(L); c.updateMatrixWorld(); c.updateProjectionMatrix(); }); };
+  const inPic = (G, m) => { const v = m.pos.clone().project(G.camera); return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1; };
+  // she swims up to him at speed, presses as soon as the words are there, and glides on
+  for (const id of ['swift', 'golden', 'rover', 'strong']) for (const seat of [0, 1]) {
+    const T = await setup(), G = T.sides[seat], O = T.sides[1 - seat], C = G.chapter, P = G.player, m = C.of(id), v = new THREE.Vector3(); O.player.pos.set(C.c.x + 60, -14, C.c.z); let unseen = 0, words = 0, held = false, lost = false, away = 0;
+    await T.run(40, (t, s) => { if (C.mine) return; v.copy(m.pos).sub(P.pos); const d = v.length(); if (!C.near) { P.yaw = Math.atan2(v.x, v.z); P.vel.copy(v).multiplyScalar(8.5 / d); } else P.vel.lerp(P.forward().multiplyScalar(6.5), 1 - Math.exp(-2 / 30)); // (and swims on past him, as one who came with W does)
+      drive(T); if (C.near && /^Hold/.test(G.ui.promptText || '')) { words++; if (!inPic(G, C.near)) unseen++; if (!G.keys.has('Space')) { G.keys.add('Space'); G.input.pressed.add('Space'); held = true; } } if (held && !C.near && !C.mine) { lost = true; G.keys.delete('Space'); held = false; } if (held) away = Math.max(away, m.pos.distanceTo(O.chapter.of(id).pos)); if (G.keys.has('Space') && G.input.rise) lost = 'up'; });
+    check(`${id}, seat ${seat}: the words only with him in the picture, and held to the end he is hers`, C.mine && !lost && unseen === 0 && words > 0 && C.mine && O.chapter.of(C.mine.id).owner === seat && away < 3, J([C.mine && C.mine.id, 'lost', lost, 'unseen', unseen, 'of', words, 'apart', +away.toFixed(1)])); }
+  { // the needle: swimming straight on, and turning
+    const T = await setup(), G = T.ann, C = G.chapter, P = G.player; let n = 0, last = null; T.bea.player.pos.set(C.c.x + 60, -14, C.c.z); P.vel.set(0, 0, 0); await T.run(20, () => { drive(T); P.pos.set(C.c.x, C.c.y + 9, C.c.z); const q = G.parts.way.q; if (q && q.key !== last) { n++; last = q.key; } }); const first = last;
+    const to = C.six.filter((m) => !m.met && m.id !== first); await T.run(6, () => { drive(T); P.pos.set(C.c.x, C.c.y + 9, C.c.z); const m = to[0]; P.yaw = Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z); last = G.parts.way.q && G.parts.way.q.key; });
+    check('the needle stays with one of them for as long as she likes, and goes over to the one she turns to', n === 1 && last !== null, J([n, first, 'turned to', to[0].id, last])); }
+}
+
 await vite.close(); console.log(failed ? `${failed} FAILED` : 'ALL PASS'); process.exit(failed ? 1 : 0);
