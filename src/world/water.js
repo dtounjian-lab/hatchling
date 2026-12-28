@@ -258,6 +258,16 @@ const FRAG = /* glsl */ `
   }
   #ifdef SSR
   // screen-space reflection against the opaque scene, falls back to the sky cube
+  // (the same ray, looked up beside the thing that hides it: rgb and how sure, or below 0 while it has met nothing)
+  vec4 beside(vec3 p, vec3 d, float stp, vec2 uv, float off, float i){
+    float x = uv.x + off; if (x < 0.01 || x > 0.99) return vec4(0.0, 0.0, 0.0, -1.0);
+    float diff = viewAt(uv, textureLod(uOpaqueDepth, vec2(x, uv.y), 0.0).r).z - p.z;
+    if (diff <= 0.0 || diff > stp * 2.5 + 0.12) return vec4(0.0, 0.0, 0.0, -1.0);
+    vec3 a = p - d * stp, b = p; vec2 u = uv;
+    for (int k = 0; k < 3; k++) { vec3 m = (a + b) * 0.5; vec4 c = uProj * vec4(m, 1.0); vec2 um = c.xy / c.w * 0.5 + 0.5; if (viewAt(um, textureLod(uOpaqueDepth, vec2(um.x + off, um.y), 0.0).r).z - m.z > 0.0) { b = m; u = um; } else a = m; }
+    float e = smoothstep(0.0, 0.07, u.y) * smoothstep(1.0, 0.93, u.y) * smoothstep(0.01, 0.1, x) * smoothstep(0.99, 0.9, x);
+    return vec4(textureLod(uOpaque, vec2(u.x + off, u.y), 0.0).rgb, e * (1.0 - i / 26.0) * smoothstep(0.55, 0.15, d.z));
+  }
   vec4 trace(vec3 wp, vec3 dir, float dist){
     vec3 p = (viewMatrix * vec4(wp, 1.0)).xyz;
     vec3 d = normalize((viewMatrix * vec4(dir, 0.0)).xyz);
@@ -266,7 +276,7 @@ const FRAG = /* glsl */ `
     // than she is found her reflection in some pixels and missed it in the next, a grainy smudge)
     float stp = 0.035 + dist * 0.014;
     p += d * stp * hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0);
-    vec3 hid = vec3(0.0); // (where the ray first went behind something near, and how sure it still was)
+    float side = -1.0; vec4 L = vec4(0.0, 0.0, 0.0, -1.0), R = L; // (where the ray went behind something near, and what it would meet from there on a quarter of the picture to either side)
     for (int i = 0; i < 26; i++) {
       p += d * stp; stp *= 1.13;
       vec4 c = uProj * vec4(p, 1.0);
@@ -293,18 +303,22 @@ const FRAG = /* glsl */ `
         }
         continue;
       }
-      if (diff > 0.0 && hid.z == 0.0) hid = vec3(uv, (1.0 - float(i) / 26.0) * smoothstep(0.55, 0.15, d.z));
+      if (diff > 0.0 && side < 0.0) side = uv.x;
+      if (side >= 0.0) {
+        if (L.w < 0.0) L = beside(p, d, stp, uv, -0.24, float(i));
+        if (R.w < 0.0) R = beside(p, d, stp, uv, 0.24, float(i));
+        if (L.w >= 0.0 && R.w >= 0.0) break;
+      }
     }
     // what is mirrored there cannot be seen, because she is in front of it: it is the same sand as to her left and right.
     // (plain water color instead was a square patch standing over her)
-    // (seen from below, that is: there the water mirrors the sea floor. From above only in by the beach. Out at sea there is sky and island to
-    // her left and right, and she lay on gray boxes there)
-    if (dir.y > 0.0) hid.z *= smoothstep(-30.0, -12.0, wp.z);
-    if (hid.z > 0.0) {
-      vec2 l = vec2(max(hid.x - 0.24, 0.01), hid.y), r = vec2(min(hid.x + 0.24, 0.99), hid.y);
-      return vec4(mix(texture(uOpaque, l).rgb, texture(uOpaque, r).rgb, smoothstep(0.35, 0.65, hid.x)), hid.z);
-    }
-    return vec4(0.0);
+    // (and only what the same ray really meets there. Whatever color the picture had to her left and right was a bright box over every turtle out
+    // in the blue, where there is nothing to be mirrored, and pale blocks behind the legs of whoever stood before the sea at dusk)
+    if (side < 0.0) return vec4(0.0);
+    float k = smoothstep(0.35, 0.65, side); k = mix(1.0, k, smoothstep(0.26, 0.32, side)); k *= smoothstep(0.74, 0.68, side); // (at the rim of the picture there is only the one side)
+    float l = (1.0 - k) * max(L.w, 0.0), r = k * max(R.w, 0.0), o = l + r;
+    if (o < 1e-3) return vec4(0.0);
+    return vec4((L.rgb * l + R.rgb * r) / o, o);
   }
   #endif
   // GGX highlight of a distant light (sun or moon) plus a soft halo around it
