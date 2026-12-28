@@ -6,6 +6,7 @@ export default {
     at: [0, -0.6, -78], first: -57, // where she comes in from the open sea, about, and where the first wave comes up to her if she swims for the beach at once
     from: 0.4, gain: 0.055, lose: 0.06, // her strength, 0 to 1: at first, for every second in the best of a wave, and for a tumble (the first one costs nothing)
     catch: 0.09, far: 0.5, draw: 1.8, face: 0.045, // a wave takes her this near (share of a wave), draws her toward it from this far, and carries her so far down its face
+    near: 0.65, lift: 9, // only this near to the surface (in sizes of hers) a wave takes her, and how gently she rises to there while she swims for the beach
     slide: 5.4, // how fast she steers along it
     lead: 3.4, wide: 5.6, lost: 9.5, // how far ahead of the foam she is at first, how wide the best of it is, and how far ahead the wave lets go of her
     pace: [1.5, 3.1], // how fast the foam runs along the crest: on her first wave, and from the fifth on
