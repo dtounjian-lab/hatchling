@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { groundHeight, beachY } from '../world/terrain.js';
 import { surfaceHeight } from '../world/water.js';
 import { clamp, damp, lerp, smoothstep, TAU } from '../core/util.js';
-import { Run, STEP } from '../play/outroPlan.js';
+import { Run, STEP, SECOND } from '../play/outroPlan.js';
 import { GRAB } from '../play/grab.js';
 import { TUNE } from '../tuning.js';
 
@@ -43,7 +43,7 @@ export class Outro {
     if (r.o.quad) {
       const Q = G.parts.traffic, q = r.o.quad, t0 = d.t0; Q.clear(); this.wasScale = Q.quad.scale; this.size(T.quad.scale); this.toldQ = Q.told1; Q.told1 = true; const from = { x: -r.dir * q.half, z: r.zq }, to = { x: r.dir * q.half, z: r.zq };
       Q.pass = { n: -1, t0: t0 + r.tQuad, dir: r.dir, z0: r.zq, z1: r.zq, seed: d.seed }; Q.quad.start({ seed: d.seed, t0: t0 + r.tQuad, from, to, speed: q.speed }); const w = Q.quad.go && Q.quad.go.w; if (w) { w[0] = 0.02; w[3] = 0.01; } // (it holds its line: where its wheels go is part of the plan)
-      Q.lane = { n: -1, t0: t0 + r.tSkim, x: r.xSkim, z: r.zs, dir: r.sdir, count: 2, seed: d.seed }; Q.folk.start(Q.lane); Q.metS = [2, 2]; Q.stepS = [-1, -1];
+      Q.lane = { n: -1, t0: t0 + r.tSkim, x: r.xSkim, z: r.zs, dir: r.sdir, count: 2, seed: d.seed, gap: SECOND.gap, apart: SECOND.apart }; Q.folk.start(Q.lane); Q.metS = [2, 2]; Q.stepS = [-1, -1];
     }
     // the volunteer has been there since before they came up. She goes between the light and those who crawl to it, waves the machine away, and has
     // the light put out

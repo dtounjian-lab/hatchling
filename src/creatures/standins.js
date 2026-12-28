@@ -2,14 +2,16 @@
 // move is worked out here, as a pure function of the start words and the shared time, so that two windows always see the same.
 //   new FourWheeler(scene, { scale })   load(tier)   start({ seed, t0, from, to, speed })   swerve({ t, side, amount })   update(dt, time, camera)   stop()   dispose()
 //       .state { active, pos, dir, speed, hitRadius, wheels: [{ x, z, width, onGround }] } (front left, front right, rear left, rear right)
-//   new Skimboarders(scene, { scale })  load(tier)   start({ seed, t0, x, z, dir, count })   swerve(i, { t, side, amount })   update   stop   dispose
+//   new Skimboarders(scene, { scale })  load(tier)   start({ seed, t0, x, z, dir, count, gap, apart }) (seconds and units between two of them)   swerve(i, { t, side, amount })   update   stop   dispose
 //       .state[i] { active, phase, pos, dir, speed, hitRadius }, phase: walk, ready, run, drop, skim, off, lift, leave
 // scale: world units in a meter. Everything that comes back is in world units.
 import * as THREE from 'three';
 import { Assets } from '../core/assets.js';
 import { patchMaterial, U } from '../core/shared.js';
 import { beachY } from '../world/terrain.js';
+import { surfaceHeight } from '../world/water.js';
 import { clamp, lerp, smoothstep, mulberry32 } from '../core/util.js';
+import { WALK, RUN, STEP, FROM, travel } from './skimRun.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, UP = V3(0, 1, 0);
@@ -242,24 +244,8 @@ export class FourWheeler {
 }
 
 // ------------------------------------------------------------------ the skimboarders
-// One run, in seconds from the start word. He walks in with the board under his arm, stands and looks along the wash, runs, lets the board
-// slide out before him, steps on, skims until it dies, steps off, picks it up and walks on. 0 on x is where the run begins
-const WALK = 1.32, RUN = 2.25; // (meters a second)
-const STEP = [['walk', 10], ['ready', 1.7], ['run', 1.9], ['drop', 0.55], ['skim', 3.4], ['off', 0.9], ['lift', 1.5], ['leave', 16]];
-const FROM = {}; { let t = 0; for (const [n, d] of STEP) { FROM[n] = t; t += d; } FROM.end = t; }
+// One run, from the walk in to the walk away: skimRun.js. 0 on x is where he begins to run
 export const SKIM = { from: FROM, walk: WALK, run: RUN };
-// how far along he is, and how fast (meters)
-function travel(t) {
-  if (t < FROM.ready) return [(t - FROM.ready) * WALK, WALK];
-  let s = 0; t -= FROM.ready; if (t < 1.7) return [0, 0];
-  t -= 1.7; const up = 0.55, run = 1.9 + 0.55; // (getting up to speed)
-  if (t < run) { const a = Math.min(t, up); return [RUN * (a * a) / (2 * up) + RUN * Math.max(0, t - up), RUN * Math.min(1, t / up)]; }
-  s = RUN * (run - up / 2); t -= run; const v1 = 0.35, a = (RUN * 1.08 - v1) / 3.4;
-  if (t < 3.4) return [s + RUN * 1.08 * t - a * t * t / 2, RUN * 1.08 - a * t];
-  s += (RUN * 1.08 + v1) / 2 * 3.4; t -= 3.4; if (t < 0.9) return [s + v1 * t * (1 - t / 1.8), v1 * (1 - t / 0.9)];
-  s += v1 * 0.45; t -= 0.9; if (t < 1.5) return [s, 0];
-  t -= 1.5; const b = Math.min(t, 0.7); return [s + WALK * (b * b) / 1.4 + WALK * Math.max(0, t - 0.7), WALK * Math.min(1, t / 0.7)];
-}
 const _go = [0, 0];
 
 // Poses are lists of numbers in his own meters, seen along his way (+z ahead, +x to his left): they mix by simple weights
@@ -347,9 +333,9 @@ export class Skimboarders {
       F.board = dress(new THREE.Mesh(geo, boardMat({ ...w.board, fade: mat.userData.u.uFade }))); F.root.add(F.board); F.u = mat.userData.u; F.tall = w.tall; F.under = new Under(this.scene, 1.9, 2.2); this.cast[k] = F;
     }
   }
-  start({ seed = 1, t0 = 0, x = 0, z = 0, dir = 1, count = 1 } = {}) {
+  start({ seed = 1, t0 = 0, x = 0, z = 0, dir = 1, count = 1, gap, apart = 1.7 } = {}) {
     const r = mulberry32((seed ^ 0x2f6e1) >>> 0), ks = Object.keys(WHO), i = Math.floor(r() * 3), j = (i + 1 + Math.floor(r() * 2)) % 3;
-    this.go = { t0, x, z, dir: dir < 0 ? -1 : 1, count: Math.min(2, count), who: [ks[i], ks[j]], seed: r() * 9, gap: 2.4 + r() * 0.8 }; this.sides = [null, null];
+    this.go = { t0, x, z, dir: dir < 0 ? -1 : 1, count: Math.min(2, count), who: [ks[i], ks[j]], seed: r() * 9, gap: 2.4 + r() * 0.8, apart }; if (gap) this.go.gap = gap; this.sides = [null, null];
     for (const k in this.cast) this.hide(this.cast[k]); return this;
   }
   hide(F) { F.root.visible = false; F.under.mesh.visible = false; }
@@ -370,9 +356,12 @@ export class Skimboarders {
 
   one(i, st, F, t, time) {
     const g = this.go, S = this.scale, [s, v] = travel(t), dir = g.dir; let ph = 'walk'; for (const [n] of STEP) if (t >= FROM[n]) ph = n;
-    let z = g.z - i * 1.7; const Q = this.sides[i]; if (Q) z += Q.k * S * smoothstep(0, 0.6, time - Q.t) * smoothstep(3, 1.6, time - Q.t) * dir;
-    const x = g.x + dir * s * S - dir * i * 2.2, y = beachY(x, z); st.phase = ph; st.pos.set(x, y, z); st.dir.set(dir, 0, 0); st.speed = v * S; st.hitRadius = (ph === 'skim' ? 0.2 : 0.24) * S;
+    let z = g.z - i * g.apart; const Q = this.sides[i]; if (Q) z += Q.k * S * smoothstep(0, 0.6, time - Q.t) * smoothstep(3, 1.6, time - Q.t) * dir;
+    const x = g.x + dir * s * S - dir * i * 2.2; let y = beachY(x, z); st.phase = ph; st.pos.set(x, y, z); st.dir.set(dir, 0, 0); st.speed = v * S; st.hitRadius = (ph === 'skim' ? 0.2 : 0.24) * S;
     if (!F) return;
+    // (the board lies on the sheet of water, its rails in it, and goes up and down with it; where there is none it lies on the sand)
+    const on = ph === 'drop' ? smoothstep(0.35, 0.55, t - FROM.drop) : ph === 'skim' ? 1 : ph === 'off' ? smoothstep(0.7, 0.1, t - FROM.off) : 0; F.ride = on; F.tilt = 0;
+    if (on) { const top = (a) => Math.max(beachY(a, z), surfaceHeight(a, z, time) - 0.012 * S), e = 0.45 * S, a = top(x + dir * e), b = top(x - dir * e), c = top(x); F.tilt = (a - b) / (2 * e); y += (Math.max(c, (a + b) / 2) - y) * on; st.pos.y = y; }
     F.root.visible = true; F.root.position.set(x, y, z); F.root.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
     F.u.uFade.value = smoothstep(0, 1.6, t) * smoothstep(FROM.end, FROM.end - 1.6, t); F.u.uWet.value = smoothstep(FROM.run, FROM.skim, t);
     // what he does now, and what he is about to do
@@ -399,18 +388,19 @@ export class Skimboarders {
     // (two feet, or the board under both)
     const U4 = F.under.u, flat = p[34] < 0.05 ? 1 : 0, fade = F.u.uFade.value, k2 = F.tall;
     for (let q = 0; q < 2; q++) { const o = 11 + q * 5; U4.uS.value[q].set(p[o] * k2, (p[o + 2] - 0.05) * k2, 0.2, 0.7 * fade * smoothstep(0.25, 0.0, p[o + 1]) * (1 - 0.8 * flat * (ph === 'skim' ? 1 : 0))); }
-    U4.uS.value[2].set(p[33], p[35] - 0.25, 0.42, 0.5 * flat * fade); U4.uS.value[3].set(p[33], p[35] + 0.25, 0.42, 0.5 * flat * fade); U4.uB.value.set(0.4, 0.45, 0.22 * fade, 0);
-    F.under.lay(x, y, z, F.root.rotation.y, S);
+    const near = 1 - F.ride * smoothstep(0.02, 0.09, y - beachY(x, z)); // (on the water it touches the water: a dark spot down on the sand under it made it hang in the air)
+    U4.uS.value[2].set(p[33], p[35] - 0.25, 0.42, 0.5 * flat * fade * near); U4.uS.value[3].set(p[33], p[35] + 0.25, 0.42, 0.5 * flat * fade * near); U4.uB.value.set(0.4, 0.45, 0.22 * fade * near, 0);
+    F.under.lay(x, beachY(x, z), z, F.root.rotation.y, S);
   }
 
   // the numbers onto the bones: feet on the sand where they stand, hands where they hold
   lay(F, p, x, y, z, dir) {
-    const S = this.scale, k = F.tall, lx = -dir, ground = (fx, fz) => (beachY(x + dir * fz * S, z + lx * fx * S) - y) / S; // (his left is lx along z)
+    const S = this.scale, k = F.tall, lx = -dir, ground = (fx, fz) => lerp((beachY(x + dir * fz * S, z + lx * fx * S) - y) / S, F.tilt * fz, F.ride); // (his left is lx along z)
     F.trunk(p[0] * k, (p[1] - 0.985) * k + F.hip0.y, p[2] * k, p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
     for (let i = 0; i < 2; i++) { const o = 11 + i * 5, up = p[o + 1]; F.foot(i ? 'R' : 'L', p[o] * k, up * k + ground(p[o], p[o + 2]), p[o + 2] * k, p[o + 3], p[o + 4], 0.08, up < 0.02 ? 1 : 0); }
     F.hand('L', p[21] * k, p[22] * k, p[23] * k, p[24], p[25], p[26]); F.hand('R', p[27] * k, p[28] * k, p[29] * k, p[30], p[31], p[32]);
     F.b.tail.quaternion.setFromEuler(_e.set(0.12 * Math.sin(p[1] * 90) + p[4] * -0.8 - p[6] * 0.5, 0, 0.1 * p[7]));
-    const B = F.board; B.position.set(p[33] * k, p[34] * k + (p[34] < 0.1 ? ground(p[33], p[35]) : 0), p[35] * k); B.rotation.set(p[37], p[36], p[38], 'YXZ');
+    const B = F.board; B.position.set(p[33] * k, p[34] * k + (p[34] < 0.1 ? ground(p[33], p[35]) : 0), p[35] * k); B.rotation.set(p[37] - Math.atan(F.tilt) * F.ride, p[36], p[38], 'YXZ');
   }
   dispose() { this.stop(); this.object.removeFromParent(); }
 }
