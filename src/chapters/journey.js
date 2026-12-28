@@ -139,7 +139,7 @@ export class Journey extends Chapter {
     // (she gets as far as the breakers: riding them in belongs to the night, chapters/surfIn.js)
     if (P.pos.z > -150 && !this.doneFlag) G.passage.arm('foam');
     // (once she waits, the water in front of the beach is all one place to wait in: the key stays offered while she swims about there)
-    if (P.pos.z > (this.held ? -170 : -96) && !this.doneFlag) {
+    if (P.pos.z > (this.held ? -128 : -96) && !this.doneFlag) {
       if (G.passage.gate('home', (Q) => Q.pos.z > -150, 'still on her way home', false, 'go ashore alone')) { const L = G.passage.byHerself; this.doneFlag = true; G.parts.way.drop('home'); if (L && L.ch === this) this.say('went'); G.goto(7); }
       else { P.bounds.maxZ = -93; if (!this.held) { this.held = true; G.ui.setObjective(`The beach waits for you both. Wait here, or swim back to ${G.passage.mate.name}`); } } // (short of the shallows: on their very edge the name of the place went to and fro)
     } else if (this.held) G.passage.unGate('home');
@@ -149,8 +149,8 @@ export class Journey extends Chapter {
   // nothing, on the spot, for half a minute.) Her own keys turn her all the while
   round(dt) {
     const P = this.game.player, p = P.pos; if (!this.held || this.doneFlag || !P.pushing || !P.control || P.mode !== 'swim' || P.entangled) { this.bend = 0; return; }
-    const wall = smoothstep(-109, -96, p.z) * clamp(Math.cos(P.yaw) * 1.3 + 0.35, 0, 1), side = smoothstep(150, 185, Math.abs(p.x)) * clamp(Math.sin(P.yaw) * Math.sign(p.x) * 1.3 + 0.35, 0, 1), k = Math.max(wall, side); if (k < 0.01) { if (p.z < -112) this.bend = 0; return; }
-    const Q = this.game.passage.mate, s = Math.sin(P.yaw); this.bend ||= Math.abs(p.x) > 120 ? -Math.sign(p.x) : Math.abs(s) > 0.3 ? Math.sign(s) : Q && Math.abs(Q.pos.x - p.x) > 4 ? Math.sign(Q.pos.x - p.x) : 1;
+    const wall = smoothstep(-109, -96, p.z) * clamp(Math.cos(P.yaw) * 1.4 + 0.12, 0, 1), side = smoothstep(150, 185, Math.abs(p.x)) * clamp(Math.sin(P.yaw) * Math.sign(p.x) * 1.4 + 0.12, 0, 1), k = Math.max(wall, side); if (k < 0.01) { if (p.z < -112) this.bend = 0; return; }
+    const Q = this.game.passage.mate, s = Math.sin(P.yaw); if (side > 0.01) this.bend = -Math.sign(p.x); this.bend ||= Math.abs(p.x) > 120 ? -Math.sign(p.x) : Math.abs(s) > 0.3 ? Math.sign(s) : Q && Math.abs(Q.pos.x - p.x) > 4 ? Math.sign(Q.pos.x - p.x) : 1;
     const by = this.bend * 1.25 * k * dt; P.yaw += by; P.aimYaw += by;
   }
 
