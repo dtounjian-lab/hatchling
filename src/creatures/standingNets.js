@@ -2,7 +2,7 @@
 // twine with a knot at every crossing, hung a little too full so that it falls in folds and sags between the corks; torn here and there, weed
 // on the ropes. All of it rides the swell the water is drawn with, less and less of it the deeper it hangs.
 // Where a net holds her and where she may pass is told by its numbers alone (chapters/journey.js, NETS), as it always was: a sheet
-// at z, w wide and h deep. What is drawn never leaves it by more than half a meter
+// at z, w wide and h deep. What is drawn never leaves it by more than two thirds of a meter
 import * as THREE from 'three';
 import { std, U } from '../core/shared.js';
 import { GLSL_SWELL } from '../world/kelp.js';
@@ -77,7 +77,7 @@ const FRAG = /* glsl */ `
     // Never thinner than a pixel. As the pixel grows past the twine the twine keeps its width there and grows clear; and where a pixel is as
     // large as a mesh there is only a veil. So nothing in it flickers as she swims, and it is seen from far off all the same
     vec2 px = w * 0.75, wide = max(vec2(th), px), l = (1.0 - smoothstep(wide - px * 0.6, wide + px * 0.9, d)) * pow(min(vec2(1.0), th / wide), vec2(0.62));
-    vec2 far = smoothstep(vec2(0.16), vec2(0.5), w); l = mix(l, vec2(0.17), far);
+    vec2 far = smoothstep(vec2(0.16), vec2(0.5), w); l = mix(l, vec2(0.28), far);
     vec2 on = vec2(whole(vec2(id.x + 0.5, floor(q.y - 0.5) + 1.0)), whole(vec2(floor(q.x - 0.5) + 1.0, id.y + 0.5))); l *= on;
     float r = length(d), kn = (1.0 - smoothstep(0.045, 0.045 + max(0.012, px.x * 1.5), r + 0.012 * sin(atan(o.y, o.x) * 3.0 + 6.0 * h2(id)))) * (1.0 - smoothstep(0.06, 0.2, max(w.x, w.y))) * max(on.x, on.y);
     // The two ropes are solid things (rigging, below). From so far off that they would be thinner than a pixel this draws them on, as two fine

@@ -4,7 +4,7 @@
 // (There is no kelp in the Gulf of Mexico. The file keeps its old name because the game asks for it by it.)
 // The mats ride the same swell as the water mesh, drawn from the reef kit and placed by the world seed.
 import * as THREE from 'three';
-import { std } from '../core/shared.js';
+import { std, U } from '../core/shared.js';
 import { Assets } from '../core/assets.js';
 import { mulberry32, fbm2, clamp, TAU } from '../core/util.js';
 
@@ -32,7 +32,7 @@ vec3 sargSwell(vec2 p, float t){
 function weedMaterial(src, k, alphaTest = 0.5) {
   const mat = std({ map: src.map, normalMap: src.normalMap || null, color: 0xffffff, roughness: 0.62, metalness: 0, alphaTest, side: THREE.DoubleSide }, {
     key: 'kelp_sarg', caustics: 0.35,
-    uniforms: { uSg: { value: new THREE.Vector4(...k) } },
+    uniforms: { uSg: { value: new THREE.Vector4(...k) }, uEyes: U.uEyes },
     vertexHead: /* glsl */ `attribute vec4 aW; uniform vec4 uSg; varying vec2 vSg;\n${GLSL_SWELL}`,
     vertexTransform: /* glsl */ `
       {
@@ -51,18 +51,20 @@ function weedMaterial(src, k, alphaTest = 0.5) {
         transformed.x += sin(uTime * 7.0 + sd * 60.0 + position.z * 40.0) * sr * uSg.y;
         vSg = vec2(sr, sd);
       }`,
-    fragHead: 'varying vec2 vSg; float vRim = 0.0;',
+    fragHead: 'varying vec2 vSg; uniform float uEyes; float vRim = 0.0, vLod = 0.0;',
     fragDiffuse: /* glsl */ `
       // (never bury the lens in leaves)
-      { float cdn = length(cameraPosition - vWPos); if (cdn < 1.3 && hash12(floor(gl_FragCoord.xy)) > (cdn - 0.35) / 0.95) discard; }
+      { float cdn = length(cameraPosition - vWPos), rch = mix(1.3, 0.3, uEyes); if (cdn < rch && hash12(floor(gl_FragCoord.xy)) > (cdn - 0.27 * rch) / (0.73 * rch)) discard; }
       // thin leaves average away in the small copies of the atlas: give the cut-out back what the distance took
-      { vec2 tx = vMapUv * 1024.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))))); diffuseColor.a *= 1.0 + 0.4 * lod; }
+      { vec2 tx = vMapUv * 1024.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))))); diffuseColor.a *= 1.0 + 0.4 * lod; vLod = lod; }
       // wet weed is a dull gold from above; under cyan light it goes olive, so keep it a little warm.
       // each clump a little its own color
       diffuseColor.rgb *= vec3(0.8, 0.72, 0.52) * (0.84 + 0.3 * vSg.y);
       // (from the air, in the full light of the sun and beside a blue sea, that same gold was a flat orange carpet: there it is olive and
       // brown, and not the same all over)
-      { float air = smoothstep(0.0, 0.4, cameraPosition.y), pt = 0.5 + 0.5 * sin(vWPos.x * 0.8 + 1.8 * sin(vWPos.z * 1.1)); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.3, 0.42, 0.44), vec3(0.52, 0.62, 0.6), pt * 0.7 + 0.3 * vSg.y), air); }`,
+      { float air = smoothstep(0.0, 0.4, cameraPosition.y), pt = 0.5 + 0.5 * sin(vWPos.x * 0.8 + 1.8 * sin(vWPos.z * 1.1)); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.3, 0.42, 0.44), vec3(0.52, 0.62, 0.6), pt * 0.7 + 0.3 * vSg.y), air);
+        // (from below, the other way: the warm light and the picture's grade together made salmon of the gold. There it leans to yellow)
+        diffuseColor.rgb *= mix(vec3(0.9, 1.05, 0.76), vec3(1.0), air); }`,
     fragEmissive: /* glsl */ `
       {
         // back light: seen from below the weed stands against the bright surface, and the sun comes through
@@ -74,9 +76,9 @@ function weedMaterial(src, k, alphaTest = 0.5) {
         float sunK = smoothstep(-0.05, 0.1, sL.y) * (0.12 + 0.88 * uDay) * csT;
         // (A leaf is a yellow glass: what comes through has the leaf's own color, gold in one clump and olive in the next. Only its rim, thin as
         // skin, lights up)
-        float free = smoothstep(0.2, 0.85, vSg.x), aim = under * (0.3 + 0.7 * toSun), gold = clamp(0.1 + 0.8 * vSg.y + 0.25 * free, 0.0, 1.0);
-        vRim = 1.0 - smoothstep(0.5, 0.95, diffuseColor.a);
-        vec3 come = mix(vec3(0.92, 0.84, 0.16), vec3(1.75, 0.98, 0.15), gold) * (0.22 + 1.0 * free * free) + vec3(2.6, 1.7, 0.4) * vRim * (0.25 + 0.9 * free);
+        float free = smoothstep(0.2, 0.85, vSg.x), aim = under * (0.42 + 0.58 * toSun), gold = clamp(0.1 + 0.8 * vSg.y + 0.25 * free, 0.0, 1.0);
+        vRim = 1.0 - smoothstep(0.5, 0.95 + 0.12 * vLod, diffuseColor.a); // (far off a leaf is a few pixels wide: its rim is what is left of it)
+        vec3 come = mix(vec3(0.92, 0.9, 0.16), vec3(1.6, 1.14, 0.15), gold) * (0.4 + 0.82 * free * free) + vec3(2.4, 1.86, 0.4) * vRim * (0.45 + 0.7 * free);
         totalEmissiveRadiance += diffuseColor.rgb * (come * aim + vec3(0.057, 0.039, 0.0165)) * uSunColor * sAbs * sunK;
       }`,
     // the underside takes only what the sea throws back up: nearly a silhouette
@@ -86,7 +88,7 @@ function weedMaterial(src, k, alphaTest = 0.5) {
       { vec3 all = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;
         const vec3 lw = vec3(0.2126, 0.7152, 0.0722); float L = dot(all, lw), top = (0.02 + dot(uFogUp, lw)) * (1.25 + 2.0 * vRim), low = 0.28 * top, sea = smoothstep(0.0, -0.4, cameraPosition.y) * step(vWPos.y, 0.3);
         float k = mix(1.0, L > low ? (low + (top - low) * (1.0 - exp((low - L) / (top - low)))) / L : 1.0, sea);
-        totalEmissiveRadiance = max(mix(vec3(dot(totalEmissiveRadiance, lw)), totalEmissiveRadiance, mix(1.0, 1.4, sea)), 0.0);
+        totalEmissiveRadiance = max(mix(vec3(dot(totalEmissiveRadiance, lw)), totalEmissiveRadiance, mix(1.0, 1.25, sea)), 0.0);
         reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= k; reflectedLight.indirectSpecular *= k; totalEmissiveRadiance *= k; }`,
   });
   mat.vertexColors = false;
