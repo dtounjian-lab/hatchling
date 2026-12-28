@@ -4,7 +4,7 @@ export default {
   surfIn: {
     top: 3, // how fast she swims by herself: slower than any wave (5.2)
     at: [0, -0.6, -64], first: -43, real: 0.5, // where she comes in from the open sea, about, and where the first wave comes up to her if she swims for the beach at once: there it is as high as she is long, and it breaks two seconds later. Farther out than `real` (a share of its full height) it only carries her along a little, and is not spoken of
-    from: 0.4, gain: 0.072, lose: 0.06, // her strength, 0 to 1: at first, for every second in the best of a wave, and for a tumble (the first one costs nothing)
+    from: 0.4, gain: 0.066, lose: 0.06, // her strength, 0 to 1: at first, for every second in the best of a wave, and for a tumble (the first one costs nothing)
     catch: 0.09, far: 0.5, draw: 1.8, face: 0.045, // a wave takes her this near (share of a wave), draws her toward it from this far, and carries her so far down its face
     near: 0.65, lift: 9, // only this near to the surface (in sizes of hers) a wave takes her, and how gently she rises to there while she swims for the beach
     slide: 5.4, // how fast she steers along it
