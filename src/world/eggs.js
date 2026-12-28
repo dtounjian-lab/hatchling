@@ -12,13 +12,16 @@ export const NEST = { value: new THREE.Vector4(0, 0, 0, 0) };
 export const GLSL_NEST = /* glsl */ `
   uniform vec4 uNest; uniform mat4 projectionMatrix;
   // (cut: what lies outside of the mouth is not there at all. Not for something of a creature that only reaches in: her hind flippers while she digs)
+  // (gMouth: 0 right under the edge of the mouth, 1 a hand inside of it, as the lens sees it)
+  float gMouth = 1.0;
   void nestAt(vec3 p, bool cut){
     gl_FragDepth = gl_FragCoord.z;
     if (uNest.w <= 0.0 || cameraPosition.y <= uNest.y || p.y >= cameraPosition.y || distance(p.xz, uNest.xz) > 1.2) return;
     vec3 d = p - cameraPosition; float s = (cameraPosition.y - uNest.y) / max(cameraPosition.y - p.y, 1e-4), L = length(d), over = L * (s - 1.0);
     vec3 q = cameraPosition + d * s;
     // (nobody cuts a hole in sand with a compass)
-    if (distance(q.xz, uNest.xz) > uNest.w - 0.055 * vnoise(q.xz * 4.6 + 3.0) - 0.018 * vnoise(mat2(0.8, 0.6, -0.6, 0.8) * q.xz * 12.7) - 0.006 * vnoise(q.zx * 83.0)) { if (!cut || p.y > uNest.y) return; discard; }
+    float edge = uNest.w - 0.05 * vnoise(q.xz * 4.6 + 3.0) - 0.022 * vnoise(mat2(0.8, 0.6, -0.6, 0.8) * q.xz * 12.7) - 0.012 * vnoise(q.xz * 31.0 + 7.0) - 0.008 * vnoise(q.zx * 83.0) - distance(q.xz, uNest.xz);
+    gMouth = smoothstep(0.0, 0.08, edge); if (edge < 0.0) { if (!cut || p.y > uNest.y) return; discard; }
     // (what stands a finger's breadth out of the hole keeps its place before what lies in it: with its own depth it was behind it, and the
     // sand that closes the nest had the dark of the hole and the eggs all over it, wherever it rose past the rim)
     // (and no nearer than that: whatever stands far before the sand darkens the rim round it, core/ao.js)
@@ -52,7 +55,7 @@ export class Eggs {
         base = mix(base, vec3(0.6, 0.53, 0.42), step(0.7, vnoise(vObj.xz * 26.0 + vObj.y * 9.0)) * 0.6);
         diffuseColor.rgb = mix(mix(base, vec3(0.74, 0.66, 0.53), lip * 0.6), vec3(0.105, 0.062, 0.036) * (1.0 - 0.6 * clamp(vCrack - 1.0, 0.0, 1.0)), crack);
         nestDepth(vWPos);
-        if (uNest.w > 0.0) diffuseColor.rgb *= mix(1.0, 0.6, smoothstep(0.1, 1.0, uNest.y - vWPos.y));
+        if (uNest.w > 0.0) diffuseColor.rgb *= mix(1.0, 0.6, smoothstep(0.1, 1.0, uNest.y - vWPos.y)) * mix(1.0, 0.4 + 0.6 * gMouth, smoothstep(0.08, 0.3, uNest.y - vWPos.y)); // (and those under the edge lie in its shade: they looked cut off there)
       `,
     });
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
