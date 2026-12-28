@@ -637,7 +637,7 @@ const FRAG = /* glsl */ `
       Tv *= mix(1.0, smoothstep(0.25, 0.95, offK), smoothstep(3.5, 9.0, max(depthHere, 0.0)));
       // (and at the left and right rim, where the bending is eased off, whatever stands there was drawn out into a bright arm along the edge: over water deeper than
       // a reef's shallows the bed goes over softly into the plain color of the sea. What hangs close under the surface is hardly bent, and stays)
-      Tv *= mix(1.0, smoothstep(0.0, 0.11, min(suv.x, 1.0 - suv.x)), smoothstep(3.0, 6.5, depthHere) * smoothstep(0.06, 0.25, min(flat0, film / max(dist, 0.1))) * (1.0 - uClear));
+      Tv *= mix(1.0, smoothstep(0.0, 0.11, min(suv.x, 1.0 - suv.x)), smoothstep(3.0, 6.5, depthHere) * smoothstep(0.06, 0.16, min(min(flat0, film / max(dist, 0.1)), 0.6) * length(cross(Tr, V))) * (1.0 - uClear)); // (looked at from right above it is not bent, and stays clear to the edge)
       vec3 Tl = exp(-uSigma * min(down, 60.0) * 1.15);
       // (no sun on the water where a cloud or the land's skyline stands in its way: then the sea's own color
       // is only what the sky puts into it, and the glitter path needs a sun above it)
