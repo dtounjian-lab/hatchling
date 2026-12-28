@@ -57,7 +57,10 @@ function coat() {
         diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * sh, t);
         if (back < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), smoothstep(0.0062, 0.0050, abs(ax - 0.062 * clamp((y - 1.20) / 0.30, 0.0, 1.0) - 0.006)) * step(1.2, y)); // (the strap of her camera)
       } }`,
-    fragRoughness: 'roughnessFactor = vUv.x;' });
+    fragRoughness: 'roughnessFactor = vUv.x;',
+    // (cloth does not shine: her dark shorts went grey in the sun, and in bright patches on the inside of the leg, which is seen edge on when she kneels)
+    fragAO: `if (vUv.y > 0.5 && vUv.y < 2.5) { float vtS = vUv.y < 1.5 ? 0.3 : 0.7; reflectedLight.directSpecular *= vtS; reflectedLight.indirectSpecular *= vtS;
+      if (vUv.y < 1.5) totalEmissiveRadiance *= smoothstep(0.02, 0.2, dot(normalize(vWNrm), normalize(cameraPosition - vWPos))); }` });
   return m;
 }
 
