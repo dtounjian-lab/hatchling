@@ -180,10 +180,16 @@ export class Gathering extends Chapter {
     if (lead && this.waited > T.alone) { const away = (g) => Math.min(...busy.map((p) => gap(p, g))); this.say('join', { g: busy.length ? lost.reduce((a, b) => (away(b) > away(a) ? b : a)) : to, own: 1 }); }
     this.tally();
   }
+  // Are they all with the other one, and she herself far from them? Then she is told so, and the needle goes to them ("All 36 are here" stood over empty
+  // water, 170 meters from the nearest of them)
+  get theirs() {
+    const G = this.game, P = G.player, g = this.groups[0], Q = this.folk.find((p) => p !== P); if (!Q || !g) return null;
+    const d = (p) => Math.hypot(g.x - p.pos.x, g.y - p.pos.y, g.z - p.pos.z), me = d(P); this.lone = me > (this.lone ? 45 : 70) && d(Q) < me; return this.lone ? Q : null;
+  }
   // the number climbs one by one, with a soft note for each
   tally() {
     const G = this.game, n = this.count(); if (this.shown < n && !(this.stepT > G.time)) { this.shown++; this.stepT = G.time + 0.14; G.audio.note((this.shown * 2) % 5, 0.12); }
-    G.ui.setObjective(this.shown < TUNE.school.n ? `Call the lost ones  ·  ${this.shown} of ${TUNE.school.n}` : `All ${TUNE.school.n} are here`);
+    G.ui.setObjective(this.shown < TUNE.school.n ? `Call the lost ones  ·  ${this.shown} of ${TUNE.school.n}` : this.theirs ? `All ${TUNE.school.n} are with ${this.theirs.name}. Swim to them` : `All ${TUNE.school.n} are here`);
   }
 
   // ---------------------------------------------------------------- second: through the river
@@ -204,13 +210,15 @@ export class Gathering extends Chapter {
     }
     // the needle: to the next shaft of light. (The first one was called the river, and as she passed it, beside it or through it, the name changed as if she had been there)
     const g = this.nextGate, end = n.s > R.len - 16 && n.d < 40, gate = R.gates[g];
-    if (gate) way.offer('gate', { key: g, pos: gate.pos, label: 'The light', rank: 2.5, patience: 1e9 });
+    const with_ = n.s < R.len * 0.6 && this.theirs, h = this.groups[0]; // (she has them, and she herself is still somewhere else)
+    if (with_) way.offer('gate', { key: 'herd', pos: (this.herdAt ||= new THREE.Vector3()).set(h.x, h.y, h.z), label: 'The school', rank: 2.5, patience: 1e9 });
+    else if (gate) way.offer('gate', { key: g, pos: gate.pos, label: 'The light', rank: 2.5, patience: 1e9 });
     // (nobody is left standing beside it: after a while it reaches for her, sooner if she does nothing. And once the other one is through, it takes her
     // along with all its strength)
     const all = this.folk, thru = (p) => { const q = p === P ? n : R.near(p.pos, (this._q ||= { s: 0, d: 0, t: new THREE.Vector3(), c: new THREE.Vector3() })); return q.s > R.len - 16 && q.d < 60; }, there = all.filter(thru), late = there.length > 0 && !there.includes(P);
     // (she is through and the other one is not: said, and the needle goes back to her. It stayed "Lead them through", with nothing left to swim to)
     const slow = there.includes(P) && all.find((p) => p !== P && !there.includes(p)); if (!gate) { if (slow) way.offer('gate', { key: 'her', pos: slow.pos, label: slow.name, rank: 2.5, patience: 1e9 }); else way.drop('gate'); }
-    G.ui.setObjective(slow ? `She is through. Wait here for ${slow.name}` : 'The river runs toward the light. Lead them through');
+    G.ui.setObjective(with_ ? `All ${TUNE.school.n} are with ${with_.name}. Swim to them` : slow ? `She is through. Wait here for ${slow.name}` : 'The river runs toward the light. Lead them through');
     this.outT = !inside && lazy > 0.5 && n.s < R.len - 20 ? this.outT + dt : 0; this.fetchK = damp(this.fetchK, late ? 1 : 0, 1.5, dt);
     if (!inside && n.s < R.len - 20) { const k = Math.max(smoothstep(24, 34, this.since) * 8, smoothstep(5, 9, this.outT) * 16, this.fetchK * 34); if (k > 0.1) { _v.copy(n.s < 20 ? R.gates[0].pos : n.c).sub(P.pos); const l = _v.length(); if (l > 3) P.ext.addScaledVector(_v, k / l); } }
     if (this.fetchK > 0.02) { P.ext.addScaledVector(n.t, 22 * this.fetchK * this.inRiver); P.mod = Math.max(P.mod, 1 + this.fetchK); }

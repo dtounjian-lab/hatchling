@@ -88,6 +88,13 @@ if (parts.includes('apart')) {
   await c.p.keyboard.press('KeyD', { delay: 300 }); await a.p.keyboard.press('KeyE'); await a.p.waitForFunction(() => game.chapterIndex === 4 && !game.passage.on, { timeout: 40000 }).catch(() => {}); await wait(6000); const [r, s] = await Promise.all([look(a), look(c)]); check('by a key she goes on alone, and the other one stays on her reef', r.ch === 4 && s.ch === 3, J([r, s]));
   await a.live({}); await wait(20000); await c.ev(() => { const P = game.player; P.placeAt(P.pos.clone().set(-90, -14, -915), Math.PI, 'swim'); }); await c.p.waitForFunction(() => game.chapterIndex === 4 && !game.passage.on, { timeout: 40000 }).catch(() => {}); await wait(1500); const [v, w] = await Promise.all([look(a), look(c)]); check('then she comes too, and is with the others or at her side', w.ch === 4 && v.ch >= 4 && (v.ch > 4 || w.mate < 45 || w.school < 30), J([v, w])); await close();
 }
+if (parts.includes('herd')) {
+  // they are all together with the one, and the other one is far off: she is told so, and shown the way to them
+  const { a, c, close } = await pair(4), host = (await a.ev(() => game.world.leads)) ? a : c, she = host === a ? c : a; await wait(2500);
+  await she.ev(() => { const P = game.player, g = game.chapter.groups[0]; P.placeAt(P.pos.clone().set(g.x + 170, -14, g.z), Math.PI, 'swim'); }); await host.ev(() => { const P = game.player, g = game.chapter.groups[0]; P.placeAt(P.pos.clone().set(g.x + 6, g.y, g.z + 6), Math.PI, 'swim'); game.chapter.say('phase', { p: 1, t: +(game.time + 0.3).toFixed(2) }); });
+  await wait(2200); const [m, n] = await Promise.all([look(host), look(she)]), hers = await she.ev(() => document.getElementById('compass') ? document.getElementById('compass').textContent : ''); check('whoever is far from the school is sent to it, and nobody is told they are here who are not', m.ph === 'river' && /river/.test(m.line) && n.school > 60 && /are with/.test(n.line), J([m, n, hers])); await shot(she, 'herd-far');
+  await she.ev(() => { const P = game.player, g = game.chapter.groups[0]; P.placeAt(P.pos.clone().set(g.x + 12, g.y, g.z + 8), Math.PI, 'swim'); }); await wait(1500); const q = await look(she); check('and once she is with them the river is before her too', /river/.test(q.line), q.line); await close();
+}
 if (parts.includes('asleep')) {
   // the one who decides the world does nothing at all, the other one plays: the lost ones wait for her call, and the sleeper is not left behind
   const { a, c, close } = await pair(4), host = (await a.ev(() => game.world.leads)) ? a : c, she = host === a ? c : a; await she.live({}); const log = []; let was = '';
