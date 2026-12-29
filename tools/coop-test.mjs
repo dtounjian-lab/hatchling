@@ -274,6 +274,7 @@ if (only === 'all' || only === 'world') {
   // (most crabs only wave, and a gull may be quicker: she tries one burrow after the other, and the gulls are kept busy)
   for (let i = 0; i < 7 && !(await b.p.evaluate(() => !!game.chapter.grab)); i++) {
     await a.p.evaluate(() => { for (const g of game.beachLife.gulls) g.cool = 99; });
+    await b.p.keyboard.press('KeyD', { delay: 60 }); // (somebody is there: whoever has had her hands off the keys for twelve seconds is let be, run.js)
     await b.p.evaluate((i) => { const G = game, P = G.player, L = G.beachLife.crabs.filter((q) => q.state === 'hidden').sort((p, q) => Math.abs(p.home.x - P.pos.x) - Math.abs(q.home.x - P.pos.x)), c = L[i % L.length]; P.placeAt(new P.pos.constructor(c.home.x + 0.4, c.home.y, c.home.z + 2.4), Math.PI, 'land'); P.invuln = 0; G.rig.snap(P); }, i);
     await b.p.waitForFunction(() => game.chapter.grab, { timeout: 7000 }).catch(() => {});
   }
