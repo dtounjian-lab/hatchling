@@ -42,11 +42,11 @@ export default {
   // The four wheeler of the beach patrol. Seconds, world units, units a second
   traffic: {
     first: 8, every: [32, 58], // the first one so long after she may move, then from one to the next
-    speed: 11, half: 84, // how fast, and from how far left and right it comes and goes
+    speed: 11, half: 90, // how fast, and from how far left and right it comes and goes
     band: [14, 44], aim: 0.3, stray: [3.6, 9], // the lines it may take up the beach; how often a wheel goes right where she will be, and else how far beside her it passes
     loud: { rise: 0.12, far: -12, here: 4, bark: 0.5, yield: 7 }, // its engine in dB, far off and right here, how quickly it is there at all, how much bark is in it, and by how many dB the surf and the music give way
     hear: 72, see: 46, feel: 25, // its engine is heard from here, its lamps are at their brightest from here, the sand hops from here
-    glow: 86, beam: 46, foot: [5, 14], // its light begins to show from here, so far ahead of it lies the foot of its beam at most, and so far short of her, near and far
+    glow: 92, beam: 46, foot: [5, 14], // its light begins to show from here, so far ahead of it lies the foot of its beam at most, and so far short of her, near and far
     wheel: 0.56, press: 0.62, // a wheel has her: this near its middle to the side, and along the way
     under: 1.3, close: 1.5, // between the wheels, and how far beside the outer ones still counts as near
     flat: 1.3, peace: 4, // pressed flat for so long, and then left alone

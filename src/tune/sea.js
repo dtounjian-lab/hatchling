@@ -9,7 +9,7 @@ export default {
     stay: 2.5, wait: 12, near2: 90, // how long "here" stands, how long the first one there waits for the other, and from how near
     apart: 250, // farther apart than this each goes by herself
     under: 7, // a path that runs so many units below her: an arrow down, and the word
-    side: 0.7, tall: 0.6, // what turning round for a meal costs (a share of the distance), and each unit of height
+    side: 1.1, tall: 0.6, // what turning round for a meal costs (a share of the distance), and each unit of height
     out: 0.7, blue: -950, low: -45, close: 16, first: 18, // in the open Gulf the meals lead her on, out through the blue as far as here: each unit farther out is worth so much of the distance. (She ate her fill on a strip right behind the border, and had seen nothing of it.) And to none that lies deeper than the third. But one as close as the fourth goes first, by so much: she was sent from one right behind her to one four times as far out
     by: { far: 20, near: 9, away: 95, nose: 5, more: 1.5, cone: 0.6, aside: 0.4, gain: 0.65, least: 1.1, look: 0.15, gone: 2.2, left: 5 }, // What lies right before her always goes first: within so many of her lengths and a little more, so nearly before her (cosine), off the way to the other by so much (radians), and clearly less of a way (that share of it, the turn counted in); what is shown stands for so many seconds at least, and she looks about so often. One is left behind when it has lain at her back for so many seconds and is so much farther off than it was (and two lengths). The first three: led to a meal farther than the first, she is given one that lies within the second right before her; and from one farther than the third any that lies nearer
     near: 11, big: 4, // within this of a meal the words say above or below, and from this many units on the arrow is a double one
@@ -53,5 +53,5 @@ export default {
   bite: { ahead: 5.5, cone: [0.5, 0.8], pull: 3, most: 1.6, touch: 0.6 },
   // What a meal in the weed and in the open Gulf is worth, next to what it was (with rips and no dead meals she was through both of them in no time)
   // (drop: on her way to the drop she grows no further than this. Fully grown, the chapter is over)
-  grow: { weed: 0.72, open: 0.5, drop: 0.95 }, // (0.6 until the compass led to food sooner)
+  grow: { weed: 0.6, open: 0.5, drop: 0.95 }, // (0.72 and 0.6 until the compass led to food sooner)
 };

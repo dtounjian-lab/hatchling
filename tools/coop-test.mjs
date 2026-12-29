@@ -108,6 +108,7 @@ if (only === 'all' || only === 'play') {
   // the invitation, from the title screen
   const a = await page(A, `${base}/?nolock&mute&q=low&pid=alpha2`);
   await a.p.waitForFunction(() => window.game && game.state === 'title', { timeout: 90000 });
+  await a.p.waitForSelector('#togetherBtn', { visible: true, timeout: 20000 }); // (the title is there a moment before its buttons are)
   await a.p.click('#togetherBtn');
   await inRoom(a);
   const link = await a.p.evaluate(() => document.getElementById('coopLink').value);
