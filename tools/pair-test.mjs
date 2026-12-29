@@ -4,7 +4,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ?
 const only = arg('part', ''), part = (n) => !only || only.split(',').includes(n);
 const check = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info ? `  (${info})` : ''}`); };
 const { load, two, game, any, player, vite } = await import('./stub-game.mjs'), THREE = await import('three');
-const tap = (G) => Object.defineProperty(G.input, 'action', { configurable: true, get: () => { const on = G.tapped; G.tapped = false; return !!on; } });
+const tap = (G) => Object.defineProperty(G.input, 'action', { configurable: true, get: () => { if (G.tapped) { G.tapped = false; G.tapAt = G.time; } return G.tapAt === G.time; } }); // (a tap lasts the whole frame, however often it is asked for, as in core/input.js)
 const see = (T) => T.sides.forEach((G, i) => { const Q = T.sides[1 - i].player, q = G.players[1]; q.pos.copy(Q.pos); q.entangled = Q.entangled ? {} : null; });
 
 const { Nets } = await load('/src/creatures/standingNets.js'), { NETS } = await load('/src/chapters/journey.js'), { TUNE } = await load('/src/tuning.js');
