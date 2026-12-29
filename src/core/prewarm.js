@@ -3,6 +3,7 @@
 // A shader is built the first time something is drawn with it, a texture is sent the first time it is needed. Left
 // to happen in play, each of those is a freeze: the first dive used to cost 0.7 s, the first step onto the sand 0.3.
 import * as THREE from 'three';
+import { classifyLayers } from './scenepass.js';
 
 const seen = new WeakSet();
 const beat = () => new Promise((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 50); });
@@ -82,6 +83,15 @@ export function buildNew(G, all = false) {
     for (const [o, m] of held) if (!o.layers.mask) o.layers.mask = m;
     try { drawOnce(G, list); } catch (e) { /* the first full picture does it */ }
   });
+}
+
+// Something that joins while the title is up and the sea is still on its way (the teeth on the sand): seen from the moment its shaders are there.
+// Drawn at once it stood last in a row of fifty, and the title with it for almost a second.
+export function join(G, list) {
+  if (G.warmed) return;
+  classifyLayers(G.scene, G.water.mesh); G.sunShadow.classify(G.scene);
+  list = list.filter((o) => drawn(o) && !asked.has(o)); const held = list.map((o) => { asked.add(o); const m = o.layers.mask; o.layers.mask = 0; return [o, m]; });
+  Promise.race([compileThese(G, list), new Promise((r) => setTimeout(r, 15000))]).then(() => { for (const [o, m] of held) if (!o.layers.mask) o.layers.mask = m; });
 }
 
 // A shader that is built is still finished by the graphics card when something is drawn with it for the first time, and the pictures and shapes go

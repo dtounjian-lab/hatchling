@@ -13,6 +13,7 @@ import { U } from '../core/shared.js';
 import { beachY, groundHeight, groundNormal } from '../world/terrain.js';
 import { wrackMask } from '../world/sand.js';
 import { mulberry32, clamp } from '../core/util.js';
+import { join } from '../core/prewarm.js';
 import { SHELLS, TEETH, byId } from './data.js';
 import { toothGeometry, toothMaterial, toothTint, TOOTH_COLOR } from './tooth.js';
 
@@ -114,6 +115,7 @@ export class Finds {
       this.group.add(this.glint);
     }
     this.scale = 0; // lay them out at the next look
+    join(this.game, this.group.children);
   }
 
   // Lay every tooth on the sand at the size the beach is drawn at (things on the sand are scaled to her).

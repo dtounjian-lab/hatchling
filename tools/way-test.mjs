@@ -190,7 +190,7 @@ if (on('blue')) {
     // meals on her way to it do not make her grown
     G.grow(0.6, 1); o.kept = +P.growth.toFixed(2); G.goto = go; G.input.keys.clear(); return o;
   });
-  check('in the open Gulf the meals lead her out through the blue', r.z < -850, `at z ${r.z} by the time she is large enough for the drop, after ${r.big} s`);
+  check('in the open Gulf the meals lead her out through the blue', r.z < -815 && (-735 - r.z) / r.big > 2.6, `at z ${r.z} by the time she is large enough for the drop, after ${r.big} s: ${((-735 - r.z) / r.big).toFixed(1)} units outward a second`); // (outward, not to and fro. How far she is by then depends on how quickly she eats)
   check('and the drop is named at once', r.drop > 0 && r.drop - r.big < 8 && r.g < 0.9, `${(r.drop - r.big).toFixed(1)} s later, growth ${r.g}`);
   check('on her way there she does not outgrow it', r.last[0] < -1030 && r.last[1] < 0.99 && r.kept < 0.99, JSON.stringify(r));
 }
