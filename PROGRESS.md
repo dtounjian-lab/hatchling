@@ -243,6 +243,18 @@ dangers, 5 solid coral, 6 one steady compass, 7 jellyfish speed, 8 the Gathering
 - **Her mate**: one male at a time swims beside her long enough to be read. **The last film**: the lens is low at the wash while they go in.
 - For the tests' second window: she stays in her egg until she is done (`Chapter.stays`), so a test that wants her elsewhere sends her there itself.
 
+*After the last two whole lives (alone on Low, in two windows on Low; 20 points), 2026-12-28 in the evening:*
+- **The compass to food** (`creatures/food.js`, `chapters/growing.js`, numbers in `tune/sea.js`): a meal right before her goes first, a chase is not cut off, and what she has left behind is let go. `meals-test.mjs` swims by the compass alone, steady or
+  only glancing at it: with a glance every 1.2 s a meal takes 6.6 to 7.3 s instead of 9.6 to 10.7.
+- **The lens and the water** (`skin-test.mjs`): swimming out at the surface with W held it goes under once, when she does. Swell alone never takes it through.
+- **The six pack ring** (`play/sixpack.js`): if the helper's own key made the last pull, its button stayed on her screen for the rest of that life. No ring comes while the shark is about. `ring-test.mjs` makes the last pull with that key.
+- **For two**: one nest card in both windows, of the nest in the picture; whoever is far from the school is sent to it; one who starts over on the sand keeps the goal of the sand; the open sea does not open by itself while the other one is on her way (`TUNE.pass.still`).
+- **The shark's rounds**: one order at a time, the ring turns gold when it is closed, a third of a second early counts. **A male** is let go by a new press of W of 0.7 s.
+- **The siblings** in the corner: whoever reached the sea counts. Porch lights drew 18 of 44 inland and they were dropped out of sight; now they turn back when the lamp goes out.
+- **The trapped ridley** on the way home: once beside her she stays there until she plainly swims on (`journey.js`, `R.stay`).
+- **The nest hole** has a wall of sand and a broken rim, and in the last film on Low hatchlings, posts and driftwood have a soft dark spot under them. The four wheeler's light shows half a second sooner (`TUNE.traffic.half`, `glow`).
+- Every shark tooth and piece of glass counts, also those a wave brought and the named ones of the book (`Game.found`).
+
 *Open after this round:* the lens is close to her in the tight rooms of the freighter; one frame of about 50 ms now and then on a processor slowed four times (the browser clears its memory); sounds were never heard by a person;
 the shark is pale behind the wall of the deep on High; foam right in front of a low lens is a coarse lace on Low (as in the good version); in the gathering a turtle now and then swims through another; two couples in the dance can cross;
 gulls of the last film come from nowhere; the sixty nights and the years are quick skies on purpose; whoever chooses no mate stays there, with hints; the default start by moonlight has no skimboarders until morning.
