@@ -39,7 +39,9 @@ export class BeachTraffic extends Part {
 
   // 'run' the chapters of the beach, 'off' nobody comes, 'comb' the beach of a grown up turtle or a game that wants them anywhere
   set(how) { this.how = how; if (how === 'off') this.clear(); }
-  get lead() { return this.game.net.isHost; }
+  // (whoever opened the room, wherever she is. But while she is still in her egg, at the title or in the games and the other one is on the beach alone, that one:
+  // nobody came by at all)
+  get lead() { const G = this.game, i = G.chapterIndex; if (G.net.isHost) return true; const c = G.coop.partner && G.coop.partner.out ? G.passage.mateCh : -1; return i >= 1 && i <= 3 && !(c >= 1 && c <= 3); }
   // is there anybody on the sand they could meet?
   get open() {
     const G = this.game, i = G.chapterIndex, C = G.chapter;
@@ -133,6 +135,7 @@ export class BeachTraffic extends Part {
   }
 
   drive(d) {
+    this.n = Math.max(this.n, d.n); // (they may take turns at saying it)
     const T = TUNE.traffic; this.pass = { n: d.n, t0: d.t0, dir: d.dir, z0: d.z0, z1: d.z1, seed: d.seed }; this.ruts = [null, null]; this.met = 0; this.low = 99; this.beat = 0; this.overT = -9; this.lensTo = 0;
     this.quad.start({ seed: d.seed, t0: d.t0, from: { x: -d.dir * T.half, z: d.z0 }, to: { x: d.dir * T.half, z: d.z1 }, speed: T.speed });
   }

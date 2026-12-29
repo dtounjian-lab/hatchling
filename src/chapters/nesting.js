@@ -382,7 +382,8 @@ export class Nesting extends Chapter {
     if (!this.plan) this.say('plan', { c: Math.round(G.net.now()), seed: (G.stats.closed && G.stats.closed.seed) || 1 + Math.floor(Math.random() * 1e6), n: waveOf(this.site.hatched ?? G.stats.hatched), x: +c.x.toFixed(2), z: +c.z.toFixed(2), t0: +(G.time + 1.9).toFixed(2), ...this.second(c.x, c.z) });
     G.stats.hatchlings = this.site.hatched ?? G.stats.hatched ?? 0; this.outro.begin(this.plan, G.species); this.whose(this.plan);
     // the sand stirs, then they come up
-    for (let k = 0; k < 16 && this.outro.t < 2.4; k++) { G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1); await G.sleep(0.16); }
+    for (let k = 0; k < 16 && this.outro.t < 2.4 && G.chapter === this; k++) { G.particles.sand.burst(c.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.05, rand(-0.6, 0.6))), 6, 1.2, 0.7, 0.05, null, 1); await G.sleep(0.16); }
+    if (G.chapter !== this) return;
     G.ui.setObjective('');
     // (and then the other nest boils over: said by whoever leads, and if nothing is heard, by whoever is here, as above)
     for (;;) {

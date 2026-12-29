@@ -31,7 +31,8 @@ export class RemotePlayer extends Player {
 
   push(s) {
     const now = performance.now(), last = this.buf[this.buf.length - 1];
-    if (last && s[0] <= last[0] && s[0] > last[0] - 1000) return; // old or duplicate (a big backward jump is a reload)
+    if (last && s[0] <= last[0] && s[0] > last[0] - 1000 && !this.anew) return; // old or duplicate (a big backward jump is a reload, and so is any after her line was down: she stood still for up to a minute)
+    this.anew = false;
     if (last && (s[0] < last[0] || s[1] < last[1])) { this.buf.length = 0; this.offs.length = 0; this.playT = null; }
     this.buf.push(s); this.out = !!(s[16] & 1024);
     if (this.buf.length > 60) this.buf.shift();

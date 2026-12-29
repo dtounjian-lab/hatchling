@@ -160,7 +160,7 @@ export class Album {
       else if (e.code === 'Tab' && !e.repeat) { e.preventDefault(); this.show(TABS[(TABS.indexOf(this.tab) + (e.shiftKey ? TABS.length - 1 : 1)) % TABS.length]); }
       return true;
     }
-    if (e.code !== 'KeyG' || e.repeat) return false;
+    if (e.code !== 'KeyG' || e.repeat || (G.state === 'title' && (G.shellshop.open || G.begins.open))) return false; // (one thing at a time over the title)
     if (G.state === 'title' || (G.state === 'play' && !G.paused && !(G.photo && G.photo.on))) { this.open(); return true; }
     return false;
   }

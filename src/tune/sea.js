@@ -53,5 +53,5 @@ export default {
   bite: { ahead: 5.5, cone: [0.5, 0.8], pull: 3, most: 1.6, touch: 0.6 },
   // What a meal in the weed and in the open Gulf is worth, next to what it was (with rips and no dead meals she was through both of them in no time)
   // (drop: on her way to the drop she grows no further than this. Fully grown, the chapter is over)
-  grow: { weed: 0.72, open: 0.6, drop: 0.95 },
+  grow: { weed: 0.72, open: 0.5, drop: 0.95 }, // (0.6 until the compass led to food sooner)
 };

@@ -339,7 +339,7 @@ class Game {
   static remembered() {
     try {
       const m = JSON.parse(localStorage.getItem(AT) || 'null');
-      return m && m.ch >= 1 && m.ch < TODAY && SPECIES.some((s) => s.id === m.sp) && Date.now() - m.when < 14 * 86400e3 ? m : null;
+      return m && Number.isInteger(m.ch) && m.ch >= 1 && m.ch < TODAY && m.g >= 0 && m.g <= 1 && SPECIES.some((s) => s.id === m.sp) && Date.now() - m.when < 14 * 86400e3 ? m : null;
     } catch (e) { return null; }
   }
   // the life she was in, in this very room: a reload in the middle of it must cost her nothing
@@ -380,7 +380,7 @@ class Game {
     const N = this.net;
     N.on.join = (slot, info) => {
       const here = this.players.find((p) => p.remote && p.slot === slot);
-      if (here) { here.away = 0; return; } // (her line dropped and is back: she was kept where she was)
+      if (here) { here.away = 0; here.anew = true; return; } // (her line dropped and is back: she was kept where she was. Her page may be a fresh one, and counts from the beginning)
       for (const p of this.players.filter((q) => q.remote)) this.drop(p); // (another seat of the same evening: never two of her)
       const sp = SPECIES.find((x) => x.id === info.species) || this.species;
       const rp = new RemotePlayer(this, sp, slot);
@@ -528,7 +528,8 @@ class Game {
       } else if (this.state === 'play' && e.code === 'KeyP' && !e.repeat) {
         // P is the camera: photo mode (Esc pauses)
         // (not in the middle of a game: the other one plays on, and the round takes its own picture)
-        if (!this.paused && !(this.play && this.play.on && this.play.phase !== 'end')) this.photo.toggle();
+        // (nor in the egg, where there is nothing but the egg, nor on the way from one place to the next, nor while she is asked how to go on)
+        if (this.photo.on || (!this.paused && !this.buried && !this.passage.on && !this.caught.on && !(this.play && this.play.on && this.play.phase !== 'end'))) this.photo.toggle();
       } else if (this.state === 'play' && e.code === 'Escape' && this.photo.on) {
         this.photo.exit();
       } else if (this.state === 'play' && e.code === 'KeyV' && !e.repeat && (!this.rig.noClip || this.rig.inside)) {
@@ -542,7 +543,7 @@ class Game {
     });
     this.input.onLockChange = (locked) => {
       if (locked) { this.hadLock = true; if (this.paused) this.unpause(); }
-      else if (this.state === 'play' && this.hadLock && !this.paused && !this.caught.on) this.pause(); // (caught, she has the mouse to choose with)
+      else if (this.state === 'play' && this.hadLock && !this.paused && !this.caught.on) { this.photo.exit(); this.pause(); } // (caught, she has the mouse to choose with)
     };
   }
 
@@ -873,9 +874,8 @@ class Game {
     if (this.play && this.play.on) { this.play.leave && this.play.leave(); return; }
     if (i === TODAY) { this.respawnAt(new THREE.Vector3(6, -3, -128), Math.PI); this.ui.toast('Open water', 'good'); return; }
     if (i === 3) { this.chapter.onDeath(); this.ui.toast('Open water', 'good'); return; } // (these have no beginning worth going back to: only somewhere clear)
-    if (i === 2) P.placeAt(new THREE.Vector3(0, 0, 20), Math.PI, 'swim');
-    if (i === 1) P.placeAt(new THREE.Vector3(0, 0, 90), Math.PI, 'land');
-    this.goto(i);
+    // (put there once the picture is covered, not before everybody's eyes)
+    const to = { 1: [90, 'land'], 2: [20, 'swim'] }[i]; this.goto(i, to ? { put: () => P.placeAt(new THREE.Vector3(0, 0, to[0]), Math.PI, to[1]) } : {});
   }
 
   showCard(m) {

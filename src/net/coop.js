@@ -99,7 +99,8 @@ export class Coop {
         this.partnerDone = true;
         // (not while her own telling of the last wave of hatchlings is under way: that ends by itself)
         // (nor while she is in the middle of something of her own)
-        if (G.state === 'play' && !this.world.inFinale && !(G.chapter && G.chapter.stays())) G.later(1.5, () => { if (G.state === 'play') G.finish(); });
+        // (nor while she plays a game or is out in today's sea)
+        if (G.state === 'play' && G.chapterIndex < TODAY && !this.world.inFinale && !(G.chapter && G.chapter.stays())) G.later(1.5, () => { if (G.state === 'play' && G.chapterIndex < TODAY) G.finish(); });
       }
     };
     N.on.shared = (patch) => {

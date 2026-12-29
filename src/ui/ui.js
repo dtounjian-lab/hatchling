@@ -129,10 +129,10 @@ export class UI {
   showHUD(v) { this.el.hud.classList.toggle('hidden', !v); }
   setChapter(label) { $('hudChapter').textContent = label; }
   setObjective(text) {
-    const o = $('hudObjective');
-    if (o.textContent === text) return;
-    o.style.opacity = 0;
-    setTimeout(() => { o.textContent = text; o.style.opacity = 1; }, 250);
+    // (what it will say in a moment counts, not what it still says: a line taken back within a quarter of a second came all the same, and stayed)
+    const o = $('hudObjective'); if ((this.goalNext ?? o.textContent) === text) return;
+    const under = this.goalNext !== undefined; this.goalNext = text; if (under) return; // (a tally may change while it fades)
+    o.style.opacity = 0; setTimeout(() => { o.textContent = this.goalNext; this.goalNext = undefined; o.style.opacity = 1; }, 250);
   }
   setZone(text) { const z = $('hudZone'); if (z.textContent !== text) z.textContent = text; }
   setShells(t) { const s = $('hudShells'); if (s.textContent !== t) s.textContent = t; }

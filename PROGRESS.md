@@ -253,6 +253,10 @@ dangers, 5 solid coral, 6 one steady compass, 7 jellyfish speed, 8 the Gathering
 - **The siblings** in the corner: whoever reached the sea counts. Porch lights drew 18 of 44 inland and they were dropped out of sight; now they turn back when the lamp goes out.
 - **The trapped ridley** on the way home: once beside her she stays there until she plainly swims on (`journey.js`, `R.stay`).
 - **The nest hole** has a wall of sand and a broken rim, and in the last film on Low hatchlings, posts and driftwood have a soft dark spot under them. The four wheeler's light shows half a second sooner (`TUNE.traffic.half`, `glow`).
+- **Gemini's bug hunt** (`docs/gemini/bug-hunt.md` on `origin/gemini/bug-hunt`, a report and pictures, no code; 14 findings on `63941f9`): three were mended already. Mended now: a friend whose page was loaded anew stood still for up to a minute
+  (`remotePlayer.js`, `anew`); nobody drove by while the host was still in the egg or in the games (`beachTraffic.js`, `lead`); one life told no longer ends the other one's game; no camera in the egg, on the way between places or over the caught screen; G over
+  the sky picker; a goal line taken back at once; "Stuck?" moves her under the cover; broken saves. Left: the thirteen materials of a friend who leaves are not given back (small, and giving them back risks a hitch when she returns). Test: `edges-test.mjs`.
+- **The first start** is a second shorter: the teeth on the sand join the title once their shaders are there (`core/prewarm.js`, `join`).
 - Every shark tooth and piece of glass counts, also those a wave brought and the named ones of the book (`Game.found`).
 
 *Open after this round:* the lens is close to her in the tight rooms of the freighter; one frame of about 50 ms now and then on a processor slowed four times (the browser clears its memory); sounds were never heard by a person;
