@@ -583,7 +583,7 @@ export class Food {
       it.float = zoneId === 'kelp' && y > -4.5 && it.type === 'algae';
       it.alive = true; it.respawn = 0; it.way = 0;
     };
-    const far = (it) => !it.alive || it !== this.held && it.pos.distanceToSquared(pp) > 130 * 130;
+    const far = (it) => it !== this.held && (!it.alive || it.pos.distanceToSquared(pp) > 130 * 130); // (nor the one she is led to in the moment she eats it: laid out anew at once, it was still the one, somewhere else, and the needle swung after it)
     let need = want - near;
     for (const it of this.items) {
       if (need <= 0) break;
@@ -637,7 +637,7 @@ export class Food {
       if (blue && it.pos.y < T.low) continue;
       if (!it.alive || it.pos.z < seaward || it.pos.z > shoreward || !types.includes(it.type) || !this.feeds(it)) continue;
       const dx = it.pos.x - pp.x, dy = it.pos.y - pp.y, dz = it.pos.z - pp.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, dy); if (d > maxD) continue;
-      const c = d * (1 + T.side * (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz - (out && d < T.close ? T.first : 0);
+      const round = (1 - (flat > 1e-3 ? (dx * fx + dz * fz) / flat : 1)) / 2, c = d * (1 + (out ? T.wide : T.side) * round) + (out ? 0 : T.round * round) + T.tall * Math.abs(dy) + (it === not ? 45 : 0) + out * dz - (out && d < T.close ? T.first : 0);
       if (c < bc) { bc = c; best = it; }
     }
     return best;

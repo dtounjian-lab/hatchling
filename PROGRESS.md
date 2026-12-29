@@ -993,3 +993,10 @@ First load on staging (chapter 1, High): 74 requests, 33.7 MB transferred (budge
 - Crab legs have no visible joints up close (model); gulls far away smear under the focus blur.
 - Dusk and blue hour are still too purple.
 - Boats kit (`boats.glb`) is not placed yet: the ocean chapters still use the old box boats.
+
+**29 December, after the first staging build (3afcc1e):**
+- The page asks for its letters (Fontshare) only once it has loaded. While their server was silent for some minutes the whole game stayed a blank page.
+- On the calm beach nobody takes a hatchling whose player has had her hands off the keys for twelve seconds (`beachTraffic.js`), as before the beach was calm.
+- Compass: turning round for a meal costs so many units on top (`TUNE.way.round`), except out in the open Gulf (`TUNE.way.wide`). The meal she is led to is not laid out anew in the moment she eats it (`food.js`, `ensureNear`).
+- `pair-test`: a tap lasts the whole frame, as in the game.
+- Known: `way-test`, open Gulf, misses its limit of z -850 by one or two units about once in ten runs.
