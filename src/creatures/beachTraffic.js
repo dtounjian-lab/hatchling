@@ -28,7 +28,7 @@ export class BeachTraffic extends Part {
     // the hunters of a beach the clutch has left: who may still be hunted there (run.js says when that is: `peace`)
     this.eyes = new SelfView(game); // (her own body in her own eyes: it hangs on the game here, so that main.js need not know of it)
     this.words();
-    if (L) L.awake = (p) => { const C = G.chapter; return !!C && C.ready !== false && p.mode === 'land' && p.pos.z > 2 && !(p === G.player && (C.caughtLock || C.grab || !p.control)); };
+    if (L) L.awake = (p) => { const C = G.chapter; return !!C && C.ready !== false && p.mode === 'land' && p.pos.z > 2 && !(p === G.player && (C.caughtLock || C.grab || !p.control || C.away > TUNE.grab.away)); }; // (nor while her hands are off the keys, as before the beach was calm: chapters/strand.js)
   }
 
   async load(tier) {
